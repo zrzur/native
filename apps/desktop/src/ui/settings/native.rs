@@ -25,6 +25,7 @@ use super::parts::{self, Variant, row, section, toggle, untitled};
 use crate::desktop::{self, DesktopConfig};
 use crate::state::{AppState, SettingsTarget};
 use crate::ui::colors;
+use crate::ui::voice_switch::Action;
 
 pub struct NativePage {
     state: Entity<AppState>,
@@ -35,7 +36,7 @@ pub struct NativePage {
 
 impl NativePage {
     pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
-        let keys = cx.new(super::voice_switch_rows::SwitchKeys::new);
+        let keys = cx.new(|cx| super::voice_switch_rows::SwitchKeys::new(&[Action::Switch, Action::Show], cx));
         Self { keys, state, autostart: crate::platform::autostart::enabled(), config: desktop::load() }
     }
 

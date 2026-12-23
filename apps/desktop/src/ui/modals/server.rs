@@ -943,7 +943,8 @@ impl CreateInvite {
 }
 
 impl Render for CreateInvite {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         use zrzur_logic::common::arabic_fold::{any_text_matches, compare_names};
         let p = colors(cx);
         let weak = cx.entity().downgrade();

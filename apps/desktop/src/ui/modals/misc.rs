@@ -594,7 +594,8 @@ impl StartCall {
 }
 
 impl Render for StartCall {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
         let start = self.on_start.clone();
         let label = if self.video { t("Start a video call") } else { t("Start a call") };
         Frame::new("start-call")

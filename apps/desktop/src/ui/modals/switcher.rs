@@ -693,6 +693,7 @@ fn kbd(key: &str) -> gpui::Div {
 
 impl Render for QuickSwitcher {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
         let searching = !self.query_text(cx).trim().is_empty();
         let heading = if searching {
             t("Results")

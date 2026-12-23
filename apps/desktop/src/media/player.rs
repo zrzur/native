@@ -31,6 +31,8 @@ pub struct Player {
     /// the file's name, along the top full screen
     title: Option<String>,
     fullscreen: bool,
+    /// opened from a private page (ui/stream_privacy.rs)
+    private: bool,
     idle: bool,
     _idle_timer: Option<Task<()>>,
     volume_open: bool,
@@ -82,6 +84,7 @@ impl Player {
             engine,
             title,
             fullscreen,
+            private: false,
             idle: false,
             _idle_timer: None,
             volume_open: false,
@@ -198,8 +201,9 @@ impl Player {
             Kind::Audio
         };
         // the task must live on: dropping it cancels the window
+        let private = self.private || crate::ui::stream_privacy::page_private(window);
         let opening = cx.open_window(options, move |window, cx| {
-            let view = cx.new(|cx| Player::new(src, title, kind, true, cx));
+            let view = cx.new(|cx| Player { private, ..Player::new(src, title, kind, true, cx) });
             view.read(cx).focus.clone().focus(window, cx);
             cx.new(|cx| gpui_component::Root::new(view, window, cx))
         });
@@ -512,6 +516,8 @@ impl Render for Player {
             self.wake_controls(cx);
         }
         if self.fullscreen {
+            use crate::ui::stream_privacy::{Private, begin};
+            begin(if self.private { &[Private::Conversations] } else { &[] }, window);
             super::set_fullscreen_window(window, cx);
         }
         let p = crate::ui::colors(cx);

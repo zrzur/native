@@ -224,6 +224,11 @@ impl Snackbars {
     }
     /// `dismiss`: the toast leaves (fade and drop, then its slot closes) and
     /// is removed.
+    /// Is that message still on screen (or waiting for its turn)?
+    pub fn holds(id: u64, cx: &App) -> bool {
+        cx.try_global::<Self>().is_some_and(|s| s.items.iter().any(|i| i.id == id))
+    }
+
     pub fn dismiss(id: u64, cx: &mut App) {
         Self::leave(id, 0., 0., cx);
     }

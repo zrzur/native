@@ -51568,3 +51568,152 @@ msgstr "Organízalo tú"
 #: apps/desktop/src/ui/settings/screen_layout.rs
 msgid "Move and resize every part of Zrzur, put parts beside each other, add widgets such as a clock, a picture or shortcuts."
 msgstr "Mueve y cambia el tamaño de cada parte de Zrzur, pon partes una al lado de otra y añade widgets como un reloj, una imagen o accesos directos."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "From anywhere, in a game too. You hear it switch."
+msgstr "Desde cualquier lugar, también en un juego. Un sonido lo confirma."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Goes off again after, unless you turned it on yourself."
+msgstr "Después se desactiva, salvo que lo hayas activado tú."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hide what is private from viewers"
+msgstr "Ocultar lo privado a los espectadores"
+
+#: apps/desktop/src/voice.rs
+msgid "Incoming call"
+msgstr "Llamada entrante"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Mentions, saved messages and reminders"
+msgstr "Menciones, mensajes guardados y recordatorios"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Messages, groups, calls, and every list that shows them."
+msgstr "Mensajes, grupos, llamadas y todas las listas que los muestran."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No notifications on the screen"
+msgstr "Sin notificaciones en la pantalla"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No private pages"
+msgstr "Sin páginas privadas"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Nothing of Zrzur"
+msgstr "Nada de Zrzur"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "OBS, Streamlabs, XSplit, vMix, PRISM or TikTok LIVE Studio. It takes up to five seconds to notice."
+msgstr "OBS, Streamlabs, XSplit, vMix, PRISM o TikTok LIVE Studio. Tarda hasta cinco segundos en detectarlo."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Off: they appear, and private ones do not say who wrote or what."
+msgstr "Desactivado: aparecen, pero las privadas no dicen quién escribió ni qué."
+
+#: apps/desktop/src/ui/tabs/mod.rs
+msgid "Private conversation"
+msgstr "Conversación privada"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Private conversations and friends"
+msgstr "Conversaciones privadas y amigos"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Settings and account"
+msgstr "Ajustes y cuenta"
+
+#: apps/desktop/src/ui/frame.rs
+msgid "Streamer mode: viewers do not see what is private"
+msgstr "Modo streamer: los espectadores no ven lo privado"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "This window cannot be hidden here: viewers see its pages. Press to turn streamer mode off."
+msgstr "Esta ventana no se puede ocultar aquí: los espectadores ven sus páginas. Pulsa para desactivar el modo streamer."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Turns on by itself"
+msgstr "Se activa solo"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Viewers do not see this window. Press to turn streamer mode off."
+msgstr "Los espectadores no ven esta ventana. Pulsa para desactivar el modo streamer."
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Viewers see this page. Private pages stay hidden. Press to turn streamer mode off."
+msgstr "Los espectadores ven esta página. Las páginas privadas siguen ocultas. Pulsa para desactivar el modo streamer."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Viewers would see them, so there are none meanwhile."
+msgstr "Los espectadores las verían, así que mientras tanto no hay ninguna."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "What counts as private"
+msgstr "Qué se considera privado"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "What viewers see"
+msgstr "Lo que ven los espectadores"
+
+#: apps/desktop/src/ui/settings/account.rs
+msgid "What viewers see, and when it turns on"
+msgstr "Qué ven los espectadores y cuándo se activa"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While a streaming program is open"
+msgstr "Mientras haya un programa de directos abierto"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While sharing your screen"
+msgstr "Mientras compartes tu pantalla"
+
+#: apps/desktop/src/voice.rs
+msgid "You are sharing Zrzur itself: while it is hidden, viewers get an empty picture."
+msgstr "Estás compartiendo el propio Zrzur: mientras esté oculto, los espectadores ven una imagen vacía."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Your email, devices, invites, payments and notes about people."
+msgstr "Tu correo, dispositivos, invitaciones, pagos y notas sobre personas."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Zrzur is never in the picture. What is behind it shows."
+msgstr "Zrzur nunca aparece en la imagen. Se ve lo que hay detrás."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "For streams, recordings and screen shares. On your own screen nothing changes. A capture card or a camera in front of the screen still sees everything."
+msgstr "Para directos, grabaciones y pantallas compartidas. En tu propia pantalla no cambia nada. Una capturadora o una cámara frente a la pantalla sigue viéndolo todo."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hidden beside a server too, as long as they show who wrote to you."
+msgstr "Se ocultan también junto a un servidor, mientras muestren quién te escribió."
+
+#: apps/desktop/src/ui/stream_privacy.rs
+msgid "Something private is open"
+msgstr "Hay algo privado abierto"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). So names and your email are covered on your screen too, and viewers see the pages you open."
+msgstr "Este sistema no puede ocultar ventanas de una captura (Windows 10 versión 2004 o posterior sí). Por eso los nombres y tu correo también se cubren en tu pantalla, y los espectadores ven las páginas que abres."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Unread people in the server bar, and tabs"
+msgstr "Personas sin leer en la barra de servidores, y pestañas"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While something private is open, viewers see a plain card in its place."
+msgstr "Mientras haya algo privado abierto, los espectadores ven una tarjeta sencilla en su lugar."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While they are on the screen."
+msgstr "Mientras estén en la pantalla."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Choose"
+msgstr "Elegir"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "None chosen"
+msgstr "Ninguno elegido"
+

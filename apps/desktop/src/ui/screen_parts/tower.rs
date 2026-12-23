@@ -228,9 +228,11 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
             v0::Channel::Group { name, icon, .. } => (name.clone(), icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f)), false),
             _ => continue,
         };
+        let masked = crate::ui::stream_privacy::masked();
+        let name = if masked { t("Private conversation").into_owned() } else { name };
         let mentions = s.store.mention_count(&id);
         let st = state.clone();
-        let pic = if person { crate::ui::frame::round_icon(url, &name, 48.) } else { crate::ui::frame::server_icon(url, &name, 48.) };
+        let pic = if masked { crate::ui::rail::private_picture() } else if person { crate::ui::frame::round_icon(url, &name, 48.) } else { crate::ui::frame::server_icon(url, &name, 48.) };
         row = row.child(
             div()
                 .id(SharedString::from(format!("tall-dm:{id}")))

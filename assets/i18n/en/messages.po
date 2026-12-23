@@ -53247,3 +53247,152 @@ msgstr "Arrange it yourself"
 #: apps/desktop/src/ui/settings/screen_layout.rs
 msgid "Move and resize every part of Zrzur, put parts beside each other, add widgets such as a clock, a picture or shortcuts."
 msgstr "Move and resize every part of Zrzur, put parts beside each other, add widgets such as a clock, a picture or shortcuts."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "From anywhere, in a game too. You hear it switch."
+msgstr "From anywhere, in a game too. You hear it switch."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Goes off again after, unless you turned it on yourself."
+msgstr "Goes off again after, unless you turned it on yourself."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hide what is private from viewers"
+msgstr "Hide what is private from viewers"
+
+#: apps/desktop/src/voice.rs
+msgid "Incoming call"
+msgstr "Incoming call"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Mentions, saved messages and reminders"
+msgstr "Mentions, saved messages and reminders"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Messages, groups, calls, and every list that shows them."
+msgstr "Messages, groups, calls, and every list that shows them."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No notifications on the screen"
+msgstr "No notifications on the screen"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No private pages"
+msgstr "No private pages"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Nothing of Zrzur"
+msgstr "Nothing of Zrzur"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "OBS, Streamlabs, XSplit, vMix, PRISM or TikTok LIVE Studio. It takes up to five seconds to notice."
+msgstr "OBS, Streamlabs, XSplit, vMix, PRISM or TikTok LIVE Studio. It takes up to five seconds to notice."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Off: they appear, and private ones do not say who wrote or what."
+msgstr "Off: they appear, and private ones do not say who wrote or what."
+
+#: apps/desktop/src/ui/tabs/mod.rs
+msgid "Private conversation"
+msgstr "Private conversation"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Private conversations and friends"
+msgstr "Private conversations and friends"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Settings and account"
+msgstr "Settings and account"
+
+#: apps/desktop/src/ui/frame.rs
+msgid "Streamer mode: viewers do not see what is private"
+msgstr "Streamer mode: viewers do not see what is private"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "This window cannot be hidden here: viewers see its pages. Press to turn streamer mode off."
+msgstr "This window cannot be hidden here: viewers see its pages. Press to turn streamer mode off."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Turns on by itself"
+msgstr "Turns on by itself"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Viewers do not see this window. Press to turn streamer mode off."
+msgstr "Viewers do not see this window. Press to turn streamer mode off."
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Viewers see this page. Private pages stay hidden. Press to turn streamer mode off."
+msgstr "Viewers see this page. Private pages stay hidden. Press to turn streamer mode off."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Viewers would see them, so there are none meanwhile."
+msgstr "Viewers would see them, so there are none meanwhile."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "What counts as private"
+msgstr "What counts as private"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "What viewers see"
+msgstr "What viewers see"
+
+#: apps/desktop/src/ui/settings/account.rs
+msgid "What viewers see, and when it turns on"
+msgstr "What viewers see, and when it turns on"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While a streaming program is open"
+msgstr "While a streaming program is open"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While sharing your screen"
+msgstr "While sharing your screen"
+
+#: apps/desktop/src/voice.rs
+msgid "You are sharing Zrzur itself: while it is hidden, viewers get an empty picture."
+msgstr "You are sharing Zrzur itself: while it is hidden, viewers get an empty picture."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Your email, devices, invites, payments and notes about people."
+msgstr "Your email, devices, invites, payments and notes about people."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Zrzur is never in the picture. What is behind it shows."
+msgstr "Zrzur is never in the picture. What is behind it shows."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "For streams, recordings and screen shares. On your own screen nothing changes. A capture card or a camera in front of the screen still sees everything."
+msgstr "For streams, recordings and screen shares. On your own screen nothing changes. A capture card or a camera in front of the screen still sees everything."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hidden beside a server too, as long as they show who wrote to you."
+msgstr "Hidden beside a server too, as long as they show who wrote to you."
+
+#: apps/desktop/src/ui/stream_privacy.rs
+msgid "Something private is open"
+msgstr "Something private is open"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). So names and your email are covered on your screen too, and viewers see the pages you open."
+msgstr "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). So names and your email are covered on your screen too, and viewers see the pages you open."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Unread people in the server bar, and tabs"
+msgstr "Unread people in the server bar, and tabs"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While something private is open, viewers see a plain card in its place."
+msgstr "While something private is open, viewers see a plain card in its place."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While they are on the screen."
+msgstr "While they are on the screen."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Choose"
+msgstr "Choose"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "None chosen"
+msgstr "None chosen"
+

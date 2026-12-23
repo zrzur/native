@@ -53410,3 +53410,152 @@ msgstr "رتّبه بنفسك"
 #: apps/desktop/src/ui/settings/screen_layout.rs
 msgid "Move and resize every part of Zrzur, put parts beside each other, add widgets such as a clock, a picture or shortcuts."
 msgstr "انقل كل جزء من زرزور وغيّر حجمه، وضع الأجزاء جنبًا إلى جنب، وأضف ودجات مثل ساعة أو صورة أو اختصارات."
+
+#: apps/desktop/src/ui/settings/voice_switch_rows.rs
+msgid "From anywhere, in a game too. You hear it switch."
+msgstr "من أي مكان، وداخل الألعاب أيضًا. تسمع صوتًا عند التبديل."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Goes off again after, unless you turned it on yourself."
+msgstr "ينطفئ بعدها من تلقاء نفسه، إلا إذا شغّلته بنفسك."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hide what is private from viewers"
+msgstr "إخفاء الأمور الخاصة عن المشاهدين"
+
+#: apps/desktop/src/voice.rs
+msgid "Incoming call"
+msgstr "مكالمة واردة"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Mentions, saved messages and reminders"
+msgstr "الإشارات والرسائل المحفوظة والتذكيرات"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Messages, groups, calls, and every list that shows them."
+msgstr "الرسائل والمجموعات والمكالمات، وكل قائمة تعرضها."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No notifications on the screen"
+msgstr "بلا إشعارات على الشاشة"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No private pages"
+msgstr "بلا صفحات خاصة"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Nothing of Zrzur"
+msgstr "لا شيء من زرزور"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "OBS, Streamlabs, XSplit, vMix, PRISM or TikTok LIVE Studio. It takes up to five seconds to notice."
+msgstr "OBS أو Streamlabs أو XSplit أو vMix أو PRISM أو TikTok LIVE Studio. قد يستغرق اكتشافه حتى خمس ثوانٍ."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Off: they appear, and private ones do not say who wrote or what."
+msgstr "عند الإيقاف تظهر الإشعارات، لكن الخاصة منها لا تذكر من كتب ولا ماذا كتب."
+
+#: apps/desktop/src/ui/tabs/mod.rs
+msgid "Private conversation"
+msgstr "محادثة خاصة"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Private conversations and friends"
+msgstr "المحادثات الخاصة والأصدقاء"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Settings and account"
+msgstr "الإعدادات والحساب"
+
+#: apps/desktop/src/ui/frame.rs
+msgid "Streamer mode: viewers do not see what is private"
+msgstr "وضع البث: لا يرى المشاهدون ما هو خاص"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "This window cannot be hidden here: viewers see its pages. Press to turn streamer mode off."
+msgstr "لا يمكن إخفاء هذه النافذة هنا: يرى المشاهدون صفحاتها. اضغط لإيقاف وضع البث."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Turns on by itself"
+msgstr "يعمل من تلقاء نفسه"
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Viewers do not see this window. Press to turn streamer mode off."
+msgstr "لا يرى المشاهدون هذه النافذة. اضغط لإيقاف وضع البث."
+
+#: apps/desktop/src/ui/voice/streamer.rs
+msgid "Viewers see this page. Private pages stay hidden. Press to turn streamer mode off."
+msgstr "يرى المشاهدون هذه الصفحة. تبقى الصفحات الخاصة مخفية. اضغط لإيقاف وضع البث."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Viewers would see them, so there are none meanwhile."
+msgstr "سيراها المشاهدون، لذلك لا تظهر أي إشعارات في هذه الأثناء."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "What counts as private"
+msgstr "ما الذي يُعدّ خاصًا"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "What viewers see"
+msgstr "ما يراه المشاهدون"
+
+#: apps/desktop/src/ui/settings/account.rs
+msgid "What viewers see, and when it turns on"
+msgstr "ما يراه المشاهدون، ومتى يعمل"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While a streaming program is open"
+msgstr "عندما يكون برنامج بث مفتوحًا"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While sharing your screen"
+msgstr "أثناء مشاركة شاشتك"
+
+#: apps/desktop/src/voice.rs
+msgid "You are sharing Zrzur itself: while it is hidden, viewers get an empty picture."
+msgstr "أنت تشارك نافذة زرزور نفسها: ما دامت مخفية، يرى المشاهدون صورة فارغة."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Your email, devices, invites, payments and notes about people."
+msgstr "بريدك الإلكتروني وأجهزتك ودعواتك ومدفوعاتك وملاحظاتك عن الأشخاص."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Zrzur is never in the picture. What is behind it shows."
+msgstr "لا يظهر زرزور في الصورة أبدًا، ويظهر ما خلفه."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "For streams, recordings and screen shares. On your own screen nothing changes. A capture card or a camera in front of the screen still sees everything."
+msgstr "للبثوث والتسجيلات ومشاركة الشاشة. على شاشتك أنت لا يتغيّر شيء. أما بطاقة الالتقاط أو الكاميرا الموجّهة إلى الشاشة فترى كل شيء."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hidden beside a server too, as long as they show who wrote to you."
+msgstr "تُخفى بجانب السيرفرات أيضًا، ما دامت تُظهر من راسلك."
+
+#: apps/desktop/src/ui/stream_privacy.rs
+msgid "Something private is open"
+msgstr "شيء خاص مفتوح"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). So names and your email are covered on your screen too, and viewers see the pages you open."
+msgstr "لا يستطيع هذا النظام إخفاء النوافذ عن الالتقاط (يستطيع ذلك Windows 10 إصدار 2004 أو أحدث). لذلك تُغطّى الأسماء وبريدك الإلكتروني على شاشتك أيضًا، ويرى المشاهدون الصفحات التي تفتحها."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Unread people in the server bar, and tabs"
+msgstr "الأشخاص ذوو الرسائل غير المقروءة في شريط السيرفرات، والتبويبات"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While something private is open, viewers see a plain card in its place."
+msgstr "ما دام شيء خاص مفتوحًا، يرى المشاهدون بطاقة بسيطة مكانه."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While they are on the screen."
+msgstr "ما دامت ظاهرة على الشاشة."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Choose"
+msgstr "اختر"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "None chosen"
+msgstr "لم تختر أيًّا منها"
+

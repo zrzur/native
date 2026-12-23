@@ -526,9 +526,7 @@ impl Render for Shell {
             })
             .children(super::pages::support::notice_offer(cx).map(|n| {
                 div().absolute().bottom(px(16.)).left_0().right_0().flex().justify_center().child(n)
-            }))
-            // streamer-mode pill (web StreamerIndicator)
-            .children(crate::ui::voice::streamer::render(cx));
+            }));
         // (lane detailA) the line between the rail and the page stays when
         // the channel list is folded away or a full page has none: one
         // straight 1 px divider down the whole height, at every width

@@ -25,6 +25,8 @@ struct Shown {
     mute: String,
     deafen: String,
     exit: String,
+    /// streamer mode is on: said in the tooltip
+    streaming: Option<String>,
 }
 
 static SHOWN: Mutex<Option<Shown>> = Mutex::new(None);
@@ -82,7 +84,16 @@ fn labels(unread: usize) -> Shown {
         mute: t("Mute").into_owned(),
         deafen: t("Deafen").into_owned(),
         exit: t("Exit").into_owned(),
+        streaming: crate::ui::voice::streamer::on().then(|| t("Streamer mode").into_owned()),
     }
+}
+
+/// Streamer mode went on or off: the tooltip says so
+pub fn refresh() {
+    if let Some(s) = SHOWN.lock().unwrap().as_mut() {
+        *s = labels(s.unread);
+    }
+    imp::refresh();
 }
 
 /// (lane xplat) Where the tray exists: Windows (`Shell_NotifyIconW`) and
@@ -363,6 +374,7 @@ mod imp {
             data.hIcon = (if shown.unread > 0 && dot != 0 { dot } else { plain }) as HICON;
             // the count reads left to right in every language
             let tip = if shown.unread > 0 { format!("Zrzur (\u{2066}{}\u{2069})", shown.unread) } else { "Zrzur".to_owned() };
+            let tip = shown.streaming.iter().fold(tip, |tip, s| format!("{tip}\n{s}"));
             for (i, c) in tip.encode_utf16().take(data.szTip.len() - 1).enumerate() {
                 data.szTip[i] = c;
             }

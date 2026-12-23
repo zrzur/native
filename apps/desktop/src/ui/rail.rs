@@ -193,6 +193,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
             v0::Channel::Group { name, icon, .. } => (name.clone(), icon.as_ref().and_then(|f| file_url(s, f)), false),
             _ => continue,
         };
+        // streamer mode where windows cannot be hidden: that there is one, not whose
+        let masked = super::stream_privacy::masked();
+        let name = if masked { t("Private conversation").into_owned() } else { name };
         let mentions = s.store.mention_count(&id);
         let key = id.clone();
         let st = state.clone();
@@ -205,7 +208,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                 // a person stays round, as every avatar; a group takes the
                 // rail's rounded square
                 .child(with_badge(
-                    if person { super::frame::round_icon(url, &name, 48.) } else { super::frame::server_icon(url, &name, 48.) },
+                    if masked { private_picture() } else if person { super::frame::round_icon(url, &name, 48.) } else { super::frame::server_icon(url, &name, 48.) },
                     &key,
                     mentions,
                     true,
@@ -601,6 +604,11 @@ fn entry(id: impl Into<gpui::ElementId>, bar: Bar, rtl: bool) -> gpui::Stateful<
             9.,
             rtl,
         ))
+}
+
+/// A conversation whose person viewers may not see: the sign only
+pub(crate) fn private_picture() -> AnyElement {
+    div().size(px(48.)).flex().items_center().justify_center().child(super::voice::icon("eye-slash", 24., tok::icon_neutral())).into_any_element()
 }
 
 /// The mention count (or the unread dot) on the top-end corner of a 48 px

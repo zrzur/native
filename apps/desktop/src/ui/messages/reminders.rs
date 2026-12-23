@@ -46,15 +46,22 @@ pub fn on_gateway(e: &EventV1, state: &Entity<AppState>, cx: &mut App) {
         let body = plain.as_deref().map(|p| cut(p, 200)).unwrap_or_else(|| text.clone());
         (text, body, message.map(|m| (m.channel.clone(), m.id.clone())))
     };
+    // streamer mode: the window with the reminder is hidden from viewers; the
+    // system's own notification cannot be, so it does not say what for
+    use crate::ui::stream_privacy::{Notice, masked, notice_own, reminder_shown};
+    let quiet = notice_own();
+    let body = if quiet == Notice::Full { body } else { String::new() };
+    let text = if masked() { t("Reminder").into_owned() } else { text };
     let label = if target.is_some() { t("Open message") } else { t("Show reminders") }.into_owned();
     let st = state.clone();
     let go = move |window: &mut gpui::Window, cx: &mut App| match &target {
         Some((channel, message)) => crate::ui::jump::jump_to(&st, channel, message, cx),
         None => crate::ui::inbox::open(window, cx, &st, crate::ui::inbox::View::Reminders),
     };
-    Snackbars::show(SnackbarItem::new(text).closeable().action(label, go), cx);
+    let shown = Snackbars::show(SnackbarItem::new(text).closeable().action(label, go), cx);
+    reminder_shown(shown);
     // `document.hidden`: no window of the app in front
-    if cx.active_window().is_none() && crate::notify::enabled() {
+    if cx.active_window().is_none() && crate::notify::enabled() && quiet != Notice::None {
         crate::notify::show(t("Reminder").into_owned(), body);
     }
 }

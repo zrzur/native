@@ -39,7 +39,7 @@ pub struct EncryptionPage {
     shown_words: Option<Zeroizing<String>>,
     /// The window this page kept out of screen capture (security L2), to
     /// let it back in when the page goes
-    hidden_hwnd: isize,
+    held: Option<gpui::WindowId>,
     _subs: Vec<Subscription>,
 }
 
@@ -91,7 +91,7 @@ impl EncryptionPage {
             error: None,
             passkeys: Vec::new(),
             shown_words: None,
-            hidden_hwnd: 0,
+            held: None,
             _subs: Vec::new(),
         };
         if let Some(e2ee) = crate::e2ee::e2ee(cx) {
@@ -394,9 +394,9 @@ impl Render for EncryptionPage {
         // (security L2) while recovery words are on screen the window stays
         // out of screen shares and recordings
         let words_on_screen = self.step == Step::Words || self.shown_words.is_some();
-        if words_on_screen != (self.hidden_hwnd != 0) {
-            crate::overlay::win::exclude_from_capture(window, words_on_screen);
-            self.hidden_hwnd = if words_on_screen { crate::overlay::win::hwnd_of(window) } else { 0 };
+        if words_on_screen != self.held.is_some() {
+            crate::ui::stream_privacy::hold(words_on_screen, window);
+            self.held = words_on_screen.then(|| window.window_handle().window_id());
         }
         let p = colors(cx);
         let status = crate::e2ee::status(cx);
@@ -550,8 +550,8 @@ impl Drop for EncryptionPage {
     /// The page went (settings closed) while words showed: the window
     /// comes back into screen capture
     fn drop(&mut self) {
-        if self.hidden_hwnd != 0 {
-            crate::overlay::win::capture_hwnd(self.hidden_hwnd, true);
+        if let Some(window) = self.held {
+            crate::ui::stream_privacy::release(window);
         }
     }
 }

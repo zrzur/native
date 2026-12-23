@@ -1023,7 +1023,8 @@ impl PlusCheckout {
 }
 
 impl Render for PlusCheckout {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let plans = plans(cx);
         let currency = plans.as_ref().map(|p| p.currency.clone()).unwrap_or_default();
@@ -1307,7 +1308,8 @@ impl CheckoutStatus {
 }
 
 impl Render for CheckoutStatus {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         use v0::OrderStatus as S;
         let p = colors(cx);
         let status = self.status();
@@ -1527,6 +1529,7 @@ impl GiftPlus {
 
 impl Render for GiftPlus {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
         let p = colors(cx);
         let plans = plans(cx);
         let currency = plans.as_ref().map(|p| p.currency.clone()).unwrap_or_default();
@@ -1843,6 +1846,7 @@ impl GiftLinkBuy {
 
 impl Render for GiftLinkBuy {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let plans = plans(cx);
         let currency = plans.as_ref().map(|p| p.currency.clone()).unwrap_or_default();
@@ -2070,6 +2074,7 @@ pub struct GiftRedeem {
 
 impl Render for GiftRedeem {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         // (lane giftupd) the dialog's own layout: X only, Redeem in the
         // footer, redeemed in place
         let _ = window;
@@ -2161,6 +2166,7 @@ impl MoveSupercharge {
 
 impl Render for MoveSupercharge {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
         let p = colors(cx);
         let q = self.filter.read(cx).value().trim().to_lowercase();
         let mut servers: Vec<(String, String, Option<String>, u32)> = {

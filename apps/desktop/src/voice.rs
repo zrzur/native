@@ -1171,7 +1171,11 @@ pub fn start_share_with(kind: screen::Kind, id: Option<u64>, limit: screen::Limi
         }
         vs.share_busy = true;
         // (lane toggles) `followScreenShare(true)`: streamer mode on while sharing, if chosen
-        follow_screen_share(true, cx);
+        let own = kind == screen::Kind::Window && id.is_some_and(crate::ui::stream_privacy::own_window);
+        crate::ui::stream_privacy::sharing(true, cx);
+        if own && crate::ui::voice::streamer::on() {
+            crate::ui::kit::snackbar::notify(zrzur_i18n::t("You are sharing Zrzur itself: while it is hidden, viewers get an empty picture.").into_owned(), cx);
+        }
         let room = call.room();
         let videos = call.videos();
         let me = vs.session.me.clone().unwrap_or_default();
@@ -1199,10 +1203,10 @@ pub fn start_share_with(kind: screen::Kind, id: Option<u64>, limit: screen::Limi
                     }
                     Ok(Ok(share)) => {
                         drop(share);
-                        follow_screen_share(false, cx);
+                        crate::ui::stream_privacy::sharing(false, cx);
                     }
                     Ok(Err(e)) | Err(e) => {
-                        follow_screen_share(false, cx);
+                        crate::ui::stream_privacy::sharing(false, cx);
                         log::warn!("screen share: {e:#}");
                         // (fixU) shown in the person's language (`error_text`)
                         vs.session.error = Some("ScreenShareFailed".to_owned());
@@ -1277,20 +1281,6 @@ pub fn toggle_camera(cx: &mut App) {
     });
 }
 
-/// (lane toggles) `streamerShare.ts` `followScreenShare`: the settings store
-/// turns streamer mode on for a share (when "Turn on while sharing your
-/// screen" is on) and off at its end (only if the share turned it on).
-fn follow_screen_share(sharing: bool, cx: &mut App) {
-    let changed = crate::logic::stores().lock().update("settings", |s| {
-        let before = s.settings.streamer_mode();
-        s.settings.follow_screen_share(sharing);
-        before != s.settings.streamer_mode()
-    });
-    if changed {
-        cx.refresh_windows();
-    }
-}
-
 /// Stop sharing your screen
 pub fn stop_share(cx: &mut App) {
     let v = entity(cx);
@@ -1329,7 +1319,7 @@ impl VoiceState {
     fn end_share(&mut self, cx: &mut Context<Self>) {
         let Some(share) = self.share.take() else { return };
         // (lane toggles) `followScreenShare(false)`: off again if the share turned it on
-        follow_screen_share(false, cx);
+        crate::ui::stream_privacy::sharing(false, cx);
         let audio = self.share_audio.take();
         if let Some(call) = self.session.voice.call() {
             let room = call.room();
@@ -1546,7 +1536,8 @@ fn ring_attention(state: &Entity<AppState>, channel: &str, initiator: &str, cx: 
         return;
     }
     let caller = crate::ui::people::name_in(&s.store, initiator, None);
-    let streamer = crate::logic::stores().lock().settings.streamer_mode();
+    use crate::ui::stream_privacy::Notice;
+    let notice = crate::ui::stream_privacy::notice(&s.store, channel);
     let (title, body, picture) = match s.store.channels.get(channel) {
         Some(v0::Channel::Group { name, icon, .. }) => (
             name.clone(),
@@ -1556,7 +1547,11 @@ fn ring_attention(state: &Entity<AppState>, channel: &str, initiator: &str, cx: 
         Some(_) => (caller, zrzur_i18n::t("is calling you").into_owned(), crate::ui::avatar::user_avatar(s, initiator, None)),
         None => return,
     };
-    crate::parity::toast::show_call(channel, title, body, if streamer { None } else { picture });
+    match notice {
+        Notice::Full => crate::parity::toast::show_call(channel, title, body, picture),
+        Notice::Bare => crate::parity::toast::show_call(channel, zrzur_i18n::t("Incoming call").into_owned(), String::new(), None),
+        Notice::None => {}
+    }
     crate::parity::taskbar::flash();
     v.update(cx, |vs, _| vs.ringer_flash = true);
 }

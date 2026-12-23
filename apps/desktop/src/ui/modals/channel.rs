@@ -1072,6 +1072,7 @@ impl CreateGroup {
 
 impl Render for CreateGroup {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
         let count = self.users(cx).len();
         let picked = self.picked.len();
         let weak = cx.weak_entity();

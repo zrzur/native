@@ -486,6 +486,7 @@ fn calendar_time(ms: i64) -> String {
 
 impl Render for Inbox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Inbox, window);
         let p = super::colors(cx);
         let room = f32::from(window.viewport_size().height) - 80.;
         let view = cx.entity();

@@ -679,7 +679,6 @@ impl Render for VoiceModeView {
             .when(!alone && self.page != Page::Call, |d| {
                 d.child(div().flex_none().w_full().p(px(super::dock::GAP)).child(super::dock::render(&self.state, cx)))
             })
-            .children(super::voice::streamer::render(cx))
             .children(ringing)
             .into_any_element()
     }

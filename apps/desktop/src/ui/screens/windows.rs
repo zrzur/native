@@ -246,6 +246,8 @@ impl gpui::Render for Frame {
         use gpui::{ParentElement as _, Styled as _};
         let p = crate::ui::colors(cx);
         let path = self.view.read(cx).path().to_owned();
+        // streamer mode: this window for itself (ui/stream_privacy.rs)
+        crate::ui::stream_privacy::begin(crate::ui::stream_privacy::place(&path).as_slice(), window);
         let centre = crate::ui::frame::place_centre(self.view.read(cx).state().read(cx), &path);
         gpui::div()
             .size_full()

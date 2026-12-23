@@ -270,6 +270,10 @@ pub fn title_bar(state: Option<&AppState>, whole: Option<&gpui::Entity<AppState>
     let strip = state.filter(|_| !crate::ui::screens::phone()).and_then(|_| crate::ui::tabs::strip::render(window, cx));
     let small = super::voice_mode::on();
     let voice = state.filter(|_| !small && window.viewport_size().width > px(600.)).and(whole).map(|whole| voice_button(whole.clone(), strip.is_none()));
+    // streamer mode's sign and switch, in Zrzur Voice's small window too
+    let voice = state.map(|_| {
+        crate::ui::kit::hrow().flex_none().when(voice.is_none(), |d| d.px(px(6.))).child(super::voice::streamer::button(window)).children(voice).into_any_element()
+    });
     bar(centre, strip, true, voice, !small, bg, window, cx)
 }
 
@@ -306,7 +310,10 @@ fn voice_button(state: gpui::Entity<AppState>, named: bool) -> AnyElement {
 pub fn window_bar(centre: AnyElement, window: &Window, cx: &App) -> Option<AnyElement> {
     crate::desktop::started()
         .custom_frame
-        .then(|| bar(centre, None, false, None, true, tok::bg_frame(), window, cx).into_any_element())
+        .then(|| {
+            let sign = super::voice::streamer::on().then(|| crate::ui::kit::hrow().flex_none().px(px(6.)).child(super::voice::streamer::button(window)).into_any_element());
+            bar(centre, None, false, sign, true, tok::bg_frame(), window, cx).into_any_element()
+        })
 }
 
 /// `WindowOptions` for such a window: drawn by us like the main window
