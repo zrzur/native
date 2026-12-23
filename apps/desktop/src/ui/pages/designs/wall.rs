@@ -349,7 +349,8 @@ impl Page {
             .pb(px(kind_pad.1))
             .when(kind != "effect", |d| d.px(px(12.)))
             .when(!wear.is_null(), |d| d.cursor_pointer())
-            .tooltip(crate::ui::kit::tooltip::tooltip(crate::ui::tf("Try on {0}", &[crate::ui::arg(name.clone())])))
+            // no tooltip: it covered the very design that starts to play, and
+            // the caption and the panel beside the wall say the same
             .on_hover(move |on: &bool, _, cx| {
                 let _ = hover_me.update(cx, |v, cx| if *on { v.rest_on(index, hover_wear.clone(), cx) } else { v.rest_off(index, cx) });
             })

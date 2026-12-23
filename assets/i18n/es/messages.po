@@ -48797,11 +48797,11 @@ msgstr "Reabrir pestaña cerrada"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "{0} Wings, {length}"
-msgstr "{0} alas, {length}"
+msgstr "{0} Plumas, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "1 Wing, {length}"
-msgstr "1 ala, {length}"
+msgstr "1 Pluma, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "Zrzur Feather, {length}"
@@ -48825,7 +48825,7 @@ msgstr "Comprar por {0}"
 
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
 msgid "Feather or Wings, paid once, given by a link. Whoever opens it first redeems it."
-msgstr "Feather o alas, pagados una vez y regalados con un enlace. Quien lo abra primero lo canjea."
+msgstr "Plus o Plumas, pagados una vez y regalados con un enlace. Quien lo abra primero lo canjea."
 
 #: components/modal/modals/GiftLink.tsx
 msgid "Fewer"

@@ -48797,11 +48797,11 @@ msgstr "重新打开关闭的标签页"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "{0} Wings, {length}"
-msgstr "{0} 个翅膀，{length}"
+msgstr "{0} 个羽毛，{length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "1 Wing, {length}"
-msgstr "1 个翅膀，{length}"
+msgstr "1 个羽毛，{length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "Zrzur Feather, {length}"
@@ -48825,7 +48825,7 @@ msgstr "以 {0} 购买"
 
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
 msgid "Feather or Wings, paid once, given by a link. Whoever opens it first redeems it."
-msgstr "Feather 或翅膀，一次付款，通过链接赠送。最先打开的人即可兑换。"
+msgstr "Plus 或羽毛，一次付款，通过链接赠送。最先打开的人即可兑换。"
 
 #: components/modal/modals/GiftLink.tsx
 msgid "Fewer"

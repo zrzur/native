@@ -85,7 +85,8 @@ pub fn strip(state: &Entity<AppState>, page: &Value, playing: Option<&str>, set_
                 .cursor_pointer()
                 .hover(|d| d.border_color(tok::border_strong()))
                 .active(|d| d.bg(tok::nav_selected()))
-                .tooltip(crate::ui::kit::tooltip::tooltip(name.clone()))
+                // only for a name cut short: it lies over the design playing
+                .when(name.chars().count() > 14, |d| d.tooltip(crate::ui::kit::tooltip::tooltip(name.clone())))
                 .on_hover(move |on: &bool, _, cx| enter(on.then(|| leave.clone()), cx))
                 .on_click(move |_, _, cx| go.update(cx, |s, cx| s.navigate(Route::Designs { path: vec!["decorations".into()] }, cx)))
                 // `Preview` size 48: the art 1.5x the avatar, room kept for all of it

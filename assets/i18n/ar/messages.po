@@ -22509,7 +22509,7 @@ msgstr "يحتاج أولًا إلى قناة للقواعد."
 #: src/interface/perks/LevelLock.tsx
 #: src/interface/tournaments/parts.tsx
 msgid "Needs a server at level {0}. Open Wings"
-msgstr "يتطلب سيرفرًا في المستوى {0}. افتح الأجنحة"
+msgstr "يتطلب سيرفرًا في المستوى {0}. افتح الريش"
 
 #: src/interface/developers/docs/Directives.tsx
 msgid "Needs a user session."
@@ -39176,7 +39176,7 @@ msgstr "يتطلب هذا اشتراك القائد في ريشة."
 #. placeholder {0}: app.level ?? 3
 #: components/i18n/errors.tsx
 msgid "This needs Wings Level {0} on this server."
-msgstr "يتطلب هذا مستوى الأجنحة {0} في هذا السيرفر."
+msgstr "يتطلب هذا مستوى الريش {0} في هذا السيرفر."
 
 #: components/i18n/errors.tsx
 msgid "This needs Wings level {level}."
@@ -50639,11 +50639,11 @@ msgstr "إعادة فتح علامة التبويب المغلقة"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "{0} Wings, {length}"
-msgstr "{0} أجنحة، {length}"
+msgstr "الريش: {0}، {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "1 Wing, {length}"
-msgstr "جناح واحد، {length}"
+msgstr "ريشة واحدة، {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "Zrzur Feather, {length}"
@@ -50667,7 +50667,7 @@ msgstr "شراء مقابل {0}"
 
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
 msgid "Feather or Wings, paid once, given by a link. Whoever opens it first redeems it."
-msgstr "ريشة أو أجنحة، تُدفع مرة واحدة وتُهدى برابط. أول من يفتحه يستلمه."
+msgstr "بلس أو ريش، يُدفع مرة واحدة ويُهدى برابط. أول من يفتحه يستلمه."
 
 #: components/modal/modals/GiftLink.tsx
 msgid "Fewer"

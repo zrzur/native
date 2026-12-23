@@ -22450,7 +22450,7 @@ msgstr "Needs a rules channel first."
 #: src/interface/perks/LevelLock.tsx
 #: src/interface/tournaments/parts.tsx
 msgid "Needs a server at level {0}. Open Wings"
-msgstr "Needs a server at level {0}. Open Wings"
+msgstr "Needs a server at level {0}. Open Feathers"
 
 #: src/interface/developers/docs/Directives.tsx
 msgid "Needs a user session."
@@ -39020,7 +39020,7 @@ msgstr "This needs a higher Feather level."
 
 #: components/i18n/errors.tsx
 msgid "This needs a server at level {level}. Supercharge the server with Wings to unlock it."
-msgstr "This needs a server at level {level}. Supercharge the server with Wings to unlock it."
+msgstr "This needs a server at level {level}. Supercharge the server with Feathers to unlock it."
 
 #: components/app/interface/settings/server/tickets/perks.tsx
 msgid "This needs a server at Level 3."
@@ -39033,7 +39033,7 @@ msgstr "This needs the captain's Feather."
 #. placeholder {0}: app.level ?? 3
 #: components/i18n/errors.tsx
 msgid "This needs Wings Level {0} on this server."
-msgstr "This needs Wings Level {0} on this server."
+msgstr "This needs Feathers Level {0} on this server."
 
 #: components/i18n/errors.tsx
 msgid "This needs Wings level {level}."
@@ -47278,7 +47278,7 @@ msgstr "Events you answer, tournaments you join and anything you add yourself sh
 
 #: components/modal/modals/SuperchargeServer.tsx
 msgid "Give your Wing"
-msgstr "Give your Wing"
+msgstr "Give your Feather"
 
 #: components/modal/modals/ResetBotToken.tsx
 msgid "Hidden token"
@@ -47314,11 +47314,11 @@ msgstr "Subscriptions couldn't be loaded."
 
 #: components/modal/modals/billingErrors.ts
 msgid "Teams are off at the moment, so Wings can't go to a team."
-msgstr "Teams are off at the moment, so Wings can't go to a team."
+msgstr "Teams are off at the moment, so Feathers can't go to a team."
 
 #: components/modal/modals/billingErrors.ts
 msgid "That's more Wings than one purchase can hold."
-msgstr "That's more Wings than one purchase can hold."
+msgstr "That's more Feathers than one purchase can hold."
 
 #: components/modal/modals/billingErrors.ts
 msgid "The gift note is too long. Keep it under 200 characters."
@@ -47338,23 +47338,23 @@ msgstr "This bot has to be public and listed on Discover first."
 
 #: components/modal/modals/billingErrors.ts
 msgid "This server needs a higher Wings level for this."
-msgstr "This server needs a higher Wings level for this."
+msgstr "This server needs a higher Feathers level for this."
 
 #: components/modal/modals/billingErrors.ts
 msgid "This server needs Wings level {level} for this."
-msgstr "This server needs Wings level {level} for this."
+msgstr "This server needs Feathers level {level} for this."
 
 #: components/app/interface/settings/server/WingsSettings.tsx
 msgid "Unlocked while Wings aren't on sale"
-msgstr "Unlocked while Wings aren't on sale"
+msgstr "Unlocked while Feathers aren't on sale"
 
 #: components/app/interface/settings/server/WingsSettings.tsx
 msgid "Wings aren't on sale yet. Until they are, tickets, applications and tournaments work on every server as if it had the highest level."
-msgstr "Wings aren't on sale yet. Until they are, tickets, applications and tournaments work on every server as if it had the highest level."
+msgstr "Feathers aren't on sale yet. Until they are, tickets, applications and tournaments work on every server as if it had the highest level."
 
 #: components/modal/modals/SuperchargeServer.tsx
 msgid "Wings for this server couldn't be loaded."
-msgstr "Wings for this server couldn't be loaded."
+msgstr "Feathers for this server couldn't be loaded."
 
 #: components/app/interface/teams/labels.tsx
 msgctxt "crest shape"
@@ -48512,7 +48512,7 @@ msgstr "There is no application form yet. Make one, and members can apply."
 
 #: components/i18n/errors.tsx
 msgid "Give the team {wings} Wings to unlock every team feature."
-msgstr "Give the team {wings} Wings to unlock every team feature."
+msgstr "Give the team {wings} Feathers to unlock every team feature."
 
 #: components/i18n/errors.tsx
 msgid "This team's home server is gone. Pick a new home server first."
@@ -48533,14 +48533,14 @@ msgstr "This team has no home server any more. The captain picks a new one."
 #. placeholder {0}: props.perks?.levels[0]?.wings ?? teamLevelWings(1)
 #: components/app/interface/teams/TeamWings.tsx
 msgid "{0, plural, one {Members give the team Wings. # Wing unlocks every team feature at once: the tag with its badge, the colour, the banner, an animated logo, 50 members and a place under Recruiting now.} other {Members give the team Wings. # Wings unlock every team feature at once: the tag with its badge, the colour, the banner, an animated logo, 50 members and a place under Recruiting now.}}"
-msgstr "{0, plural, one {Members give the team Wings. # Wing unlocks every team feature at once: the tag with its badge, the colour, the banner, an animated logo, 50 members and a place under Recruiting now.} other {Members give the team Wings. # Wings unlock every team feature at once: the tag with its badge, the colour, the banner, an animated logo, 50 members and a place under Recruiting now.}}"
+msgstr "{0, plural, one {Members give the team Feathers. # Feather unlocks every team feature at once: the tag with its badge, the colour, the banner, an animated logo, 50 members and a place under Recruiting now.} other {Members give the team Feathers. # Feathers unlock every team feature at once: the tag with its badge, the colour, the banner, an animated logo, 50 members and a place under Recruiting now.}}"
 
 #. placeholder {0}: teamLevelWings(level())
 #. placeholder {0}: teamLevelWings(props.level)
 #: components/app/interface/teams/parts.tsx
 #: components/app/interface/teams/TeamTagWear.tsx
 msgid "{0, plural, one {Needs # Wing} other {Needs # Wings}}"
-msgstr "{0, plural, one {Needs # Wing} other {Needs # Wings}}"
+msgstr "{0, plural, one {Needs # Feather} other {Needs # Feathers}}"
 
 #: components/app/interface/teams/TeamForm.tsx
 msgid "Only a server's owner can make a team for it, one team per server."
@@ -48711,11 +48711,11 @@ msgstr "Every change takes the tag off everyone wearing it; they choose it again
 
 #: components/app/interface/settings/server/WingsSettings.tsx
 msgid "Extra perks are bought with Wings apart from the level. When Wings fall, the perks at the top of the list stay on."
-msgstr "Extra perks are bought with Wings apart from the level. When Wings fall, the perks at the top of the list stay on."
+msgstr "Extra perks are bought with Feathers apart from the level. When Feathers fall, the perks at the top of the list stay on."
 
 #: components/app/interface/settings/server/WingsSettings.tsx
 msgid "Inactive: not enough Wings"
-msgstr "Inactive: not enough Wings"
+msgstr "Inactive: not enough Feathers"
 
 #: components/app/interface/settings/user/profile/ServerTagSetting.tsx
 msgid "No server tags yet"
@@ -49520,7 +49520,7 @@ msgstr "added the sticker {0}"
 
 #: components/app/interface/settings/server/stickers/StickerList.tsx
 msgid "All sticker slots are used. Remove a sticker, or add Wings to the server for more."
-msgstr "All sticker slots are used. Remove a sticker, or add Wings to the server for more."
+msgstr "All sticker slots are used. Remove a sticker, or add Feathers to the server for more."
 
 #: components/ui/components/features/messaging/composition/picker/StickerPicker.tsx
 msgid "Couldn't load stickers"
@@ -50476,11 +50476,11 @@ msgstr "Reopen closed tab"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "{0} Wings, {length}"
-msgstr "{0} Wings, {length}"
+msgstr "{0} Feathers, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "1 Wing, {length}"
-msgstr "1 Wing, {length}"
+msgstr "1 Feather, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "Zrzur Feather, {length}"
@@ -50504,7 +50504,7 @@ msgstr "Buy for {0}"
 
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
 msgid "Feather or Wings, paid once, given by a link. Whoever opens it first redeems it."
-msgstr "Feather or Wings, paid once, given by a link. Whoever opens it first redeems it."
+msgstr "Plus or Feathers, paid once, given by a link. Whoever opens it first redeems it."
 
 #: components/modal/modals/GiftLink.tsx
 msgid "Fewer"

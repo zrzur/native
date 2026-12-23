@@ -15585,7 +15585,7 @@ msgstr "Donner des Plumes"
 #: components/modal/modals/SuperchargeServer.tsx
 #: components/modal/modals/SuperchargeTeam.tsx
 msgid "Give your free Wing"
-msgstr "Offre ton Plume gratuite"
+msgstr "Offrir ta Plume gratuite"
 
 #: src/interface/admin/botsView.tsx
 msgid "Given"
@@ -48797,11 +48797,11 @@ msgstr "Rouvrir l’onglet fermé"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "{0} Wings, {length}"
-msgstr "{0} ailes, {length}"
+msgstr "{0} Plumes, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "1 Wing, {length}"
-msgstr "1 aile, {length}"
+msgstr "1 Plume, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "Zrzur Feather, {length}"
@@ -48825,7 +48825,7 @@ msgstr "Acheter pour {0}"
 
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
 msgid "Feather or Wings, paid once, given by a link. Whoever opens it first redeems it."
-msgstr "Feather ou des ailes, payés une fois, offerts par un lien. La première personne qui l'ouvre l'utilise."
+msgstr "Plus ou des Plumes, payés une fois, offerts par un lien. La première personne qui l'ouvre l'utilise."
 
 #: components/modal/modals/GiftLink.tsx
 msgid "Fewer"

@@ -72,6 +72,11 @@ pub struct Billing {
     /// a load ran (successful or not)
     pub tried: bool,
     loading: bool,
+    /// asked for while a load ran: load once more after it (what that one
+    /// reads may be older than the purchase that asked)
+    again: bool,
+    /// whose billing this is
+    owner: Option<String>,
 }
 impl gpui::Global for Billing {}
 
@@ -131,7 +136,7 @@ pub fn has_grants_only(cx: &App) -> bool {
 pub fn has_unplaced_grants(cx: &App) -> bool {
     perks_available(cx)
         && overview(cx).is_some_and(|o| {
-            o.supercharges.iter().any(|s| matches!(s.source, v0::SuperchargeSource::Grant) && s.server_id.is_none())
+            o.supercharges.iter().any(|s| matches!(s.source, v0::SuperchargeSource::Grant) && s.server_id.is_none() && s.team_id.is_none())
         })
 }
 
@@ -157,11 +162,24 @@ pub fn store_open() -> bool {
 /// Load plans, then your overview if perks can apply (`refreshBilling`).
 /// Every window redraws when it is done.
 pub fn refresh(state: &Entity<AppState>, cx: &mut App) {
-    if billing(cx).is_some_and(|b| b.loading) {
+    let (api, me) = {
+        let s = state.read(cx);
+        (s.api.clone(), s.store.me.clone())
+    };
+    let b = cx.default_global::<Billing>();
+    if b.owner != me {
+        // another account signed in: nothing of the last one stays
+        let loading = b.loading;
+        *b = Billing { loading, owner: me.clone(), ..Billing::default() };
+        STORE_OPEN.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+    if b.loading {
+        b.again = true;
         return;
     }
-    let Some(api) = state.read(cx).api.clone() else { return };
-    cx.default_global::<Billing>().loading = true;
+    let Some(api) = api else { return };
+    b.loading = true;
+    let state = state.clone();
     cx.spawn(async move |cx: &mut AsyncApp| {
         let result = crate::runtime::run(async move {
             let plans: v0::BillingPlans = api.billing_plans_as().await?;
@@ -177,6 +195,12 @@ pub fn refresh(state: &Entity<AppState>, cx: &mut App) {
         let _ = cx.update(|cx| {
             let b = cx.default_global::<Billing>();
             b.loading = false;
+            let again = std::mem::take(&mut b.again);
+            if b.owner != me {
+                // the account changed meanwhile: this answer is not theirs
+                refresh(&state, cx);
+                return;
+            }
             b.tried = true;
             match result {
                 Ok(Ok((p, o, e))) => {
@@ -189,11 +213,12 @@ pub fn refresh(state: &Entity<AppState>, cx: &mut App) {
                     if let Ok(Err(e)) = &other {
                         log::warn!("billing: plans could not be loaded: {}", e.kind().unwrap_or_default());
                     }
-                    STORE_OPEN.store(false, std::sync::atomic::Ordering::Relaxed);
-                    b.plans = None;
-                    b.overview = None;
-                    b.entitlements = None;
+                    // what was read before stays: a lost connection must not
+                    // close the store or take someone's Plus away on screen
                 }
+            }
+            if again {
+                refresh(&state, cx);
             }
             cx.refresh_windows();
         });
@@ -643,7 +668,8 @@ pub fn notes(p: &Palette, lines: Vec<String>) -> gpui::Div {
                 .w_full()
                 .items_start()
                 .gap(px(8.))
-                .child(div().mt(px(3.)).flex_none().child(icon("check", 14., premium())))
+                // a small dot: a check stood beside "Purchases aren't open yet" too
+                .child(div().mt(px(7.)).flex_none().size(px(5.)).rounded_full().bg(p.fg_muted))
                 .child(div().flex_1().min_w_0().child(crate::ui::dir_text::says(n)))
         }),
     )
@@ -1346,7 +1372,7 @@ impl Render for CheckoutStatus {
 pub fn open_gift_plus(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: Option<String>) -> Entity<GiftPlus> {
     ensure(state, cx);
     let filter = search_input(window, cx, t("Search friends").into_owned());
-    let note = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(2, 6).placeholder(t("Happy birthday!").into_owned()));
+    let note = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(1, 4).placeholder(t("Happy birthday!").into_owned()));
     let view = cx.new(|cx| {
         let subs = vec![
             cx.subscribe(&filter, |_: &mut GiftPlus, _, ev: &InputEvent, cx| {
@@ -1502,7 +1528,7 @@ impl Render for GiftPlus {
         let query = self.filter.read(cx).value().to_string();
         let list = friends(self.state.read(cx), &query, self.recipient.as_deref());
         let accent = p.accent;
-        let mut rows = v_flex().id("gift-friends").w_full().gap(px(4.)).max_h(px(208.)).overflow_y_scroll().p(px(6.));
+        let mut rows = v_flex().id("gift-friends").w_full().gap(px(4.)).max_h(px(132.)).overflow_y_scroll().p(px(6.));
         if list.is_empty() {
             rows = rows.child(empty(&p, t("No friends to show. Add someone as a friend first.").into_owned()));
         }
@@ -1579,7 +1605,7 @@ impl Render for GiftPlus {
 pub fn open_gift_link(window: &mut Window, cx: &mut App, state: &Entity<AppState>, wings: bool) -> Entity<GiftLinkBuy> {
     ensure(state, cx);
     let filter = search_input(window, cx, t("Search friends").into_owned());
-    let note = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(2, 6).placeholder(t("Happy birthday!").into_owned()));
+    let note = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(1, 4).placeholder(t("Happy birthday!").into_owned()));
     let view = cx.new(|cx| {
         let subs = vec![
             cx.subscribe(&filter, |_: &mut GiftLinkBuy, _, ev: &InputEvent, cx| {

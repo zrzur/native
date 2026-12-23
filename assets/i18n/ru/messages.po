@@ -48797,11 +48797,11 @@ msgstr "Снова открыть закрытую вкладку"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "{0} Wings, {length}"
-msgstr "Крыльев: {0}, {length}"
+msgstr "Перья: {0}, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "1 Wing, {length}"
-msgstr "1 крыло, {length}"
+msgstr "1 Перо, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "Zrzur Feather, {length}"
@@ -48825,7 +48825,7 @@ msgstr "Купить за {0}"
 
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
 msgid "Feather or Wings, paid once, given by a link. Whoever opens it first redeems it."
-msgstr "Feather или крылья: оплата один раз, подарок по ссылке. Кто первым откроет, тот и получит."
+msgstr "Plus или Перья: оплата один раз, подарок по ссылке. Кто первым откроет, тот и получит."
 
 #: components/modal/modals/GiftLink.tsx
 msgid "Fewer"

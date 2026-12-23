@@ -80,9 +80,15 @@ pub fn art(still: &str, w: f32, h: f32, fit: ObjectFit, moving: bool) -> gpui::I
     if !moving {
         return img(shown).object_fit(fit);
     }
-    let still_fit = fit.clone();
+    // `ObjectFit` is not `Clone`: the still needs its own
+    let again = |f: &ObjectFit| match f {
+        ObjectFit::Fill => ObjectFit::Fill,
+        ObjectFit::Cover => ObjectFit::Cover,
+        _ => ObjectFit::Contain,
+    };
+    let still_fit = again(&fit);
     let original = SharedString::from(crate::image_cache::fit_shown(&format!("{still}/original"), w, h));
-    img(original).with_loading(move || img(shown.clone()).size_full().object_fit(still_fit.clone()).into_any_element()).object_fit(fit)
+    img(original).with_loading(move || img(shown.clone()).size_full().object_fit(again(&still_fit)).into_any_element()).object_fit(fit)
 }
 
 /// `AvatarDecoration`: `avatar` (`size` px square) with the person's

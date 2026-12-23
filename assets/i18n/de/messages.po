@@ -22449,7 +22449,7 @@ msgstr "Braucht zuerst einen Regelkanal."
 #: src/interface/perks/LevelLock.tsx
 #: src/interface/tournaments/parts.tsx
 msgid "Needs a server at level {0}. Open Wings"
-msgstr "Braucht einen Server auf Stufe {0}. Flügel öffnen"
+msgstr "Braucht einen Server auf Stufe {0}. Federn öffnen"
 
 #: src/interface/developers/docs/Directives.tsx
 msgid "Needs a user session."
@@ -39032,7 +39032,7 @@ msgstr "Dafür braucht der Kapitän Feather."
 #. placeholder {0}: app.level ?? 3
 #: components/i18n/errors.tsx
 msgid "This needs Wings Level {0} on this server."
-msgstr "Dafür braucht dieser Server Flügel-Stufe {0}."
+msgstr "Dafür braucht dieser Server Federn-Stufe {0}."
 
 #: components/i18n/errors.tsx
 msgid "This needs Wings level {level}."
@@ -50478,11 +50478,11 @@ msgstr "Geschlossenen Tab wieder öffnen"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "{0} Wings, {length}"
-msgstr "{0} Flügel, {length}"
+msgstr "{0} Federn, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "1 Wing, {length}"
-msgstr "1 Flügel, {length}"
+msgstr "1 Feder, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "Zrzur Feather, {length}"
@@ -50506,7 +50506,7 @@ msgstr "Für {0} kaufen"
 
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
 msgid "Feather or Wings, paid once, given by a link. Whoever opens it first redeems it."
-msgstr "Feather oder Flügel, einmal bezahlt, per Link verschenkt. Wer ihn zuerst öffnet, löst ihn ein."
+msgstr "Plus oder Federn, einmal bezahlt, per Link verschenkt. Wer ihn zuerst öffnet, löst ihn ein."
 
 #: components/modal/modals/GiftLink.tsx
 msgid "Fewer"

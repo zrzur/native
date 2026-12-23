@@ -25,6 +25,8 @@ pub struct SubscriptionsPage {
     pending: bool,
     error: Option<String>,
     gifts: Vec<v0::GiftCode>,
+    /// names of the teams your Wings are on (`None`: asked for)
+    teams: std::collections::HashMap<String, Option<String>>,
     history: Entity<super::plus_history::BillingHistory>,
 }
 
@@ -41,6 +43,7 @@ impl SubscriptionsPage {
             pending: false,
             error: None,
             gifts: vec![],
+            teams: Default::default(),
         };
         page.load_gifts(window, cx);
         // (lane feathers) `dlg toggle-plus`: press Cancel / Keep Feather
@@ -71,6 +74,30 @@ impl SubscriptionsPage {
             });
         })
         .detach();
+    }
+
+    /// Asks once for the name of each team one of your Wings is on.
+    fn load_teams(&mut self, cx: &mut Context<Self>) {
+        let Some(api) = self.state.read(cx).api.clone() else { return };
+        let ids: Vec<String> = billing::overview(cx).map(|o| o.supercharges.into_iter().filter_map(|s| s.team_id).collect()).unwrap_or_default();
+        for id in ids {
+            if self.teams.contains_key(&id) {
+                continue;
+            }
+            self.teams.insert(id.clone(), None);
+            let api = api.clone();
+            cx.spawn(async move |this, cx| {
+                let asked = id.clone();
+                let r = crate::runtime::run(async move { api.team_get(&asked).await }).await;
+                let Ok(Ok(team)) = r else { return };
+                let name = team.get("name").or_else(|| team.pointer("/team/name")).and_then(|n| n.as_str()).map(str::to_owned);
+                let _ = this.update(cx, |v, cx| {
+                    v.teams.insert(id, name);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
     }
 
     /// `run`: one call at a time; its error shows above the sections.
@@ -461,6 +488,7 @@ impl Render for SubscriptionsPage {
         }
 
         // Wings
+        self.load_teams(cx);
         let charges = overview.as_ref().map(|o| o.supercharges.clone()).unwrap_or_default();
         if store || !charges.is_empty() {
             let mut sec = section(t("Wings")).description(t(
@@ -506,7 +534,10 @@ impl Render for SubscriptionsPage {
                     .map(|(n, _)| n.clone())
                     .unwrap_or_else(|| {
                         // a Wing on a team is given too: it said "Not on a server yet"
-                        if item.team_id.is_some() { t("A team") } else { t("Not on a server yet") }.into_owned()
+                        match &item.team_id {
+                            Some(id) => self.teams.get(id).cloned().flatten().unwrap_or_else(|| t("A team").into_owned()),
+                            None => t("Not on a server yet").into_owned(),
+                        }
                     });
                 let id = item.id.clone();
                 let placed = item.server_id.clone();
