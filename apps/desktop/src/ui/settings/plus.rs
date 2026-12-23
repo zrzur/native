@@ -28,6 +28,17 @@ pub struct SubscriptionsPage {
     /// names of the teams your Wings are on (`None`: asked for)
     teams: std::collections::HashMap<String, Option<String>>,
     history: Entity<super::plus_history::BillingHistory>,
+    /// the gift link just copied: its button says so
+    copied: Option<String>,
+}
+
+/// What a running subscription costs a month: what its own order was
+/// charged, not today's price (that changes with the country and the price
+/// list). `None` when the order is not among those loaded.
+fn agreed(orders: &[v0::Order], is_it: impl Fn(&v0::Order) -> bool) -> Option<(u32, String)> {
+    let order = orders.iter().find(|o| is_it(o))?;
+    let each = (order.amount as f64 / order.quantity.max(1) as f64).round() as u32;
+    Some((each, order.currency.clone()))
 }
 
 impl SubscriptionsPage {
@@ -37,7 +48,10 @@ impl SubscriptionsPage {
             billing::refresh(&state, cx);
         }
         let history = cx.new(|cx| super::plus_history::BillingHistory::new(state.clone(), cx));
+        // the prices below come from your own orders
+        cx.observe(&history, |_, _, cx| cx.notify()).detach();
         let mut page = Self {
+            copied: None,
             history,
             state,
             pending: false,
@@ -163,13 +177,21 @@ impl SubscriptionsPage {
             cx,
             |api| {
                 Box::pin(async move {
-                    api.billing_portal::<v0::BillingPortal>().await
+                    match api.billing_portal::<v0::BillingPortal>().await {
+                        Ok(portal) => Ok(Some(portal)),
+                        // nobody at the provider yet: never paid
+                        Err(e) if BillErr::from_api(&e).is("NotFound") => Ok(None),
+                        Err(e) => Err(e),
+                    }
                 })
             },
-            |v, portal, cx| {
-                if let Err(e) = billing::open_provider_page(cx, &portal.url) {
-                    v.error = Some(billing::describe(&e));
+            |v, portal, cx| match portal {
+                Some(portal) => {
+                    if let Err(e) = billing::open_provider_page(cx, &portal.url) {
+                        v.error = Some(billing::describe(&e));
+                    }
                 }
+                None => v.error = Some(t("There is nothing to manage yet. This page opens with your first payment.").into_owned()),
             },
         );
     }
@@ -234,7 +256,9 @@ impl Render for SubscriptionsPage {
         let plus_active = billing::plus_active(cx);
         let currency = plans.as_ref().map(|p| p.currency.clone()).unwrap_or_default();
         // every price here sits in a sentence, so the VAT note follows it
-        let price = |minor: u32| format!("{} ({})", billing::format_price(minor, &currency), t("incl. VAT"));
+        let price_in = |minor: u32, currency: &str| format!("{} ({})", billing::format_price(minor, currency), t("incl. VAT"));
+        let price = |minor: u32| price_in(minor, &currency);
+        let orders = self.history.read(cx).orders.clone().unwrap_or_default();
         let pending = self.pending;
         let me = cx.entity().downgrade();
         let state = self.state.clone();
@@ -332,7 +356,12 @@ impl Render for SubscriptionsPage {
                         _ if plus.cancel_at_period_end => tf("Cancelled. You keep Feather until {0}.", &[arg(end)]),
                         _ => tf(
                             "{0} a month. Renews on {1}.",
-                            &[arg(price(plans.as_ref().map_or(0, |p| p.plus_price))), arg(end)],
+                            &[
+                                arg(agreed(&orders, |o| matches!(o.product, v0::OrderProduct::Plus) && o.status == v0::OrderStatus::Paid)
+                                    .map(|(each, c)| price_in(each, &c))
+                                    .unwrap_or_else(|| price(plans.as_ref().map_or(0, |p| p.plus_price)))),
+                                arg(end),
+                            ],
                         ),
                     };
                     let mut r = row("subs-plus", t("Zrzur Feather"))
@@ -451,10 +480,17 @@ impl Render for SubscriptionsPage {
                         parts::button(
                             &p,
                             SharedString::from(format!("gift-copy-{}", gift.code)),
-                            t("Copy link").into_owned(),
+                            if self.copied.as_deref() == Some(gift.code.as_str()) { t("Copied") } else { t("Copy link") }.into_owned(),
                             Variant::Tonal,
                         )
-                        .on_click(move |_, _, cx| crate::ui::modals::copy(cx, url.clone())),
+                        .on_click({
+                            let code = gift.code.clone();
+                            cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
+                                crate::ui::modals::copy(cx, url.clone());
+                                this.copied = Some(code.clone());
+                                cx.notify();
+                            })
+                        }),
                     );
                 }
                 sec = sec.row(r);
@@ -522,7 +558,12 @@ impl Render for SubscriptionsPage {
                     _ if item.cancel_at_period_end => tf("Cancelled, ends on {0}", &[arg(end)]),
                     _ => tf(
                         "{0} a month. Renews on {1}.",
-                        &[arg(price(plans.as_ref().map_or(0, |p| p.supercharge_price))), arg(end)],
+                        &[
+                            arg(agreed(&orders, |o| item.order_id.as_deref() == Some(o.id.as_str()))
+                                .map(|(each, c)| price_in(each, &c))
+                                .unwrap_or_else(|| price(plans.as_ref().map_or(0, |p| p.supercharge_price)))),
+                            arg(end),
+                        ],
                     ),
                 };
                 let icon = match &server {
@@ -609,8 +650,9 @@ impl Render for SubscriptionsPage {
             col = col.child(sec.render(&p));
         }
 
-        // BillingHistory, while the store is open
-        if store {
+        // BillingHistory; also while the store is closed once there are
+        // payments: invoices and withdrawing stay
+        if store || !orders.is_empty() {
             col = col.child(self.history.clone());
         }
 

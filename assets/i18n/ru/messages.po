@@ -37746,7 +37746,7 @@ msgstr "Нужен сервер уровня 3."
 
 #: components/i18n/errors.tsx
 msgid "This needs the captain's Feather."
-msgstr "Для этого капитану нужен Feather."
+msgstr "Для этого капитану нужен Plus."
 
 #. placeholder {0}: app.level ?? 3
 #: components/i18n/errors.tsx
@@ -48805,7 +48805,7 @@ msgstr "1 Перо, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "Zrzur Feather, {length}"
-msgstr "Zrzur Feather, {length}"
+msgstr "Zrzur Plus, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "A gift from {0}"
@@ -51308,3 +51308,47 @@ msgstr "Всё это необязательно."
 #: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "Announcements, roles and Discover."
 msgstr "Объявления, роли и обзор."
+
+#: apps/desktop/src/ui/modals/plus_wings.rs
+msgid "{0, plural, one {Sound} other {Sounds}}"
+msgstr "{0, plural, one {звук} few {звука} many {звуков} other {звука}}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Billing history couldn't be loaded."
+msgstr "Не удалось загрузить историю платежей."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Finish or cancel"
+msgstr "Завершить или отменить"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Gift for {name}: {gift}"
+msgstr "Подарок для {name}: {gift}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Gift link: {gift}"
+msgstr "Подарочная ссылка: {gift}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Wings renewal"
+msgstr "Продление Перьев"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Paid for a year. Ends on {date}, nothing renews."
+msgstr "Оплачено на год. Действует до {date}, ничего не продлевается."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Your last payment didn't go through. Update your payment method; Feather continues until {date} while the payment is retried."
+msgstr "Ваш последний платёж не прошёл. Обновите способ оплаты; Plus действует до {date}, пока платёж повторяется."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "There is nothing to manage yet. This page opens with your first payment."
+msgstr "Пока управлять нечем. Эта страница появится с первым платежом."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "You already have Feather, or another payment for it is still open. Look in Settings, Subscriptions."
+msgstr "У вас уже есть Plus, или другой платёж за него ещё открыт. Загляните в «Настройки» → «Подписки»."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "This payment belongs to another account. Sign in with the account you paid from to see it."
+msgstr "Этот платёж относится к другому аккаунту. Войдите в аккаунт, с которого платили, чтобы увидеть его."

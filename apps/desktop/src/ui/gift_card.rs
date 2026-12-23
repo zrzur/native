@@ -405,11 +405,32 @@ pub fn redeem_frame(state: &Entity<AppState>, code: &str, cx: &mut App) -> frame
                         .disabled(busy)
                         .on_click(move |_, cx| redeem(&st, &c, cx)),
                 )
+            } else if let Some(wing) = waiting_wing(&gift, me.as_deref(), cx) {
+                // Feathers do nothing until they sit on a server: say where next
+                let st = state.clone();
+                f.action(
+                    frame::Action::new(t("Place").into_owned())
+                        .on_click(move |window, cx| {
+                            plus::open_move_supercharge(window, cx, &st, &wing, None);
+                        }),
+                )
             } else {
                 f
             }
         }
     }
+}
+
+/// A Feather of this gift that you redeemed and that is on no server or team.
+fn waiting_wing(gift: &v0::GiftCode, me: Option<&str>, cx: &App) -> Option<String> {
+    if !matches!(gift.item, v0::GiftItem::Wings { .. }) || me.is_none() || gift.redeemed_by.as_deref() != me {
+        return None;
+    }
+    plus::overview(cx)?
+        .supercharges
+        .iter()
+        .find(|s| matches!(s.source, v0::SuperchargeSource::Gift) && s.server_id.is_none() && s.team_id.is_none())
+        .map(|s| s.id.clone())
 }
 
 /// "Try again" of a gift that could not be asked for.

@@ -385,9 +385,16 @@ pub fn gift_name(item: &v0::GiftItem) -> String {
     }
 }
 
-/// A long date (dayjs `LL`) some days from now.
-fn date_in(days: i64) -> String {
-    crate::ui::time::timestamp(chrono::Utc::now().timestamp() + days * 86_400, zrzur_markdown::TimestampStyle::LongDate)
+/// `at` some calendar months on, as the server renews and ends: 23 December
+/// and a month is 23 January (it showed 22), 31 January and a month the end
+/// of February.
+fn months_on(at: chrono::DateTime<chrono::Utc>, months: u32) -> chrono::DateTime<chrono::Utc> {
+    at.checked_add_months(chrono::Months::new(months)).unwrap_or(at)
+}
+
+/// A long date (dayjs `LL`) some calendar months from now.
+fn date_in(months: u32) -> String {
+    crate::ui::time::timestamp(months_on(chrono::Utc::now(), months).timestamp(), zrzur_markdown::TimestampStyle::LongDate)
         .trim()
         .to_owned()
 }
@@ -402,6 +409,9 @@ pub struct BillErr(pub serde_json::Value);
 impl BillErr {
     pub fn kind(kind: &str) -> Self {
         Self(serde_json::json!({ "type": kind }))
+    }
+    pub fn is(&self, kind: &str) -> bool {
+        self.0.get("type").and_then(|t| t.as_str()) == Some(kind)
     }
     pub fn from_api(e: &zrzur_core::ApiError) -> Self {
         match e {
@@ -503,6 +513,9 @@ pub struct OrderView {
     /// missing on older servers: counts as delivered (`fulfilled !== false`)
     #[serde(default)]
     pub fulfilled: Option<bool>,
+    /// what was bought (`{ type, … }`)
+    #[serde(default)]
+    pub product: serde_json::Value,
 }
 
 /// `OrderCheckout`: an order and its payment page while it is open.
@@ -998,6 +1011,10 @@ impl PlusCheckout {
             settle_key(&mut this.key, &r);
             match r {
                 Ok(_) => window.close_dialog(cx),
+                // one Plus at a time: it said only "That can't be done right now"
+                Err(e) if e.is("InvalidOperation") => {
+                    this.error = Some(t("You already have Feather, or another payment for it is still open. Look in Settings, Subscriptions.").into_owned());
+                }
                 Err(e) => this.error = Some(describe(&e)),
             }
             cx.notify();
@@ -1079,11 +1096,11 @@ impl Render for PlusCheckout {
         if year.is_some() {
             sum = sum
                 .child(line(&p, false, t("Zrzur Plus, one year").into_owned(), price_cell(&p, year_price)))
-                .child(line(&p, true, t("Ends on").into_owned(), div().child(date_in(365))));
+                .child(line(&p, true, t("Ends on").into_owned(), div().child(date_in(12))));
         } else {
             sum = sum
                 .child(line(&p, false, t("Zrzur Feather, monthly").into_owned(), price_cell(&p, tf("{0}/month", &[arg(price)]))))
-                .child(line(&p, true, t("Next renewal").into_owned(), div().child(date_in(30))));
+                .child(line(&p, true, t("Next renewal").into_owned(), div().child(date_in(1))));
         }
         if let Some(n) = plans.as_ref().map(|p| p.plus_free_supercharges).filter(|n| *n > 0) {
             sum = sum.child(line(&p, true, t("Included Wings").into_owned(), div().child(digits(n as u64))));
@@ -1151,6 +1168,7 @@ pub fn open_checkout_status(
         error: None,
         cancelling: false,
         gave_up: false,
+        missing: false,
         _follow: None,
     });
     view.update(cx, |v, cx| v.follow(window, cx));
@@ -1166,6 +1184,9 @@ pub struct CheckoutStatus {
     error: Option<String>,
     cancelling: bool,
     gave_up: bool,
+    /// the order is not this account's (back from the payment page signed in
+    /// as someone else)
+    missing: bool,
     /// the follow loop; dropped (and stopped) with the window
     _follow: Option<Task<()>>,
 }
@@ -1213,6 +1234,14 @@ impl CheckoutStatus {
                             let _ = cx.update(|_, cx| refresh(&state, cx));
                             break;
                         }
+                    }
+                    // not there for this account: asking on changes nothing
+                    Ok(Err(e)) if last.is_none() && BillErr::from_api(&e).is("NotFound") => {
+                        let _ = this.update(cx, |v, cx| {
+                            v.missing = true;
+                            cx.notify();
+                        });
+                        return;
                     }
                     // network trouble: keep asking, a bit slower
                     _ => delay = (delay * 2).min(15_000),
@@ -1283,7 +1312,9 @@ impl Render for CheckoutStatus {
         let p = colors(cx);
         let status = self.status();
         let done = self.done();
-        let title = if done {
+        let title = if self.missing {
+            t("Payment")
+        } else if done {
             t("Payment complete")
         } else {
             match status {
@@ -1299,7 +1330,13 @@ impl Render for CheckoutStatus {
         };
         let spin = || frame::spinner(premium(), "pay-spin").into_any_element();
         let ic = |name: &str, c: Hsla| icon(name, 20., c).into_any_element();
-        let state_line = if done {
+        // a gift link has to be found and sent: say where it is
+        let gift_link = self.checkout.as_ref().is_some_and(|c| c.order.product.get("type").and_then(|t| t.as_str()) == Some("GiftCode"));
+        let state_line = if self.missing {
+            row(ic("info", p.fg_secondary), t("This payment belongs to another account. Sign in with the account you paid from to see it.").into_owned())
+        } else if done && gift_link {
+            row(status_dot(premium()), t("The gift was paid. Its link is under Subscriptions.").into_owned())
+        } else if done {
             row(status_dot(premium()), t("Thank you! Everything you bought is ready to use.").into_owned())
         } else {
             match status {
@@ -1500,6 +1537,7 @@ impl Render for GiftPlus {
 
         let frame_ = Frame::new("gift-plus")
             .title(t("Gift Feather to a friend").into_owned())
+            .max_height(810.)
             .description(t("One payment, straight onto their account, with a note from you. If they already have Feather, the time is added on.").into_owned())
             .error(self.error.clone())
             .disabled(self.pending);
@@ -2282,6 +2320,14 @@ mod tests {
         assert!(!is_provider_url("https://user@checkout.stripe.com/x"));
         assert!(!is_provider_url("https://checkout.stripe.com:444/x"));
         assert!(!is_provider_url("https://evil.example/https://checkout.stripe.com"));
+    }
+
+    #[test]
+    fn a_month_is_a_calendar_month() {
+        let on = |from: &str, months| months_on(from.parse().unwrap(), months).format("%F").to_string();
+        assert_eq!(on("2026-12-23T10:00:00Z", 1), "2027-01-23");
+        assert_eq!(on("2027-01-31T10:00:00Z", 1), "2027-02-28");
+        assert_eq!(on("2026-12-23T10:00:00Z", 12), "2027-12-23");
     }
 
     #[test]

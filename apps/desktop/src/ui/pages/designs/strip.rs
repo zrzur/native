@@ -22,8 +22,9 @@ pub async fn load(api: zrzur_core::Api) -> Result<Value, zrzur_core::ApiError> {
 }
 
 /// The section, or nothing while there is no design. `playing` is the
-/// design the pointer rests on; `set_playing` is told when that changes.
-pub fn strip(state: &Entity<AppState>, page: &Value, playing: Option<&str>, set_playing: Rc<dyn Fn(Option<String>, &mut App)>, cx: &App) -> Option<AnyElement> {
+/// design the pointer rests on; `set_playing` is told of each design the
+/// pointer comes to or leaves.
+pub fn strip(state: &Entity<AppState>, page: &Value, playing: Option<&str>, set_playing: Rc<dyn Fn(&str, bool, &mut App)>, cx: &App) -> Option<AnyElement> {
     let items = page.get("items").and_then(Value::as_array).filter(|i| !i.is_empty())?;
     let creators = page.get("creators").and_then(Value::as_array);
     let s_ = state.read(cx);
@@ -85,9 +86,7 @@ pub fn strip(state: &Entity<AppState>, page: &Value, playing: Option<&str>, set_
                 .cursor_pointer()
                 .hover(|d| d.border_color(tok::border_strong()))
                 .active(|d| d.bg(tok::nav_selected()))
-                // only for a name cut short: it lies over the design playing
-                .when(name.chars().count() > 14, |d| d.tooltip(crate::ui::kit::tooltip::tooltip(name.clone())))
-                .on_hover(move |on: &bool, _, cx| enter(on.then(|| leave.clone()), cx))
+                .on_hover(move |on: &bool, _, cx| enter(&leave, *on, cx))
                 .on_click(move |_, _, cx| go.update(cx, |s, cx| s.navigate(Route::Designs { path: vec!["decorations".into()] }, cx)))
                 // `Preview` size 48: the art 1.5x the avatar, room kept for all of it
                 .child(

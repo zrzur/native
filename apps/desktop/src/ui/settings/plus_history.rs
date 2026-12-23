@@ -19,8 +19,10 @@ use crate::ui::{arg, colors, tf};
 
 pub struct BillingHistory {
     state: Entity<AppState>,
-    /// `None` while loading
-    orders: Option<Vec<v0::Order>>,
+    /// `None` until they loaded once
+    pub orders: Option<Vec<v0::Order>>,
+    /// the last load got no answer: said, never "No payments yet"
+    failed: bool,
     /// the order being withdrawn from, after a first press asks to confirm
     confirming: Option<String>,
     busy: bool,
@@ -29,7 +31,7 @@ pub struct BillingHistory {
 
 impl BillingHistory {
     pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
-        let mut me = Self { state, orders: None, confirming: None, busy: false, error: None };
+        let mut me = Self { state, orders: None, failed: false, confirming: None, busy: false, error: None };
         me.load(cx);
         me
     }
@@ -40,10 +42,14 @@ impl BillingHistory {
         cx.spawn(async move |this, cx| {
             let r = crate::runtime::run(async move { api.get::<Vec<v0::Order>>("/billing/orders").await }).await;
             let _ = this.update(cx, |v, cx| {
-                v.orders = Some(match r {
-                    Ok(Ok(o)) => o,
-                    _ => vec![],
-                });
+                match r {
+                    Ok(Ok(o)) => {
+                        v.orders = Some(o);
+                        v.failed = false;
+                    }
+                    // what is shown stays
+                    _ => v.failed = true,
+                }
                 cx.notify();
             });
         })
@@ -112,18 +118,22 @@ fn what(order: &v0::Order, state: &AppState) -> String {
     let renewal = matches!(order.kind, v0::OrderKind::Renewal);
     let user = |id: &str| crate::ui::people::name_in(&state.store, id, None);
     let server = |id: &str| state.store.servers.get(id).map(|s| s.name.clone()).unwrap_or_default();
+    let plus_gift = |months: u32| billing::gift_name(&v0::GiftItem::Plus { months });
     match &order.product {
         P::Plus if renewal => t("Zrzur Feather, monthly renewal").into_owned(),
         P::Plus => t("Zrzur Feather, monthly").into_owned(),
         P::PlusYear => t("Zrzur Plus, one year").into_owned(),
-        P::PlusGift { user: u, months, .. } => t_args(
-            "Feather gift for {name}, {0} months",
-            &[("name", arg(user(u))), ("0", arg(billing::digits(*months as u64)))],
-        ),
+        P::PlusGift { user: u, months, .. } if state.store.user(u).is_some() => {
+            t_args("Gift for {name}: {gift}", &[("name", arg(user(u))), ("gift", arg(plus_gift(*months)))])
+        }
+        P::PlusGift { months, .. } => plus_gift(*months),
         P::Supercharge { server: s, quantity, .. } => {
             let name = server(s);
             let count = order.quantity.max(quantity.unwrap_or(1)).max(1);
-            if renewal {
+            // for a team, or a server you left: no name to show
+            if name.is_empty() {
+                if renewal { t("Wings renewal").into_owned() } else { tf("{0, plural, one {# Wing} other {# Wings}}", &[crate::ui::home_kit::n(count as i64)]) }
+            } else if renewal {
                 t_args("Wings renewal, {name}", &[("name", arg(name))])
             } else if count > 1 {
                 t_args("{count} Wings, {name}", &[("count", arg(billing::digits(count as u64))), ("name", arg(name))])
@@ -143,7 +153,7 @@ fn what(order: &v0::Order, state: &AppState) -> String {
         P::DiscoverPromoted { server: s, .. } => {
             t_args("{0} on Discover, {name}", &[("0", arg(tier_name("TopRow"))), ("name", arg(server(s)))])
         }
-        P::GiftCode { item, .. } => billing::gift_name(item),
+        P::GiftCode { item, .. } => t_args("Gift link: {gift}", &[("gift", arg(billing::gift_name(item)))]),
     }
 }
 
@@ -159,6 +169,10 @@ fn status(order: &v0::Order) -> String {
         S::Failed => t("Payment failed"),
         S::Cancelled => t("Cancelled"),
         S::Refunded => t("Refunded"),
+        // how much came back stands next to it
+        S::PartiallyRefunded if order.amount_refunded > 0 => {
+            return format!("{} \u{b7} {}", t("Partly refunded"), billing::format_price(order.amount_refunded, &order.currency));
+        }
         S::PartiallyRefunded => t("Partly refunded"),
         S::Disputed => t("Disputed"),
     }
@@ -207,6 +221,22 @@ impl Render for BillingHistory {
         let empty = |text: String| div().px(px(16.)).py(px(14.)).text_size(px(13.)).text_color(p.fg_muted).child(text);
 
         let orders = match &self.orders {
+            None if self.failed => {
+                let again = cx.listener(|this, _: &gpui::ClickEvent, _, cx| {
+                    this.failed = false;
+                    this.load(cx);
+                    cx.notify();
+                });
+                return sec
+                    .child(
+                        hrow()
+                            .w_full()
+                            .justify_between()
+                            .child(empty(t("Billing history couldn't be loaded.").into_owned()))
+                            .child(div().px(px(16.)).child(parts::button(&p, "history-again", t("Try again").into_owned(), Variant::Tonal).on_click(again))),
+                    )
+                    .render(&p);
+            }
             None => return sec.child(empty(t("Loading…").into_owned())).render(&p),
             Some(o) if o.is_empty() => return sec.child(empty(t("No payments yet.").into_owned())).render(&p),
             Some(o) => o.clone(),
@@ -220,13 +250,15 @@ impl Render for BillingHistory {
             let paid = matches!(order.status, v0::OrderStatus::Paid);
             let bad = matches!(
                 order.status,
-                v0::OrderStatus::Refunded
-                    | v0::OrderStatus::PartiallyRefunded
-                    | v0::OrderStatus::Cancelled
+                v0::OrderStatus::Cancelled
                     | v0::OrderStatus::Failed
                     | v0::OrderStatus::Disputed
             );
-            let (pill_fg, pill_bg) = if paid {
+            // money that came back is no failure: a calm pill
+            let refunded = matches!(order.status, v0::OrderStatus::Refunded | v0::OrderStatus::PartiallyRefunded);
+            let (pill_fg, pill_bg) = if refunded {
+                (p.fg_secondary, p.fg_primary.opacity(0.08))
+            } else if paid {
                 (p.success, p.success.opacity(0.14))
             } else if bad {
                 (p.danger, p.danger.opacity(0.14))
@@ -304,8 +336,20 @@ impl Render for BillingHistory {
                     ),
             );
 
-            if invoice.is_some() || receipt.is_some() || until.is_some() {
+            // still waiting for the buyer: its window opens the payment page
+            // again, or cancels (there was no way forward from here)
+            let unpaid = order.provider != "test" && billing::order_open(order.status);
+            if invoice.is_some() || receipt.is_some() || until.is_some() || unpaid {
                 let mut actions = hrow().w_full().flex_wrap().gap(px(8.));
+                if unpaid {
+                    let (st, oid) = (self.state.clone(), id.clone());
+                    actions = actions.child(
+                        parts::button(&p, SharedString::from(format!("finish-{id}")), t("Finish or cancel").into_owned(), Variant::Tonal)
+                            .on_click(move |_, window, cx| {
+                                billing::open_checkout_status(window, cx, &st, &oid, None);
+                            }),
+                    );
+                }
                 if let Some(u) = invoice {
                     actions = actions.child(link_button(
                         &p,

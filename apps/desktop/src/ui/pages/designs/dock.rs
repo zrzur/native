@@ -196,26 +196,30 @@ impl Page {
     /// `useRest`: the pointer rested 200 ms on tile `index`: its effect plays
     /// and the mirror peeks at it
     pub(super) fn rest_on(&mut self, index: usize, wear: Value, cx: &mut gpui::Context<Self>) {
-        self.rest = Some(cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+        let wait = cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
             cx.background_executor().timer(Duration::from_millis(200)).await;
             let _ = this.update(cx, |v, cx| {
                 v.peek = wear.is_object().then_some(wear);
                 v.start_play(index);
                 cx.notify();
             });
-        }));
+        });
+        self.rest = Some((index, wait));
     }
 
     /// The pointer left tile `index`
     pub(super) fn rest_off(&mut self, index: usize, cx: &mut gpui::Context<Self>) {
-        self.rest = None;
-        if self.peek.is_some() || self.playing == Some(index) {
+        // only its own: tiles hear of the pointer in their order in the wall,
+        // so a tile left after the next was entered stopped that one too
+        if self.rest.as_ref().is_some_and(|(at, _)| *at == index) {
+            self.rest = None;
             self.peek = None;
-            if self.playing == Some(index) {
-                self.playing = None;
-            }
-            cx.notify();
         }
+        if self.playing == Some(index) {
+            self.playing = None;
+            self.peek = None;
+        }
+        cx.notify();
     }
 
     /// `start`: the tile's effect plays from its beginning

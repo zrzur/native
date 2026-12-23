@@ -56,9 +56,19 @@ pub fn pack(items: &[(usize, f32)], cols: usize) -> (Vec<(usize, f32)>, f32) {
     let mut heights = vec![0f32; cols];
     let mut spots = vec![(0usize, 0f32); items.len()];
     let spread = |h: &[f32]| h.iter().cloned().fold(f32::MIN, f32::max) - h.iter().cloned().fold(f32::MAX, f32::min);
-    let place = |i: usize, heights: &mut Vec<f32>, spots: &mut Vec<(usize, f32)>| {
+    // room left over a wide piece by the lower of its lanes: (lane, top, height)
+    let mut holes: Vec<(usize, f32, f32)> = vec![];
+    let mut place = |i: usize, heights: &mut Vec<f32>, spots: &mut Vec<(usize, f32)>| {
         let (span, h) = items[i];
         let span = if span == 0 { cols } else { span.clamp(1, cols) };
+        // a small piece fills such a hole first: a giant decoration in the
+        // second row left an empty square beside the first
+        if span == 1 && let Some(hole) = holes.iter_mut().find(|hole| hole.2 >= h) {
+            spots[i] = (hole.0, hole.1);
+            hole.1 += h + GAP;
+            hole.2 -= h + GAP;
+            return;
+        }
         let top = |c: usize, heights: &Vec<f32>| heights[c..c + span].iter().cloned().fold(0f32, f32::max);
         let mut col = 0;
         let mut row = f32::INFINITY;
@@ -71,7 +81,11 @@ pub fn pack(items: &[(usize, f32)], cols: usize) -> (Vec<(usize, f32)>, f32) {
         }
         // the gap under every piece but the first in its lane
         let at = if row > 0. { row + GAP } else { 0. };
-        for k in heights.iter_mut().skip(col).take(span) {
+        for (c, k) in heights.iter_mut().enumerate().skip(col).take(span) {
+            let from = if *k > 0. { *k + GAP } else { 0. };
+            if at - GAP > from {
+                holes.push((c, from, at - GAP - from));
+            }
             *k = at + h;
         }
         spots[i] = (col, at);
@@ -658,6 +672,13 @@ mod tests {
 
     #[test]
     fn lowest_first_and_bands_wait() {
+        // a wide piece over uneven lanes: the next small one fills the hole
+        let (spots, h) = pack(&[(1, 200.), (1, 100.), (1, 200.), (2, 300.), (1, 80.), (1, 80.)], 3);
+        assert_eq!(spots[3], (0, 200. + GAP));
+        assert_eq!(spots[4], (1, 100. + GAP));
+        // the next one no longer fits there
+        assert_eq!(spots[5], (2, 200. + GAP));
+        assert_eq!(h, 500. + GAP);
         let (spots, h) = pack(&[(1, 100.), (1, 50.), (1, 50.), (0, 30.)], 2);
         assert_eq!(spots[0], (0, 0.));
         assert_eq!(spots[1], (1, 0.));

@@ -206,7 +206,8 @@ pub struct Page {
     /// the tile whose effect plays, and that play's clock
     playing: Option<usize>,
     play_clock: std::rc::Rc<std::cell::Cell<Option<std::time::Instant>>>,
-    rest: Option<Task<()>>,
+    /// the tile the pointer rests on, and its wait to play
+    rest: Option<(usize, Task<()>)>,
     /// `ProfilePreview`: your own card wearing what is shown, and the style
     /// (with "its effect plays") it was last given
     card: Option<Entity<crate::ui::profile::ProfileView>>,

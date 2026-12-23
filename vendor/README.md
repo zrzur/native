@@ -161,6 +161,15 @@ on an upgrade and offered upstream.
   bytes as `img()` does, for tests. Pictures made in code are held within a
   budget (`code_images` in `src/elements/img.rs`).
 
+- An `img` with no id shows its `with_loading` view at once (upstream waits
+  200 ms on state such an `img` does not keep, so it showed nothing until the
+  picture was in): a design's still stands until its moving copy has loaded.
+- A cached view (`src/view.rs`) is drawn again when any entity it read when
+  last drawn was notified (`Window::dirty_entities`), and at the latest after
+  one second (`CACHE_MAX_AGE`), so the server rail and the channel list can
+  be cached without showing old state for longer.
+- `src/perf_log.rs`: a log of frame times for development builds; nothing is
+  written unless it is asked for.
 - `App::hide_cursor_until_mouse_moves` (`src/app.rs`): the platform's own
   call, open to the app (a video full screen hides the pointer with its
   controls).
@@ -232,10 +241,12 @@ notice at its top. Compared with the crates.io sources (`gpui` 0.3.0,
 - `vendor/gpui/src/elements/img.rs`
 - `vendor/gpui/src/elements/list.rs`
 - `vendor/gpui/src/gpui.rs`
+- `vendor/gpui/src/perf_log.rs` (added by Zrzur)
 - `vendor/gpui/src/platform.rs`
 - `vendor/gpui/src/scroll_feel.rs` (added by Zrzur)
 - `vendor/gpui/src/text_system/line.rs`
 - `vendor/gpui/src/text_system/line_layout.rs`
+- `vendor/gpui/src/view.rs`
 - `vendor/gpui/src/window.rs`
 - `vendor/gpui_platform_apple/src/text_system.rs`
 - `vendor/gpui_renderer_d3d11/Cargo.toml`

@@ -14355,7 +14355,7 @@ msgstr "المفضلة"
 
 #: components/app/interface/settings/UserSettings.tsx
 msgid "Feather"
-msgstr "ريشة"
+msgstr "بلس"
 
 #: components/app/interface/teams/labels.tsx
 #~ msgctxt "team badge"
@@ -39171,7 +39171,7 @@ msgstr "يحتاج هذا سيرفرًا في المستوى 3."
 
 #: components/i18n/errors.tsx
 msgid "This needs the captain's Feather."
-msgstr "يتطلب هذا اشتراك القائد في ريشة."
+msgstr "يتطلب هذا أن يكون لدى القائد بلس."
 
 #. placeholder {0}: app.level ?? 3
 #: components/i18n/errors.tsx
@@ -50647,7 +50647,7 @@ msgstr "ريشة واحدة، {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "Zrzur Feather, {length}"
-msgstr "ريشة زرزور، {length}"
+msgstr "زرزور بلس، {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "A gift from {0}"
@@ -53150,3 +53150,47 @@ msgstr "كل هذا اختياري."
 #: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "Announcements, roles and Discover."
 msgstr "الإعلانات والأدوار والاستكشاف."
+
+#: apps/desktop/src/ui/modals/plus_wings.rs
+msgid "{0, plural, one {Sound} other {Sounds}}"
+msgstr "{0, plural, zero {صوت} one {صوت} two {صوت} few {أصوات} many {صوتًا} other {صوت}}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Billing history couldn't be loaded."
+msgstr "تعذّر تحميل سجل المدفوعات."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Finish or cancel"
+msgstr "أكمِل الدفع أو ألغِه"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Gift for {name}: {gift}"
+msgstr "هدية لـ {name}: {gift}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Gift link: {gift}"
+msgstr "رابط هدية: {gift}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Wings renewal"
+msgstr "تجديد الريش"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Paid for a year. Ends on {date}, nothing renews."
+msgstr "مدفوع لسنة. ينتهي في {date}، دون تجديد."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Your last payment didn't go through. Update your payment method; Feather continues until {date} while the payment is retried."
+msgstr "لم تنجح دفعتك الأخيرة. حدّث طريقة الدفع؛ يستمر اشتراك بلس حتى {date} بينما تُعاد محاولة الدفع."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "There is nothing to manage yet. This page opens with your first payment."
+msgstr "لا يوجد ما تديره بعد. تُفتح هذه الصفحة مع أول دفعة لك."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "You already have Feather, or another payment for it is still open. Look in Settings, Subscriptions."
+msgstr "لديك اشتراك بلس بالفعل، أو أن دفعة أخرى له ما زالت مفتوحة. راجع الإعدادات ← الاشتراكات."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "This payment belongs to another account. Sign in with the account you paid from to see it."
+msgstr "تعود هذه الدفعة إلى حساب آخر. سجّل الدخول بالحساب الذي دفعت منه لتراها."

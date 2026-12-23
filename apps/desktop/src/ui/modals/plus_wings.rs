@@ -883,7 +883,7 @@ impl Render for SuperchargeServer {
         if emoji_is_perk {
             free_line = free_line.child(crate::ui::dir_text::says_line(format!("{} {}", billing::digits(free_emoji as u64), t("Emoji"))));
         }
-        free_line = free_line.child(crate::ui::dir_text::says_line(format!("{} {}", billing::digits(free_sounds as u64), t("Sounds"))));
+        free_line = free_line.child(crate::ui::dir_text::says_line(format!("{} {}", billing::digits(free_sounds as u64), tf("{0, plural, one {Sound} other {Sounds}}", &[n(free_sounds as i64)]))));
         if let Some(pl) = &plans {
             free_line = free_line
                 .child(crate::ui::dir_text::says_line(billing::format_megabytes(pl.free.attachments)))
@@ -896,7 +896,7 @@ impl Render for SuperchargeServer {
             if emoji_is_perk {
                 perks.push(("smiley", billing::digits(entry.server_emoji as u64), t("Emoji").into_owned(), false));
             }
-            perks.push(("music-note", billing::digits(sounds(entry) as u64), t("Sounds").into_owned(), false));
+            perks.push(("music-note", billing::digits(sounds(entry) as u64), tf("{0, plural, one {Sound} other {Sounds}}", &[n(sounds(entry) as i64)]), false));
             perks.push(("upload-simple", billing::format_megabytes(entry.attachments), t("Uploads").into_owned(), false));
             perks.push(("monitor-arrow-up", stream(entry.video_resolution, entry.video_framerate), t("Screen share").into_owned(), false));
             perks.push(("speaker-high", kbps(entry.voice_bitrate), t("Voice quality").into_owned(), false));
@@ -1427,10 +1427,10 @@ impl Render for SuperchargeServer {
             .flex()
             .items_center()
             .justify_center()
+            // the bare X every window has; a surface only under the pointer
             .rounded(px(12.))
-            .bg(gpui::black().opacity(0.28))
             .cursor_pointer()
-            .hover(|d| d.bg(gpui::black().opacity(0.42)))
+            .hover(|d| d.bg(gpui::white().opacity(0.06)))
             .on_click(|_, window, cx| window.close_dialog(cx))
             .child(icon("x", 20., p.fg_primary));
 
@@ -1536,8 +1536,6 @@ impl Render for SuperchargeServer {
                                 .items_center()
                                 .justify_center()
                                 .rounded(px(10.))
-                                .border_1()
-                                .border_color(wp.box_border)
                                 .cursor_pointer()
                                 .hover(|d| d.bg(gpui::white().opacity(0.06)))
                                 .child(icon("x", 18., p.fg_secondary))

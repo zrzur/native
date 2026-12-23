@@ -221,6 +221,11 @@ impl Render for PlusPage {
                     let key = match sub.source {
                         v0::PlusSource::Gift { .. } => "Gifted Feather, ends on {date}",
                         v0::PlusSource::Grant => "Given by Zrzur, ends on {date}",
+                        // a year paid once never renews
+                        v0::PlusSource::Prepaid => "Paid for a year. Ends on {date}, nothing renews.",
+                        _ if matches!(sub.status, v0::SubscriptionStatus::PastDue | v0::SubscriptionStatus::Incomplete) => {
+                            "Your last payment didn't go through. Update your payment method; Feather continues until {date} while the payment is retried."
+                        }
                         _ if sub.cancel_at_period_end => "Cancelled, ends on {date}",
                         _ => "Renews on {date}",
                     };

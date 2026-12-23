@@ -37746,7 +37746,7 @@ msgstr "需要等级 3 的服务器。"
 
 #: components/i18n/errors.tsx
 msgid "This needs the captain's Feather."
-msgstr "这需要队长拥有 Feather。"
+msgstr "这需要队长拥有 Plus。"
 
 #. placeholder {0}: app.level ?? 3
 #: components/i18n/errors.tsx
@@ -48805,7 +48805,7 @@ msgstr "1 个羽毛，{length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "Zrzur Feather, {length}"
-msgstr "Zrzur Feather，{length}"
+msgstr "Zrzur Plus，{length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "A gift from {0}"
@@ -51308,3 +51308,47 @@ msgstr "这些都是可选的。"
 #: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "Announcements, roles and Discover."
 msgstr "公告、身份组和发现。"
+
+#: apps/desktop/src/ui/modals/plus_wings.rs
+msgid "{0, plural, one {Sound} other {Sounds}}"
+msgstr "{0, plural, other {个音效}}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Billing history couldn't be loaded."
+msgstr "无法加载账单记录。"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Finish or cancel"
+msgstr "完成或取消"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Gift for {name}: {gift}"
+msgstr "送给 {name} 的礼物：{gift}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Gift link: {gift}"
+msgstr "礼物链接：{gift}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Wings renewal"
+msgstr "羽毛续订"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Paid for a year. Ends on {date}, nothing renews."
+msgstr "已付一年费用。{date} 结束，不会续订。"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Your last payment didn't go through. Update your payment method; Feather continues until {date} while the payment is retried."
+msgstr "你上一次付款未成功。请更新付款方式；在重新尝试付款期间，Plus 会持续到 {date}。"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "There is nothing to manage yet. This page opens with your first payment."
+msgstr "目前还没有可管理的内容。首次付款后即可打开此页面。"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "You already have Feather, or another payment for it is still open. Look in Settings, Subscriptions."
+msgstr "你已经拥有 Plus，或另一笔 Plus 付款尚未完成。请查看“设置”中的“订阅”。"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "This payment belongs to another account. Sign in with the account you paid from to see it."
+msgstr "此付款属于另一个账号。请登录付款时使用的账号查看。"

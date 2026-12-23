@@ -14316,7 +14316,7 @@ msgstr "Favoriten"
 
 #: components/app/interface/settings/UserSettings.tsx
 msgid "Feather"
-msgstr "Feather"
+msgstr "Plus"
 
 #: components/app/interface/teams/labels.tsx
 #~ msgctxt "team badge"
@@ -39027,7 +39027,7 @@ msgstr "Dafür braucht der Server Level 3."
 
 #: components/i18n/errors.tsx
 msgid "This needs the captain's Feather."
-msgstr "Dafür braucht der Kapitän Feather."
+msgstr "Dafür braucht der Kapitän Plus."
 
 #. placeholder {0}: app.level ?? 3
 #: components/i18n/errors.tsx
@@ -50486,7 +50486,7 @@ msgstr "1 Feder, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "Zrzur Feather, {length}"
-msgstr "Zrzur Feather, {length}"
+msgstr "Zrzur Plus, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "A gift from {0}"
@@ -52989,3 +52989,47 @@ msgstr "Alles hier ist optional."
 #: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "Announcements, roles and Discover."
 msgstr "Ankündigungen, Rollen und Entdecken."
+
+#: apps/desktop/src/ui/modals/plus_wings.rs
+msgid "{0, plural, one {Sound} other {Sounds}}"
+msgstr "{0, plural, one {Sound} other {Sounds}}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Billing history couldn't be loaded."
+msgstr "Der Zahlungsverlauf konnte nicht geladen werden."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Finish or cancel"
+msgstr "Abschließen oder abbrechen"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Gift for {name}: {gift}"
+msgstr "Geschenk für {name}: {gift}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Gift link: {gift}"
+msgstr "Geschenklink: {gift}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Wings renewal"
+msgstr "Verlängerung Federn"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Paid for a year. Ends on {date}, nothing renews."
+msgstr "Für ein Jahr bezahlt. Endet am {date}, nichts verlängert sich."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Your last payment didn't go through. Update your payment method; Feather continues until {date} while the payment is retried."
+msgstr "Deine letzte Zahlung ist nicht durchgegangen. Aktualisiere deine Zahlungsmethode; Plus läuft bis {date} weiter, während die Zahlung erneut versucht wird."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "There is nothing to manage yet. This page opens with your first payment."
+msgstr "Hier gibt es noch nichts zu verwalten. Diese Seite öffnet sich mit deiner ersten Zahlung."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "You already have Feather, or another payment for it is still open. Look in Settings, Subscriptions."
+msgstr "Du hast Plus schon, oder eine andere Zahlung dafür ist noch offen. Sieh unter Einstellungen → Abos nach."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "This payment belongs to another account. Sign in with the account you paid from to see it."
+msgstr "Diese Zahlung gehört zu einem anderen Konto. Melde dich mit dem Konto an, mit dem du bezahlt hast, um sie zu sehen."

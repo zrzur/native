@@ -753,10 +753,13 @@ impl Render for HomeView {
         // `DesignsStrip`: last on the page, it comes late and moves nothing
         if let Some(page) = &self.strip {
             let me = cx.entity().downgrade();
-            let set: std::rc::Rc<dyn Fn(Option<String>, &mut gpui::App)> = std::rc::Rc::new(move |id, cx| {
+            let set: std::rc::Rc<dyn Fn(&str, bool, &mut gpui::App)> = std::rc::Rc::new(move |id, on, cx| {
                 let _ = me.update(cx, |v, cx| {
-                    if v.strip_playing != id {
-                        v.strip_playing = id;
+                    // leaving one stops only that one: the next may have been
+                    // entered already
+                    let next = if on { Some(id.to_owned()) } else { v.strip_playing.clone().filter(|p| p != id) };
+                    if v.strip_playing != next {
+                        v.strip_playing = next;
                         cx.notify();
                     }
                 });

@@ -37746,7 +37746,7 @@ msgstr "Il faut un serveur de niveau 3."
 
 #: components/i18n/errors.tsx
 msgid "This needs the captain's Feather."
-msgstr "Il faut que le capitaine ait Feather."
+msgstr "Il faut que le capitaine ait Plus."
 
 #. placeholder {0}: app.level ?? 3
 #: components/i18n/errors.tsx
@@ -48805,7 +48805,7 @@ msgstr "1 Plume, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "Zrzur Feather, {length}"
-msgstr "Zrzur Feather, {length}"
+msgstr "Zrzur Plus, {length}"
 
 #: components/ui/components/features/messaging/elements/GiftLink.tsx
 msgid "A gift from {0}"
@@ -51308,3 +51308,47 @@ msgstr "Tout ceci est facultatif."
 #: apps/desktop/src/ui/pages/tournaments/form.rs
 msgid "Announcements, roles and Discover."
 msgstr "Annonces, rôles et Découvrir."
+
+#: apps/desktop/src/ui/modals/plus_wings.rs
+msgid "{0, plural, one {Sound} other {Sounds}}"
+msgstr "{0, plural, one {son} other {sons}}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Billing history couldn't be loaded."
+msgstr "Impossible de charger l’historique de facturation."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Finish or cancel"
+msgstr "Terminer ou annuler"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Gift for {name}: {gift}"
+msgstr "Cadeau pour {name} : {gift}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Gift link: {gift}"
+msgstr "Lien cadeau : {gift}"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Wings renewal"
+msgstr "Renouvellement des Plumes"
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Paid for a year. Ends on {date}, nothing renews."
+msgstr "Payé pour un an. Se termine le {date}, rien ne se renouvelle."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "Your last payment didn't go through. Update your payment method; Feather continues until {date} while the payment is retried."
+msgstr "Ton dernier paiement n’a pas abouti. Mets à jour ton moyen de paiement ; Plus continue jusqu’au {date} pendant que le paiement est retenté."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "There is nothing to manage yet. This page opens with your first payment."
+msgstr "Il n’y a encore rien à gérer. Cette page s’ouvre avec ton premier paiement."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "You already have Feather, or another payment for it is still open. Look in Settings, Subscriptions."
+msgstr "Tu as déjà Plus, ou un autre paiement pour Plus est encore ouvert. Regarde dans Paramètres, Abonnements."
+
+#: apps/desktop/src/ui/settings/plus_history.rs
+msgid "This payment belongs to another account. Sign in with the account you paid from to see it."
+msgstr "Ce paiement appartient à un autre compte. Connecte-toi avec le compte qui a servi à payer pour le voir."
