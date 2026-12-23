@@ -325,6 +325,9 @@ pub fn cover(state: &Entity<AppState>, part: &Part, at: Rect, name: String, glyp
     let (pid, kid, rid) = (part.id.clone(), part.id.clone(), part.id.clone());
     let low = at.h < 60.;
     let widget = grid::is_widget(&part.kind);
+    // a low clock or line of shortcuts says itself what it is, and a name
+    // would lie over it
+    let itself = matches!(part.kind.as_str(), "clock" | "shortcuts") && at.h < 120.;
     let title = hrow()
         .min_w_0()
         .h(px(28.))
@@ -373,7 +376,7 @@ pub fn cover(state: &Entity<AppState>, part: &Part, at: Rect, name: String, glyp
                 .gap(px(6.))
                 .when(low, |d| d.h_full())
                 .when(!low, |d| d.pt(px(if widget { 8. } else { 1. })))
-                .child(title)
+                .when(!itself, |d| d.child(title))
                 .child(div().flex_1())
                 .children(options)
                 .children(bin),

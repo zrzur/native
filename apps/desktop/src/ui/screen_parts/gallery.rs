@@ -251,7 +251,8 @@ impl Render for Shortcuts {
         let count = chosen.len();
         let part = self.part.clone();
         let view = cx.entity().downgrade();
-        let rows = gpui::uniform_list("shortcut-places", list.len(), move |range, _, _| {
+        let state = self.state.clone();
+        let rows = gpui::uniform_list("shortcut-places", list.len(), move |range, _, cx| {
             range
                 .map(|i| -> AnyElement {
                     match list[i].clone() {
@@ -267,13 +268,20 @@ impl Render for Shortcuts {
                             use crate::ui::sidebar::Attention;
                             let on = chosen.contains(&path);
                             let (part, view) = (part.clone(), view.clone());
+                            // whose conversation it is: its own picture
+                            let face = if path.starts_with("/channel/") {
+                                super::widgets::place_face(state.read(cx), &crate::ui::colors(cx), &path, 20.).0
+                            } else {
+                                icon(glyph, 18., tok::fg_muted()).into_any_element()
+                            };
                             crate::ui::sidebar::menu_button(
                                 SharedString::from(format!("shortcut-pick-{path}")),
                                 if on { Attention::Selected } else { Attention::Normal },
-                                icon(glyph, 18., tok::fg_muted()),
+                                div().flex_none().w(px(20.)).flex().justify_center().child(face),
                                 true,
                             )
                             .mx_0()
+                            .w_full()
                             .child(div().flex_1().min_w_0().truncate().when(crate::ui::is_rtl(), |d| d.text_right()).child(crate::ui::dir_text::auto_one(&name)))
                             .on_click(move |_, _, cx| {
                                 store::change(|l| {
@@ -301,7 +309,7 @@ impl Render for Shortcuts {
     }
 }
 
-/// `screen-parts gallery`, `screen-parts set <n>`
+/// `screen-parts gallery`, `screen-parts shut` (the open box), `screen-parts set <n>`
 #[cfg(debug_assertions)]
 pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
     let part = arg.strip_prefix("set ").and_then(|n| n.trim().parse::<usize>().ok()).and_then(|n| store::get().parts.into_iter().nth(n));
@@ -311,6 +319,7 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
         if handle
             .update(cx, |_, window, cx| match part {
                 Some(part) => super::change_content(&state, &part, window, cx),
+                None if arg == "shut" => frame::close(window, cx),
                 None => open(&state, window, cx),
             })
             .is_ok()

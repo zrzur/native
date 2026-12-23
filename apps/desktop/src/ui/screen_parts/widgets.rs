@@ -334,7 +334,7 @@ fn picture(part: &Part, at: Rect, cx: &App) -> AnyElement {
 // ---------------------------------------------------------------- shortcuts
 
 /// The picture (or icon) of a place, and its name
-fn place_face(s: &AppState, p: &crate::theme::Palette, path: &str, size: f32) -> (AnyElement, String, usize, bool) {
+pub fn place_face(s: &AppState, p: &crate::theme::Palette, path: &str, size: f32) -> (AnyElement, String, usize, bool) {
     let l = crate::ui::tabs::label(s, path, true);
     let route = crate::ui::tabs::path_route(path);
     let (mentions, unread) = match &route {

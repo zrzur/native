@@ -301,7 +301,7 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     let _ = cx.update(|cx| match cmd {
                         "tabs" => crate::ui::tabs::dev(&rest, cx),
                         // `screen-parts gallery`, `screen-parts set <n>` (what part n shows)
-                        _ if rest == "gallery" || rest.starts_with("set ") => crate::ui::screen_parts::gallery::dev(&state, &rest, cx),
+                        _ if rest == "gallery" || rest == "shut" || rest.starts_with("set ") => crate::ui::screen_parts::gallery::dev(&state, &rest, cx),
                         _ => crate::ui::screen_parts::dev(&rest, cx),
                     });
                     continue;
