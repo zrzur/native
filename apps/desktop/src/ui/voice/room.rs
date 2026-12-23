@@ -300,7 +300,9 @@ fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceS
             // one above the other, not side by side and small)
             let n = (list.len() + gone.len()).max(1);
             let (cols, w) = best_grid(n, aw, ah, gap);
-            let w = w.max(160.).min(aw).max(1.);
+            // whole pixels: rounded up one by one, the last tile of a full
+            // row went to a row of its own and was cut
+            let w = w.max(160.).min(aw).max(1.).floor();
             let h = w * 9. / 16.;
             let grid_w = (cols as f32 * w + (cols as f32 - 1.) * gap + 1.).min(aw.max(1.));
             let mut grid = crate::ui::kit::hrow().w(px(grid_w)).self_center().flex_wrap().justify_center().content_center().min_h_full().gap(px(gap));
@@ -312,7 +314,7 @@ fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceS
                 let ghost = crate::ui::kit::pop::as_ghost(|| tile::render(d, w, h, p));
                 grid = grid.child(div().flex_none().opacity(1. - e).relative().top(px(8. * e)).child(ghost));
             }
-            call.overflow_y_scroll().child(div().flex_none().w_full().p(px(RING_ROOM)).child(grid)).into_any_element()
+            call.overflow_y_scroll().child(div().flex_none().w_full().flex().justify_center().p(px(RING_ROOM)).child(grid)).into_any_element()
         }
         Some(big) => {
             let others = list.iter().filter(|d| d.key != big.key).count();

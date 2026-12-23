@@ -114,7 +114,7 @@ fn title(view: View, anchor: NaiveDate, start: u32) -> String {
 }
 
 /// `longDay`: "Monday, 16 November".
-fn long_day(d: NaiveDate) -> String {
+pub(crate) fn long_day(d: NaiveDate) -> String {
     match zrzur_i18n::locale().code() {
         "zh-Hans" => f(d, "%-m月%-d日%A"),
         "de" => f(d, "%A, %-d. %B"),

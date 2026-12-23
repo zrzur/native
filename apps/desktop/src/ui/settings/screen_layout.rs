@@ -35,14 +35,21 @@ use crate::ui::colors;
 
 pub const MAX_SETUPS: usize = 6;
 pub const MAX_SETUP_NAME: usize = 32;
-/// (lane tall, Maher 2026-12-18) one to four: nothing is forced
+/// (lane tall, Maher 2026-12-18) one part at least: nothing is forced
 pub const MIN_PARTS: usize = 1;
-pub const MAX_PARTS: usize = 4;
+/// (Maher 2026-12-23) rows from top to bottom, parts beside each other in one
+pub const MAX_PARTS: usize = 12;
+pub const MAX_ROWS: usize = 8;
+pub const MAX_CELLS: usize = 4;
 
 /// What a part can show: where I am, a place of its own, the channel list,
 /// the members, the call (people and buttons), the call's stage (shared
-/// screen, tiles and buttons), the call's chat and the mentions.
-pub const PART_KINDS: [&str; 8] = ["here", "place", "channels", "members", "call", "stage", "callchat", "mentions"];
+/// screen, tiles and buttons), the call's chat, the mentions, the channels
+/// in one line; then the widgets (`screen_parts/widgets.rs`).
+pub const PART_KINDS: [&str; 16] = [
+    "here", "place", "channels", "members", "call", "stage", "callchat", "mentions", "chips", "clock", "picture", "shortcuts", "voice", "friends", "chats",
+    "events",
+];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Part {
@@ -53,6 +60,26 @@ pub struct Part {
     pub size: f64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub folded: bool,
+    /// Stands in the row of the part before it (`screen_parts/grid.rs`)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub beside: bool,
+    /// Its share of the row's width (of 100)
+    #[serde(default = "whole", skip_serializing_if = "is_whole")]
+    pub wide: f64,
+    /// The places of a shortcuts part
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<String>,
+    /// The kept copy a picture part shows
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+}
+
+fn whole() -> f64 {
+    100.
+}
+
+fn is_whole(w: &f64) -> bool {
+    *w == 100.
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -130,8 +157,8 @@ fn radix36(mut n: u64) -> String {
     String::from_utf8(out).unwrap_or_default()
 }
 
-fn make(kind: &str, size: f64, path: Option<String>) -> Part {
-    Part { id: part_id(), kind: kind.into(), path, size, folded: false }
+pub fn make(kind: &str, size: f64, path: Option<String>) -> Part {
+    Part { id: part_id(), kind: kind.into(), path, size, folded: false, beside: false, wide: whole(), items: vec![], file: None }
 }
 
 /// `preset`
@@ -177,8 +204,9 @@ pub const OWN: &str = "own";
 pub const WIDE: &str = "wide";
 /// The ready arrangements, in the order the settings show them.
 pub const ARRANGEMENTS: [&str; 6] = [TOWER, "gamer", "two", "streamer", "reader", OWN];
-/// The least share (of 100) a part keeps when sizes are cleaned.
-pub const MIN_SHARE: f64 = 6.;
+/// The least share (of 100) a row keeps when sizes are cleaned (what it
+/// needs in pixels is `grid::least_height`).
+pub const MIN_SHARE: f64 = 2.;
 
 /// What a screen's line in "Your screens" says: the monitor's own shape,
 /// then, where Zrzur is open (`window_tall`), the window's shape when it
@@ -276,9 +304,60 @@ pub fn apply_arrangement(l: &mut Layout, id: &str) {
     }
 }
 
+/// Takes a ready arrangement (or the usual layout) for the screen Zrzur is on
+pub fn pick(l: &mut Layout, id: &str, screen: Option<&str>) {
+    apply_arrangement(l, id);
+    if l.mode == "off" {
+        l.mode = "auto".into();
+    }
+    if let Some(key) = screen
+        && l.per_screen
+        && l.screens.get(key).is_some_and(|v| v != WIDE)
+    {
+        l.screens.insert(key.to_owned(), id.to_owned());
+    }
+}
+
+/// Arranging starts on this screen: the tall layout is on there, and the
+/// chat tower, which has no parts, becomes "Build your own" with the same
+/// things in it. What was built before comes back.
+pub fn begin(l: &mut Layout, screen: Option<&str>, tall: bool) {
+    if l.arrangement == TOWER {
+        let built = l.kept.contains_key(OWN);
+        apply_arrangement(l, OWN);
+        if !built {
+            l.parts = fresh(OWN);
+        }
+    }
+    if effective(l, screen, tall).as_deref() == Some(l.arrangement.as_str()) {
+        return;
+    }
+    if l.mode == "off" {
+        l.mode = "auto".into();
+    }
+    match screen.filter(|_| l.per_screen) {
+        Some(key) => {
+            l.screens.insert(key.to_owned(), l.arrangement.clone());
+        }
+        None if !tall => l.mode = "always".into(),
+        None => {}
+    }
+}
+
+/// An arrangement as it is before anyone changes it
+pub fn fresh(id: &str) -> Vec<Part> {
+    if id == OWN { vec![make("chips", 5., None), make("here", 95., None)] } else { arrangement_parts(id, None) }
+}
+
+/// The picture copies some arrangement, setup or kept one still shows
+pub fn pictures_used() -> std::collections::HashSet<String> {
+    let l = get();
+    l.parts.iter().chain(l.kept.values().flatten()).chain(l.setups.iter().flat_map(|s| &s.parts)).filter_map(|p| p.file.clone()).collect()
+}
+
 /// The parts as they may be drawn: known kinds, exactly one "where I am"
-/// (first if it was lost), two to four parts, sizes finite and no part
-/// under `MIN_SHARE` of the whole.
+/// (first if it was lost), one to twelve parts in at most eight rows, sizes
+/// finite and no row under `MIN_SHARE` of the whole.
 pub fn clean_parts(mut parts: Vec<Part>) -> Vec<Part> {
     parts.retain(|p| PART_KINDS.contains(&p.kind.as_str()));
     let mut seen = false;
@@ -295,19 +374,18 @@ pub fn clean_parts(mut parts: Vec<Part>) -> Vec<Part> {
         return preset("chat", None);
     }
     for p in parts.iter_mut() {
-        if !p.size.is_finite() || p.size <= 0. {
-            p.size = 1.;
+        if p.kind != "place" {
+            p.path = None;
+        }
+        if p.kind != "shortcuts" {
+            p.items.clear();
+        }
+        p.items.truncate(crate::ui::screen_parts::gallery::MAX_SHORTCUTS);
+        if p.kind != "picture" || !p.file.as_deref().is_some_and(crate::ui::screen_parts::widgets::own_file) {
+            p.file = None;
         }
     }
-    let total: f64 = parts.iter().map(|p| p.size).sum();
-    for p in parts.iter_mut() {
-        p.size = (p.size / total * 100.).max(MIN_SHARE);
-    }
-    let total: f64 = parts.iter().map(|p| p.size).sum();
-    for p in parts.iter_mut() {
-        p.size = p.size / total * 100.;
-    }
-    parts
+    crate::ui::screen_parts::grid::tidy(parts)
 }
 
 /// `cleanScreenLayout` (the parts of it a saved file needs)
@@ -333,10 +411,25 @@ fn clean(mut l: Layout) -> Layout {
         l.strip = top();
     }
     l.setups.truncate(MAX_SETUPS);
+    for s in l.setups.iter_mut() {
+        s.parts = clean_parts(std::mem::take(&mut s.parts));
+    }
     l
 }
 
+/// The folder the layout is kept in
+pub fn folder() -> std::path::PathBuf {
+    file().parent().map(std::path::Path::to_path_buf).unwrap_or_default()
+}
+
 fn file() -> std::path::PathBuf {
+    // (test builds) `ZRZUR_LAYOUT_FILE`: a layout file of its own, so a test
+    // run never changes the person's own arrangement
+    if cfg!(debug_assertions)
+        && let Some(own) = std::env::var_os("ZRZUR_LAYOUT_FILE").filter(|v| !v.is_empty())
+    {
+        return own.into();
+    }
     crate::session::data_dir().join("state").join("screenLayout.json")
 }
 
@@ -349,6 +442,14 @@ pub fn get() -> Layout {
         std::fs::read(file()).ok().and_then(|b| serde_json::from_slice::<Layout>(&b).ok()).map(clean).unwrap_or_default()
     })
     .clone()
+}
+
+/// A change on the way (a line under the hand): not written to disk until
+/// the next [`change`]
+pub fn change_live(f: impl FnOnce(&mut Layout)) {
+    let mut l = get();
+    f(&mut l);
+    *LAYOUT.lock() = Some(clean(l));
 }
 
 pub fn set(l: Layout) {
@@ -367,84 +468,6 @@ pub fn change(f: impl FnOnce(&mut Layout)) {
     let mut l = get();
     f(&mut l);
     set(l);
-}
-
-/// `setKind`
-fn set_kind(parts: &[Part], id: &str, kind: &str) -> Vec<Part> {
-    let Some(target) = parts.iter().find(|p| p.id == id).cloned() else { return parts.to_vec() };
-    if kind == "here" && target.kind != "here" {
-        return parts
-            .iter()
-            .map(|p| {
-                if p.id == id {
-                    Part { kind: "here".into(), path: None, ..p.clone() }
-                } else if p.kind == "here" {
-                    Part { kind: target.kind.clone(), path: target.path.clone(), ..p.clone() }
-                } else {
-                    p.clone()
-                }
-            })
-            .collect();
-    }
-    if target.kind == "here" && kind != "here" {
-        let other = parts.iter().find(|p| p.id != id).map(|p| p.id.clone()).unwrap_or_default();
-        return parts
-            .iter()
-            .map(|p| {
-                if p.id == id {
-                    Part { kind: kind.into(), ..p.clone() }
-                } else if p.id == other {
-                    Part { kind: "here".into(), path: None, ..p.clone() }
-                } else {
-                    p.clone()
-                }
-            })
-            .collect();
-    }
-    parts
-        .iter()
-        .map(|p| if p.id == id { Part { kind: kind.into(), path: if kind == "place" { p.path.clone() } else { None }, ..p.clone() } } else { p.clone() })
-        .collect()
-}
-
-/// `splitPart`
-fn split_part(parts: &[Part], id: &str, kind: &str) -> Vec<Part> {
-    if parts.len() >= MAX_PARTS {
-        return parts.to_vec();
-    }
-    let Some(at) = parts.iter().position(|p| p.id == id) else { return parts.to_vec() };
-    let half = parts[at].size / 2.;
-    let mut next = parts.to_vec();
-    next[at] = Part { size: half, folded: false, ..parts[at].clone() };
-    next.insert(at + 1, make(if kind == "here" { "members" } else { kind }, half, None));
-    next
-}
-
-/// `removePart`
-fn remove_part(parts: &[Part], id: &str) -> Vec<Part> {
-    if parts.len() <= MIN_PARTS {
-        return parts.to_vec();
-    }
-    let Some(at) = parts.iter().position(|p| p.id == id) else { return parts.to_vec() };
-    if parts[at].kind == "here" {
-        return parts.to_vec();
-    }
-    let mut next: Vec<Part> = parts.iter().filter(|p| p.id != id).cloned().collect();
-    let heir = at.saturating_sub(1);
-    next[heir].size += parts[at].size;
-    next
-}
-
-/// `movePart`
-fn move_part(parts: &[Part], id: &str, by: isize) -> Vec<Part> {
-    let Some(at) = parts.iter().position(|p| p.id == id) else { return parts.to_vec() };
-    let to = at as isize + by;
-    if to < 0 || to as usize >= parts.len() {
-        return parts.to_vec();
-    }
-    let mut next = parts.to_vec();
-    next.swap(at, to as usize);
-    next
 }
 
 /// `saveSetup`
@@ -470,23 +493,16 @@ fn save_setup(l: &mut Layout, name: &str) {
 /// `applySetup`
 pub fn apply_setup(l: &mut Layout, id: &str) {
     if let Some(s) = l.setups.iter().find(|s| s.id == id).cloned() {
+        // the tower has no parts to show them in
+        if l.arrangement == TOWER {
+            apply_arrangement(l, OWN);
+            for v in l.screens.values_mut().filter(|v| *v == TOWER) {
+                *v = OWN.into();
+            }
+        }
         l.parts = s.parts.into_iter().map(|p| Part { id: part_id(), ..p }).collect();
         l.text = s.text;
     }
-}
-
-fn kind_name(kind: &str) -> String {
-    match kind {
-        "here" => t("Where I am"),
-        "place" => t("A place of its own"),
-        "channels" => t("Channel list"),
-        "members" => t("Members"),
-        "stage" => t("Screen share"),
-        "callchat" => t("Call chat"),
-        "mentions" => t("Mentions"),
-        _ => t("The call"),
-    }
-    .into_owned()
 }
 
 /// The name of a ready arrangement.
@@ -504,7 +520,7 @@ pub fn arrangement_name(id: &str) -> String {
 }
 
 pub struct ScreenLayoutPage {
-    _state: Entity<AppState>,
+    state: Entity<AppState>,
     draft: Entity<InputState>,
 }
 
@@ -519,7 +535,7 @@ impl ScreenLayoutPage {
             }
         })
         .detach();
-        Self { _state: state, draft }
+        Self { state, draft }
     }
 
     fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -533,15 +549,23 @@ impl ScreenLayoutPage {
     }
 }
 
-/// A ready arrangement's little tall picture: the parts as rows by size
-/// on a 9:16 screen.
-fn mini_tall(p: &Palette, sizes: &[f64]) -> AnyElement {
-    let total: f64 = sizes.iter().sum::<f64>().max(1.);
+/// A ready arrangement's little tall picture: the rows by their height and
+/// the parts in them by their width, on a 9:16 screen.
+fn mini_tall(p: &Palette, rows: &[(f64, Vec<f64>)]) -> AnyElement {
+    let total: f64 = rows.iter().map(|r| r.0).sum::<f64>().max(1.);
     let mut col = v_flex().w_full().h(px(150.)).p(px(4.)).gap(px(3.)).rounded(px(7.)).bg(p.bg_input);
-    for s in sizes {
-        col = col.child(div().w_full().h(relative((*s / total) as f32 * 0.94)).rounded(px(3.)).bg(p.card_hover));
+    for (s, cells) in rows {
+        let mut line = hrow().w_full().gap(px(3.)).h(relative((*s / total) as f32 * 0.94));
+        for w in cells {
+            line = line.child(div().h_full().flex_basis(px(0.)).flex_grow(*w as f32).rounded(px(3.)).bg(crate::ui::frame::tok::border_strong()));
+        }
+        col = col.child(line);
     }
     col.into_any_element()
+}
+
+fn mini_rows(parts: &[Part]) -> Vec<(f64, Vec<f64>)> {
+    crate::ui::screen_parts::grid::rows(parts).into_iter().map(|r| (r.size, r.cells.iter().map(|c| c.wide).collect())).collect()
 }
 
 /// `iconButton`: 30px, radius 6, muted, hover nav colour; disabled 0.35.
@@ -703,7 +727,13 @@ impl Render for ScreenLayoutPage {
         let hover = p.fg_muted;
         let mut grid = hrow().w_full().flex_wrap().items_start().gap(px(12.));
         for id in ARRANGEMENTS {
-            let sizes: Vec<f64> = if id == TOWER { vec![8., 6., 86.] } else { arrangement_parts(id, None).iter().map(|x| x.size).collect() };
+            // the one built by hand is drawn as it is
+            let own = if l.arrangement == OWN { Some(&l.parts) } else { l.kept.get(OWN) };
+            let sizes: Vec<(f64, Vec<f64>)> = match (id, own) {
+                (TOWER, _) => vec![(8., vec![1.]), (6., vec![1.]), (86., vec![1.])],
+                (OWN, Some(parts)) => mini_rows(parts),
+                _ => mini_rows(&fresh(id)),
+            };
             let chosen = l.arrangement == id;
             let view = view.clone();
             let key = here.clone();
@@ -715,19 +745,7 @@ impl Render for ScreenLayoutPage {
                     .items_center()
                     .cursor_pointer()
                     .on_click(move |_, _, cx| {
-                        change(|l| {
-                            apply_arrangement(l, id);
-                            if l.mode == "off" {
-                                l.mode = "auto".into();
-                            }
-                            // the screen Zrzur is on now takes it, if it keeps its own
-                            if let Some(k) = key.as_ref()
-                                && l.per_screen
-                                && l.screens.get(k).is_some_and(|v| v != WIDE)
-                            {
-                                l.screens.insert(k.clone(), id.to_owned());
-                            }
-                        });
+                        change(|l| pick(l, id, key.as_deref()));
                         cx.refresh_windows();
                         let _ = view.update(cx, |_, cx| cx.notify());
                     })
@@ -876,60 +894,18 @@ impl Render for ScreenLayoutPage {
             setups = setups.child(note(&p, t("Six setups is the most. Forget one to save another, or save under the same name to replace it.")));
         }
 
-        // Parts, top to bottom
-        let mut list = section(t("Parts, top to bottom")).bare().child(note(&p, t("Each part has a bar at its top: choose there what it shows (a channel of any server, a conversation, a voice room…), split it, move it or fold it. Drag the line between two parts to resize them.")));
-        let n = l.parts.len();
-        for (i, part) in l.parts.iter().enumerate() {
-            let pid = part.id.clone();
-            let current = part.kind.clone();
-            let menu_view = view.clone();
-            let select = parts::select(&p, SharedString::from(format!("sl-kind-{pid}")), kind_name(&part.kind), 220., {
-                let pid = pid.clone();
-                move |mut menu, _, _| {
-                    for k in PART_KINDS {
-                        let (pid, v) = (pid.clone(), menu_view.clone());
-                        menu = menu.item(SelectItem::new(kind_name(k)).checked(current == k).on_click(move |_, _, cx| {
-                            change(|l| l.parts = set_kind(&l.parts, &pid, k));
-                            let _ = v.update(cx, |_, cx| cx.notify());
-                        }));
-                    }
-                    menu
-                }
-            });
-            let (up, down, rm) = (pid.clone(), pid.clone(), pid.clone());
-            let (v1, v2, v3) = (view.clone(), view.clone(), view.clone());
-            list = list.child(
-                part_row(&p)
-                    .child(div().w(px(20.)).font_weight(FontWeight::BOLD).text_color(p.accent_text).child(format!("{}", i + 1)))
-                    .child(select)
-                    .child(div().flex_1())
-                    .child(icon_btn(&p, SharedString::from(format!("sl-up-{pid}")), L::ChevronUp, i == 0, move |cx| {
-                        change(|l| l.parts = move_part(&l.parts, &up, -1));
-                        let _ = v1.update(cx, |_, cx| cx.notify());
-                    }))
-                    .child(icon_btn(&p, SharedString::from(format!("sl-down-{pid}")), L::ChevronDown, i + 1 == n, move |cx| {
-                        change(|l| l.parts = move_part(&l.parts, &down, 1));
-                        let _ = v2.update(cx, |_, cx| cx.notify());
-                    }))
-                    .child(icon_btn(&p, SharedString::from(format!("sl-rm-{pid}")), L::Trash, n <= MIN_PARTS || part.kind == "here", move |cx| {
-                        change(|l| l.parts = remove_part(&l.parts, &rm));
-                        let _ = v3.update(cx, |_, cx| cx.notify());
-                    })),
-            );
-        }
-        if n < MAX_PARTS {
-            let v = view.clone();
-            list = list.child(add_btn(&p, "sl-add", t("Add a part").into_owned(), false, move |_, cx| {
-                change(|l| {
-                    if let Some(last) = l.parts.last().map(|x| x.id.clone()) {
-                        l.parts = split_part(&l.parts, &last, "place");
-                    }
-                });
-                let _ = v.update(cx, |_, cx| cx.notify());
-            }));
-        }
-        let own = (l.arrangement != TOWER).then(|| list.render(&p));
-        v_flex().w_full().gap(px(24.)).child(first).child(ready.render(&p)).child(frame.render(&p)).children(own).child(setups.render(&p))
+        // Arranging by hand, on the window itself
+        let st = self.state.clone();
+        let arrange = section(t("Arrange it yourself"))
+            .description(t("Move and resize every part of Zrzur, put parts beside each other, add widgets such as a clock, a picture or shortcuts."))
+            .bare()
+            .child(hrow().w_full().child(
+                crate::ui::kit::button::Button::new("sl-arrange").size(crate::ui::kit::button::ButtonSize::Md).icon("squares-four").label(t("Arrange Zrzur").into_owned()).on_click(move |_, _, cx| {
+                    st.update(cx, |s, cx| s.close_settings(cx));
+                    crate::ui::screen_parts::arrange::start(cx);
+                }),
+            ));
+        v_flex().w_full().gap(px(24.)).child(first).child(ready.render(&p)).child(arrange.render(&p)).child(frame.render(&p)).child(setups.render(&p))
     }
 }
 
@@ -1067,5 +1043,67 @@ mod tall_tests {
         assert!(l.per_screen);
         assert!(!l.noted);
         assert_eq!(l.parts.len(), 2);
+        assert!(l.parts.iter().all(|p| !p.beside && p.wide == 100. && p.items.is_empty() && p.file.is_none()));
+        assert_eq!((l.parts[0].size, l.parts[1].size), (40., 60.));
+    }
+
+    #[test]
+    fn an_arrangement_is_read_as_it_was_saved() {
+        use crate::ui::screen_parts::grid;
+        let mut parts = fresh(OWN);
+        for kind in ["clock", "shortcuts", "picture"] {
+            parts = grid::add(&parts, kind, None, 1000.).unwrap().0;
+        }
+        parts = grid::put(&parts, &parts[3].id, grid::Spot::Beside { row: 2, cell: 1 });
+        let (s, f) = (parts.iter().position(|p| p.kind == "shortcuts").unwrap(), parts.iter().position(|p| p.kind == "picture").unwrap());
+        parts[s].items = vec!["/friends".into(), "/server/a/channel/b".into()];
+        parts[f].file = Some("p1-2.jpg".into());
+        let l = clean(Layout { mode: "auto".into(), arrangement: OWN.into(), parts, ..Layout::default() });
+        let back = clean(serde_json::from_slice::<Layout>(&serde_json::to_vec(&l).unwrap()).unwrap());
+        assert_eq!(grid::shape(&back.parts), grid::shape(&l.parts));
+        assert_eq!(back.parts[s].items, l.parts[s].items);
+        assert_eq!(back.parts[f].file, l.parts[f].file);
+        assert!(back.parts.iter().zip(&l.parts).all(|(a, b)| (a.size - b.size).abs() < 1e-6 && (a.wide - b.wide).abs() < 1e-6));
+    }
+
+    #[test]
+    fn a_picture_name_cannot_leave_our_folder() {
+        let mut p = make("picture", 50., None);
+        p.file = Some("../../secret.png".into());
+        assert_eq!(clean_parts(vec![make("here", 50., None), p])[1].file, None);
+    }
+
+    #[test]
+    fn arranging_starts_from_what_is_on_screen() {
+        // off, a wide window: this screen gets the arrangement, no other
+        let mut l = on("off");
+        begin(&mut l, Some("main"), false);
+        assert_eq!(effective(&l, Some("main"), false).as_deref(), Some(OWN));
+        assert_eq!(effective(&l, Some("other"), false), None);
+        assert_eq!(l.parts.iter().map(|p| p.kind.as_str()).collect::<Vec<_>>(), ["chips", "here"]);
+        // a ready arrangement is arranged as it stands
+        let mut l = on("auto");
+        apply_arrangement(&mut l, "streamer");
+        let was = l.parts.clone();
+        begin(&mut l, Some("side"), true);
+        assert_eq!((l.arrangement.as_str(), &l.parts), ("streamer", &was));
+        // what was built before comes back from the tower
+        let mut l = on("auto");
+        begin(&mut l, None, true);
+        l.parts.push(make("clock", 9., None));
+        apply_arrangement(&mut l, TOWER);
+        begin(&mut l, None, true);
+        assert!(l.parts.iter().any(|p| p.kind == "clock"));
+    }
+
+    #[test]
+    fn a_setup_shows_from_the_tower_too() {
+        let mut l = on("auto");
+        l.setups.push(Setup { id: "s".into(), name: "Stream".into(), parts: arrangement_parts("streamer", None), text: None });
+        l.screens.insert("side".into(), TOWER.into());
+        apply_setup(&mut l, "s");
+        assert_eq!(l.arrangement, OWN);
+        assert_eq!(l.screens["side"], OWN);
+        assert!(l.parts.iter().any(|p| p.kind == "mentions"));
     }
 }

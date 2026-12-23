@@ -51472,3 +51472,99 @@ msgstr "Два"
 #: apps/desktop/src/ui/settings/voice_switch_rows.rs
 msgid "Three"
 msgstr "Три"
+
+#: apps/desktop/src/ui/screen_parts/arrange.rs
+msgid "Arrange Zrzur"
+msgstr "Разложить Zrzur по-своему"
+
+#: apps/desktop/src/ui/screen_parts/arrange.rs
+msgid "Drag a part to move it, drag the lines to resize."
+msgstr "Перетащите часть, чтобы переместить её, или линии, чтобы изменить размер."
+
+#: apps/desktop/src/ui/screen_parts/arrange.rs
+msgid "Start this one again"
+msgstr "Начать эту раскладку заново"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Clock and date"
+msgstr "Часы и дата"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Shortcuts"
+msgstr "Ярлыки"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Coming events"
+msgstr "Ближайшие события"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Channels in one line"
+msgstr "Каналы в одну строку"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Widgets"
+msgstr "Виджеты"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Parts of Zrzur"
+msgstr "Части Zrzur"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Add to your arrangement"
+msgstr "Добавить в раскладку"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "It is full. Remove a part to add another."
+msgstr "Места больше нет. Уберите одну часть, чтобы добавить другую."
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Pages"
+msgstr "Страницы"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "{0} of {1} chosen"
+msgstr "Выбрано {0} из {1}"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "This picture could not be opened."
+msgstr "Не удалось открыть это изображение."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "A picture of your own."
+msgstr "Ваше собственное изображение."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "The places you go to most, one click away."
+msgstr "Места, куда вы заходите чаще всего, в один клик."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "Choose shortcuts"
+msgstr "Выбрать ярлыки"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "Nobody is in voice right now."
+msgstr "Сейчас никого нет в голосовых каналах."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "None of your friends is online right now."
+msgstr "Сейчас никого из ваших друзей нет в сети."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "No conversations yet."
+msgstr "Бесед пока нет."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "Nothing is planned in your servers."
+msgstr "На ваших серверах ничего не запланировано."
+
+#: apps/desktop/src/ui/screen_parts/mod.rs
+msgid "Drag the part to move it"
+msgstr "Перетащите часть, чтобы переместить её"
+
+#: apps/desktop/src/ui/settings/screen_layout.rs
+msgid "Arrange it yourself"
+msgstr "Расположите сами"
+
+#: apps/desktop/src/ui/settings/screen_layout.rs
+msgid "Move and resize every part of Zrzur, put parts beside each other, add widgets such as a clock, a picture or shortcuts."
+msgstr "Перемещайте любую часть Zrzur и меняйте её размер, ставьте части рядом, добавляйте виджеты: часы, изображение или ярлыки."

@@ -500,7 +500,7 @@ impl Render for Shell {
             .child(crate::ui::voice::float::area_probe())
             .children(float)
             .into_any_element();
-        let main = if crate::ui::screen_parts::on_for(&route_now) {
+        let main = if crate::ui::screen_parts::framed(&route_now) {
             crate::ui::screen_parts::render(&self.state, main, window, cx)
         } else {
             crate::ui::tabs::side::beside(&self.state, main, window, cx)
@@ -509,7 +509,7 @@ impl Render for Shell {
         // list's rounded top-start corner and its hairline, as the list had
         // (the video tab, no list beside it, takes the same corner)
         // (lane tall) the tall layout brings its own frame: no rail beside it
-        let tall = crate::ui::screen_parts::on_for(&route_now);
+        let tall = crate::ui::screen_parts::framed(&route_now);
         let folded = !phone
             && !tall
             && (matches!(route_now, Route::Video { .. })
@@ -570,7 +570,10 @@ impl Render for Shell {
                     cx.stop_propagation();
                     return;
                 }
-                if ev.keystroke.key == "escape" && crate::ui::screen_parts::tower::close_list(cx) {
+                if ev.keystroke.key == "escape"
+                    && !window.has_active_dialog(cx)
+                    && (crate::ui::screen_parts::tower::close_list(cx) || crate::ui::screen_parts::arrange::escape(cx))
+                {
                     cx.stop_propagation();
                     return;
                 }
