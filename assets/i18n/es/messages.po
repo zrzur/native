@@ -51473,10 +51473,6 @@ msgstr "Dos"
 msgid "Three"
 msgstr "Tres"
 
-#: apps/desktop/src/ui/settings/streaming.rs
-msgid "For streams, recordings and screen shares. You still see everything. A capture card or a camera in front of the screen sees it too."
-msgstr "Para directos, grabaciones y pantallas compartidas. Tú sigues viendo todo. Una capturadora o una cámara frente a la pantalla también lo ve."
-
 #: apps/desktop/src/ui/settings/voice_switch_rows.rs
 msgid "From anywhere, in a game too. You hear it switch."
 msgstr "Desde cualquier lugar, también en un juego. Un sonido lo confirma."
@@ -51484,10 +51480,6 @@ msgstr "Desde cualquier lugar, también en un juego. Un sonido lo confirma."
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "Goes off again after, unless you turned it on yourself."
 msgstr "Después se desactiva, salvo que lo hayas activado tú."
-
-#: apps/desktop/src/ui/voice/streamer.rs
-msgid "Hidden from viewers"
-msgstr "Oculto para los espectadores"
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "Hide what is private from viewers"
@@ -51537,29 +51529,13 @@ msgstr "Conversaciones privadas y amigos"
 msgid "Settings and account"
 msgstr "Ajustes y cuenta"
 
-#: apps/desktop/src/ui/voice/streamer.rs
-msgid "Streamer mode: names only"
-msgstr "Modo streamer: solo nombres"
-
 #: apps/desktop/src/ui/frame.rs
 msgid "Streamer mode: viewers do not see what is private"
 msgstr "Modo streamer: los espectadores no ven lo privado"
 
-#: apps/desktop/src/ui/settings/streaming.rs
-msgid "The boxes that list them."
-msgstr "Las ventanas que los muestran."
-
-#: apps/desktop/src/ui/settings/streaming.rs
-msgid "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). Names and your email are covered, but viewers see the pages you open."
-msgstr "Este sistema no puede ocultar ventanas de una captura (Windows 10 versión 2004 o posterior sí). Los nombres y tu correo quedan cubiertos, pero los espectadores ven las páginas que abres."
-
 #: apps/desktop/src/ui/voice/streamer.rs
 msgid "This window cannot be hidden here: viewers see its pages. Press to turn streamer mode off."
 msgstr "Esta ventana no se puede ocultar aquí: los espectadores ven sus páginas. Pulsa para desactivar el modo streamer."
-
-#: apps/desktop/src/ui/frame.rs
-msgid "Turn streamer mode off"
-msgstr "Desactivar el modo streamer"
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "Turns on by itself"
@@ -51610,5 +51586,29 @@ msgid "Zrzur is never in the picture. What is behind it shows."
 msgstr "Zrzur nunca aparece en la imagen. Se ve lo que hay detrás."
 
 #: apps/desktop/src/ui/settings/streaming.rs
-msgid "Zrzur leaves the picture while something private is open, and comes back after."
-msgstr "Zrzur sale de la imagen mientras haya algo privado abierto y vuelve después."
+msgid "For streams, recordings and screen shares. On your own screen nothing changes. A capture card or a camera in front of the screen still sees everything."
+msgstr "Para directos, grabaciones y pantallas compartidas. En tu propia pantalla no cambia nada. Una capturadora o una cámara frente a la pantalla sigue viéndolo todo."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hidden beside a server too, as long as they show who wrote to you."
+msgstr "Se ocultan también junto a un servidor, mientras muestren quién te escribió."
+
+#: apps/desktop/src/ui/stream_privacy.rs
+msgid "Something private is open"
+msgstr "Hay algo privado abierto"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). So names and your email are covered on your screen too, and viewers see the pages you open."
+msgstr "Este sistema no puede ocultar ventanas de una captura (Windows 10 versión 2004 o posterior sí). Por eso los nombres y tu correo también se cubren en tu pantalla, y los espectadores ven las páginas que abres."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Unread people in the server bar, and tabs"
+msgstr "Personas sin leer en la barra de servidores, y pestañas"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While something private is open, viewers see a plain card in its place."
+msgstr "Mientras haya algo privado abierto, los espectadores ven una tarjeta sencilla en su lugar."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While they are on the screen."
+msgstr "Mientras estén en la pantalla."

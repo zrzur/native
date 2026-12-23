@@ -51,11 +51,12 @@ impl Render for StreamingPage {
         let shortcut = zrzur_i18n::t_args("Shortcut: <0>{0}</0>", &[("0", crate::ui::arg(combo))]).replace("<0>", "\u{2066}").replace("</0>", "\u{2069}");
 
         let nothing = c.viewers == Viewers::Nothing;
-        let mut mode = section(t("Streamer mode"))
+        // the page's title says it already
+        let mut mode = parts::untitled()
             .description(if works {
-                t("For streams, recordings and screen shares. You still see everything. A capture card or a camera in front of the screen sees it too.")
+                t("For streams, recordings and screen shares. On your own screen nothing changes. A capture card or a camera in front of the screen still sees everything.")
             } else {
-                t("This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). Names and your email are covered, but viewers see the pages you open.")
+                t("This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). So names and your email are covered on your screen too, and viewers see the pages you open.")
             })
             .row(
                 row("st-on", t("Hide what is private from viewers"))
@@ -71,7 +72,7 @@ impl Render for StreamingPage {
                     .description(if nothing {
                         t("Zrzur is never in the picture. What is behind it shows.")
                     } else {
-                        t("Zrzur leaves the picture while something private is open, and comes back after.")
+                        t("While something private is open, viewers see a plain card in its place.")
                     })
                     .control(parts::segmented(
                         &p,
@@ -100,10 +101,11 @@ impl Render for StreamingPage {
                         .description(t("Messages, groups, calls, and every list that shows them."))
                         .control(parts::status(&p, t("Always"), None)),
                 )
-                .row(switch(&p, "st-inbox", L::AtSign, "Mentions, saved messages and reminders", "The boxes that list them.", c.inbox, |c| c.inbox = !c.inbox))
+                .row(switch(&p, "st-names", L::Users, "Unread people in the server bar, and tabs", "Hidden beside a server too, as long as they show who wrote to you.", c.names, |c| c.names = !c.names))
+                .row(switch(&p, "st-inbox", L::AtSign, "Mentions, saved messages and reminders", "While they are on the screen.", c.inbox, |c| c.inbox = !c.inbox))
                 .row(switch(&p, "st-details", L::UserCog, "Settings and account", "Your email, devices, invites, payments and notes about people.", c.details, |c| c.details = !c.details));
             if !all.is_empty() {
-                sec = sec.row(row("st-servers", t("Servers")).icon(L::Server).description(chosen).control(
+                sec = sec.row(row("st-servers", t("Servers")).icon(L::UsersRound).description(chosen).control(
                     row_button(&p, "st-servers-b", if self.servers { t("Done") } else { t("Choose") }, Variant::Tonal).on_click(move |_, _, cx| {
                         me.update(cx, |this, cx| {
                             this.servers = !this.servers;

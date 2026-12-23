@@ -269,31 +269,12 @@ pub fn title_bar(state: Option<&AppState>, whole: Option<&gpui::Entity<AppState>
     // shows in the header instead)
     let strip = state.filter(|_| !crate::ui::screens::phone()).and_then(|_| crate::ui::tabs::strip::render(window, cx));
     let small = super::voice_mode::on();
-    let voice = state.filter(|_| !small && window.viewport_size().width > px(600.)).and(whole).map(|whole| {
-        crate::ui::kit::hrow().flex_none().child(streamer_button()).child(voice_button(whole.clone(), strip.is_none())).into_any_element()
+    let voice = state.filter(|_| !small && window.viewport_size().width > px(600.)).and(whole).map(|whole| voice_button(whole.clone(), strip.is_none()));
+    // streamer mode's sign and switch, in Zrzur Voice's small window too
+    let voice = state.map(|_| {
+        crate::ui::kit::hrow().flex_none().when(voice.is_none(), |d| d.px(px(6.))).child(super::voice::streamer::button(window)).children(voice).into_any_element()
     });
     bar(centre, strip, true, voice, !small, bg, window, cx)
-}
-
-/// Streamer mode on and off, in the accent colour while it is on
-/// (ui/stream_privacy.rs)
-fn streamer_button() -> AnyElement {
-    let on = super::voice::streamer::on();
-    let says = if on { t("Turn streamer mode off") } else { t("Streamer mode: viewers do not see what is private") };
-    crate::ui::kit::hrow()
-        .id("title-streamer")
-        .flex_none()
-        .size(px(26.))
-        .justify_center()
-        .rounded(px(8.))
-        .cursor_pointer()
-        .text_color(if on { tok::accent() } else { tok::fg_secondary() })
-        .hover(move |d| d.bg(tok::nav_hover()).text_color(if on { tok::accent() } else { tok::fg_primary() }))
-        .active(|d| d.opacity(0.85))
-        .child(icon(if on { "eye-slash" } else { "eye" }, 16.))
-        .tooltip(crate::ui::kit::tooltip::tooltip(super::voice_switch::hint(says.into_owned(), super::voice_switch::Action::Hide)))
-        .on_click(|_, _, cx| super::stream_privacy::toggle(cx))
-        .into_any_element()
 }
 
 /// The button that turns the window into Zrzur Voice, beside the window's own
@@ -329,7 +310,10 @@ fn voice_button(state: gpui::Entity<AppState>, named: bool) -> AnyElement {
 pub fn window_bar(centre: AnyElement, window: &Window, cx: &App) -> Option<AnyElement> {
     crate::desktop::started()
         .custom_frame
-        .then(|| bar(centre, None, false, None, true, tok::bg_frame(), window, cx).into_any_element())
+        .then(|| {
+            let sign = super::voice::streamer::on().then(|| crate::ui::kit::hrow().flex_none().px(px(6.)).child(super::voice::streamer::button(window)).into_any_element());
+            bar(centre, None, false, sign, true, tok::bg_frame(), window, cx).into_any_element()
+        })
 }
 
 /// `WindowOptions` for such a window: drawn by us like the main window

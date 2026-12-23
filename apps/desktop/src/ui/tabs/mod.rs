@@ -245,7 +245,7 @@ pub fn label(s: &AppState, path: &str, tab: bool) -> Label {
         }
         return Label { name: server.name.clone(), image, icon: None, server_name: None, voice: false };
     }
-    // streamer mode, a page viewers may see: not whose conversation it is
+    // streamer mode where windows cannot be hidden: not whose conversation it is
     if server_id.is_none() && channel_id.is_some() && crate::ui::stream_privacy::masked() {
         return icon("eye-slash", t("Private conversation").into_owned());
     }

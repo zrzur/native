@@ -248,7 +248,6 @@ impl gpui::Render for Frame {
         let path = self.view.read(cx).path().to_owned();
         // streamer mode: this window for itself (ui/stream_privacy.rs)
         crate::ui::stream_privacy::begin(crate::ui::stream_privacy::place(&path).as_slice(), window);
-        let sign = crate::ui::voice::streamer::render_in(window);
         let centre = crate::ui::frame::place_centre(self.view.read(cx).state().read(cx), &path);
         gpui::div()
             .size_full()
@@ -258,7 +257,7 @@ impl gpui::Render for Frame {
             .text_color(p.fg_primary)
             .font_family(crate::theme::UI_FONT)
             .children(crate::ui::frame::window_bar(centre, window, cx))
-            .child(gpui::div().flex_1().min_h_0().w_full().relative().child(self.view.clone()).children(sign))
+            .child(gpui::div().flex_1().min_h_0().w_full().child(self.view.clone()))
     }
 }
 

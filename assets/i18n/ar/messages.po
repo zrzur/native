@@ -53315,10 +53315,6 @@ msgstr "اثنتان"
 msgid "Three"
 msgstr "ثلاث"
 
-#: apps/desktop/src/ui/settings/streaming.rs
-msgid "For streams, recordings and screen shares. You still see everything. A capture card or a camera in front of the screen sees it too."
-msgstr "للبثوث والتسجيلات ومشاركة الشاشة. أنت ترى كل شيء كالمعتاد. أما بطاقة الالتقاط أو الكاميرا الموجّهة إلى الشاشة فترى كل شيء أيضًا."
-
 #: apps/desktop/src/ui/settings/voice_switch_rows.rs
 msgid "From anywhere, in a game too. You hear it switch."
 msgstr "من أي مكان، وداخل الألعاب أيضًا. تسمع صوتًا عند التبديل."
@@ -53326,10 +53322,6 @@ msgstr "من أي مكان، وداخل الألعاب أيضًا. تسمع صو
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "Goes off again after, unless you turned it on yourself."
 msgstr "ينطفئ بعدها من تلقاء نفسه، إلا إذا شغّلته بنفسك."
-
-#: apps/desktop/src/ui/voice/streamer.rs
-msgid "Hidden from viewers"
-msgstr "مخفي عن المشاهدين"
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "Hide what is private from viewers"
@@ -53379,29 +53371,13 @@ msgstr "المحادثات الخاصة والأصدقاء"
 msgid "Settings and account"
 msgstr "الإعدادات والحساب"
 
-#: apps/desktop/src/ui/voice/streamer.rs
-msgid "Streamer mode: names only"
-msgstr "وضع البث: الأسماء فقط"
-
 #: apps/desktop/src/ui/frame.rs
 msgid "Streamer mode: viewers do not see what is private"
 msgstr "وضع البث: لا يرى المشاهدون ما هو خاص"
 
-#: apps/desktop/src/ui/settings/streaming.rs
-msgid "The boxes that list them."
-msgstr "النوافذ التي تعرضها."
-
-#: apps/desktop/src/ui/settings/streaming.rs
-msgid "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). Names and your email are covered, but viewers see the pages you open."
-msgstr "لا يستطيع هذا النظام إخفاء النوافذ عن الالتقاط (يستطيع ذلك Windows 10 إصدار 2004 أو أحدث). تُغطّى الأسماء وبريدك الإلكتروني، لكن المشاهدين يرون الصفحات التي تفتحها."
-
 #: apps/desktop/src/ui/voice/streamer.rs
 msgid "This window cannot be hidden here: viewers see its pages. Press to turn streamer mode off."
 msgstr "لا يمكن إخفاء هذه النافذة هنا: يرى المشاهدون صفحاتها. اضغط لإيقاف وضع البث."
-
-#: apps/desktop/src/ui/frame.rs
-msgid "Turn streamer mode off"
-msgstr "إيقاف وضع البث"
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "Turns on by itself"
@@ -53452,5 +53428,29 @@ msgid "Zrzur is never in the picture. What is behind it shows."
 msgstr "لا يظهر زرزور في الصورة أبدًا، ويظهر ما خلفه."
 
 #: apps/desktop/src/ui/settings/streaming.rs
-msgid "Zrzur leaves the picture while something private is open, and comes back after."
-msgstr "يختفي زرزور من الصورة ما دام شيء خاص مفتوحًا، ثم يعود بعدها."
+msgid "For streams, recordings and screen shares. On your own screen nothing changes. A capture card or a camera in front of the screen still sees everything."
+msgstr "للبثوث والتسجيلات ومشاركة الشاشة. على شاشتك أنت لا يتغيّر شيء. أما بطاقة الالتقاط أو الكاميرا الموجّهة إلى الشاشة فترى كل شيء."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hidden beside a server too, as long as they show who wrote to you."
+msgstr "تُخفى بجانب الخوادم أيضًا، ما دامت تُظهر من راسلك."
+
+#: apps/desktop/src/ui/stream_privacy.rs
+msgid "Something private is open"
+msgstr "شيء خاص مفتوح"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). So names and your email are covered on your screen too, and viewers see the pages you open."
+msgstr "لا يستطيع هذا النظام إخفاء النوافذ عن الالتقاط (يستطيع ذلك Windows 10 إصدار 2004 أو أحدث). لذلك تُغطّى الأسماء وبريدك الإلكتروني على شاشتك أيضًا، ويرى المشاهدون الصفحات التي تفتحها."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Unread people in the server bar, and tabs"
+msgstr "الأشخاص ذوو الرسائل غير المقروءة في شريط الخوادم، والتبويبات"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While something private is open, viewers see a plain card in its place."
+msgstr "ما دام شيء خاص مفتوحًا، يرى المشاهدون بطاقة بسيطة مكانه."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "While they are on the screen."
+msgstr "ما دامت ظاهرة على الشاشة."

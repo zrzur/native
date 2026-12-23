@@ -3,11 +3,13 @@
 //! `privacy:streamer_mode`; this file follows it.
 //!
 //! Windows hides whole windows only (`WDA_EXCLUDEFROMCAPTURE`, Windows 10
-//! 2004+; what is behind the window shows instead). While a frame is built,
+//! 2004+). While a frame is built,
 //! whatever draws something private calls [`private`]: the window leaves the
 //! capture at once, so before that frame is presented. It comes back once a
 //! frame without anything private was presented and [`LINGER`] passed.
-//! Beside pages that viewers may see, names of conversations are replaced
+//! In its place viewers see a calm card (`ui/stand_in.rs`), not a hole.
+//! The person's own screen stays as it is: nothing on it is covered, moved
+//! or renamed. Only where the system cannot hide windows are names replaced
 //! ([`masked`]).
 //!
 //! Off: one flag is read per frame, nothing runs. The only timer is the look
@@ -62,6 +64,9 @@ pub struct Choice {
     pub viewers: Viewers,
     /// mentions, saved messages, reminders are private
     pub inbox: bool,
+    /// people and conversations named beside other pages (the unread ones in
+    /// the server bar, tabs) are private
+    pub names: bool,
     /// settings, account, invites, notes are private
     pub details: bool,
     /// servers that are private
@@ -74,7 +79,7 @@ pub struct Choice {
 
 impl Default for Choice {
     fn default() -> Self {
-        Self { viewers: Viewers::Pages, inbox: true, details: true, servers: vec![], programs: false, quiet: false }
+        Self { viewers: Viewers::Pages, inbox: true, names: true, details: true, servers: vec![], programs: false, quiet: false }
     }
 }
 
@@ -83,6 +88,8 @@ impl Default for Choice {
 pub enum Private {
     /// direct messages, groups, friends, and every list of them: always
     Conversations,
+    /// a conversation named beside another page
+    Names,
     Inbox,
     Details,
     Server(String),
@@ -92,6 +99,7 @@ impl Choice {
     pub fn counts(&self, what: &Private) -> bool {
         match what {
             Private::Conversations => true,
+            Private::Names => self.names,
             Private::Inbox => self.inbox,
             Private::Details => self.details,
             Private::Server(id) => self.servers.contains(id),
@@ -223,9 +231,9 @@ struct Guard {
     on: bool,
     choice: Option<Choice>,
     windows: HashMap<WindowId, Veil>,
-    /// the window being drawn shows a page viewers may see
-    mask: bool,
     failed: bool,
+    /// the last reminder shown inside the app
+    reminder: Option<u64>,
     sharing: bool,
     program: bool,
     reason: bool,
@@ -253,6 +261,11 @@ impl Guard {
 /// Windows can leave windows out of a capture since 10 2004 (build 19041).
 /// Before that it would paint them black or refuse.
 pub fn supported() -> bool {
+    // (tests) as on an older Windows
+    #[cfg(debug_assertions)]
+    if std::env::var_os("ZRZUR_CAST_OLD").is_some() {
+        return false;
+    }
     #[cfg(windows)]
     {
         #[repr(C)]
@@ -291,7 +304,20 @@ fn apply(hwnd: isize, out: bool) -> bool {
     supported() && win::capture_hwnd(hwnd, !out)
 }
 
+/// The card viewers see in the window's place, there or gone. "Nothing of
+/// Zrzur" means nothing, and Zrzur Voice's window tucks itself away.
+fn stand_in(g: &mut Guard, id: WindowId) {
+    let wanted = g.on && g.choice().viewers == Viewers::Pages && !super::voice_mode::on();
+    let Some(v) = g.windows.get(&id) else { return };
+    if wanted && v.out {
+        super::stand_in::show(v.hwnd, "Zrzur", &zrzur_i18n::t("Something private is open"), super::is_rtl());
+    } else {
+        super::stand_in::hide(v.hwnd);
+    }
+}
+
 fn take_out(g: &mut Guard, id: WindowId) {
+    stand_in(g, id);
     let Some(v) = g.windows.get_mut(&id) else { return };
     let done = apply(v.hwnd, true);
     if !done {
@@ -320,7 +346,7 @@ pub fn begin(shows: &[Private], window: &mut Window) {
         if go {
             take_out(g, id);
         }
-        g.mask = on && (g.failed || !supported() || !(page || nothing));
+        stand_in(g, id);
         g.windows.get_mut(&id).is_some_and(|v| v.out && !std::mem::replace(&mut v.watching, true))
     });
     if watch {
@@ -365,6 +391,7 @@ fn presented(window: &mut Window, cx: &mut App) {
             let back = with(|g| g.windows.get_mut(&id).and_then(|v| v.over(turn).then_some(v.hwnd)));
             if let Some(hwnd) = back {
                 apply(hwnd, false);
+                super::stand_in::hide(hwnd);
                 window.refresh();
             }
         });
@@ -411,9 +438,14 @@ pub fn release(id: WindowId) {
     });
 }
 
-/// Names of conversations beside this page are replaced
+/// Names on the page are replaced: only while the system cannot hide windows
 pub fn masked() -> bool {
-    with(|g| g.mask)
+    !supported() && super::voice::streamer::on()
+}
+
+/// A reminder's words are on screen until its message goes
+pub fn reminder_shown(id: u64) {
+    with(|g| g.reminder = Some(id));
 }
 
 /// The page in this window is private (a video opened from it is too)
@@ -466,7 +498,29 @@ pub fn main_window(s: &AppState, window: &mut Window, cx: &App) {
         None => shows.extend(of_route(&s.route)),
     }
     shows.extend(call(s, cx));
+    if names_beside(s) {
+        shows.push(Private::Names);
+    }
+    if with(|g| g.reminder).is_some_and(|id| super::kit::snackbar::Snackbars::holds(id, cx)) {
+        shows.push(Private::Inbox);
+    }
     begin(&shows, window);
+}
+
+/// The server bar shows an unread conversation, or a tab names one
+fn names_beside(s: &AppState) -> bool {
+    if s.settings.is_some() || super::voice_mode::on() || s.phase == crate::state::Phase::SignedOut {
+        return false;
+    }
+    let unread = s.store.conversations().into_iter().any(|c| match c {
+        v0::Channel::DirectMessage { id, .. } | v0::Channel::Group { id, .. } => s.store.is_unread(id),
+        _ => false,
+    });
+    unread
+        || super::tabs::tabs()
+            .is_some_and(|t| t.tabs.iter().any(|tab| matches!(super::tabs::path_route(zrzur_logic::state::tabs_logic::tab_path(tab)), Route::Conversation(_))))
+        // the tall layout names the conversations wherever no server is open
+        || (super::screen_parts::on_for(&s.route) && s.current_server().is_none())
 }
 
 /// The call you are in, or one that rings
@@ -543,6 +597,7 @@ pub fn toggle_on_share(cx: &mut App) {
 /// By hand: the button, the sign, the settings, a key
 pub fn toggle(cx: &mut App) {
     let on = super::voice::streamer::on();
+    log::info!("[streamer mode] {} by hand", if on { "off" } else { "on" });
     keep(|s| s.set_streamer_mode(!on));
     cover_all(cx);
     crate::desktop::tray::refresh();
@@ -577,6 +632,7 @@ fn reasons(cx: &mut App) {
         follow(mode, automatic, was, now)
     });
     if let Some(on) = to {
+        log::info!("[streamer mode] {} by itself", if on { "on" } else { "off" });
         keep(|s| {
             s.set_streamer_mode(on);
             // (streamerShare.ts BY_SHARE) not by hand: it goes off by itself
@@ -590,7 +646,9 @@ fn reasons(cx: &mut App) {
 /// Once, with the main window
 pub fn start(cx: &mut App) {
     cx.on_window_closed(|_, id| {
-        with(|g| g.windows.remove(&id));
+        if let Some(v) = with(|g| g.windows.remove(&id)) {
+            super::stand_in::hide(v.hwnd);
+        }
     })
     .detach();
     look(cx);
@@ -669,10 +727,12 @@ mod tests {
         let mut c = Choice::default();
         assert!(c.counts(&Private::Conversations) && c.counts(&Private::Inbox) && c.counts(&Private::Details));
         assert!(!c.counts(&Private::Server("a".into())));
+        assert!(c.counts(&Private::Names));
+        c.names = false;
         c.inbox = false;
         c.details = false;
         c.servers = vec!["a".into()];
-        assert!(c.counts(&Private::Conversations) && !c.counts(&Private::Inbox) && !c.counts(&Private::Details));
+        assert!(c.counts(&Private::Conversations) && !c.counts(&Private::Inbox) && !c.counts(&Private::Details) && !c.counts(&Private::Names));
         assert!(c.counts(&Private::Server("a".into())) && !c.counts(&Private::Server("b".into())));
     }
 

@@ -193,7 +193,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
             v0::Channel::Group { name, icon, .. } => (name.clone(), icon.as_ref().and_then(|f| file_url(s, f)), false),
             _ => continue,
         };
-        // streamer mode, a page viewers may see: that there is one, not whose
+        // streamer mode where windows cannot be hidden: that there is one, not whose
         let masked = super::stream_privacy::masked();
         let name = if masked { t("Private conversation").into_owned() } else { name };
         let mentions = s.store.mention_count(&id);

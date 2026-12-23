@@ -243,8 +243,8 @@ impl Render for AccountPage {
         let st = state.clone();
         let st2 = state.clone();
         let st3 = state.clone();
-        // streamer mode: covered even after "Reveal"
-        let covered = crate::ui::voice::streamer::on();
+        // streamer mode where windows cannot be hidden: covered
+        let covered = crate::ui::stream_privacy::masked();
         let email = self.email.clone().filter(|_| !covered).unwrap_or_else(|| "•••••••••••@•••••••••••".into());
         let mut email_controls = hrow().gap(px(4.));
         if self.email.is_none() && !covered {

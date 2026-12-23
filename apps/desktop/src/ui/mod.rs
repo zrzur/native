@@ -77,6 +77,7 @@ pub mod voice_channel;
 pub mod voice_edge;
 pub mod voice_mode;
 pub mod voice_switch;
+pub mod stand_in;
 pub mod stream_privacy;
 pub mod voice_panel;
 pub mod voice_settings;
@@ -433,8 +434,6 @@ impl Render for ZrzurApp {
             .child(menus::overlay(cx))
             // the snackbars (ui/kit): last, over everything
             .children(crate::ui::kit::snackbar::snackbar_host(cx))
-            // the settings have no shell under them to show the sign
-            .children(self.state.read(cx).settings.is_some().then(|| voice::streamer::render_in(window)).flatten())
             // (perf) `ZRZUR_PERF_SCROLL`: the frame's end (messages/scroll_perf.rs)
             .children(crate::ui::messages::scroll_perf::window_probe());
         #[cfg(debug_assertions)]
