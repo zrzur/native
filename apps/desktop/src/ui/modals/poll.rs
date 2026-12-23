@@ -83,8 +83,14 @@ fn tok_fg() -> gpui::Hsla {
     crate::ui::frame::tok::fg_primary()
 }
 
+fn line() -> gpui::Hsla {
+    let t = crate::ui::frame::tok::current();
+    if t.dark { gpui::white() } else { t.fg_primary }
+}
+
 fn border_subtle() -> gpui::Hsla {
-    gpui::white().opacity(0.06)
+    // white lines in a dark theme, dark ones in a light one
+    line().opacity(0.06)
 }
 /// `--z-border-strong`
 fn border_strong() -> gpui::Hsla {

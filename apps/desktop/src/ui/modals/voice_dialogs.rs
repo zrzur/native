@@ -421,7 +421,9 @@ impl Render for VoiceRoom {
                         .text_size(px(15.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(fg)
-                        .bg(fg.opacity(0.05))
+                        .bg(frame::box_bg())
+                        .border_1()
+                        .border_color(frame::box_border())
                         .active(move |d| d.bg(fg.opacity(0.10)))
                         .on_click(move |_, _, cx| crate::voice::toggle_mute(&st, cx))
                         .child(
@@ -1194,7 +1196,9 @@ fn person(fg: Hsla, name: impl IntoElement) -> gpui::Div {
         .when(is_rtl(), |d| d.pr(px(12.)).pl(px(4.)))
         .when(!is_rtl(), |d| d.pl(px(12.)).pr(px(4.)))
         .rounded(px(8.))
-        .bg(fg.opacity(0.05))
+        .bg(frame::box_bg())
+        .border_1()
+        .border_color(frame::box_border())
         .child(
             hrow()
                 .flex_1()

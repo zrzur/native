@@ -367,7 +367,10 @@ impl SettingsView {
     /// The sidebar entry that holds the current page.
     fn owner<'a>(&self, groups: &'a [Group]) -> Option<&'a Entry> {
         let cur = self.current();
-        groups.iter().flat_map(|g| &g.entries).find(|e| e.id == cur || e.pages.contains(&cur))
+        let find = |cur: &str| groups.iter().flat_map(|g| &g.entries).find(|e| e.id == cur || e.pages.contains(&cur));
+        // a link with an older page name ("audit"): the page opened, but
+        // without its title and its row in the list
+        find(cur).or_else(|| matches!(self.target, SettingsTarget::Server { .. }).then(|| find(&server::resolve(cur))).flatten())
     }
 }
 

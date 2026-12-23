@@ -791,7 +791,8 @@ impl MenuHost {
                     .min_w_0()
                     .mt(px(1.))
                     .when(rtl, |d| d.items_end())
-                    .child(div().child(crate::ui::dir_text::says_line(&label)))
+                    // a long device name breaks over two rows: they start on this side too
+                    .child(div().when(rtl, |d| d.text_right()).child(crate::ui::dir_text::says_line(&label)))
                     .when_some(sub, |d, s| {
                         d.child(div().text_size(px(11.)).line_height(px(14.)).font_weight(FontWeight::MEDIUM).child(crate::ui::dir_text::auto_line(&s)))
                     }),

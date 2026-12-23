@@ -1430,7 +1430,7 @@ impl Render for SuperchargeServer {
             // the bare X every window has; a surface only under the pointer
             .rounded(px(12.))
             .cursor_pointer()
-            .hover(|d| d.bg(gpui::white().opacity(0.06)))
+            .hover(|d| d.bg(crate::ui::frame::tok::current().fg_primary.opacity(0.06)))
             .on_click(|_, window, cx| window.close_dialog(cx))
             .child(icon("x", 20., p.fg_primary));
 
@@ -1538,7 +1538,7 @@ impl Render for SuperchargeServer {
                                 .justify_center()
                                 .rounded(px(10.))
                                 .cursor_pointer()
-                                .hover(|d| d.bg(gpui::white().opacity(0.06)))
+                                .hover(|d| d.bg(crate::ui::frame::tok::current().fg_primary.opacity(0.06)))
                                 .child(icon("x", 18., p.fg_secondary))
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     cx.stop_propagation();

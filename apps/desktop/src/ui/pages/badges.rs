@@ -120,7 +120,7 @@ impl Render for BadgeGuide {
                     .gap(px(8.))
                     .items_center()
                     .min_h(px(44.))
-                    .child(img("frame/mark-white.svg").size(px(32.)).flex_none())
+                    .child(crate::ui::kit::icon::brand_mark(32.))
                     .child(crate::ui::pages::design_bits::brand_name(tok::header_primary())),
             )
             .child(

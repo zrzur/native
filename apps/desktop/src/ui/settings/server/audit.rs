@@ -464,7 +464,7 @@ impl Render for AuditLogPage {
                 ),
             );
         }
-        let section = parts::untitled().description(t("Everything that changed in this server, who did it and when.").into_owned()).child(body);
+        let section = parts::untitled().child(body);
         page_stack().child(anchor(&p, "log", None, None, None, section.render(&p)))
     }
 }

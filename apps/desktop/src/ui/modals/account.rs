@@ -655,6 +655,8 @@ impl Render for CustomStatus {
                     .justify_center()
                     .border_1()
                     .border_color(p.fg_primary.opacity(0.16))
+                    // the field's own ground: white emoji were lost on a white window
+                    .bg(p.field)
                     .text_color(p.fg_secondary)
                     .when(!saving, |d| {
                         d.cursor_pointer()
