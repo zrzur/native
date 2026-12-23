@@ -7126,8 +7126,8 @@
     },
     {
       "path": "apps/desktop/src/ui/shell.rs",
-      "sha256": "06e90ae0621e1eadb3442d68fa330d702062e18a91d2dc3a4b972f646d6ccb37",
-      "bytes": 31854,
+      "sha256": "6a17623a7f988355d7e6325b16b54a8e0eefa437a4d248afe55dacbfa58f1cb5",
+      "bytes": 32194,
       "category": "product-source-or-build-manifest"
     },
     {
