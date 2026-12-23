@@ -53433,7 +53433,7 @@ msgstr "للبثوث والتسجيلات ومشاركة الشاشة. على ش
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "Hidden beside a server too, as long as they show who wrote to you."
-msgstr "تُخفى بجانب الخوادم أيضًا، ما دامت تُظهر من راسلك."
+msgstr "تُخفى بجانب السيرفرات أيضًا، ما دامت تُظهر من راسلك."
 
 #: apps/desktop/src/ui/stream_privacy.rs
 msgid "Something private is open"
@@ -53445,7 +53445,7 @@ msgstr "لا يستطيع هذا النظام إخفاء النوافذ عن ا�
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "Unread people in the server bar, and tabs"
-msgstr "الأشخاص ذوو الرسائل غير المقروءة في شريط الخوادم، والتبويبات"
+msgstr "الأشخاص ذوو الرسائل غير المقروءة في شريط السيرفرات، والتبويبات"
 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "While something private is open, viewers see a plain card in its place."
@@ -53454,3 +53454,11 @@ msgstr "ما دام شيء خاص مفتوحًا، يرى المشاهدون ب�
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "While they are on the screen."
 msgstr "ما دامت ظاهرة على الشاشة."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Choose"
+msgstr "اختر"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "None chosen"
+msgstr "لم تختر أيًّا منها"

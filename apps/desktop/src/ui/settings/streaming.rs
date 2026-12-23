@@ -105,7 +105,7 @@ impl Render for StreamingPage {
                 .row(switch(&p, "st-inbox", L::AtSign, "Mentions, saved messages and reminders", "While they are on the screen.", c.inbox, |c| c.inbox = !c.inbox))
                 .row(switch(&p, "st-details", L::UserCog, "Settings and account", "Your email, devices, invites, payments and notes about people.", c.details, |c| c.details = !c.details));
             if !all.is_empty() {
-                sec = sec.row(row("st-servers", t("Servers")).icon(L::UsersRound).description(chosen).control(
+                sec = sec.row(row("st-servers", t("Servers")).icon(L::House).description(chosen).control(
                     row_button(&p, "st-servers-b", if self.servers { t("Done") } else { t("Choose") }, Variant::Tonal).on_click(move |_, _, cx| {
                         me.update(cx, |this, cx| {
                             this.servers = !this.servers;

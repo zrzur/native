@@ -232,6 +232,8 @@ struct Guard {
     choice: Option<Choice>,
     windows: HashMap<WindowId, Veil>,
     failed: bool,
+    /// (the system's own title bar) the title names streamer mode
+    titled: bool,
     /// the last reminder shown inside the app
     reminder: Option<u64>,
     sharing: bool,
@@ -487,6 +489,14 @@ pub fn sign(window: &Window) -> Sign {
 
 /// What the main window shows this frame
 pub fn main_window(s: &AppState, window: &mut Window, cx: &App) {
+    // without our title bar there is no eye in it: the title says it
+    if !crate::desktop::started().custom_frame {
+        let on = super::voice::streamer::on();
+        if with(|g| std::mem::replace(&mut g.titled, on)) != on {
+            let title = if on { format!("Zrzur · {}", zrzur_i18n::t("Streamer mode")) } else { "Zrzur".into() };
+            window.set_window_title(&title);
+        }
+    }
     let mut shows = Vec::with_capacity(3);
     match &s.settings {
         _ if s.phase == crate::state::Phase::SignedOut => shows.push(Private::Details),

@@ -51612,3 +51612,11 @@ msgstr "打开私密内容时，观众在原处看到的是一张简单的卡片
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "While they are on the screen."
 msgstr "当它们显示在屏幕上时。"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Choose"
+msgstr "选择"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "None chosen"
+msgstr "未选择"

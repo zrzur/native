@@ -51612,3 +51612,11 @@ msgstr "Mientras haya algo privado abierto, los espectadores ven una tarjeta sen
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "While they are on the screen."
 msgstr "Mientras estén en la pantalla."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Choose"
+msgstr "Elegir"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "None chosen"
+msgstr "Ninguno elegido"

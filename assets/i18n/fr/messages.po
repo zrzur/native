@@ -51612,3 +51612,11 @@ msgstr "Tant que quelque chose de privé est ouvert, les spectateurs voient une 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "While they are on the screen."
 msgstr "Tant qu'ils sont à l'écran."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Choose"
+msgstr "Choisir"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "None chosen"
+msgstr "Aucun choisi"

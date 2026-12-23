@@ -16,6 +16,7 @@
 mod imp {
     use std::cell::RefCell;
     use std::ffi::c_void;
+    use std::time::{Duration, Instant};
 
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -39,12 +40,30 @@ mod imp {
         reserved: [u8; 32],
     }
 
+    // (windows-sys keeps these behind its Gdi feature)
+    #[allow(clippy::upper_case_acronyms)]
+    #[repr(C)]
+    struct WNDCLASSW {
+        style: u32,
+        proc: Option<unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT>,
+        class_extra: i32,
+        window_extra: i32,
+        instance: *mut c_void,
+        icon: *mut c_void,
+        cursor: *mut c_void,
+        background: *mut c_void,
+        menu: *const u16,
+        name: *const u16,
+    }
+
     #[link(name = "user32")]
     unsafe extern "system" {
+        fn RegisterClassW(class: *const WNDCLASSW) -> u16;
         fn BeginPaint(h: HWND, p: *mut Paint) -> *mut c_void;
         fn EndPaint(h: HWND, p: *const Paint) -> i32;
         fn FillRect(dc: *mut c_void, r: *const RECT, brush: *mut c_void) -> i32;
         fn DrawTextW(dc: *mut c_void, text: *const u16, n: i32, r: *mut RECT, format: u32) -> i32;
+        fn UpdateWindow(h: HWND) -> i32;
         fn InvalidateRect(h: HWND, r: *const RECT, erase: i32) -> i32;
         fn GetDpiForWindow(h: HWND) -> u32;
         fn SetWinEventHook(from: u32, to: u32, module: *mut c_void, f: unsafe extern "system" fn(*mut c_void, u32, HWND, i32, i32, u32, u32), pid: u32, thread: u32, flags: u32) -> *mut c_void;
@@ -77,6 +96,10 @@ mod imp {
         title: Vec<u16>,
         line: Vec<u16>,
         rtl: bool,
+        /// hidden while the window moves: back in its place then. The timer
+        /// does it, or the window's next frame: an animated page can keep
+        /// the timer's messages waiting for as long as it runs
+        due: Option<Instant>,
     }
 
     #[derive(Default)]
@@ -103,7 +126,15 @@ mod imp {
     }
 
     pub fn show(main: isize, title: &str, line: &str, rtl: bool) {
-        if main == 0 || card_of(main).is_some() {
+        if main == 0 {
+            return;
+        }
+        if card_of(main).is_some() {
+            let late = CARDS.with(|c| c.try_borrow().is_ok_and(|c| c.all.iter().any(|x| x.main == main && x.due.is_some_and(|d| d <= Instant::now()))));
+            if late {
+                // SAFETY: as below
+                unsafe { place(main) };
+            }
             return;
         }
         // SAFETY: plain window calls on this thread; the handles are ours
@@ -113,9 +144,9 @@ mod imp {
             static ONCE: std::sync::Once = std::sync::Once::new();
             ONCE.call_once(|| {
                 let mut wc: WNDCLASSW = std::mem::zeroed();
-                wc.lpfnWndProc = Some(card_proc);
-                wc.hInstance = module as _;
-                wc.lpszClassName = class.as_ptr();
+                wc.proc = Some(card_proc);
+                wc.instance = module;
+                wc.name = class.as_ptr();
                 RegisterClassW(&wc);
             });
             let card = CreateWindowExW(
@@ -141,7 +172,7 @@ mod imp {
             DwmSetWindowAttribute(card, 3, &on as *const _ as _, 4); // TRANSITIONS_FORCEDISABLED
             CARDS.with(|c| {
                 let mut c = c.borrow_mut();
-                c.all.push(Card { main, card: card as isize, title: wide(title), line: wide(line), rtl });
+                c.all.push(Card { main, card: card as isize, title: wide(title), line: wide(line), rtl, due: None });
                 if c.hooks.is_none() {
                     let messages = SetWindowsHookExW(WH_CALLWNDPROC, Some(before), std::ptr::null_mut(), GetCurrentThreadId());
                     // EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED
@@ -171,9 +202,20 @@ mod imp {
         }
     }
 
+    fn due(main: isize, after: Option<u32>) {
+        CARDS.with(|c| {
+            if let Ok(mut c) = c.try_borrow_mut()
+                && let Some(x) = c.all.iter_mut().find(|x| x.main == main)
+            {
+                x.due = after.map(|ms| Instant::now() + Duration::from_millis(ms as u64));
+            }
+        });
+    }
+
     /// Directly behind its window, or nowhere while that one is not in sight
     unsafe fn place(main: isize) {
         let Some(card) = card_of(main) else { return };
+        due(main, None);
         let (m, c) = (main as HWND, card as HWND);
         unsafe {
             let mut far = 0u32;
@@ -187,6 +229,8 @@ mod imp {
                 return;
             }
             SetWindowPos(c, m, r.left + INSET, r.top + INSET, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+            // drawn now, not when the thread has nothing else to do
+            UpdateWindow(c);
         }
     }
 
@@ -211,7 +255,9 @@ mod imp {
                     if !restack {
                         ShowWindow(card, SW_HIDE);
                     }
-                    SetTimer(card, TIMER, if restack { 10 } else { SETTLE }, None);
+                    let wait = if restack { 10 } else { SETTLE };
+                    due(m.hwnd as isize, Some(wait));
+                    SetTimer(card, TIMER, wait, None);
                 }
             }
         }
@@ -227,6 +273,7 @@ mod imp {
                 if event == 0x8017 {
                     ShowWindow(card as HWND, SW_HIDE);
                 } else {
+                    due(h as isize, Some(SETTLE));
                     SetTimer(card as HWND, TIMER, SETTLE, None);
                 }
             }

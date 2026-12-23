@@ -195,6 +195,8 @@ pub fn start(window: AnyWindowHandle, state: Entity<AppState>, cx: &mut App) {
             } else {
                 rx.next().await.map(Some)
             };
+            #[cfg(debug_assertions)]
+            log::info!("[voice switch] press {press:?} after {}", counter.count);
             let action = match press {
                 None => break,
                 Some(Some(key)) => counter.press(&key, &keys()),

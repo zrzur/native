@@ -51612,3 +51612,11 @@ msgstr "Пока открыто что-то личное, зрители вид�
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "While they are on the screen."
 msgstr "Пока они на экране."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Choose"
+msgstr "Выбрать"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "None chosen"
+msgstr "Не выбрано"

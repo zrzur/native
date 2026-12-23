@@ -53293,3 +53293,11 @@ msgstr "Solange etwas Privates offen ist, sehen Zuschauer an seiner Stelle eine 
 #: apps/desktop/src/ui/settings/streaming.rs
 msgid "While they are on the screen."
 msgstr "Solange sie auf dem Bildschirm sind."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Choose"
+msgstr "Auswählen"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "None chosen"
+msgstr "Keine ausgewählt"
