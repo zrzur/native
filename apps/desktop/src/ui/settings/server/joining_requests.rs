@@ -213,6 +213,7 @@ impl Render for JoinRequests {
                     section = section.row(
                         row(SharedString::from(format!("jr-{}", item.user)), name)
                             .icon_el(icon)
+                            .person(crate::ui::people::profile_click(&self.state, &item.user, None))
                             .when_some(asked, |r, a| r.description(a))
                             .control(actions),
                     );

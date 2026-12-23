@@ -297,6 +297,8 @@ pub struct Row {
     danger: bool,
     disabled: bool,
     on_click: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    /// The row is a person: its buttons do not open the profile too
+    person: bool,
     text_basis: Option<f32>,
     /// (lane detailA) first / last row of a panel: its top / bottom corners
     corners: (bool, bool),
@@ -317,6 +319,7 @@ pub fn row(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Row {
         danger: false,
         disabled: false,
         on_click: None,
+        person: false,
         text_basis: None,
         corners: (false, false),
         gear: false,
@@ -371,6 +374,13 @@ impl Row {
     }
     pub fn on_click(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(f));
+        self
+    }
+    /// The row is a person: a click opens their profile, a click on the
+    /// row's own buttons does only what they say.
+    pub fn person(mut self, open: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(open));
+        self.person = true;
         self
     }
     /// The text column's width when a wide control sits beside it.
@@ -466,6 +476,16 @@ impl gpui::RenderOnce for RowEl {
             .when(r.text_basis.is_some(), |d| d.child(div().flex_1()))
             .when_some(r.secondary, |d, s| d.child(zrzur_ui_kit::hrow().flex_none().items_center().gap(px(4.)).child(s)))
             .map(|d| match r.control {
+                Some(c) if r.person => d.child(
+                    hrow()
+                        .id("row-buttons")
+                        .flex_none()
+                        .items_center()
+                        .gap(px(8.))
+                        .cursor_default()
+                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .child(c),
+                ),
                 Some(c) => d.child(hrow().flex_none().items_center().gap(px(8.)).child(c)),
                 None if r.navigational => {
                     d.child(div().flex_none().flex().items_center().justify_center().child(Icon::new(chevron).size(px(16.)).text_color(icon_muted())))

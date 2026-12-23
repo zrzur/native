@@ -551,8 +551,16 @@ impl EventPeople {
                     .py(px(8.))
                     .border_t_1()
                     .border_color(tok::border_subtle())
-                    .child(crate::ui::avatar::avatar(url, 36., &p, None))
-                    .child(
+                    .child(crate::ui::people::opens_profile(
+                        SharedString::from(format!("event-person-{user}")),
+                        &self.state,
+                        &user,
+                        Some(&self.server),
+                        hrow()
+                            .gap(px(12.))
+                            .items_center()
+                            .child(crate::ui::avatar::avatar(url, 36., &p, None))
+                            .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
@@ -560,7 +568,8 @@ impl EventPeople {
                             .when(self.filter == Filter::Waiting, |d| {
                                 d.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says_line(crate::ui::tf("Number {0} in line", &[(i + 1).into()]))))
                             }),
-                    )
+                    ),
+                    ).flex_1())
                     .child(actions),
             );
         }

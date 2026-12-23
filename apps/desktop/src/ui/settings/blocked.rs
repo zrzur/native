@@ -40,6 +40,7 @@ impl Render for BlockedPage {
                 row(SharedString::from(format!("blocked-{id}")), crate::ui::people::name_in(&s.store, &id, None))
                     .icon_el(avatar(user_avatar(s, &id, None), 32., &p, None))
                     .description(format!("@{}", u.username))
+                    .person(crate::ui::people::profile_click(&self.state, &id, None))
                     .control(
                         row_button(&p, SharedString::from(format!("unblock-{id}")), t("Unblock"), Variant::Tonal)
                             .on_click(move |_, _, cx| st.update(cx, |s, cx| s.relation(Relation::Unblock, &id, cx))),

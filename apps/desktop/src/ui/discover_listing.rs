@@ -9,7 +9,7 @@ use gpui_component::v_flex;
 use serde_json::Value;
 
 use crate::ui::settings::parts::{hrow, text};
-use crate::ui::settings::server::layout::{start, success};
+use crate::ui::settings::server::layout::start;
 
 /// Lingui context of the listing-requirement strings (web `Discoverable.tsx`)
 pub const LISTING_CTX: &str = "discover listing";
@@ -64,8 +64,8 @@ pub fn listing_error(e: &zrzur_core::ApiError) -> String {
 }
 
 /// The checklist (`[data-discover-requirements]`): "Needed to be listed",
-/// then one row per requirement, a small dot (success / danger) before its
-/// label and the word "Added" / "Missing" at the end. `have`: picture,
+/// then one row per requirement: its label, and the word "Added" /
+/// "Missing" (red) at the end, no dots (Maher 2026-12-23). `have`: picture,
 /// banner, description.
 pub fn listing_requirements(
     p: &crate::theme::Palette,
@@ -81,13 +81,6 @@ pub fn listing_requirements(
                 .w_full()
                 .items_center()
                 .gap(px(10.))
-                .child(
-                    div()
-                        .flex_none()
-                        .size(px(8.))
-                        .rounded_full()
-                        .bg(if ok { success() } else { p.danger }),
-                )
                 .child(text(
                     zrzur_i18n::t_ctx(LISTING_CTX, key).into_owned(),
                     14.,
@@ -101,8 +94,8 @@ pub fn listing_requirements(
                         .into_owned(),
                     13.,
                     18.,
-                    FontWeight::NORMAL,
-                    p.fg_muted,
+                    if ok { FontWeight::NORMAL } else { FontWeight::SEMIBOLD },
+                    if ok { p.fg_muted } else { p.danger },
                 )),
         );
     }

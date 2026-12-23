@@ -407,15 +407,7 @@ fn banner(
                 .flex()
                 .items_center()
                 .justify_center()
-                // (lane sweep) Maher's rule: a status is a small coloured
-                // dot, never a circled check
-                .map(|d| {
-                    if matches!(icon, L::CircleCheck) {
-                        d.child(div().size(px(6.)).rounded_full().bg(tone))
-                    } else {
-                        d.child(Icon::new(icon).size(px(20.)).text_color(tone))
-                    }
-                }),
+                .child(Icon::new(icon).size(px(20.)).text_color(tone)),
         )
         .child(
             v_flex()
@@ -545,8 +537,9 @@ impl Render for DiscoveryPage {
                     ),
                     "approved" => banner(
                         &p,
-                        L::CircleCheck,
-                        success(),
+                        // Discover's own icon: no green dot (Maher 2026-12-23)
+                        L::Compass,
+                        p.fg_primary,
                         t("This server is listed on Discover").into_owned(),
                         t("Changes to the details below show up right away. You can remove it at any time.").into_owned(),
                         reason,
@@ -968,7 +961,9 @@ impl DiscoveryPage {
             .and_then(|v| v.banner.as_ref())
             .and_then(|f| crate::ui::avatar::file_url(s, f));
         let count = sv.map(|v| v.approximate_member_count).unwrap_or(0);
-        let verified = sv.is_some_and(|v| v.flags & 3 != 0);
+        // the server's real mark: Zrzur's own for an official server, the
+        // seal for a verified one, nothing for the rest
+        let mark = sv.and_then(|v| crate::ui::profile::server_status_badges(v.flags as u32, 16., "discovery-preview"));
         let ring = p.bg_sidebar;
         let picture = div()
             .relative()
@@ -1046,9 +1041,7 @@ impl DiscoveryPage {
                             .gap(px(6.))
                             .items_center()
                             .child(text(crate::ui::dir_text::auto_line(&name), 16., 22., FontWeight::BOLD, p.fg_primary)) // (lane sweep) dir="auto"
-                            .when(verified, |d| {
-                                d.child(Icon::new(L::BadgeCheck).size(px(16.)).text_color(p.accent))
-                            }),
+                            .children(mark),
                     )
                     .child(match description {
                         Some(d) => start(

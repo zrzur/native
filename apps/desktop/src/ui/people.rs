@@ -239,6 +239,39 @@ pub fn username(s: &AppState, id: &str) -> Option<String> {
     s.store.user(id).map(|u| u.username.clone()).or_else(|| remembered(s, id).map(|(_, u)| u))
 }
 
+/// A list's person (picture, or picture and name): a click opens their whole
+/// profile. A row around it that does something else does not react to it.
+pub fn opens_profile(
+    key: impl Into<gpui::ElementId>,
+    state: &Entity<AppState>,
+    id: &str,
+    server: Option<&str>,
+    person: impl IntoElement,
+) -> gpui::Stateful<gpui::Div> {
+    let open = profile_click(state, id, server);
+    div()
+        .id(key)
+        .min_w_0()
+        .cursor_pointer()
+        .hover(|d| d.opacity(0.85))
+        .active(|d| d.opacity(0.7))
+        .child(person)
+        .on_click(move |_, window, cx| {
+            cx.stop_propagation();
+            open(window, cx)
+        })
+}
+
+/// What [`opens_profile`] does, for a settings row (`Row::person`)
+pub fn profile_click(state: &Entity<AppState>, id: &str, server: Option<&str>) -> impl Fn(&mut gpui::Window, &mut App) + 'static {
+    let (st, user, server) = (state.clone(), id.to_owned(), server.map(str::to_owned));
+    move |window, cx| {
+        if looks_like_id(&user) {
+            crate::ui::profile::open(window, cx, &st, &user, server.clone());
+        }
+    }
+}
+
 /// Avatar and name side by side; a click opens the person's card.
 pub fn chip(state: &Entity<AppState>, id: &str, server: Option<&str>, size: f32, cx: &App) -> AnyElement {
     let p = crate::ui::colors(cx);

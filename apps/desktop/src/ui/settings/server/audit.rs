@@ -322,7 +322,14 @@ impl AuditLogPage {
                 }))
             })
             .child(div().flex_none().size(px(28.)).flex().items_center().justify_center().text_color(kind_colour).child(badge))
-            .child(crate::ui::avatar::avatar(self.avatar_of(s, &actor), 28., p, None))
+            // the person opens their profile, the rest of the row its details
+            .child(crate::ui::people::opens_profile(
+                SharedString::from(format!("audit-face-{id}")),
+                &self.state,
+                &actor,
+                Some(&self.server),
+                crate::ui::avatar::avatar(self.avatar_of(s, &actor), 28., p, None),
+            ))
             .child(
                 v_flex()
                     .flex_1()
@@ -335,7 +342,13 @@ impl AuditLogPage {
                             .text_size(px(14.))
                             .line_height(px(20.))
                             .text_color(p.fg_secondary)
-                            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(crate::ui::dir_text::auto_line(namer.user(Some(&actor)))))
+                            .child(crate::ui::people::opens_profile(
+                                SharedString::from(format!("audit-name-{id}")),
+                                &self.state,
+                                &actor,
+                                Some(&self.server),
+                                div().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(crate::ui::dir_text::auto_line(namer.user(Some(&actor)))),
+                            ))
                             .when(actor_bot, |d| d.child(bot_label(p, official, verified)))
                             .child(crate::ui::dir_text::auto_line(&info.text)),
                     ))

@@ -990,15 +990,52 @@ impl InvitesPage {
                     let delete_page = page.clone();
                     sec = sec.row(
                         row(SharedString::from(format!("invite-{}", inv.code)), "")
-                            .icon_el(avatar(url, 32., &p, None))
-                            .title_extra(
-                                div()
-                                    .font_family(MONO_FONT)
-                                    .text_size(px(13.))
-                                    .text_color(p.fg_primary)
-                                    .child(inv.code.clone()),
+                            .icon_el(crate::ui::people::opens_profile(
+                                SharedString::from(format!("invite-by-{}", inv.code)),
+                                &self.state,
+                                &inv.creator,
+                                Some(&self.server),
+                                avatar(url, 32., &p, None),
                             )
-                            .description(format!("{channel} · {who} · {uses} · {left}"))
+                            // keeps its width, so the text stays off it
+                            .flex_none())
+                            .title_extra(
+                                v_flex()
+                                    .min_w_0()
+                                    .gap(px(2.))
+                                    .when(crate::ui::is_rtl(), |d| d.items_end())
+                                    .child(
+                                        div()
+                                            .font_family(MONO_FONT)
+                                            .text_size(px(13.))
+                                            .text_color(p.fg_primary)
+                                            .child(inv.code.clone()),
+                                    )
+                                    .child(
+                                        // the maker's name opens their profile
+                                        crate::ui::kit::hrow()
+                                            .flex_wrap()
+                                            .gap_x(px(4.))
+                                            .text_size(px(13.))
+                                            .line_height(px(18.))
+                                            .text_color(p.fg_muted)
+                                            .child(channel)
+                                            .child("·")
+                                            .child(
+                                                crate::ui::people::opens_profile(
+                                                    SharedString::from(format!("invite-name-{}", inv.code)),
+                                                    &self.state,
+                                                    &inv.creator,
+                                                    Some(&self.server),
+                                                    crate::ui::dir_text::auto_line(&who),
+                                                ),
+                                            )
+                                            .child("·")
+                                            .child(uses)
+                                            .child("·")
+                                            .child(left),
+                                    ),
+                            )
                             .secondary(
                                 parts::toolbar_button(
                                     &p,

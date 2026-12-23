@@ -228,6 +228,24 @@ pub(crate) fn person_row(picture: AnyElement, name: &str, subs: Vec<AnyElement>,
         .children(actions)
 }
 
+/// [`person_row`] whose picture and name open the person's profile
+pub(crate) fn person_row_of(
+    state: &gpui::Entity<AppState>,
+    user: &str,
+    picture: AnyElement,
+    name: &str,
+    subs: Vec<AnyElement>,
+    actions: Option<AnyElement>,
+) -> gpui::Div {
+    let person = person_row(picture, name, subs, None);
+    hrow()
+        .gap(px(12.))
+        .items_center()
+        .min_w_0()
+        .child(super::people::opens_profile(SharedString::from(format!("team-person-{user}")), state, user, None, person).flex_1())
+        .children(actions)
+}
+
 /// A row's small second line (12, secondary).
 pub(crate) fn sub_line(text: &str) -> AnyElement {
     kit::auto_dir(text)

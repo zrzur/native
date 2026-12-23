@@ -935,6 +935,14 @@ impl MembersPage {
                             }),
                     ),
             );
+        // the picture and the name open the profile, as anywhere else
+        let who = crate::ui::people::opens_profile(
+            SharedString::from(format!("member-who-{uid}")),
+            &self.state,
+            &uid,
+            Some(&self.server),
+            who,
+        );
 
         // roles, best first
         let mut ordered: Vec<(&String, &v0::Role)> = m
@@ -1166,6 +1174,7 @@ impl MembersPage {
                     sec = sec.row(
                         row(SharedString::from(format!("ban-{}", ban.id.user)), name)
                             .icon_el(avatar(url, 32., &p, None))
+                            .person(crate::ui::people::profile_click(&self.state, &ban.id.user, None))
                             .title_extra(
                                 text(tag, 14., 20., FontWeight::NORMAL, p.fg_muted).ml(px(-6.)),
                             )

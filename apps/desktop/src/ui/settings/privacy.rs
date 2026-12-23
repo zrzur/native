@@ -209,7 +209,9 @@ impl PrivacyPage {
             // remembered one, "Loading…" or "Unknown user"
             let name = crate::ui::people::name(s, &id, None);
             let face = crate::ui::avatar::avatar(crate::ui::avatar::user_avatar(s, &id, None), 32., &p, None);
-            let mut r = row(SharedString::from(format!("ignored:{id}")), name).icon_el(face);
+            let mut r = row(SharedString::from(format!("ignored:{id}")), name)
+                .icon_el(face)
+                .person(crate::ui::people::profile_click(&self.state, &id, None));
             if let Some(u) = crate::ui::people::username(s, &id) {
                 r = r.description(format!("@{u}"));
             }

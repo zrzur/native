@@ -27,7 +27,7 @@ use super::modals::kit as fields;
 use super::settings::parts::{self, Variant};
 use super::team_page::{
     self as page, TeamPageView, box_title, boxed, can_recruit, chip, confirm_button, crest::Limits, empty_line, level_lock, member_of,
-    name_of, note, number, person_picture, person_row, problem, sort_members, sub_line,
+    name_of, note, number, person_picture, person_row_of, problem, sort_members, sub_line,
 };
 use super::teams::{TeamsPage, list_of, open_team, request_status, role_label};
 use crate::state::AppState;
@@ -446,7 +446,9 @@ impl Render for TeamManage {
             }
             // the role under the name on every row, as the web shows it
             let subs = vec![sub_line(&role_label(&role))];
-            list = list.child(person_row(
+            list = list.child(person_row_of(
+                &self.state,
+                &user,
                 person_picture(&p, s, &user, 32.),
                 &name,
                 subs,
@@ -486,7 +488,9 @@ impl Render for TeamManage {
                         let v = view.clone();
                         let (tid, uid) = (team_id.clone(), u.id.clone());
                         let sub = format!("@{}", u.username);
-                        rows = rows.child(person_row(
+                        rows = rows.child(person_row_of(
+                            &self.state,
+                            &u.id,
                             person_picture(&p, s, &u.id, 32.),
                             &name,
                             vec![sub_line(&sub)],
@@ -592,7 +596,7 @@ impl Render for TeamManage {
                                 .into_any_element(),
                         )
                     };
-                    rows = rows.child(person_row(person_picture(&p, s, &user, 32.), &name, subs, actions).items_start());
+                    rows = rows.child(person_row_of(&self.state,&user,person_picture(&p, s, &user, 32.), &name, subs, actions).items_start());
                     if let Some(input) = refusing {
                         let (v1, v2) = (view.clone(), view.clone());
                         let (tid, rid1) = (team_id.clone(), rid.clone());
@@ -667,7 +671,9 @@ impl Render for TeamManage {
                 for r in invites {
                     let user = kit::js(r, "user").unwrap_or_default().to_owned();
                     let status = request_status(kit::js(r, "status").unwrap_or("Pending"));
-                    rows = rows.child(person_row(
+                    rows = rows.child(person_row_of(
+                        &self.state,
+                        &user,
                         person_picture(&p, s, &user, 32.),
                         &name_of(s, &user),
                         vec![sub_line(&status)],
