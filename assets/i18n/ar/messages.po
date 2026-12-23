@@ -53314,3 +53314,99 @@ msgstr "اثنتان"
 #: apps/desktop/src/ui/settings/voice_switch_rows.rs
 msgid "Three"
 msgstr "ثلاث"
+
+#: apps/desktop/src/ui/screen_parts/arrange.rs
+msgid "Arrange Zrzur"
+msgstr "رتّب زرزور"
+
+#: apps/desktop/src/ui/screen_parts/arrange.rs
+msgid "Drag a part to move it, drag the lines to resize."
+msgstr "اسحب جزءًا لتنقله، واسحب الخطوط لتغيّر الحجم."
+
+#: apps/desktop/src/ui/screen_parts/arrange.rs
+msgid "Start this one again"
+msgstr "ابدأ هذا الترتيب من جديد"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Clock and date"
+msgstr "الساعة والتاريخ"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Shortcuts"
+msgstr "الاختصارات"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Coming events"
+msgstr "الفعاليات القادمة"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Channels in one line"
+msgstr "القنوات في سطر واحد"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Widgets"
+msgstr "الودجات"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Parts of Zrzur"
+msgstr "أجزاء زرزور"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Add to your arrangement"
+msgstr "أضف إلى ترتيبك"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "It is full. Remove a part to add another."
+msgstr "الترتيب ممتلئ. أزل جزءًا لتضيف غيره."
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Pages"
+msgstr "الصفحات"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "{0} of {1} chosen"
+msgstr "اخترت {0} من {1}"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "This picture could not be opened."
+msgstr "تعذّر فتح هذه الصورة."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "A picture of your own."
+msgstr "صورة من عندك."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "The places you go to most, one click away."
+msgstr "الأماكن التي تزورها أكثر، بنقرة واحدة."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "Choose shortcuts"
+msgstr "اختر الاختصارات"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "Nobody is in voice right now."
+msgstr "لا أحد في الصوت الآن."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "None of your friends is online right now."
+msgstr "لا أحد من أصدقائك متصل الآن."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "No conversations yet."
+msgstr "لا محادثات بعد."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "Nothing is planned in your servers."
+msgstr "لا شيء مخطَّط في سيرفراتك."
+
+#: apps/desktop/src/ui/screen_parts/mod.rs
+msgid "Drag the part to move it"
+msgstr "اسحب الجزء لتنقله"
+
+#: apps/desktop/src/ui/settings/screen_layout.rs
+msgid "Arrange it yourself"
+msgstr "رتّبه بنفسك"
+
+#: apps/desktop/src/ui/settings/screen_layout.rs
+msgid "Move and resize every part of Zrzur, put parts beside each other, add widgets such as a clock, a picture or shortcuts."
+msgstr "انقل كل جزء من زرزور وغيّر حجمه، وضع الأجزاء جنبًا إلى جنب، وأضف ودجات مثل ساعة أو صورة أو اختصارات."

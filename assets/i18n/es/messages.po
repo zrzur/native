@@ -51472,3 +51472,99 @@ msgstr "Dos"
 #: apps/desktop/src/ui/settings/voice_switch_rows.rs
 msgid "Three"
 msgstr "Tres"
+
+#: apps/desktop/src/ui/screen_parts/arrange.rs
+msgid "Arrange Zrzur"
+msgstr "Organizar Zrzur"
+
+#: apps/desktop/src/ui/screen_parts/arrange.rs
+msgid "Drag a part to move it, drag the lines to resize."
+msgstr "Arrastra una parte para moverla y las líneas para cambiar su tamaño."
+
+#: apps/desktop/src/ui/screen_parts/arrange.rs
+msgid "Start this one again"
+msgstr "Empezar de nuevo esta disposición"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Clock and date"
+msgstr "Reloj y fecha"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Shortcuts"
+msgstr "Accesos directos"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Coming events"
+msgstr "Próximos eventos"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Channels in one line"
+msgstr "Canales en una línea"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Widgets"
+msgstr "Widgets"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Parts of Zrzur"
+msgstr "Partes de Zrzur"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Add to your arrangement"
+msgstr "Añadir a tu disposición"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "It is full. Remove a part to add another."
+msgstr "Está lleno. Quita una parte para añadir otra."
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Pages"
+msgstr "Páginas"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "{0} of {1} chosen"
+msgstr "{0} de {1} elegidos"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "This picture could not be opened."
+msgstr "No se pudo abrir esta imagen."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "A picture of your own."
+msgstr "Una imagen tuya."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "The places you go to most, one click away."
+msgstr "Los sitios a los que más vas, a un clic."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "Choose shortcuts"
+msgstr "Elegir accesos directos"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "Nobody is in voice right now."
+msgstr "No hay nadie en voz ahora mismo."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "None of your friends is online right now."
+msgstr "Ninguno de tus amigos está en línea ahora mismo."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "No conversations yet."
+msgstr "Aún no hay conversaciones."
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "Nothing is planned in your servers."
+msgstr "No hay nada planeado en tus servidores."
+
+#: apps/desktop/src/ui/screen_parts/mod.rs
+msgid "Drag the part to move it"
+msgstr "Arrastra la parte para moverla"
+
+#: apps/desktop/src/ui/settings/screen_layout.rs
+msgid "Arrange it yourself"
+msgstr "Organízalo tú"
+
+#: apps/desktop/src/ui/settings/screen_layout.rs
+msgid "Move and resize every part of Zrzur, put parts beside each other, add widgets such as a clock, a picture or shortcuts."
+msgstr "Mueve y cambia el tamaño de cada parte de Zrzur, pon partes una al lado de otra y añade widgets como un reloj, una imagen o accesos directos."

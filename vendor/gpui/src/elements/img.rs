@@ -829,6 +829,14 @@ fn split_fit(source: Resource) -> (Resource, crate::ImageFit) {
     {
         return (Resource::Uri(SharedUri::from(base.to_owned())), Some((w, h)));
     }
+    // (Zrzur) a file of the person's own the same way
+    if let Resource::Path(path) = &source
+        && let Some((base, hint)) = path.to_str().and_then(|p| p.rsplit_once(IMAGE_FIT_FRAGMENT))
+        && let Some((w, h)) = hint.split_once('x')
+        && let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>())
+    {
+        return (Resource::Path(Path::new(base).into()), Some((w, h)));
+    }
     (source, None)
 }
 

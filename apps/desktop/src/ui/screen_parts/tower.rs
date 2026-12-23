@@ -61,12 +61,14 @@ fn route_key(s: &AppState) -> String {
 /// the person chose), `body`, the account card (or not), and the server
 /// and channel lists over them while the ☰ button is on.
 pub fn frame(state: &Entity<AppState>, body: AnyElement, window: &mut Window, cx: &mut App) -> AnyElement {
-    let note = note(state, window, cx);
+    let arranging = super::arrange::on();
+    let note = if arranging { None } else { note(state, window, cx) };
     let list = list_over(state, cx);
     let l = crate::ui::settings::screen_layout::get();
     let strip_at = l.strip.clone();
-    let strip_el = (strip_at != "off").then(|| strip(state, cx));
-    let (top, bottom) = if strip_at == "bottom" { (None, strip_el) } else { (strip_el, None) };
+    // while arranging its bar stands in the strip's place
+    let strip_el = if arranging { Some(super::arrange::bar(state, window)) } else { (strip_at != "off").then(|| strip(state, cx)) };
+    let (top, bottom) = if strip_at == "bottom" && !arranging { (None, strip_el) } else { (strip_el, None) };
     v_flex()
         .id("tall-frame")
         .size_full()
@@ -80,7 +82,7 @@ pub fn frame(state: &Entity<AppState>, body: AnyElement, window: &mut Window, cx
                 .min_h_0()
                 .flex()
                 .px(px(8.))
-                .when(strip_at != "top", |d| d.pt(px(8.)))
+                .when(strip_at != "top" && !arranging, |d| d.pt(px(8.)))
                 .child(body)
                 .children(note)
                 .children(list),
@@ -244,7 +246,21 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
         );
     }
     row = row.child(div().flex_none().w(px(1.)).h(px(28.)).bg(tok::border_strong()));
-    for server in s.store.ordered_servers() {
+    // in the person's own order, as in the rail (a folder's servers in a row)
+    let known: Vec<String> = s.store.ordered_servers().iter().map(|sv| sv.id.clone()).collect();
+    let order: Vec<String> = {
+        use zrzur_logic::state::ordering::ResolvedEntry;
+        let st = crate::logic::stores().lock();
+        st.ordering
+            .ordered_entries(&known, st.server_folders.list())
+            .into_iter()
+            .flat_map(|e| match e {
+                ResolvedEntry::Server { id } => vec![id],
+                ResolvedEntry::Folder { servers, .. } => servers,
+            })
+            .collect()
+    };
+    for server in order.iter().filter_map(|id| s.store.servers.get(id)) {
         let id = server.id.clone();
         let selected = current.as_deref() == Some(id.as_str());
         let (unread, mentions) = s.store.server_unread(&id);
@@ -267,11 +283,44 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
         );
     }
     let st = state.clone();
+    row = row.child(
+        div()
+            .id("tall-add")
+            .flex_none()
+            .size(px(48.))
+            .rounded(crate::ui::frame::server_radius(48.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .hover(|d| d.bg(tok::bg_raised()))
+            .active(|d| d.bg(tok::nav_selected()))
+            .tooltip(crate::ui::kit::tooltip::tooltip(t("Create or join a server").into_owned()))
+            .on_click(move |_, window, cx| {
+                crate::ui::modals::add_server(window, cx, &st);
+            })
+            .child(icon("plus", 26., tok::icon_neutral())),
+    );
+    let st = state.clone();
     let discover = matches!(s.route, Route::Discover);
     let end = hrow()
         .flex_none()
         .gap(px(4.))
         .px(px(8.))
+        .child(
+            div()
+                .id("tall-arrange")
+                .size(px(36.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(8.))
+                .cursor_pointer()
+                .hover(|d| d.bg(tok::nav_hover()))
+                .tooltip(crate::ui::kit::tooltip::tooltip(t("Arrange Zrzur").into_owned()))
+                .on_click(|_, _, cx| super::arrange::start(cx))
+                .child(icon("squares-four", 22., tok::fg_muted())),
+        )
         .child(
             div()
                 .id("tall-discover")
@@ -339,7 +388,7 @@ fn dragged() -> bool {
 /// One chip: the channel list's own row (`menu_button`: the same shape,
 /// font, hover and selected look, the accent bar on the open one), on one
 /// line, with the mention count.
-fn chip(id: SharedString, glyph: &'static str, name: String, open: bool, unread: bool, mentions: usize, in_call: bool) -> gpui::Stateful<gpui::Div> {
+fn chip(id: SharedString, glyph: AnyElement, name: String, open: bool, unread: bool, mentions: usize, in_call: bool) -> gpui::Stateful<gpui::Div> {
     use crate::ui::sidebar::Attention;
     let attention = if open {
         Attention::Selected
@@ -348,7 +397,7 @@ fn chip(id: SharedString, glyph: &'static str, name: String, open: bool, unread:
     } else {
         Attention::Normal
     };
-    crate::ui::sidebar::menu_button(id, attention, div().when(in_call, |d| d.text_color(tok::presence_online())).child(icon(glyph, 18., tok::fg_muted())), true)
+    crate::ui::sidebar::menu_button(id, attention, div().when(in_call, |d| d.text_color(tok::presence_online())).child(glyph), true)
         .mx_0()
         .whitespace_nowrap()
         .child(div().flex_none().child(crate::ui::dir_text::auto_one(&name)))
@@ -360,7 +409,7 @@ fn chip(id: SharedString, glyph: &'static str, name: String, open: bool, unread:
 
 /// The tower's chips: the open server's channels (the conversations off a
 /// server), the list button on the start side.
-fn chips(state: &Entity<AppState>, cx: &App) -> AnyElement {
+pub fn chips(state: &Entity<AppState>, line_under: bool, cx: &App) -> AnyElement {
     let s = state.read(cx);
     let here = s.current_channel();
     let list_open = LIST.with(|l| l.borrow().is_some());
@@ -382,7 +431,7 @@ fn chips(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 let (st, sv, ch) = (state.clone(), server.clone(), id.clone());
                 let calling = in_call.as_deref() == Some(id.as_str());
                 row = row.child(
-                    chip(SharedString::from(format!("tall-chip:{id}")), glyph, name.clone(), open, s.store.is_unread(&id), s.store.mention_count(&id), calling)
+                    chip(SharedString::from(format!("tall-chip:{id}")), icon(glyph, 18., tok::fg_muted()).into_any_element(), name.clone(), open, s.store.is_unread(&id), s.store.mention_count(&id), calling)
                         .on_click(move |_, _, cx| {
                             if dragged() {
                                 return;
@@ -399,8 +448,14 @@ fn chips(state: &Entity<AppState>, cx: &App) -> AnyElement {
         None => {
             for c in s.store.conversations().into_iter().take(16) {
                 let id = channel_id(c).to_owned();
-                let name = crate::ui::tabs::label(s, &format!("/channel/{id}"), false).name;
-                let glyph = if matches!(c, v0::Channel::SavedMessages { .. }) { "note-pencil" } else { "chat-circle" };
+                let label = crate::ui::tabs::label(s, &format!("/channel/{id}"), false);
+                let name = label.name;
+                // whose conversation it is: two of one name are told apart
+                let glyph = match c {
+                    v0::Channel::DirectMessage { .. } => crate::ui::avatar::avatar(label.image.flatten(), 20., &crate::ui::colors(cx), None),
+                    v0::Channel::Group { .. } => crate::ui::avatar::chat_picture(s, &id, label.image.flatten(), &name, 20.),
+                    _ => icon("note-pencil", 18., tok::fg_muted()).into_any_element(),
+                };
                 let open = here.as_deref() == Some(id.as_str());
                 if open {
                     open_at = Some(n);
@@ -437,7 +492,7 @@ fn chips(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .gap(px(6.))
         .px(px(8.))
         .py(px(6.))
-        .border_b_1()
+        .when(line_under, |d| d.border_b_1())
         .border_color(tok::border_subtle())
         .child(
             crate::ui::sidebar::menu_button(
@@ -492,6 +547,8 @@ fn list_over(state: &Entity<AppState>, cx: &mut App) -> Option<AnyElement> {
     }
     let server = state.read(cx).current_server().map(str::to_owned);
     let rtl = crate::ui::is_rtl();
+    // the servers only when the strip does not show them already
+    let rail = crate::ui::settings::screen_layout::get().strip == "off";
     Some(
         div()
             .absolute()
@@ -510,14 +567,14 @@ fn list_over(state: &Entity<AppState>, cx: &mut App) -> Option<AnyElement> {
                     .bottom_0()
                     .when(!rtl, |d| d.left_0().border_r_1())
                     .when(rtl, |d| d.right_0().border_l_1())
-                    .w(px(crate::theme::sizes::RAIL + 290.))
+                    .w(px(290. + if rail { crate::theme::sizes::RAIL } else { 0. }))
                     .items_start()
                     .rounded(px(10.))
                     .overflow_hidden()
                     .bg(tok::bg_frame())
                     .border_color(tok::border_subtle())
                     .occlude()
-                    .child(div().h_full().flex().child(crate::ui::rail::render(state, cx)))
+                    .when(rail, |d| d.child(div().h_full().flex().child(crate::ui::rail::render(state, cx))))
                     .child(div().h_full().flex_1().min_w_0().flex().flex_col().bg(tok::bg_sidebar()).child(crate::ui::sidebar::channel_list(state, server.as_deref(), cx))),
             )
             .into_any_element(),
@@ -536,7 +593,7 @@ pub fn body(state: &Entity<AppState>, page: AnyElement, cx: &mut App) -> AnyElem
         .border_color(tok::border_subtle())
         .bg(tok::bg_sidebar())
         .relative()
-        .child(chips(state, cx))
+        .child(chips(state, true, cx))
         .child(div().relative().flex_1().min_h_0().flex().child(page))
         // (fixS) the page's square backgrounds stay inside the rounding
         .child(super::round_corners(10., 1.))

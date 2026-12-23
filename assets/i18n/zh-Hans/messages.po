@@ -51472,3 +51472,99 @@ msgstr "两次"
 #: apps/desktop/src/ui/settings/voice_switch_rows.rs
 msgid "Three"
 msgstr "三次"
+
+#: apps/desktop/src/ui/screen_parts/arrange.rs
+msgid "Arrange Zrzur"
+msgstr "排列 Zrzur"
+
+#: apps/desktop/src/ui/screen_parts/arrange.rs
+msgid "Drag a part to move it, drag the lines to resize."
+msgstr "拖动部分可移动，拖动线条可调整大小。"
+
+#: apps/desktop/src/ui/screen_parts/arrange.rs
+msgid "Start this one again"
+msgstr "重置此布局"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Clock and date"
+msgstr "时钟和日期"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Shortcuts"
+msgstr "快捷方式"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Coming events"
+msgstr "即将到来的活动"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Channels in one line"
+msgstr "单行频道"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Widgets"
+msgstr "小组件"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Parts of Zrzur"
+msgstr "Zrzur 的部分"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Add to your arrangement"
+msgstr "添加到你的布局"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "It is full. Remove a part to add another."
+msgstr "已满。移除一个部分后才能再添加。"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "Pages"
+msgstr "页面"
+
+#: apps/desktop/src/ui/screen_parts/gallery.rs
+msgid "{0} of {1} chosen"
+msgstr "已选 {0}/{1}"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "This picture could not be opened."
+msgstr "无法打开此图片。"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "A picture of your own."
+msgstr "你自己的图片。"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "The places you go to most, one click away."
+msgstr "你最常去的地方，一键直达。"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "Choose shortcuts"
+msgstr "选择快捷方式"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "Nobody is in voice right now."
+msgstr "现在没有人在语音中。"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "None of your friends is online right now."
+msgstr "你的好友现在都不在线。"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "No conversations yet."
+msgstr "还没有对话。"
+
+#: apps/desktop/src/ui/screen_parts/widgets.rs
+msgid "Nothing is planned in your servers."
+msgstr "你的服务器中没有计划的活动。"
+
+#: apps/desktop/src/ui/screen_parts/mod.rs
+msgid "Drag the part to move it"
+msgstr "拖动此部分可移动"
+
+#: apps/desktop/src/ui/settings/screen_layout.rs
+msgid "Arrange it yourself"
+msgstr "自己排列"
+
+#: apps/desktop/src/ui/settings/screen_layout.rs
+msgid "Move and resize every part of Zrzur, put parts beside each other, add widgets such as a clock, a picture or shortcuts."
+msgstr "移动 Zrzur 的每个部分并调整大小，将它们并排放置，添加时钟、图片或快捷方式等小组件。"
