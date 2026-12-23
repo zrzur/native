@@ -313,7 +313,7 @@ pub fn sweep_pictures() {
     let Ok(list) = std::fs::read_dir(pictures_dir()) else { return };
     for f in list.flatten() {
         let name = f.file_name().to_string_lossy().into_owned();
-        if own_file(&name) && !used.contains(&name) {
+        if own_file(&name) && !used.contains(&name) && !used.iter().any(|kept| is_cut_of(&name, kept)) {
             let _ = std::fs::remove_file(f.path());
         }
     }
@@ -328,7 +328,132 @@ fn picture(part: &Part, at: Rect, cx: &App) -> AnyElement {
     };
     let path = pictures_dir().join(file);
     let fitted = crate::ui::kit::image_cache::fit_shown(&path.to_string_lossy(), at.w, at.h);
-    img(PathBuf::from(fitted)).size_full().object_fit(ObjectFit::Cover).rounded(px(9.)).into_any_element()
+    let Some(size) = fitted.rsplit_once('=').and_then(|(_, s)| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))) else {
+        return div().into_any_element();
+    };
+    match cut(file, size, cx) {
+        Some(cut) => img(pictures_dir().join(cut)).size_full().object_fit(ObjectFit::Cover).rounded(px(9.)).into_any_element(),
+        None => div().size_full().into_any_element(),
+    }
+}
+
+/// The name of the piece of `file` that a box of this many device pixels
+/// shows. A picture is never opened whole on screen: a tall one in a low
+/// strip would keep some 30 MB for the tenth of it that is seen.
+fn cut_name(file: &str, (w, h): (u32, u32)) -> String {
+    let (stem, kind) = file.rsplit_once('.').unwrap_or((file, "jpg"));
+    format!("{stem}.{w}x{h}.{kind}")
+}
+
+/// Is `name` a piece ([`cut_name`]) of the kept copy `file`?
+fn is_cut_of(name: &str, file: &str) -> bool {
+    let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+    name != file && name.strip_prefix(stem).is_some_and(|rest| rest.starts_with('.'))
+}
+
+/// The middle of the picture in the box's shape, no larger than the box
+fn cut_out(file: &str, (w, h): (u32, u32)) -> Option<()> {
+    let dir = pictures_dir();
+    let whole = image::open(dir.join(file)).ok()?;
+    let (iw, ih) = (whole.width().max(1), whole.height().max(1));
+    let scale = (iw as f32 / w as f32).min(ih as f32 / h as f32);
+    let (cw, ch) = (((w as f32 * scale) as u32).clamp(1, iw), ((h as f32 * scale) as u32).clamp(1, ih));
+    let mut piece = whole.crop_imm((iw - cw) / 2, (ih - ch) / 2, cw, ch);
+    drop(whole);
+    if cw > w {
+        piece = piece.resize_exact(w, h, image::imageops::FilterType::Triangle);
+    }
+    let name = cut_name(file, (w, h));
+    // written aside first: a half-written piece is never shown
+    let aside = dir.join(format!("{name}.part"));
+    if file.ends_with(".png") {
+        piece.save_with_format(&aside, image::ImageFormat::Png).ok()?;
+    } else {
+        piece.to_rgb8().save_with_format(&aside, image::ImageFormat::Jpeg).ok()?;
+    }
+    std::fs::rename(&aside, dir.join(&name)).ok()?;
+    // the pieces of earlier sizes
+    for f in std::fs::read_dir(&dir).ok()?.flatten() {
+        let other = f.file_name().to_string_lossy().into_owned();
+        if other != name && is_cut_of(&other, file) {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+    Some(())
+}
+
+/// What is known of one picture's piece
+#[derive(Default)]
+struct Cut {
+    /// the piece on screen
+    shown: Option<(u32, u32)>,
+    /// the size being made
+    making: Option<(u32, u32)>,
+}
+
+thread_local! {
+    static CUTS: RefCell<std::collections::HashMap<String, Cut>> = RefCell::new(Default::default());
+}
+
+/// The piece to show now. While the box is being resized the last one stays,
+/// and a new one is made once its size has rested for a moment.
+fn cut(file: &str, size: (u32, u32), cx: &App) -> Option<String> {
+    let (shown, make) = CUTS.with(|c| {
+        let mut c = c.borrow_mut();
+        let cut = c.entry(file.to_owned()).or_default();
+        if cut.shown.is_none() && pictures_dir().join(cut_name(file, size)).is_file() {
+            cut.shown = Some(size);
+        }
+        let make = cut.shown != Some(size) && cut.making != Some(size);
+        if make {
+            cut.making = Some(size);
+        }
+        (cut.shown, make)
+    });
+    if make {
+        let file = file.to_owned();
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(if shown.is_some() { 250 } else { 0 })).await;
+            let wanted = |file: &str| CUTS.with(|c| c.borrow().get(file).and_then(|c| c.making) == Some(size));
+            if !wanted(&file) {
+                return;
+            }
+            let f = file.clone();
+            let made = cx.background_executor().spawn(async move { cut_out(&f, size) }).await;
+            CUTS.with(|c| {
+                if let Some(cut) = c.borrow_mut().get_mut(&file) {
+                    if made.is_some() {
+                        cut.shown = Some(size);
+                        if cut.making == Some(size) {
+                            cut.making = None;
+                        }
+                    }
+                }
+            });
+            // a size that could not be made is not tried again and again
+            if made.is_some() {
+                cx.update(|cx| cx.refresh_windows());
+            }
+        })
+        .detach();
+    }
+    shown.map(|size| cut_name(file, size))
+}
+
+#[cfg(test)]
+mod cut_tests {
+    use super::*;
+
+    #[test]
+    fn pieces_belong_to_their_picture() {
+        let name = cut_name("p3-1766.jpg", (1088, 256));
+        assert_eq!(name, "p3-1766.1088x256.jpg");
+        assert!(own_file(&name));
+        assert!(is_cut_of(&name, "p3-1766.jpg"));
+        assert!(is_cut_of("p3-1766.64x64.jpg.part", "p3-1766.jpg"));
+        assert!(!is_cut_of("p3-1766.jpg", "p3-1766.jpg"));
+        assert!(!is_cut_of("p3-17661.64x64.jpg", "p3-1766.jpg"));
+    }
 }
 
 // ---------------------------------------------------------------- shortcuts
