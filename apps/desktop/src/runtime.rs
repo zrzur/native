@@ -182,7 +182,7 @@ pub fn fetch_start(cx: &gpui::App, url: String, limit: u64) -> impl Future<Outpu
 /// (perf, Maher 2026-12-16: "the profile and its pictures take long to
 /// load") Pictures from the file server that never change under their
 /// address: avatars, server icons, banners, profile backgrounds, emoji,
-/// stickers and role icons. A new picture gets a new id, so a copy on disk
+/// stickers, role icons and profile designs. A new picture gets a new id, so a copy on disk
 /// is good forever; each launch and each profile opens them from the disk
 /// instead of the network. Attachments are not kept (they can be large and
 /// private). The folder is trimmed to `LIMIT`, oldest first.
@@ -190,7 +190,11 @@ mod disk_cache {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    const TAGS: [&str; 8] = ["avatars", "icons", "banners", "backgrounds", "emojis", "stickers", "role_icons", "server_icons"];
+    // `decorations` holds avatar decorations, nameplates and profile frames.
+    // Without these two every hover fetched the moving copy again (up to
+    // 2 MB) and stood still for seconds first.
+    const TAGS: [&str; 10] =
+        ["avatars", "icons", "banners", "backgrounds", "emojis", "stickers", "role_icons", "server_icons", "decorations", "effects"];
     const LIMIT: u64 = 256 * 1024 * 1024;
     const MAX_ONE: usize = 8 * 1024 * 1024;
     static WRITES: AtomicU32 = AtomicU32::new(0);
@@ -279,6 +283,8 @@ mod disk_cache {
         fn only_file_server_pictures() {
             assert!(super::cacheable("https://cdn.zrzur.com/avatars/01HZY8ABCDEF"));
             assert!(super::cacheable("https://cdn.zrzur.com/emojis/01HZY8ABCDEF/original"));
+            assert!(super::cacheable("https://cdn.zrzur.com/decorations/01HZY8ABCDEF/original"));
+            assert!(super::cacheable("https://cdn.zrzur.com/effects/01HZY8ABCDEF/original"));
             assert!(!super::cacheable("https://cdn.zrzur.com/attachments/01HZY8ABCDEF"));
             assert!(!super::cacheable("http://cdn.zrzur.com/avatars/01HZY8ABCDEF"));
             assert!(!super::cacheable("https://cdn.zrzur.com/avatars/01HZY8?x=1"));
