@@ -470,7 +470,16 @@ impl Render for Shell {
             // the rail for the card to sit over (Sidebar.tsx `compact`)
             .child(if full_page || !list_shown || crate::ui::screen_parts::list_in_parts() {
                 rail::dock_small();
-                div().absolute().left_0().right_0().bottom(px(dock::GAP)).child(dock::render_compact(&self.state, cx))
+                // on the frame's own colour: a server or Discover under it in a
+                // low window does not look out beside the picture
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .py(px(dock::GAP))
+                    .bg(crate::ui::frame::tok::bg_frame())
+                    .child(dock::render_compact(&self.state, cx))
             } else {
                 div()
                     .absolute()
