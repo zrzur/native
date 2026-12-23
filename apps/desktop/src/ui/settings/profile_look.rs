@@ -195,7 +195,26 @@ impl ProfileLook {
         }
         self.saved = Value::Object(clean);
         self.style = self.saved.clone();
+        // the closed rows name what you wear, not "Community frame"
+        for (_, _, field) in DESIGN_ROWS.iter() {
+            self.learn_name(field, cx);
+        }
         cx.notify();
+    }
+
+    /// The name of a worn design that may not be on the shelf.
+    fn learn_name(&mut self, field: &str, cx: &mut Context<Self>) {
+        let Some(r) = self.str_of(field).and_then(|r| r.strip_prefix("c:")).filter(|r| safe_id(r)).map(str::to_owned) else { return };
+        if self.names.contains_key(&r) {
+            return;
+        }
+        let id = r.clone();
+        api_call(&self.state, cx, move |api| async move { api.community_item(&id).await }, move |this: &mut Self, res, cx| {
+            if let Some(name) = res.ok().and_then(|v| v.pointer("/item/name").and_then(Value::as_str).map(str::to_owned)) {
+                this.names.insert(r, name);
+                cx.notify();
+            }
+        });
     }
 
     /// The look as edited now (the card preview draws the name with it)
@@ -261,18 +280,7 @@ impl ProfileLook {
             if !matches!(self.shelves.get(kind), Some(Shelf::Ready { .. })) {
                 self.fetch(kind, cx);
             }
-            // the name of a worn design that may not be on the shelf
-            if let Some(r) = self.str_of(field).and_then(|r| r.strip_prefix("c:")).filter(|r| safe_id(r)).map(str::to_owned)
-                && !self.names.contains_key(&r)
-            {
-                let id = r.clone();
-                api_call(&self.state, cx, move |api| async move { api.community_item(&id).await }, move |this: &mut Self, res, cx| {
-                    if let Some(name) = res.ok().and_then(|v| v.pointer("/item/name").and_then(Value::as_str).map(str::to_owned)) {
-                        this.names.insert(r, name);
-                        cx.notify();
-                    }
-                });
-            }
+            self.learn_name(field, cx);
         }
         cx.notify();
     }
@@ -465,11 +473,12 @@ impl ProfileLook {
         let worn = self.str_of(field).map(str::to_owned);
         let file_key = format!("{}_file", if field == "profile_frame" { "profile_frame" } else { field });
         let worn_file = self.str_of(&file_key).map(str::to_owned);
-        let tile_w = match kind {
-            "nameplates" => 220.,
-            "effects" => 104.,
-            "frames" => 140.,
-            _ => 112.,
+        // as many columns as fill the card (a row of fixed tiles left a third
+        // of it empty, and nameplates stood in one column)
+        let cols = match kind {
+            "nameplates" => 2,
+            "frames" => 3,
+            _ => 4,
         };
         let pic_h = match kind {
             "nameplates" => 48.,
@@ -513,7 +522,7 @@ impl ProfileLook {
                     None => div().into_any_element(),
                 },
                 _ => match url {
-                    Some(u) => worn::art(&u, tile_w, pic_h, ObjectFit::Contain, moving).size_full().rounded(px(8.)).into_any_element(),
+                    Some(u) => worn::art(&u, 140., pic_h, ObjectFit::Contain, moving).size_full().rounded(px(8.)).into_any_element(),
                     None => div().into_any_element(),
                 },
             }
@@ -523,7 +532,7 @@ impl ProfileLook {
             v_flex()
                 .id(id)
                 .relative()
-                .w(px(tile_w))
+                .w_full()
                 .gap(px(4.))
                 .items_center()
                 .pt(px(10.))
@@ -541,16 +550,19 @@ impl ProfileLook {
                 })
         };
         let label = |s: String| div().max_w_full().truncate().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(s);
-        let maker = |s: String| div().max_w_full().truncate().mt(px(-2.)).text_size(px(12.)).text_color(p.fg_muted).child(s);
+        // always a line high, so the tiles of a row end together
+        let maker = |s: String| div().max_w_full().truncate().mt(px(-2.)).text_size(px(12.)).text_color(p.fg_muted).child(if s.is_empty() { "\u{a0}".to_owned() } else { s });
         let picture = |child: AnyElement| div().w_full().h(px(pic_h)).overflow_hidden().flex().items_center().justify_center().child(child);
 
-        let mut grid = crate::ui::kit::hrow().flex_wrap().gap(px(8.)).p(px(2.));
+        let mut cells: Vec<AnyElement> = Vec::new();
         // take it off
-        grid = grid.child(
+        cells.push(
             tile("shelf-none".into(), worn.is_none(), false)
                 .on_click(cx.listener(move |this, _, _, cx| this.set(json!({ field: null, format!("{field}_file"): null }), cx)))
                 .child(picture(icon("prohibit", 24., p.fg_muted).into_any_element()))
-                .child(label(t("None").into_owned())),
+                .child(label(t("None").into_owned()))
+                .child(maker(String::new()))
+                .into_any_element(),
         );
         let (items, creators, loading, failed) = match self.shelves.get(kind) {
             Some(Shelf::Ready { items, creators }) => (items.clone(), creators.clone(), false, false),
@@ -561,12 +573,13 @@ impl ProfileLook {
         if let Some(r) = worn.as_deref().filter(|r| r.starts_with("c:")) {
             if !items.iter().any(|i| format!("c:{}", data::s(i, "_id")) == r) {
                 let shown = self.names.get(&r[2..]).cloned().unwrap_or_else(|| t("Wearing now").into_owned());
-                grid = grid.child(
+                cells.push(
                     tile("shelf-worn".into(), true, false)
                         .on_hover(worn::track_hover(format!("shelf:{}", worn_file.as_deref().unwrap_or("")).into()))
                         .child(picture(art(worn_file.as_deref())))
                         .child(label(shown))
-                        .child(maker(t("Wearing now").into_owned())),
+                        .child(maker(t("Wearing now").into_owned()))
+                        .into_any_element(),
                 );
             }
         }
@@ -577,7 +590,7 @@ impl ProfileLook {
             let picked = worn.as_deref() == Some(r.as_str());
             let who = creators.get(data::s(item, "creator_id")).cloned().unwrap_or_default();
             let (r2, f2) = (r.clone(), file.clone());
-            grid = grid.child(
+            cells.push(
                 tile(SharedString::from(format!("shelf-{id}")), picked, false)
                     .on_hover(worn::track_hover(format!("shelf:{}", file.as_deref().unwrap_or("")).into()))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -585,18 +598,19 @@ impl ProfileLook {
                     }))
                     .child(picture(art(file.as_deref())))
                     .child(label(data::s(item, "name").to_owned()))
-                    .child(maker(who)),
+                    .child(maker(who))
+                    .into_any_element(),
             );
         }
         if loading {
             for i in 0..3 {
                 // `skeletonPulse 1.2s ease-in-out infinite` (lane motion)
-                let ghost = div().id(("shelf-ghost", i as usize)).w(px(tile_w)).h(px(pic_h + 46.)).rounded(px(12.)).bg(p.bg_app);
-                grid = grid.child(crate::ui::kit::skeleton::pulse_with(ghost, ("shelf-ghost-pulse", i as usize), 1200, 0.55));
+                let ghost = div().id(("shelf-ghost", i as usize)).w_full().h(px(pic_h + 46.)).rounded(px(12.)).bg(p.bg_app);
+                cells.push(crate::ui::kit::skeleton::pulse_with(ghost, ("shelf-ghost-pulse", i as usize), 1200, 0.55).into_any_element());
             }
         } else {
             let st = self.state.clone();
-            grid = grid.child(
+            cells.push(
                 tile("shelf-more".into(), false, true)
                     .text_color(p.fg_secondary)
                     .on_click(move |_, _, cx| {
@@ -606,7 +620,9 @@ impl ProfileLook {
                         })
                     })
                     .child(picture(icon(if rtl { "arrow-left" } else { "arrow-right" }, 22., p.fg_muted).into_any_element()))
-                    .child(label(t("All in Designs").into_owned())),
+                    .child(label(t("All in Designs").into_owned()))
+                    .child(maker(String::new()))
+                    .into_any_element(),
             );
         }
         let status = if failed {
@@ -633,7 +649,7 @@ impl ProfileLook {
         };
         v_flex()
             .gap(px(12.))
-            .child(div().id(SharedString::from(format!("shelf-grid-{kind}"))).max_h(px(440.)).overflow_y_scroll().child(grid))
+            .child(div().id(SharedString::from(format!("shelf-grid-{kind}"))).max_h(px(440.)).overflow_y_scroll().child(grid(cols, cells).p(px(2.))))
             .children(status)
             .into_any_element()
     }
