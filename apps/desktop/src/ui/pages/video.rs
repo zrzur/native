@@ -900,7 +900,10 @@ impl Page {
                                     .text_color(if pictured { gpui::white().into() } else { tok::header_primary() })
                                     .child(crate::ui::dir_text::says_line(if audio { name.to_owned() } else { crate::ui::tf("{0} video", &[name.into()]) })),
                             )
-                            .child(hrow().flex_wrap().justify_center().gap(px(8.)).children(here).child(open))
+                            .child(hrow().flex_wrap().justify_center().gap(px(8.)).children(here).child(
+                                // on the dark picture its dark words need a ground of their own
+                                open.when(pictured && !crate::ui::frame::tok::current().dark, |d| d.bg(p.field)),
+                            ))
                             .children(supported.then(|| {
                                 div()
                                     .max_w(px(460.))

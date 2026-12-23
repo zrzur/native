@@ -300,7 +300,7 @@ pub fn chip(state: &Entity<AppState>, id: &str, server: Option<&str>, size: f32,
                 .min_w_0()
                 .truncate()
                 .text_color(if muted { p.fg_muted } else { p.fg_primary })
-                .child(crate::ui::dir_text::auto_line(&label)),
+                .child(crate::ui::dir_text::name_one(&label)),
         )
         .on_click(move |e, window, cx| {
             if looks_like_id(&user) {

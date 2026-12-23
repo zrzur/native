@@ -3166,7 +3166,7 @@ impl ChatView {
                         .truncate()
                         .text_size(px(14.))
                         .text_color(p.fg_muted)
-                        .child(crate::ui::dir_text::auto_line(text.lines().next().unwrap_or_default())),
+                        .child(crate::ui::dir_text::name_one(text.lines().next().unwrap_or_default())),
                 )
             })
             .child(div().flex_1())
@@ -4195,6 +4195,7 @@ fn role_colour(s: &AppState, server: &str, user: &str) -> Option<gpui::Hsla> {
         .filter(|r| r.colour.is_some())
         .min_by_key(|r| r.rank)
         .and_then(|r| css_colour(r.colour.as_deref()?))
+        .map(crate::ui::profile::tone::on_page)
 }
 
 /// Every `#rrggbb` / `#rgb` colour of a CSS colour, in order: one for a

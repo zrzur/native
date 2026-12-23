@@ -367,6 +367,8 @@ impl TeamForm {
     /// the crest's frame and colours.
     fn crest_row(&self, ix: usize, p: &crate::theme::Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
         let rtl = crate::ui::is_rtl();
+        // seven and their gaps, in a narrow window smaller
+        let side = ((2. * event_parts::half() + 16. - 6. * 8.) / 7.).min(56.);
         Some(match self.crest_rows.get(ix)? {
             picker::Row::Heading(section) => div()
                 .h(px(CREST_ROW))
@@ -393,8 +395,8 @@ impl TeamForm {
                     let symbol = crest::spelled(base, self.crest_writing);
                     // on a frame it does not suit, a symbol comes with one it does
                     let frame = if chosen || crest::suits(&symbol, &self.crest.shape) { self.crest.shape.clone() } else { "badge".to_owned() };
-                    let pic = crest::crest(&Crest { symbol: symbol.clone(), shape: frame.clone(), ..self.crest.clone() }, 48.);
-                    choice(SharedString::from(format!("team-crest-symbol-{}", ix * picker::COLUMNS + at)), chosen, 56.)
+                    let pic = crest::crest(&Crest { symbol: symbol.clone(), shape: frame.clone(), ..self.crest.clone() }, side - 8.);
+                    choice(SharedString::from(format!("team-crest-symbol-{}", ix * picker::COLUMNS + at)), chosen, side)
                         .child(pic)
                         .when_some(picker::label(base), |d, name| {
                             d.tooltip(move |window, cx| crate::ui::kit::tooltip::tooltip(name.clone())(window, cx))
@@ -1167,10 +1169,10 @@ impl TeamForm {
                         .h(px(DESIGN_SELECTS))
                         .items_start()
                         .gap(px(16.))
-                        .child(event_parts::labelled(p, t("Section").into_owned(), false, collection).w(px(event_parts::HALF)))
+                        .child(event_parts::labelled(p, t("Section").into_owned(), false, collection).w(px(event_parts::half())))
                         .child(
                             event_parts::labelled(p, t_ctx("crest writing", "Names written in").into_owned(), false, writing)
-                                .w(px(event_parts::HALF)),
+                                .w(px(event_parts::half())),
                         ),
                 )
                 .child(symbols),
@@ -1294,7 +1296,7 @@ impl TeamForm {
                         ),
                     )
                     .child(
-                        div().flex_none().w(px(event_parts::HALF)).child(
+                        div().flex_none().w(px(event_parts::half())).child(
                             fields::field("team-field-tag", &self.tag)
                                 .label(t("Short name").into_owned())
                                 .card()

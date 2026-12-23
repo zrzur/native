@@ -767,7 +767,8 @@ impl RenderOnce for Select {
             .key_context(KEY_CONTEXT)
             .relative()
             .when(self.full_width, |d| d.w_full())
-            .when_some(self.width, |d, w| d.w(px(w)).flex_none())
+            // never past its box (a dialog in a narrow window)
+            .when_some(self.width, |d, w| d.w(px(w)).max_w_full().flex_none())
             .when(enabled, |d| d.cursor_pointer())
             .when(!enabled, |d| d.opacity(t.disabled_opacity))
             .child(inner)
@@ -976,7 +977,8 @@ impl RenderOnce for Select {
 
         v_flex()
             .when(self.full_width, |d| d.w_full())
-            .when_some(self.width, |d, w| d.w(px(w)).flex_none())
+            // never past its box (a dialog in a narrow window)
+            .when_some(self.width, |d, w| d.w(px(w)).max_w_full().flex_none())
             .gap(px(6.))
             .when_some(self.label, |d, l| {
                 d.child(

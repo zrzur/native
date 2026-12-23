@@ -117,10 +117,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> impl IntoElement {
                     .items_center()
                     .justify_center()
                     .child(
-                        img("frame/mark-white.svg")
-                            .size(px(44.))
-                            .opacity(if home_selected { 1. } else { 0.9 + 0.1 * hover_t })
-                            .object_fit(gpui::ObjectFit::Contain),
+                        crate::ui::kit::icon::brand_mark(44.).opacity(if home_selected { 1. } else { 0.9 + 0.1 * hover_t }),
                     )
                     .when(requests > 0, |d| {
                         d.child(

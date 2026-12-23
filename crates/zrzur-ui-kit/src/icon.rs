@@ -207,6 +207,13 @@ pub fn styled_icon(name: &str, size: f32, color: Hsla, style: IconStyle, accent:
         .flex_none()
 }
 
+/// The Zrzur mark on the app's own surfaces: white, in a light theme in the
+/// text's colour (white on white did not show).
+pub fn brand_mark(size: f32) -> gpui::Svg {
+    let t = crate::tok::current();
+    bot_icon(size, if t.dark { gpui::white() } else { t.fg_primary })
+}
+
 /// `BotIcon`: the Zrzur mark, tinted like an icon.
 pub fn bot_icon(size: f32, color: Hsla) -> gpui::Svg {
     svg()

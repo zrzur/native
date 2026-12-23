@@ -121,6 +121,8 @@ impl Render for EventsWindow {
                 )
             })
             .child(div().flex_1())
+            // the close button floats over the end of a narrow row
+            .when(super::event_parts::tight(), |d| if crate::ui::is_rtl() { d.flex_wrap().pl(px(36.)) } else { d.flex_wrap().pr(px(36.)) })
             .child(
                 parts::button(&p, "events-window-all", t("All events").into_owned(), Variant::Text)
                     .h(px(32.))

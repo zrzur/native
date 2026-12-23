@@ -1348,7 +1348,7 @@ impl Render for Interests {
                             .gap(px(2.))
                             .py(px(8.))
                             .child(start_text(
-                                div().w_full().truncate().child(crate::ui::dir_text::auto_line(&option.label)),
+                                div().w_full().truncate().child(crate::ui::dir_text::name_one(&option.label)),
                             ))
                             // which role this gives, when the answer says otherwise
                             .when(role.name != option.label, |d| {

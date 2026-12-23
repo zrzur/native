@@ -90,7 +90,7 @@ pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: &
         // a framed profile keeps its frame's sides on screen too
         let (x, _, _) = view.read(cx).frame_room(cx);
         let room = if x > 0. { 2. * (x + 12.) } else { 0. };
-        let width = px(460.).min(window.viewport_size().width - px(room)).max(px(280.));
+        let width = px(full_width(f32::from(window.viewport_size().width), room));
         dialog.entrance(motion_entrance).w(width).centered().p_0().close_button(false).child(view.clone())
     });
     // a dialog whose own handle has the focus moves it to its first field:
@@ -129,6 +129,12 @@ pub fn open_card_at(
 
 /// The card's width
 const CARD_WIDTH: f32 = 360.;
+
+/// The full profile's width in a window `viewport` wide, `room` kept free
+/// for its frame.
+fn full_width(viewport: f32, room: f32) -> f32 {
+    460_f32.min(viewport - room).max(280.)
+}
 
 /// The card beside an element (`UserCard`, `right-start`, 5 px off): on
 /// its right, top lined up with it, or on its left when there is no room
@@ -836,6 +842,13 @@ impl Render for ProfileView {
         // width over Message (was a small pink pill at the end of the name's
         // line, before that a grey button under the name and on the edge)
         let add_bot = card && bot && !is_self && bot::is_public(&self.bot);
+        // in a narrow window the buttons do not fit beside the picture ("Edit
+        // profile" ran over the edge in Arabic): a row of their own
+        let tight = !card && {
+            let (x, _, _) = self.frame_room(cx);
+            full_width(crate::ui::screens::width(), if x > 0. { 2. * (x + 12.) } else { 0. }) < 420.
+        };
+        let (actions, own_row) = if tight { (None, Some(actions)) } else { (Some(actions), None) };
         let edge = crate::ui::kit::hrow()
             .w_full()
             .items_start()
@@ -867,7 +880,7 @@ impl Render for ProfileView {
                         .child(glass::status_bubble(text, theme.map(|t| t.top), rtl)),
                 )))
             })
-            .child(actions);
+            .children(actions);
 
         // ---- identity (ProfileIdentity, size full)
         let pronouns = if locked {
@@ -1394,6 +1407,7 @@ impl Render for ProfileView {
                             .px(px(16.))
                             .pb(px(if card { 16. } else { 12. }))
                             .child(identity)
+                            .children(own_row)
                             .child(body),
                     )
                     .when(show_foot, |d| d.child(div().px(px(16.)).flex_shrink_0().child(glass::hairline(tone::border_subtle()))).child(foot)),

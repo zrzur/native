@@ -623,7 +623,7 @@ impl Render for InsightsPage {
                                         .min_w_0()
                                         .gap(px(6.))
                                         .child(div().flex_none().child(number(i as i64 + 1)))
-                                        .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_line(name))),
+                                        .child(div().min_w_0().truncate().child(crate::ui::dir_text::name_one(name))),
                                 )
                                 .child(
                                     div()

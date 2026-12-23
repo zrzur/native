@@ -714,7 +714,13 @@ impl Render for ScheduleMessage {
         }
         // two in a row: the times, the words and the day fit the card together
         let mut choices: Vec<gpui::AnyElement> = vec![];
-        let half = |el: gpui::AnyElement| div().w(px(super::event_parts::HALF)).flex_none().child(el).into_any_element();
+        let half = |el: gpui::AnyElement| {
+            div()
+                .map(|d| if super::event_parts::tight() { d.w_full() } else { d.w(px(super::event_parts::HALF)) })
+                .flex_none()
+                .child(el)
+                .into_any_element()
+        };
         let today = self.now.date_naive();
         for (i, (preset, at)) in self.presets().into_iter().enumerate() {
             let name = match preset {

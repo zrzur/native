@@ -1330,7 +1330,7 @@ impl Render for SuperchargeServer {
                                 .text_size(px(14.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(p.fg_primary)
-                                .child(crate::ui::dir_text::auto_line(who)),
+                                .child(crate::ui::dir_text::name_one(who)),
                         )
                         .child(
                             hrow()
@@ -1463,8 +1463,9 @@ impl Render for SuperchargeServer {
                         .text_ellipsis()
                         .text_size(px(14.))
                         .font_weight(FontWeight::BOLD)
+                        .min_w_0()
                         .text_color(p.fg_primary)
-                        .child(crate::ui::dir_text::auto_line(name.clone())),
+                        .child(crate::ui::dir_text::name_one(&name)),
                 )
                 .child(sticky_btn),
         );
@@ -1524,7 +1525,7 @@ impl Render for SuperchargeServer {
                                         .text_ellipsis()
                                         .text_size(px(13.))
                                         .text_color(p.fg_muted)
-                                        .child(crate::ui::dir_text::auto_line(name.clone())),
+                                        .child(crate::ui::dir_text::name_one(&name)),
                                 ),
                         )
                         .child(

@@ -527,12 +527,7 @@ fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, voice: Option<
                 .when(super::is_rtl(), |d| d.flex_row_reverse())
                 // the mark at the start, 24 px with 12 px on each side
                 .when(!has_strip, |d| d.child(
-                    img("frame/titlebar-mark.png")
-                        .size(px(24.))
-                        .flex_none()
-                        .mx(px(12.))
-                        .rounded_full()
-                        .object_fit(gpui::ObjectFit::Contain),
+                    crate::ui::kit::icon::brand_mark(24.).mx(px(12.)),
                 )),
         )
         .child(

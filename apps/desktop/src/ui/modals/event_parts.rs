@@ -18,6 +18,17 @@ pub const WIDE: f32 = 440.;
 /// what a box holds between its margins
 pub const INNER: f32 = 440.;
 pub const HALF: f32 = 212.;
+
+/// [`HALF`], less in a window too narrow for the whole dialog: the margins
+/// of the dialog and of its content (66) and the space between the two (16)
+pub fn half() -> f32 {
+    ((crate::ui::screens::width() - 82.) / 2.).clamp(120., HALF)
+}
+
+/// The dialog is narrower than it wants to be
+pub fn tight() -> bool {
+    half() < HALF
+}
 /// The cover in the review: a band, so the words under it stay in sight
 pub const COVER: f32 = 132.;
 /// The dialog: the content, 16 px a side and its border
@@ -232,7 +243,7 @@ pub fn tile(
         .id(id)
         .role(gpui::Role::RadioButton)
         .aria_label(label.clone())
-        .w(px(HALF))
+        .w(px(half()))
         .min_h(px(44.))
         .px(px(12.))
         .py(px(4.))
@@ -322,7 +333,7 @@ pub fn hanging(down: f32, part: impl IntoElement) -> gpui::Deferred {
             .child(
                 div()
                     .occlude()
-                    .w(px(WIDE))
+                    .w(px(WIDE.min(crate::ui::screens::width() - 40.)))
                     .rounded(px(14.))
                     .bg(super::frame::surface())
                     .shadow(super::frame::lift())

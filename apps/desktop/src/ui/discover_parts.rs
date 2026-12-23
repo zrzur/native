@@ -54,7 +54,11 @@ pub mod dz {
         crate::ui::home_kit::tok::hex(0xF7F8FC)
     }
     /// Discover's `--z-card-bg`: linear-gradient(180deg, #151623, #12131E)
+    /// in a light theme its own box (dark words stood on the dark card)
     pub fn card_bg() -> Background {
+        if !current().dark {
+            return current().card_solid.into();
+        }
         use crate::ui::home_kit::tok::hex;
         linear_gradient(
             180.,
@@ -64,6 +68,9 @@ pub mod dz {
     }
     /// Discover's `--z-card-border`: rgb(160 170 255 / 0.08)
     pub fn card_border() -> Hsla {
+        if !current().dark {
+            return current().card_border;
+        }
         crate::ui::home_kit::tok::rgba(160, 170, 255, 0.08)
     }
 }
@@ -643,7 +650,7 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .text_size(px(15.))
         .line_height(px(24.))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(div().child(crate::ui::dir_text::auto_line(&item.name)).min_w_0().truncate())
+        .child(div().child(crate::ui::dir_text::name_one(&item.name)).min_w_0().truncate())
         .when_some(listing_badge(item), |d, id| {
             d.children(crate::ui::profile::badges::mark_hover(
                 id,

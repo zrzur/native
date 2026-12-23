@@ -951,7 +951,9 @@ pub fn role_colour(s: &AppState, server: &str, user: &str) -> Option<Hsla> {
             best = Some((role.rank, colour));
         }
     }
-    best.and_then(|(_, c)| super::chat::css_colour(c))
+    // as dark or as light as it takes to read on the page (pale role colours
+    // were lost in a light theme)
+    best.and_then(|(_, c)| super::chat::css_colour(c)).map(crate::ui::profile::tone::on_page)
 }
 
 /// The stops of a member's role colour when it is a gradient (two or
@@ -961,7 +963,7 @@ pub fn role_inks(s: &AppState, server: &str, user: &str) -> Vec<Hsla> {
     let Some(srv) = s.store.servers.get(server) else { return vec![] };
     let best = member.roles.iter().filter_map(|r| srv.roles.get(r)).filter(|r| r.colour.is_some()).min_by_key(|r| r.rank);
     let inks = best.and_then(|r| r.colour.as_deref()).map(super::chat::css_colours).unwrap_or_default();
-    if inks.len() >= 2 { inks.into_iter().take(5).collect() } else { vec![] }
+    if inks.len() >= 2 { inks.into_iter().map(crate::ui::profile::tone::on_page).take(5).collect() } else { vec![] }
 }
 
 // ----------------------------------------------------- which panel is open

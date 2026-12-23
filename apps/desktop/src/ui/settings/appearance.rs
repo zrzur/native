@@ -52,6 +52,7 @@ fn tile(p: &crate::theme::Palette, preset: (&str, &str, [u32; 4], u32, bool), ac
     let line = if light { gpui::rgba(0x15182024) } else { gpui::rgba(0xEEF1F724) };
     let bar = |w: f32, color: Hsla| div().h(px(4.)).w(relative(w)).rounded(px(2.)).bg(color);
     let hover = p.hover;
+    let rtl = crate::ui::is_rtl();
     v_flex()
         .id(SharedString::from(format!("theme-{id}")))
         .flex_1()
@@ -71,7 +72,7 @@ fn tile(p: &crate::theme::Palette, preset: (&str, &str, [u32; 4], u32, bool), ac
                 .border_1()
                 .border_color(line)
                 .bg(c(sw[0]))
-                .child(div().w(relative(0.12)).h_full().bg(c(sw[0])))
+                .child(div().w(relative(0.12)).h_full().map(|d| if rtl { d.rounded_r(px(7.)) } else { d.rounded_l(px(7.)) }).bg(c(sw[0])))
                 .child(
                     v_flex()
                         .w(relative(0.30))
@@ -92,6 +93,8 @@ fn tile(p: &crate::theme::Palette, preset: (&str, &str, [u32; 4], u32, bool), ac
                         .py(px(8.))
                         .px(px(6.))
                         .justify_end()
+                        // the box does not cut its parts round
+                        .map(|d| if rtl { d.rounded_l(px(7.)) } else { d.rounded_r(px(7.)) })
                         .bg(c(sw[2]))
                         .child(bar(0.7, line.into()))
                         .child(bar(0.5, line.into()))

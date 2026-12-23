@@ -1167,10 +1167,10 @@ fn select(
                                 .text_size(px(14.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(z::fg_primary())
-                                .child(crate::ui::dir_text::auto_line(&o.label)),
+                                .child(crate::ui::dir_text::name_one(&o.label)),
                         )
                         .children(o.description.clone().map(|d| {
-                            div().truncate().text_size(px(12.)).text_color(z::fg_muted()).child(crate::ui::dir_text::auto_line(&d))
+                            div().truncate().text_size(px(12.)).text_color(z::fg_muted()).child(crate::ui::dir_text::name_one(&d))
                         })),
                 )
         });

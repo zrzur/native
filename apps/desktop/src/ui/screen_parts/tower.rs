@@ -203,7 +203,7 @@ fn strip(state: &Entity<AppState>, cx: &App) -> AnyElement {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(img("frame/mark-white.svg").size(px(40.)).object_fit(gpui::ObjectFit::Contain))
+                    .child(crate::ui::kit::icon::brand_mark(40.))
                     .into_any_element(),
                 "tall-home",
                 requests,

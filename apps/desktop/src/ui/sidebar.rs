@@ -190,7 +190,7 @@ fn banner_or_header(banner: Option<String>, row: impl IntoElement) -> AnyElement
     let Some(url) = banner else { return header().child(row).into_any_element() };
     use gpui::StyledImage as _;
     let base = tok::bg_sidebar();
-    let (light, mid) = (base.opacity(0.15), base.opacity(0.70));
+    let (light, mid) = (base.opacity(0.15), base.opacity(if tok::current().dark { 0.70 } else { 0.85 }));
     div()
         .relative()
         .flex_none()
@@ -795,6 +795,8 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
     // (lane features) `Header image`: the server's banner, 16:9, the name on its fade
     let banner = server.banner.as_ref().and_then(|f| super::avatar::file_url(s, f));
     let on_banner = banner.is_some();
+    // the fade ends in the list's colour: white words only on a dark one
+    let white_words = on_banner && tok::current().dark;
     let white = gpui::white();
     let header_bounds = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<gpui::Pixels>>));
     v_flex()
@@ -844,7 +846,7 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                             .text_size(px(15.))
                             .line_height(px(22.5))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if on_banner { white } else { tok::fg_primary() })
+                            .text_color(if white_words { white } else { tok::fg_primary() })
                             // (lane setx) dir="auto", "…" on the end side (dir_text::auto_one)
                             .when(crate::ui::dir_text::has_arabic(&name), |d| d.flex().when(super::is_rtl(), |d| d.justify_end()))
                             .child(crate::ui::dir_text::auto_one(&name)),
@@ -856,8 +858,8 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
                             .flex()
                             .items_center()
                             .justify_center()
-                            .text_color(if on_banner { white.opacity(0.9) } else { tok::icon_neutral() })
-                            .group_hover("server-header", move |d| d.text_color(if on_banner { white } else { tok::icon_hover() }))
+                            .text_color(if white_words { white.opacity(0.9) } else { tok::icon_neutral() })
+                            .group_hover("server-header", move |d| d.text_color(if white_words { white } else { tok::icon_hover() }))
                             .child(icon("caret-down", 18.)),
                     ),
             ),

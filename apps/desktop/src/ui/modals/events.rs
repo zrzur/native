@@ -232,6 +232,12 @@ pub fn date_time_card<V: 'static>(
     date_time_look(p, props, When::Card { zone }, me, pick, on_change)
 }
 
+/// A time beside its day: half of the row, less in a narrow window, where
+/// the day needs the room for its name.
+fn time_width() -> f32 {
+    if event_parts::tight() { 104. } else { event_parts::HALF }
+}
+
 /// How a day and its time stand together.
 enum When {
     Plain,
@@ -339,7 +345,7 @@ fn date_time_look<V: 'static>(
             p,
             SharedString::from(format!("{id}-time")),
             current,
-            if split { event_parts::HALF } else { 104. },
+            if split && !event_parts::tight() { event_parts::HALF } else { 104. },
             menu,
         ))
     };
@@ -377,7 +383,7 @@ fn date_time_look<V: 'static>(
                     .gap(px(16.))
                     .items_start()
                     .child(event_parts::labelled(p, day, true, hrow().w_full().child(day_button)).flex_1())
-                    .child(event_parts::labelled(p, at, true, time).w(px(event_parts::HALF)).flex_none())
+                    .child(event_parts::labelled(p, at, true, time).w(px(time_width())).flex_none())
                     .children(hanging),
             ),
             When::Card { .. } => d.child(event_parts::label(p, props.label, false)).child(
@@ -387,7 +393,7 @@ fn date_time_look<V: 'static>(
                     .gap(px(16.))
                     .items_center()
                     .child(day_button)
-                    .child(div().w(px(event_parts::HALF)).flex_none().child(time))
+                    .child(div().w(px(time_width())).flex_none().child(time))
                     .children(hanging),
             ),
             When::Plain => d
@@ -2602,8 +2608,8 @@ impl ServerEventEditor {
                     .child(
                         div()
                             .id("server-event-cover-preview")
-                            .w(px(event_parts::HALF))
-                            .h(px(event_parts::HALF * 9. / 16.))
+                            .w(px(event_parts::half()))
+                            .h(px(event_parts::half() * 9. / 16.))
                             .flex_none()
                             .rounded(px(crate::ui::kit::shape::field()))
                             .overflow_hidden()
@@ -2880,7 +2886,7 @@ impl ServerEventEditor {
                 .w_full()
                 .items_end()
                 .gap(px(event_parts::WIDE - 2. * event_parts::HALF))
-                .child(div().w(px(event_parts::HALF)).flex_none().child(
+                .child(div().w(px(event_parts::half())).flex_none().child(
                     kit::field("server-event-seats", &self.seats).label(t("Seats").into_owned()).card().render(window, cx),
                 ))
                 .child(

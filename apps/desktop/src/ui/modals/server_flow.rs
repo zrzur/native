@@ -238,10 +238,12 @@ pub enum Art {
 }
 
 const LIGHT: &str = "#F0F1F8";
+/// The same part in a light theme
+const INK: &str = "#2A2E42";
 const ACCENT: &str = "#E0195F";
 
-fn art_body(a: Art) -> String {
-    let (l, c) = (LIGHT, ACCENT);
+fn art_body(a: Art, dark: bool) -> String {
+    let (l, c) = (if dark { LIGHT } else { INK }, ACCENT);
     match a {
         // a blank page and a pencil (a thick plus reads as a cross)
         Art::Scratch => format!(r#"<rect x="6.5" y="6" width="15.5" height="20" rx="3.4" fill="{l}"/><rect x="9.9" y="10.6" width="8.7" height="2" rx="1" fill="{c}"/><rect x="9.9" y="14.6" width="5" height="2" rx="1" fill="{c}"/><path d="M24.1 13.1a1.9 1.9 0 0 1 2.7 0l.6.6a1.9 1.9 0 0 1 0 2.7l-6.9 6.9c-.2.2-.5.4-.8.5l-2.9.8a.7.7 0 0 1-.9-.9l.8-2.9c.1-.3.3-.6.5-.8Z" fill="{c}"/>"#),
@@ -257,17 +259,18 @@ fn art_body(a: Art) -> String {
 /// `ServerFlowArt`: 32 px, the drawing alone (the web's accent-22% tile is
 /// left out: Maher 2026-12-15, no icon tiles).
 pub fn art(a: Art, size: f32) -> impl IntoElement {
-    static CACHE: OnceLock<Mutex<HashMap<Art, Arc<Image>>>> = OnceLock::new();
+    static CACHE: OnceLock<Mutex<HashMap<(Art, bool), Arc<Image>>>> = OnceLock::new();
+    let dark = crate::ui::frame::tok::current().dark;
     let pic = CACHE
         .get_or_init(Default::default)
         .lock()
         .unwrap()
-        .entry(a)
+        .entry((a, dark))
         .or_insert_with(|| {
             // drawn at four times the size so the edges stay smooth
             let svg = format!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 32 32">{}</svg>"#,
-                art_body(a)
+                art_body(a, dark)
             );
             Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
         })

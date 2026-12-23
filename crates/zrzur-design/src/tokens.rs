@@ -1174,7 +1174,14 @@ impl Tokens {
             },
             tile_bg: bg_input,
             tile_border: fg_primary.opacity(0.08),
-            tab_active_bg: if brand { slate1 } else { bg_raised },
+            // (light) a box is `bg_raised` there: the chosen one did not show
+            tab_active_bg: if brand {
+                slate1
+            } else if is_dark {
+                bg_raised
+            } else {
+                mix(bg_raised, fg_primary, 0.88)
+            },
             header_primary: hex(if is_dark {
                 d::HEADER_PRIMARY
             } else {
@@ -1326,7 +1333,7 @@ impl Tokens {
             live,
             live_badge: hex(0xD62C36),
             live_muted: live.opacity(0.16),
-            presence_online: hex(d::LIVE),
+            presence_online: live,
             presence_idle: hex(d::IDLE),
             presence_dnd: hex(d::DND),
             presence_focus: hex(0x5B9BFF),
@@ -1516,7 +1523,11 @@ impl Tokens {
         self.icon_neutral = mix(self.fg_secondary, self.icon_accent, 0.90);
         self.icon_hover = mix(self.fg_primary, self.icon_accent, 0.86);
         self.icon_active = self.accent_text;
-        self.tab_active_bg = self.bg_raised;
+        self.tab_active_bg = if dark_mode {
+            self.bg_raised
+        } else {
+            mix(self.bg_raised, self.fg_primary, 0.88)
+        };
         self.box_selected = self.nav_selected;
         self.dialog_bg = self.bg_shell;
         self.bg_popover = self.dialog_bg;

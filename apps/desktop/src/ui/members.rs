@@ -405,9 +405,12 @@ fn member_row(
     // (lane features) `userInformation().colour`: the member's top
     // coloured role (`ServerMember.roleColour`); muted when offline
     let role = server.and_then(|sv| crate::ui::panels::role_colour(s, sv, &uid));
+    // offline: faded; less on a light page, where the names went missing
+    let light = !crate::ui::frame::tok::current().dark;
+    let faded = if light { 0.8 } else { 0.6 };
     let colour = match role {
         Some(c) if is_online => c,
-        Some(c) => c.opacity(0.6),
+        Some(c) => c.opacity(faded),
         None if is_online => p.fg_primary,
         None => p.fg_muted,
     };
@@ -433,7 +436,7 @@ fn member_row(
     // its own or a role colour keeps it
     let ink = crate::ui::frame::tok::current().plate_ink;
     let name_word = zrzur_logic::text::plate_ink::plate_word(plated, look.has_own_colour(), role.is_some());
-    let name_fallback = if name_word == zrzur_logic::text::plate_ink::PlateWord::Ink { if is_online { ink } else { ink.opacity(0.6) } } else { colour };
+    let name_fallback = if name_word == zrzur_logic::text::plate_ink::PlateWord::Ink { if is_online { ink } else { ink.opacity(faded) } } else { colour };
     let status_colour = if plated { ink } else { p.fg_muted };
     let (st, open_uid, sid) = (state.clone(), uid.clone(), server.map(str::to_owned));
     // the row's place on screen, for the card beside it
@@ -508,7 +511,7 @@ fn member_row(
             },
         )
         // `AvatarDecoration size 32` round the picture
-        .child(div().when(!is_online, |d| d.opacity(0.3)).child(crate::ui::profile::worn::decorated(
+        .child(div().when(!is_online, |d| d.opacity(if light { 0.55 } else { 0.3 })).child(crate::ui::profile::worn::decorated(
             s,
             style,
             32.,
@@ -541,7 +544,7 @@ fn member_row(
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(name_fallback)
                                 .overflow_hidden()
-                                .when(!is_online && look.has_own_colour(), |d| d.opacity(0.6))
+                                .when(!is_online && look.has_own_colour(), |d| d.opacity(faded))
                                 .child(crate::ui::profile::name_style::styled_name(
                                     name.clone(),
                                     look,
