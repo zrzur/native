@@ -676,6 +676,8 @@ fn show_in_list(page: String) -> impl IntoElement {
 /// 8px from top and bottom on the start side. 12px clear at the end.
 fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState>, target: &SettingsTarget) -> impl IntoElement + use<> {
     let rtl = is_rtl();
+    // a small window: the rows are as wide as what stands under them
+    let end = if crate::ui::screens::phone() { 0. } else { 12. };
     let id = e.id;
     let target = target.clone();
     let (hover, hover_fg) = (p.hover, p.fg_primary);
@@ -693,8 +695,8 @@ fn sidebar_button(p: &Palette, e: &Entry, selected: bool, state: Entity<AppState
         .min_w_0()
         .h(px(34.))
         .px(px(10.))
-        .when(rtl, |d| d.ml(px(12.)))
-        .when(!rtl, |d| d.mr(px(12.)))
+        .when(rtl, |d| d.ml(px(end)))
+        .when(!rtl, |d| d.mr(px(end)))
         .gap(px(10.))
         .items_center()
         .rounded(px(6.))

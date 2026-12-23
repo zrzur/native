@@ -52,6 +52,7 @@ mod platform;
 mod platform_scheduler;
 mod scene;
 // (Zrzur) one wheel line length, speed and smooth wheel for every scroll area
+mod processor_drawing;
 mod scroll_feel;
 mod shared_uri;
 mod spring;
@@ -142,6 +143,7 @@ pub use platform::*;
 pub use profiler::*;
 pub use refineable::*;
 pub use scene::*;
+pub use processor_drawing::{processor_drawing, set_processor_drawing};
 pub use scroll_feel::{ScrollFeel, scroll_feel, set_scroll_feel, smooth_portion, smooth_step, smooth_wheel_in_flight, SMOOTH_TIME};
 pub use shared_uri::*;
 pub use spring::*;

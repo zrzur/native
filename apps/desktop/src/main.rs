@@ -92,6 +92,9 @@ fn main() {
     startup::mark("tokio runtime");
     let api = api_from_args();
 
+    // before the first window, so a start in Zrzur Voice never loads the
+    // graphics card's driver
+    ui::voice_mode::draw_way(false);
     let app = gpui_platform::application()
         .with_assets(assets::Assets)
         .with_http_client(runtime::ReqwestHttp::new(handle));

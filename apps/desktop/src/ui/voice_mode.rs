@@ -40,6 +40,8 @@ const FULL: (f32, f32) = (1280., 800.);
 
 thread_local! {
     static ON: Cell<Option<bool>> = const { Cell::new(None) };
+    /// just switched: the way of drawing stays as it is for a moment
+    static SETTLING: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The small window is on
@@ -98,10 +100,40 @@ pub fn leave_full_screen(window: &mut Window, cx: &mut App) {
     }
 }
 
+/// Zrzur Voice draws with the processor: the card's driver keeps some 50 MB
+/// for every program that draws with it, and the card is the game's. A
+/// camera or a shared screen on show needs the card.
+pub fn draw_way(videos: bool) {
+    if SETTLING.with(Cell::get) {
+        return;
+    }
+    let processor = match std::env::var("ZRZUR_DRAWING").as_deref() {
+        Ok("card") => false,
+        Ok("processor") => true,
+        _ => on() && !videos,
+    };
+    if gpui::processor_drawing() != processor {
+        log::info!("drawing: {}", if processor { "processor" } else { "card" });
+        gpui::set_processor_drawing(processor);
+    }
+}
+
 fn switch(want: bool, window: &mut Window, cx: &mut App) {
     leave_full_screen(window, cx);
     super::voice_edge::leave(window);
     ON.with(|o| o.set(Some(want)));
+    // the new window first, at once; the way of drawing after it, unseen
+    SETTLING.with(|s| s.set(true));
+    let main = window.window_handle();
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+        let _ = cx.update(|cx| {
+            SETTLING.with(|s| s.set(false));
+            draw_way(false);
+            let _ = main.update(cx, |_, window, _| window.refresh());
+        });
+    })
+    .detach();
     let mut config = crate::desktop::load();
     config.voice_mode = want;
     window.close_all_dialogs(cx);
@@ -579,6 +611,7 @@ impl Render for VoiceModeView {
         let call = voice::current_channel(cx);
         if super::voice_edge::shown() == super::voice_edge::Shown::Tab {
             self.chat = None;
+            draw_way(false);
             // the caller's tone and a missed call go on without their card
             let rings = super::voice::ringing::render(&self.state, window, cx).is_some();
             return super::voice_edge::tab(rings, cx);
@@ -589,6 +622,7 @@ impl Render for VoiceModeView {
         if self.page != Page::Chat {
             self.chat = None;
         }
+        draw_way(self.page == Page::Call);
         let p = colors(cx);
         let title = call.as_deref().map(|c| names(self.state.read(cx), c).0).unwrap_or_default();
         let mut alone = false;

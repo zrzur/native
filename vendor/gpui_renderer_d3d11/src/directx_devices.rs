@@ -43,15 +43,18 @@ pub(crate) struct DirectXDevices {
     pub(crate) dxgi_factory: IDXGIFactory6,
     pub(crate) device: ID3D11Device,
     pub(crate) device_context: ID3D11DeviceContext,
+    /// (Zrzur) drawing with the processor (`gpui::set_processor_drawing`)
+    pub(crate) processor: bool,
 }
 
 impl DirectXDevices {
     pub(crate) fn new() -> Result<Self> {
+        let processor = gpui::processor_drawing();
         let debug_layer_available = check_debug_layer_available();
         let dxgi_factory =
             get_dxgi_factory(debug_layer_available).context("Creating DXGI factory")?;
         let (adapter, device, device_context, feature_level) =
-            get_adapter(&dxgi_factory, debug_layer_available).context("Getting DXGI adapter")?;
+            get_adapter(&dxgi_factory, debug_layer_available, processor).context("Getting DXGI adapter")?;
         match feature_level {
             D3D_FEATURE_LEVEL_11_1 => {
                 log::info!("Created device with Direct3D 11.1 feature level.")
@@ -66,6 +69,7 @@ impl DirectXDevices {
         }
 
         Ok(Self {
+            processor,
             adapter,
             dxgi_factory,
             device,
@@ -108,12 +112,30 @@ fn get_dxgi_factory(debug_layer_available: bool) -> Result<IDXGIFactory6> {
 fn get_adapter(
     dxgi_factory: &IDXGIFactory6,
     debug_layer_available: bool,
+    processor: bool,
 ) -> Result<(
     IDXGIAdapter1,
     ID3D11Device,
     ID3D11DeviceContext,
     D3D_FEATURE_LEVEL,
 )> {
+    // (Zrzur) Windows' own drawing on the processor: no driver of the card in
+    // this program. Not there: the card, as ever.
+    if processor {
+        let mut context: Option<ID3D11DeviceContext> = None;
+        let mut feature_level = D3D_FEATURE_LEVEL::default();
+        let made = unsafe { dxgi_factory.EnumWarpAdapter::<IDXGIAdapter1>() }
+            .map_err(anyhow::Error::from)
+            .and_then(|adapter| {
+                let device = get_device(&adapter, Some(&mut context), Some(&mut feature_level), debug_layer_available)?;
+                Ok((adapter, device))
+            })
+            .log_err();
+        if let (Some((adapter, device)), Some(context)) = (made, context) {
+            log::info!("drawing with the processor");
+            return Ok((adapter, device, context, feature_level));
+        }
+    }
     for adapter_index in 0.. {
         let adapter: IDXGIAdapter1 = unsafe { dxgi_factory.EnumAdapters(adapter_index)?.cast()? };
         if let Ok(desc) = unsafe { adapter.GetDesc1() } {

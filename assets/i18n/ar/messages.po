@@ -53241,7 +53241,7 @@ msgstr "سهم على طرف الشاشة"
 
 #: apps/desktop/src/ui/voice_edge.rs
 msgid "Zrzur Voice hides behind a small arrow, over your game too. Press it to open and again to hide; drag it to move it."
-msgstr "تختفي نافذة صوت زرزور خلف سهم صغير، حتى فوق اللعبة. اضغطه لتفتحها واضغطه ثانية لتخفيها، واسحبه لتغيّر مكانه."
+msgstr "تختفي نافذة زرزور الصوت خلف سهم صغير، حتى فوق اللعبة. اضغطه لتفتحها واضغطه ثانية لتخفيها، واسحبه لتغيّر مكانه."
 
 #: apps/desktop/src/ui/voice_edge.rs
 msgid "Left side"
@@ -53269,7 +53269,7 @@ msgstr "تعمل واللعبة أمامك. المفتاح الذي تختاره
 
 #: apps/desktop/src/ui/settings/voice_switch_rows.rs
 msgid "Switch between Zrzur and Zrzur Voice"
-msgstr "التنقل بين زرزور وصوت زرزور"
+msgstr "التنقل بين زرزور الكامل وزرزور الصوت"
 
 #: apps/desktop/src/ui/settings/voice_switch_rows.rs
 msgid "From anywhere, in a game too."

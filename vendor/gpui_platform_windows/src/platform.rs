@@ -457,7 +457,9 @@ impl WindowsPlatform {
                     Some(LPARAM(std::ptr::from_ref(recovered) as isize)),
                 );
             }
-            std::thread::sleep(std::time::Duration::from_millis(200));
+            if !recovered.chosen() {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
             unsafe {
                 SendMessageW(
                     platform_window.as_raw(),

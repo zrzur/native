@@ -31,6 +31,7 @@ pub struct D3D11Session {
     devices: DirectXDevices,
     disable_direct_composition: bool,
     invalidate_devices: Arc<AtomicBool>,
+    chosen: bool,
 }
 
 impl D3D11Session {
@@ -40,6 +41,7 @@ impl D3D11Session {
             devices: DirectXDevices::new().context("Creating DirectX devices")?,
             disable_direct_composition,
             invalidate_devices: Arc::new(AtomicBool::new(false)),
+            chosen: false,
         })
     }
 
@@ -79,6 +81,12 @@ impl D3D11Session {
         done
     }
 
+    /// (Zrzur) These devices replace healthy ones because the app chose the
+    /// other way of drawing: windows can be drawn again at once.
+    pub fn chosen(&self) -> bool {
+        self.chosen
+    }
+
     /// True for snapshots of the same session, including after device replacement.
     pub fn same_session(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.invalidate_devices, &other.invalidate_devices)
@@ -92,10 +100,13 @@ impl D3D11Session {
     ) -> impl FnMut() -> Result<()> + Send + 'static {
         let mut graphics = self.clone();
         move || {
+            // (Zrzur) the app chose the other way of drawing: the old device
+            // is well, so there is nothing to wait for
+            let chosen = graphics.devices.processor != gpui::processor_drawing();
             let device_lost = unsafe { graphics.devices.device.GetDeviceRemovedReason() };
             if let Err(error) = device_lost {
                 log::error!("DirectX device lost detected: {error:?}");
-            } else if !graphics.invalidate_devices.swap(false, Ordering::Acquire) {
+            } else if !graphics.invalidate_devices.swap(false, Ordering::Acquire) && !chosen {
                 #[cfg(debug_assertions)]
                 if lost_test::due() {
                     graphics.invalidate_devices.store(true, Ordering::Release);
@@ -104,7 +115,10 @@ impl D3D11Session {
             }
 
             // Recreating the device too soon after loss can leave windows blank.
-            std::thread::sleep(Duration::from_millis(350));
+            if !chosen {
+                std::thread::sleep(Duration::from_millis(350));
+            }
+            graphics.chosen = chosen;
             graphics.devices = try_to_recover_from_device_lost(|| {
                 DirectXDevices::new()
                     .context("Failed to recreate new DirectX devices after device lost")

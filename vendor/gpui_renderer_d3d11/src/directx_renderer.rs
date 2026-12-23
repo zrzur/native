@@ -91,6 +91,9 @@ pub struct D3D11Renderer {
     /// In that case we want to discard the first frame that we draw as we got reset in the middle of a frame
     /// meaning we lost all the allocated gpu textures and scene resources.
     skip_draws: bool,
+    /// (Zrzur) the window still shows the old devices' last picture; the new
+    /// ones take its place once they have drawn
+    attach_after_present: bool,
 }
 
 /// Direct3D objects
@@ -167,6 +170,7 @@ impl DirectXRendererDevices {
             dxgi_factory,
             device,
             device_context,
+            processor: _,
         } = directx_devices;
         let dxgi_device = if disable_direct_composition {
             None
@@ -235,6 +239,7 @@ impl D3D11Renderer {
             width: 1,
             height: 1,
             skip_draws: false,
+            attach_after_present: false,
         })
     }
 
@@ -329,6 +334,14 @@ impl D3D11Renderer {
 
     fn handle_device_lost_impl(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
         let disable_direct_composition = self.direct_composition.is_none();
+        // (Zrzur) devices replaced by choice (`set_processor_drawing`) are
+        // well: their last picture stays up until the new ones have drawn
+        let healthy = !disable_direct_composition
+            && self
+                .devices
+                .as_ref()
+                .is_some_and(|d| unsafe { d.device.GetDeviceRemovedReason() }.is_ok());
+        let started = std::time::Instant::now();
 
         unsafe {
             #[cfg(debug_assertions)]
@@ -349,7 +362,9 @@ impl D3D11Renderer {
                     .log_err();
             }
 
-            self.direct_composition.take();
+            if !healthy {
+                self.direct_composition.take();
+            }
             self.devices.take();
         }
 
@@ -370,12 +385,20 @@ impl D3D11Renderer {
 
         let direct_composition = if disable_direct_composition {
             None
+        } else if healthy {
+            self.direct_composition.take()
         } else {
             let composition =
                 DirectComposition::new(devices.dxgi_device.as_ref().unwrap(), self.hwnd)?;
             composition.set_swap_chain(&resources.swap_chain)?;
             Some(composition)
         };
+        self.attach_after_present = healthy;
+        log::info!(
+            "window's devices made again in {} ms{}",
+            started.elapsed().as_millis(),
+            if healthy { ", by choice" } else { "" }
+        );
 
         self.atlas
             .handle_device_lost(&devices.device, &devices.device_context);
@@ -407,7 +430,18 @@ impl D3D11Renderer {
             return Ok(());
         }
         self.render(scene, background_appearance)?;
-        self.present()
+        self.present()?;
+        if std::mem::take(&mut self.attach_after_present) {
+            // one target per window: the old one goes first
+            self.direct_composition.take();
+            let devices = self.devices.as_ref().context("devices missing")?;
+            let resources = self.resources.as_ref().context("resources missing")?;
+            let composition =
+                DirectComposition::new(devices.dxgi_device.as_ref().context("no DXGI device")?, self.hwnd)?;
+            composition.set_swap_chain(&resources.swap_chain)?;
+            self.direct_composition = Some(composition);
+        }
+        Ok(())
     }
 
     /// Clear the render target for `background_appearance` and encode every
