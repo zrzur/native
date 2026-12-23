@@ -169,10 +169,6 @@ fn status(order: &v0::Order) -> String {
         S::Failed => t("Payment failed"),
         S::Cancelled => t("Cancelled"),
         S::Refunded => t("Refunded"),
-        // how much came back stands next to it
-        S::PartiallyRefunded if order.amount_refunded > 0 => {
-            return format!("{} \u{b7} {}", t("Partly refunded"), billing::format_price(order.amount_refunded, &order.currency));
-        }
         S::PartiallyRefunded => t("Partly refunded"),
         S::Disputed => t("Disputed"),
     }
@@ -331,7 +327,17 @@ impl Render for BillingHistory {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(pill_fg)
                                     .bg(pill_bg)
-                                    .child(status(order)),
+                                    .child(
+                                        hrow()
+                                            .gap(px(4.))
+                                            .child(status(order))
+                                            // how much came back: a piece of its own, or
+                                            // Arabic moves the currency sign to the far end
+                                            .when(
+                                                matches!(order.status, v0::OrderStatus::PartiallyRefunded) && order.amount_refunded > 0,
+                                                |d| d.child("\u{b7}").child(billing::format_price(order.amount_refunded, &order.currency)),
+                                            ),
+                                    ),
                             ),
                     ),
             );
