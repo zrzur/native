@@ -6676,8 +6676,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/plus_history.rs",
-      "sha256": "d177ac74e4c4f2d5e8fc6eafe884ee6d6d1743b18b74bd3e73be68b8acec8adb",
-      "bytes": 19543,
+      "sha256": "11ae114e3b3d625a2e56ff162cdbfe2952af84cd1dc8373283bff785ad0e0278",
+      "bytes": 20051,
       "category": "product-source-or-build-manifest"
     },
     {
