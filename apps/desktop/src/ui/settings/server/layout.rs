@@ -309,7 +309,7 @@ pub fn field(
                     .justify_between()
                     .items_end()
                     .gap(px(12.))
-                    .child(text(label.unwrap_or_default(), 13., 20., FontWeight::SEMIBOLD, if focus { p.fg_primary } else { p.fg_secondary }))
+                    .child(text(label.unwrap_or_default(), 13., 20., FontWeight::SEMIBOLD, if focus { p.fg_primary } else { p.fg_secondary }).min_w_0())
                     .when_some(counter, |d, max| {
                         let near = len * 10 >= max * 9;
                         d.child(div().text_size(px(12.)).text_color(if near { near_colour } else { p.fg_muted }).child(format!("{len}/{max}")))

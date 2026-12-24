@@ -316,20 +316,27 @@ impl Render for PlusPage {
         ));
 
         let border = tk.card_border;
-        let cell = |w: f32| div().flex_none().w(px(w)).p(px(8.)).text_center();
+        // a narrow window: narrower values and no pictures, so that the long
+        // German words stay whole
+        let phone = crate::ui::screens::phone();
+        let (free_w, plus_w) = if phone { (96., 100.) } else { (120., 140.) };
+        // the wider side is where the names start
+        let (side, end) = if phone { (12., 4.) } else { (16., 8.) };
+        let (left, right) = if crate::ui::is_rtl() { (end, side) } else { (side, end) };
+        let cell = |w: f32| div().flex_none().w(px(w)).py(px(8.)).px(px(if phone { 2. } else { 8. })).text_center();
         let mut table = v_flex().w_full().rounded(px(14.)).border_1().border_color(border).bg(tk.card_bg).overflow_hidden();
         table = table.child(
             hrow()
                 .min_h(px(40.))
-                .pl(px(16.))
-                .pr(px(8.))
+                .pl(px(left))
+                .pr(px(right))
                 .border_b_1()
                 .border_color(border)
                 .text_size(px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(div().flex_1())
-                .child(cell(120.).text_color(p.fg_muted).child(t("Free").into_owned()))
-                .child(cell(140.).text_color(premium_text).child(t("Zrzur Feather").into_owned())),
+                .child(cell(free_w).text_color(p.fg_muted).child(t("Free").into_owned()))
+                .child(cell(plus_w).text_color(premium_text).child(t("Zrzur Feather").into_owned())),
         );
         let count = rows.len();
         for (i, (glyph, label, free, plus)) in rows.into_iter().enumerate() {
@@ -341,30 +348,30 @@ impl Render for PlusPage {
             table = table.child(
                 hrow()
                     .min_h(px(52.))
-                    .pl(px(16.))
-                    .pr(px(8.))
+                    .pl(px(left))
+                    .pr(px(right))
                     .when(i + 1 < count, |d| d.border_b_1().border_color(border))
                     .child(
                         hrow()
                             .flex_1()
                             .min_w_0()
                             .gap(px(12.))
-                            .text_size(px(14.))
+                            .text_size(px(if phone { 13. } else { 14. }))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.fg_primary)
-                            .child(div().flex_none().size(px(24.)).flex().items_center().justify_center().child(art))
-                            .child(label),
+                            .when(!phone, |d| d.child(div().flex_none().size(px(24.)).flex().items_center().justify_center().child(art)))
+                            .child(div().flex_1().min_w_0().py(px(6.)).when(crate::ui::is_rtl(), |d| d.text_right()).child(label)),
                     )
-                    .child(cell(120.).text_size(px(13.)).text_color(p.fg_muted).child(free.unwrap_or_else(|| "\u{2014}".into())))
+                    .child(cell(free_w).text_size(px(if phone { 12. } else { 13. })).text_color(p.fg_muted).child(free.unwrap_or_else(|| "\u{2014}".into())))
                     .child(
-                        cell(140.)
-                            .text_size(px(14.))
+                        cell(plus_w)
+                            .text_size(px(if phone { 13. } else { 14. }))
                             .font_weight(FontWeight::BOLD)
                             .text_color(p.fg_primary)
                             .flex()
                             .justify_center()
                             .child(match plus {
-                                Some(s) => div().child(s).into_any_element(),
+                                Some(s) => div().min_w_0().text_center().child(s).into_any_element(),
                                 None => billing::icon("check", 18., premium_text),
                             }),
                     ),

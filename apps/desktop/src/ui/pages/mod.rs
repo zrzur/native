@@ -473,7 +473,22 @@ fn tab_lift() -> Vec<gpui::BoxShadow> {
 
 /// `ListTabs`: a row of tabs, gap 4.
 pub fn list_tabs() -> gpui::Div {
-    hrow().min_w_0().flex_1().gap(px(4.)).items_center().overflow_hidden()
+    let row = hrow().min_w_0().flex_1().gap(px(4.)).items_center();
+    if crate::ui::screens::phone() { row.flex_wrap() } else { row.overflow_hidden() }
+}
+
+/// A page's head with its choices beside the title; in a narrow window they
+/// get a row of their own under it, as on Friends.
+pub fn head_with_tabs(head: gpui::Div, tabs: gpui::Div, after: Vec<gpui::AnyElement>) -> gpui::Div {
+    if crate::ui::screens::phone() {
+        v_flex()
+            .flex_none()
+            .w_full()
+            .child(head.child(div().flex_1()).children(after))
+            .child(hrow().w_full().px(px(16.)).py(px(8.)).child(tabs))
+    } else {
+        head.child(list_divider()).child(tabs).children(after)
+    }
 }
 
 /// `Problem` / `Off`: a box (`--z-box-*`), padding 16, gap 8, 14/20.

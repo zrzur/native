@@ -350,9 +350,11 @@ impl AuditLogPage {
                                 div().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(crate::ui::dir_text::auto_line(namer.user(Some(&actor)))),
                             ))
                             .when(actor_bot, |d| d.child(bot_label(p, official, verified)))
-                            .child(crate::ui::dir_text::auto_line(&info.text)),
+                            // a long line goes on under itself, its first words first
+                            // (Arabic put on two lines had the end above the start)
+                            .child(start(div().min_w_0().child(crate::ui::dir_text::says(&info.text)))),
                     ))
-                    .when_some(reason, |d, r| d.child(start(text(crate::ui::dir_text::auto_line(format!("“{r}”")), 12., 16., FontWeight::NORMAL, p.fg_muted).italic()))),
+                    .when_some(reason, |d, r| d.child(start(div().w_full().min_w_0().text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted).italic().child(crate::ui::dir_text::auto(format!("“{r}”")))))),
             )
             .child(
                 div()

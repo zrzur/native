@@ -231,8 +231,8 @@ impl Section {
                     .gap(px(12.))
                     .justify_between()
                     .items_end()
-                    .child(start(text(self.title.unwrap_or_default(), 13., 20., FontWeight::SEMIBOLD, p.fg_secondary)))
-                    .children(self.aside),
+                    .child(start(text(self.title.unwrap_or_default(), 13., 20., FontWeight::SEMIBOLD, p.fg_secondary)).min_w_0())
+                    .children(self.aside.map(|a| div().flex_none().child(a))),
             );
         }
         if let Some(d) = self.description {
@@ -470,6 +470,8 @@ impl gpui::RenderOnce for RowEl {
                             .w_full()
                             .min_w_0()
                             .gap(px(8.))
+                            // a narrow window: the pill goes under a long title
+                            .when(narrow && r.title_extra.is_some(), |d| d.flex_wrap().gap_y(px(4.)))
                             // a long title goes on to a second line, it was cut
                             // no title (an invite's row): no gap before what stands for it
                             .when(!r.title.is_empty(), |d| d.child(start(text(r.title, 14., 20., FontWeight::MEDIUM, title_color)).min_w_0()))
@@ -887,16 +889,16 @@ fn text_tabs_el(
     on_pick: impl Fn(&'static str, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let on_pick = Rc::new(on_pick);
-    let mut bar = hrow().w_full().gap(px(24.)).border_b_1().border_color(border_subtle()).items_end();
+    let mut items: Vec<AnyElement> = Vec::with_capacity(tabs.len());
     for (id, label) in tabs {
         let selected = *id == current;
         let id = *id;
         let f = on_pick.clone();
         let hover = p.fg_primary;
-        bar = bar.child(
+        items.push(
             div()
                 .id(SharedString::from(format!("tab-{id}")))
-                .mb(px(-1.))
+                .flex_none()
                 .pb(px(10.))
                 .border_b_2()
                 .border_color(if selected { p.accent } else { gpui::transparent_black() })
@@ -908,10 +910,49 @@ fn text_tabs_el(
                 .whitespace_nowrap()
                 .hover(move |d| d.text_color(hover))
                 .on_click(move |_, window, cx| f(id, window, cx))
-                .child(label.clone()),
+                .child(label.clone())
+                .into_any_element(),
         );
     }
-    bar
+    let key = tabs.iter().map(|t| t.0).collect::<Vec<_>>().join("-");
+    let chosen = tabs.iter().position(|t| t.0 == current).unwrap_or(0);
+    hrow().w_full().border_b_1().border_color(border_subtle()).items_end().child(strip(key, 24., items, chosen).mb(px(-1.)))
+}
+
+/// A row that scrolls sideways when it has no room (tabs in a narrow
+/// window); the chosen item is brought into view when it changes. GPUI
+/// cannot scroll a reversed row, so in Arabic the items are laid out in
+/// reverse from the left and the strip starts at its right end.
+fn strip(key: String, gap: f32, mut items: Vec<AnyElement>, chosen: usize) -> gpui::Stateful<gpui::Div> {
+    thread_local! {
+        static STRIPS: std::cell::RefCell<std::collections::HashMap<String, (gpui::ScrollHandle, usize)>> = Default::default();
+    }
+    let at = if is_rtl() {
+        items.reverse();
+        items.len().saturating_sub(1 + chosen)
+    } else {
+        chosen
+    };
+    let handle = STRIPS.with(|s| {
+        let mut s = s.borrow_mut();
+        let (handle, last) = s.entry(key.clone()).or_insert_with(|| (gpui::ScrollHandle::new(), usize::MAX));
+        if *last != chosen {
+            *last = chosen;
+            handle.scroll_to_item(at);
+        }
+        handle.clone()
+    });
+    div()
+        .id(SharedString::from(format!("strip-{key}")))
+        .flex() // ltr-ok: a scrolling strip, ordered by hand above
+        .flex_row()
+        .flex_shrink_1()
+        .min_w_0()
+        .gap(px(gap))
+        .items_end()
+        .overflow_x_scroll()
+        .track_scroll(&handle)
+        .children(items)
 }
 
 // ------------------------------------------------------------- choices

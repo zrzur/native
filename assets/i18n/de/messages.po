@@ -53038,6 +53038,9 @@ msgstr "Diese Zahlung gehört zu einem anderen Konto. Melde dich mit dem Konto a
 msgid "Zrzur Voice"
 msgstr "Zrzur Voice"
 
+msgid "Open Zrzur Voice"
+msgstr "Zrzur Voice öffnen"
+
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."
 msgstr "Nur deine Sprachkanäle, dein Anruf und sein Chat in einem kleinen Fenster. Dasselbe Konto; ein Anruf läuft beim Wechseln weiter."

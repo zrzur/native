@@ -6628,7 +6628,7 @@ msgstr "Bloquea palabras, spam de menciones, enlaces de miembros nuevos o el mis
 #: src/interface/admin/reportsView.tsx
 #: src/interface/Friends.tsx
 msgid "Blocked"
-msgstr "Bloqueado"
+msgstr "Bloqueados"
 
 #: components/app/interface/settings/user/BlockedUsers.tsx
 #: src/interface/Friends.tsx
@@ -7899,7 +7899,7 @@ msgstr "Cámbialo en la pestaña Bot"
 #: components/app/interface/settings/user/voice/GameKeysOptions.tsx
 #: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
 msgid "Change key"
-msgstr "Cambiar clave"
+msgstr "Cambiar tecla"
 
 #: components/app/interface/settings/user/bots/OfficialServer.tsx
 msgid "Change name"
@@ -21401,7 +21401,7 @@ msgstr "Silenciar micrófono"
 #: components/app/interface/settings/user/Keybinds.tsx
 #: components/app/interface/settings/user/voice/GameKeysOptions.tsx
 msgid "Mute or unmute"
-msgstr "Silenciar o activar el sonido"
+msgstr "Silenciar o activar el micrófono"
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "Mute or unmute, in any app"
@@ -51356,6 +51356,9 @@ msgstr "Este pago pertenece a otra cuenta. Inicia sesión con la cuenta desde la
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Zrzur Voice"
 msgstr "Zrzur Voice"
+
+msgid "Open Zrzur Voice"
+msgstr "Abrir Zrzur Voice"
 
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."

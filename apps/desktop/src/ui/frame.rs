@@ -269,32 +269,38 @@ pub fn title_bar(state: Option<&AppState>, whole: Option<&gpui::Entity<AppState>
     // shows in the header instead)
     let strip = state.filter(|_| !crate::ui::screens::phone()).and_then(|_| crate::ui::tabs::strip::render(window, cx));
     let small = super::voice_mode::on();
-    let voice = state.filter(|_| !small && window.viewport_size().width > px(600.)).and(whole).map(|whole| voice_button(whole.clone(), strip.is_none()));
-    // streamer mode's sign and switch, in Zrzur Voice's small window too
-    let voice = state.map(|_| {
-        crate::ui::kit::hrow().flex_none().when(voice.is_none(), |d| d.px(px(6.))).child(super::voice::streamer::button(window)).children(voice).into_any_element()
-    });
-    bar(centre, strip, true, voice, !small, bg, window, cx)
+    // both only for who turned them on: streamer mode's sign while the mode
+    // is on (in Zrzur Voice's small window too), Zrzur Voice's button once it
+    // is turned on in Settings
+    let sign = state.filter(|_| super::voice::streamer::on()).map(|_| super::voice::streamer::button(window));
+    let voice = state
+        .filter(|_| !small && super::voice_mode::wanted() && window.viewport_size().width > px(600.))
+        .and(whole)
+        .map(|whole| voice_button(whole.clone()));
+    let tools = (sign.is_some() || voice.is_some()).then(|| crate::ui::kit::hrow().h_full().flex_none().children(sign).children(voice).into_any_element());
+    bar(centre, strip, true, tools, !small, bg, window, cx)
+}
+
+/// One of our buttons beside the window's own: the same box, icon size and
+/// colours as Minimise and Close, so the row reads as one.
+pub fn title_tool(id: &'static str, glyph: &'static str, colour: Hsla, over: Hsla) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .w(px(44.))
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(colour)
+        .hover(move |d| d.bg(tok::nav_hover()).text_color(over))
+        .active(|d| d.opacity(0.85))
+        .child(icon(glyph, 16.))
 }
 
 /// The button that turns the window into Zrzur Voice, beside the window's own
-fn voice_button(state: gpui::Entity<AppState>, named: bool) -> AnyElement {
-    crate::ui::kit::hrow()
-        .id("title-voice")
-        .flex_none()
-        .h(px(26.))
-        .mx(px(6.))
-        .px(px(8.))
-        .gap(px(6.))
-        .rounded(px(8.))
-        .cursor_pointer()
-        .text_size(px(13.))
-        .font_weight(gpui::FontWeight::SEMIBOLD)
-        .text_color(tok::fg_secondary())
-        .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
-        .active(|d| d.opacity(0.85))
-        .child(icon("headphones", 16.))
-        .when(named, |d| d.child(t("Zrzur Voice").into_owned()))
+fn voice_button(state: gpui::Entity<AppState>) -> AnyElement {
+    title_tool("title-voice", "headphones", tok::fg_secondary(), tok::fg_primary())
         .tooltip(crate::ui::kit::tooltip::tooltip(super::voice_switch::hint(t("Only your voice channels and your call, in a small window that uses less memory").into_owned(), super::voice_switch::Action::Switch)))
         .on_click(move |_, window, cx| {
             let state = state.clone();
@@ -311,7 +317,7 @@ pub fn window_bar(centre: AnyElement, window: &Window, cx: &App) -> Option<AnyEl
     crate::desktop::started()
         .custom_frame
         .then(|| {
-            let sign = super::voice::streamer::on().then(|| crate::ui::kit::hrow().flex_none().px(px(6.)).child(super::voice::streamer::button(window)).into_any_element());
+            let sign = super::voice::streamer::on().then(|| super::voice::streamer::button(window));
             bar(centre, None, false, sign, true, tok::bg_frame(), window, cx).into_any_element()
         })
 }

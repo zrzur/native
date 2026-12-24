@@ -600,7 +600,7 @@ impl Render for StickersPage {
             .id("sticker-file")
             .flex_none()
             .mt(px(28.))
-            .size(px(128.))
+            .size(px(if crate::ui::screens::phone() { 96. } else { 128. }))
             .rounded(px(12.))
             .overflow_hidden()
             .bg(p.field)
@@ -651,6 +651,8 @@ impl Render for StickersPage {
                 false,
             ),
         };
+        // a narrow window: the fields and the button one under another
+        let phone = crate::ui::screens::phone();
         let upload = v_flex()
             .w_full()
             .gap(px(12.))
@@ -671,7 +673,8 @@ impl Render for StickersPage {
                                     .w_full()
                                     .items_end()
                                     .gap(px(16.))
-                                    .child(div().flex_1().min_w_0().child(field(
+                                    .when(phone, |d| d.flex_col().gap(px(12.)))
+                                    .child(div().map(|d| if phone { d.w_full() } else { d.flex_1() }).min_w_0().child(field(
                                         &p,
                                         "sticker-name",
                                         Some(t("Name").into_owned().into()),
@@ -680,7 +683,7 @@ impl Render for StickersPage {
                                         window,
                                         cx,
                                     )))
-                                    .child(div().flex_none().w(px(160.)).child(field(
+                                    .child(div().flex_none().map(|d| if phone { d.w_full() } else { d.w(px(160.)) }).child(field(
                                         &p,
                                         "sticker-emoji",
                                         Some(t("Emoji (optional)").into_owned().into()),
@@ -706,7 +709,8 @@ impl Render for StickersPage {
                     .w_full()
                     .items_center()
                     .gap(px(16.))
-                    .child(div().flex_1().min_w_0().child(hint_line))
+                    .when(phone, |d| if crate::ui::is_rtl() { d.flex_col().items_start() } else { d.flex_col().items_end() })
+                    .child(div().map(|d| if phone { d.w_full() } else { d.flex_1() }).min_w_0().child(hint_line))
                     .child(add),
             )
             // without Plus: what Plus gives, and the way to it

@@ -1324,6 +1324,13 @@ impl AppState {
     }
 
     pub fn open_settings(&mut self, target: SettingsTarget, cx: &mut Context<Self>) {
+        // a narrow window shows the list or one page: a button that names a
+        // page gets that page, settings in general start at the list
+        let general = match &target {
+            SettingsTarget::User(page) => page == "account",
+            SettingsTarget::Server { page, .. } | SettingsTarget::Channel { page, .. } => page == "overview",
+        };
+        crate::ui::screens::settings_start(self.settings.is_some() || !general);
         self.settings = Some(target);
         cx.notify();
     }

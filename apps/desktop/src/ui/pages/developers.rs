@@ -487,7 +487,7 @@ impl Page {
                         hrow()
                             .id(SharedString::from(format!("developers-app-{id}")))
                             // three columns of the 960 page
-                            .w(px(312.))
+                            .map(|d| if crate::ui::screens::phone() { d.w_full() } else { d.w(px(312.)) })
                             .min_h(px(72.))
                             .items_center()
                             .gap(px(12.))
@@ -529,7 +529,7 @@ impl Page {
                     .mt(px(8.))
                     .items_center()
                     .gap(px(12.))
-                    .child(kit::start(div()).flex_1().text_size(px(18.)).font_weight(FontWeight(650.)).text_color(tok::fg_primary()).child(t("My applications").into_owned()))
+                    .child(kit::start(div()).flex_1().min_w_0().text_size(px(if crate::ui::screens::phone() { 16. } else { 18. })).font_weight(FontWeight(650.)).text_color(tok::fg_primary()).child(t("My applications").into_owned()))
                     .child(new_app),
             )
             .child(list)

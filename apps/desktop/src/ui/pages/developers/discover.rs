@@ -810,7 +810,7 @@ impl DiscoverTab {
                 }),
             );
             if !complete {
-                actions = actions.child(listing::listing_submit_reason(p));
+                actions = actions.child(listing::listing_submit_reason(p).min_w_0());
             }
         } else {
             if kind == "approved" {

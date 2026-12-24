@@ -1465,7 +1465,9 @@ impl Render for Page {
                 main = main.children(el);
             }
         }
-        let single = matches!(f.appearance.layout, Some(v0::LobbyLayout::Single));
+        // no room for two columns: one under the other (the main one was
+        // squeezed to a strip in a narrow window)
+        let single = matches!(f.appearance.layout, Some(v0::LobbyLayout::Single)) || crate::ui::screens::width() < 1000.;
         let columns = if single {
             v_flex().w_full().gap(px(16.)).child(main).child(side)
         } else {

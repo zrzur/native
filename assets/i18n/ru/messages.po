@@ -3500,7 +3500,7 @@ msgstr "Действие"
 #: components/app/interface/safety/labels.tsx
 #: src/interface/admin/labels.ts
 msgid "Action taken"
-msgstr "Принятые меры"
+msgstr "Приняты меры"
 
 #: components/app/interface/settings/user/safety/SafetyDashboard.tsx
 msgid "Actions"
@@ -6628,7 +6628,7 @@ msgstr "Блокируйте слова, спам упоминаниями, сс
 #: src/interface/admin/reportsView.tsx
 #: src/interface/Friends.tsx
 msgid "Blocked"
-msgstr "Заблокированный"
+msgstr "Заблокированные"
 
 #: components/app/interface/settings/user/BlockedUsers.tsx
 #: src/interface/Friends.tsx
@@ -7899,7 +7899,7 @@ msgstr "Изменить на вкладке «Бот»"
 #: components/app/interface/settings/user/voice/GameKeysOptions.tsx
 #: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
 msgid "Change key"
-msgstr "Изменить ключ"
+msgstr "Изменить клавишу"
 
 #: components/app/interface/settings/user/bots/OfficialServer.tsx
 msgid "Change name"
@@ -21401,7 +21401,7 @@ msgstr "Отключить микрофон"
 #: components/app/interface/settings/user/Keybinds.tsx
 #: components/app/interface/settings/user/voice/GameKeysOptions.tsx
 msgid "Mute or unmute"
-msgstr "Отключить или включить звук"
+msgstr "Выключить или включить микрофон"
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "Mute or unmute, in any app"
@@ -32917,7 +32917,7 @@ msgstr "Здесь включён медленный режим. {0, plural, one
 
 #: components/app/interface/settings/server/channels/ChannelsSettings.tsx
 msgid "Slow mode off"
-msgstr "Медленный режим выключен"
+msgstr "Медленный режим: выкл"
 
 #. placeholder {0}: seconds(s)
 #: components/app/interface/settings/server/channels/ChannelsSettings.tsx
@@ -39684,7 +39684,7 @@ msgstr "Включить микрофон"
 
 #: components/app/menus/ServerContextMenu.tsx
 msgid "Unmute server"
-msgstr "Включить сервер"
+msgstr "Включить звук сервера"
 
 #: components/app/menus/ServerContextMenu.tsx
 #~ msgid "Unmute Server"
@@ -41828,7 +41828,7 @@ msgstr "Что нового"
 
 #: components/app/interface/settings/UserSettings.tsx
 msgid "What's New"
-msgstr "Узнай, что нового"
+msgstr "Что нового"
 
 #: components/modal/modals/ReportContent.tsx
 msgid "What's the problem? Your report goes to Zrzur's Trust & Safety team, not to the server's moderators, and the reported person won't know it was you."
@@ -51356,6 +51356,9 @@ msgstr "Этот платёж относится к другому аккаун�
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Zrzur Voice"
 msgstr "Zrzur Voice"
+
+msgid "Open Zrzur Voice"
+msgstr "Открыть Zrzur Voice"
 
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."

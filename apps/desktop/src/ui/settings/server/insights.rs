@@ -266,7 +266,7 @@ fn heading(p: &crate::theme::Palette, s: impl Into<SharedString>) -> gpui::Div {
 }
 
 fn muted(p: &crate::theme::Palette, s: impl Into<SharedString>) -> gpui::Div {
-    start(text(s, 13., 20., FontWeight::NORMAL, p.fg_muted))
+    start(text(s, 13., 20., FontWeight::NORMAL, p.fg_muted)).min_w_0()
 }
 
 /// `Stat`: one number with its bars, a bar per day.

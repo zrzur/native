@@ -757,7 +757,9 @@ impl MembersPage {
             .pt(px(12.))
             .px(px(12.))
             .pb(px(8.))
-            .child(div().flex_1().min_w_0().child(layout::field(
+            // a narrow window: the search on its own line, the choices below
+            .when(crate::ui::screens::phone(), |d| d.flex_wrap())
+            .child(div().map(|d| if crate::ui::screens::phone() { d.w_full() } else { d.flex_1() }).min_w_0().child(layout::field(
                 &p,
                 "members-search",
                 None,
@@ -770,14 +772,14 @@ impl MembersPage {
                 &p,
                 "members-role",
                 role_label,
-                180.,
+                if crate::ui::screens::phone() { 158. } else { 180. },
                 role_menu,
             ))
             .child(parts::select(
                 &p,
                 "members-sort",
                 sort_label,
-                180.,
+                if crate::ui::screens::phone() { 158. } else { 180. },
                 sort_menu,
             ));
 
@@ -1210,6 +1212,14 @@ fn columns<E: ParentElement + IntoElement>(
     roles: AnyElement,
     more: AnyElement,
 ) -> AnyElement {
+    // a narrow window: who and their roles; the dates are on the profile
+    if crate::ui::screens::phone() {
+        return line
+            .child(div().flex_1().min_w(px(130.)).child(who))
+            .child(div().flex_none().w(px(110.)).child(roles))
+            .child(div().flex_none().w(px(36.)).child(more))
+            .into_any_element();
+    }
     line.child(div().flex_1().min_w(px(200.)).child(who))
         .child(div().flex_none().w(px(120.)).child(joined))
         .child(div().flex_none().w(px(120.)).child(zrzur))

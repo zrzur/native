@@ -203,9 +203,11 @@ impl Render for ChannelsPage {
             .collect();
 
         // ------------------------------------------------ the four numbers
+        // a narrow window: two by two, a long word was cut in half
+        let phone = crate::ui::screens::phone();
         let stat = |n: usize, label: String, first: bool| {
             v_flex()
-                .flex_1()
+                .map(|d| if phone { d.flex_none().w(gpui::relative(0.5)) } else { d.flex_1() })
                 .min_w_0()
                 .gap(px(2.))
                 .p(px(16.))
@@ -228,6 +230,7 @@ impl Render for ChannelsPage {
         };
         let stats = hrow()
             .w_full()
+            .when(phone, |d| d.flex_wrap())
             .child(stat(
                 all.iter().filter(|id| !is_voice(id)).count(),
                 t("Text channels").into_owned(),
@@ -241,7 +244,7 @@ impl Render for ChannelsPage {
             .child(stat(
                 server.categories.as_ref().map(|c| c.len()).unwrap_or(0),
                 t("Categories").into_owned(),
-                false,
+                phone,
             ))
             .child(stat(
                 all.iter()
@@ -440,7 +443,7 @@ impl Render for ChannelsPage {
                         None,
                         &current,
                         options,
-                        200.,
+                        if phone { 226. } else { 200. },
                         move |v, _, cx| {
                             let _ = w.update(cx, |this, cx| {
                                 this.edit(cid.clone(), json!({ "slowmode": v }), cx)
@@ -453,7 +456,7 @@ impl Render for ChannelsPage {
                 let secondary =
                     div()
                         .relative()
-                        .w(px(200.))
+                        .w(px(if phone && voice.is_none() { 226. } else { 200. }))
                         .child(select)
                         .when(busy || !editable, |d| {
                             d.opacity(if busy { 0.6 } else { 0.5 })

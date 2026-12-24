@@ -7899,7 +7899,7 @@ msgstr "在“机器人”标签页中更改"
 #: components/app/interface/settings/user/voice/GameKeysOptions.tsx
 #: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
 msgid "Change key"
-msgstr "更换密钥"
+msgstr "更换按键"
 
 #: components/app/interface/settings/user/bots/OfficialServer.tsx
 msgid "Change name"
@@ -51356,6 +51356,9 @@ msgstr "此付款属于另一个账号。请登录付款时使用的账号查看
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Zrzur Voice"
 msgstr "Zrzur Voice"
+
+msgid "Open Zrzur Voice"
+msgstr "打开 Zrzur Voice"
 
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."

@@ -805,7 +805,7 @@ impl DiscoveryPage {
                         .flex_none(),
                 )
                 .child(start(
-                    text(s, 13., 19., FontWeight::NORMAL, p.fg_muted).flex_1(),
+                    text(s, 13., 19., FontWeight::NORMAL, p.fg_muted).flex_1().min_w_0(),
                 ))
         };
 
@@ -832,7 +832,7 @@ impl DiscoveryPage {
                 }),
             );
             if !complete {
-                actions = actions.child(listing_submit_reason(p));
+                actions = actions.child(listing_submit_reason(p).min_w_0());
             }
         } else {
             if kind == "approved" {

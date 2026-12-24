@@ -53199,6 +53199,9 @@ msgstr "تعود هذه الدفعة إلى حساب آخر. سجّل الدخو
 msgid "Zrzur Voice"
 msgstr "زرزور الصوت"
 
+msgid "Open Zrzur Voice"
+msgstr "فتح زرزور الصوت"
+
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."
 msgstr "قنواتك الصوتية ومكالمتك ودردشتها فقط، في نافذة صغيرة. الحساب نفسه، وتستمر المكالمة أثناء التبديل."

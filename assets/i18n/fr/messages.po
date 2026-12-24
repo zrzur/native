@@ -6628,7 +6628,7 @@ msgstr "Bloque des mots, le spam de mentions, les liens de nouveaux membres ou l
 #: src/interface/admin/reportsView.tsx
 #: src/interface/Friends.tsx
 msgid "Blocked"
-msgstr "Bloqué"
+msgstr "Bloqués"
 
 #: components/app/interface/settings/user/BlockedUsers.tsx
 #: src/interface/Friends.tsx
@@ -21401,7 +21401,7 @@ msgstr "Couper le micro"
 #: components/app/interface/settings/user/Keybinds.tsx
 #: components/app/interface/settings/user/voice/GameKeysOptions.tsx
 msgid "Mute or unmute"
-msgstr "Activer ou couper la sourdine"
+msgstr "Couper ou activer le micro"
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "Mute or unmute, in any app"
@@ -39684,7 +39684,7 @@ msgstr "Réactiver le micro"
 
 #: components/app/menus/ServerContextMenu.tsx
 msgid "Unmute server"
-msgstr "Réactiver le serveur"
+msgstr "Réactiver les notifications du serveur"
 
 #: components/app/menus/ServerContextMenu.tsx
 #~ msgid "Unmute Server"
@@ -51356,6 +51356,9 @@ msgstr "Ce paiement appartient à un autre compte. Connecte-toi avec le compte q
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Zrzur Voice"
 msgstr "Zrzur Voice"
+
+msgid "Open Zrzur Voice"
+msgstr "Ouvrir Zrzur Voice"
 
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."

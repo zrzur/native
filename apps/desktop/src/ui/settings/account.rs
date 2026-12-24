@@ -439,11 +439,14 @@ pub fn user_summary<V: 'static>(p: &crate::theme::Palette, state: &Entity<AppSta
                 .pt(px(12.))
                 .px(px(20.))
                 .pb(px(16.))
+                // a narrow window: the button goes under the name
+                .when(edit && crate::ui::screens::phone(), |d| d.flex_wrap().map(|d| if rtl { d.justify_start() } else { d.justify_end() }))
                 .child(div().flex_none().mt(px(-50.)).p(px(4.)).rounded_full().bg(crate::ui::frame::tok::current().bg_popover).child(avatar_on(pic, 76., p, Some(presence), crate::ui::avatar::Ring::on(crate::ui::frame::tok::current().bg_popover))))
                 .child(
                     v_flex()
                         .flex_1()
                         .min_w_0()
+                        .when(edit && crate::ui::screens::phone(), |d| d.min_w(px(160.)))
                         .gap(px(2.))
                         .child(crate::ui::settings::parts::text_one(name, 20., 26., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
                         .child(crate::ui::settings::parts::text_one(username, 14., 21., FontWeight::NORMAL, p.fg_secondary).truncate().when(rtl, |d| d.text_right()))

@@ -1481,11 +1481,11 @@ impl Render for Page {
                         },
                     )
                 });
-                header()
-                    .child(heading(word.clone()))
-                    .child(super::list_divider())
-                    .child(tabs)
-                    .children(filter)
+                super::head_with_tabs(
+                    header().child(heading(word.clone())),
+                    tabs,
+                    filter.map(|f| f.into_any_element()).into_iter().collect(),
+                )
             }
         };
 

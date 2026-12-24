@@ -53036,6 +53036,9 @@ msgstr "This payment belongs to another account. Sign in with the account you pa
 msgid "Zrzur Voice"
 msgstr "Zrzur Voice"
 
+msgid "Open Zrzur Voice"
+msgstr "Open Zrzur Voice"
+
 #: apps/desktop/src/ui/voice_mode.rs
 msgid "Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."
 msgstr "Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."

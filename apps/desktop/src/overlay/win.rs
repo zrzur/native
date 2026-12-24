@@ -658,6 +658,46 @@ mod tests {
     }
 }
 
+/// `on`: the window draws its own corners and Windows draws no line around
+/// it (Zrzur Voice's arrow at the edge); else round again as [`round_corners`]
+pub fn own_shape(hwnd: isize, on: bool) {
+    #[cfg(windows)]
+    unsafe {
+        use std::ffi::c_void;
+        const CORNERS: u32 = 33;
+        const BORDER: u32 = 34;
+        let (corners, border): (u32, u32) = if on { (1, 0xFFFF_FFFE) } else { (2, 0xFFFF_FFFF) };
+        if hwnd != 0 {
+            for (attr, value) in [(CORNERS, corners), (BORDER, border)] {
+                ffi::DwmSetWindowAttribute(hwnd as *mut c_void, attr, &value as *const u32 as *const c_void, 4);
+            }
+            // no system frame meanwhile: it showed as a light line in the
+            // see-through corners. Its own frame comes back afterwards
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                GWL_STYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_CAPTION,
+                WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU, WS_THICKFRAME,
+            };
+            static FRAME: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+            let all = (WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX) as isize;
+            let style = GetWindowLongPtrW(hwnd as _, GWL_STYLE);
+            let next = if on {
+                if style & all != 0 {
+                    FRAME.store(style & all, std::sync::atomic::Ordering::Relaxed);
+                }
+                style & !all
+            } else {
+                style | FRAME.swap(0, std::sync::atomic::Ordering::Relaxed)
+            };
+            if next != style {
+                SetWindowLongPtrW(hwnd as _, GWL_STYLE, next);
+                SetWindowPos(hwnd as _, std::ptr::null_mut(), 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (hwnd, on);
+}
+
 /// (lane detailA) The main window's corners: round on Windows 11, as the
 /// system's own windows (`DWMWA_WINDOW_CORNER_PREFERENCE` = `DWMWCP_ROUND`).
 /// The window manager clips the whole window, so every edge follows the

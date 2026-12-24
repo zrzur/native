@@ -729,6 +729,7 @@ impl Render for SoundboardPage {
                 false,
             ),
         };
+        let phone = crate::ui::screens::phone();
         let upload = v_flex()
             .w_full()
             .gap(px(12.))
@@ -740,7 +741,9 @@ impl Render for SoundboardPage {
                     .w_full()
                     .items_end()
                     .gap(px(12.))
-                    .child(div().flex_1().min_w_0().child(field(
+                    // a narrow window: one under another
+                    .when(phone, |d| if crate::ui::is_rtl() { d.flex_col().items_start() } else { d.flex_col() })
+                    .child(div().map(|d| if phone { d.w_full() } else { d.flex_1() }).min_w_0().child(field(
                         &p,
                         "sound-name",
                         Some(t("Name").into_owned().into()),
@@ -749,7 +752,7 @@ impl Render for SoundboardPage {
                         window,
                         cx,
                     )))
-                    .child(div().flex_none().w(px(120.)).child(field(
+                    .child(div().flex_none().map(|d| if phone { d.w_full() } else { d.w(px(170.)) }).child(field(
                         &p,
                         "sound-emoji",
                         Some(t("Emoji (optional)").into_owned().into()),

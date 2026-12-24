@@ -189,6 +189,12 @@ pub fn settings_list_shown() -> bool {
     phone() && !SETTINGS_PAGE.with(Cell::get)
 }
 
+/// What settings start with in a narrow window: a page or their list.
+/// The caller draws (`AppState::open_settings`).
+pub fn settings_start(page: bool) {
+    SETTINGS_PAGE.with(|s| s.set(page));
+}
+
 /// A settings entry was picked (`true`) or the page's back arrow (`false`).
 pub fn settings_page(open: bool, cx: &mut App) {
     SETTINGS_PAGE.with(|s| s.set(open));

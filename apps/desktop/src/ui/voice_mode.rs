@@ -44,6 +44,11 @@ thread_local! {
     static SETTLING: Cell<bool> = const { Cell::new(false) };
 }
 
+/// Turned on in Settings, or in use now
+pub fn wanted() -> bool {
+    on() || crate::desktop::current().voice_tools
+}
+
 /// The small window is on
 pub fn on() -> bool {
     ON.with(|o| match o.get() {
@@ -120,7 +125,7 @@ pub fn draw_way(videos: bool) {
 
 fn switch(want: bool, window: &mut Window, cx: &mut App) {
     leave_full_screen(window, cx);
-    super::voice_edge::leave(window);
+    super::voice_edge::leave(window, cx);
     ON.with(|o| o.set(Some(want)));
     // the new window first, at once; the way of drawing after it, unseen
     SETTLING.with(|s| s.set(true));

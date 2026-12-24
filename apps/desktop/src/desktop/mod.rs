@@ -62,6 +62,9 @@ pub struct DesktopConfig {
     pub voice_mode_back: Option<crate::parity::window_place::WindowPlace>,
     /// The side of the screen its arrow sits on (`ui/voice_edge.rs`)
     pub voice_edge: crate::ui::voice_edge::Edge,
+    /// Zrzur Voice is wanted: its button in the title bar, its arrow and its
+    /// keys. Off, nothing of it shows (Maher 2026-12-24)
+    pub voice_tools: bool,
     /// The keys that switch to it and show it (`ui/voice_switch.rs`)
     pub voice_keys: crate::ui::voice_switch::Keys,
     /// Streamer mode: what viewers see and when (`ui/stream_privacy.rs`)
@@ -88,6 +91,7 @@ impl Default for DesktopConfig {
             voice_mode: false,
             voice_mode_back: None,
             voice_edge: Default::default(),
+            voice_tools: false,
             voice_keys: Default::default(),
             streaming: Default::default(),
         }

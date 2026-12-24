@@ -1158,7 +1158,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                     .flex_1()
                     .min_w_0()
                     .gap(px(2.))
-                    .child(name.child(crate::ui::dir_text::auto_line(markdown_shortcodes(&f.name))))
+                    .child(name.child(crate::ui::dir_text::auto(markdown_shortcodes(&f.name))))
                     .child(
                         div()
                             .text_size(px(14.))

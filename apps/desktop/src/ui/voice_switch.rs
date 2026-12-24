@@ -154,7 +154,13 @@ pub fn hint(text: String, action: Action) -> String {
 }
 
 fn keys() -> Keys {
-    crate::desktop::current().voice_keys
+    let mut keys = crate::desktop::current().voice_keys;
+    // Zrzur Voice turned off: its keys are the games' again
+    if !voice_mode::wanted() {
+        keys.switch = None;
+        keys.show = None;
+    }
+    keys
 }
 
 /// Once, with the main window

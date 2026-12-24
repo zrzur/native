@@ -960,7 +960,7 @@ impl LobbyPage {
         let app_theme = accent.is_empty()
             && (0..COLOUR_KEYS.len()).all(|i| self.colour_value(i, cx).is_empty())
             && self.appearance == v0::LobbyAppearance::default();
-        let mut grid = crate::ui::home_kit::cells(4, 12., 12.);
+        let mut grid = crate::ui::home_kit::cells(if crate::ui::screens::phone() { 2 } else { 4 }, 12., 12.);
         let theme = |id: SharedString, swatch: gpui::Background, label: String, pressed: bool, f: Box<dyn Fn(&mut Window, &mut App)>| {
             let hover_bg = p.fg_primary.opacity(0.06);
             let hover_border = p.fg_primary.opacity(0.18);
@@ -1038,6 +1038,8 @@ impl LobbyPage {
     /// `LobbyAppearanceEditor`: Colours.
     fn colours(&self, p: &Palette, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let mut body = v_flex().w_full();
+        // a narrow window: the name on its own line (a long German one broke)
+        let phone = crate::ui::screens::phone();
         for (i, key) in COLOUR_KEYS.iter().enumerate() {
             let value = self.colour_value(i, cx);
             let swatch = hex_colour(&value).unwrap_or_else(|| gpui::rgb(colour_fallback(key)).into());
@@ -1047,7 +1049,7 @@ impl LobbyPage {
             let title = label.clone();
             let focus = layout::focused(&self.colours[i], window, cx);
             let hex = div()
-                .w(px(128.))
+                .w(px(144.))
                 .flex_none()
                 .h(px(36.))
                 .px(px(10.))
@@ -1069,6 +1071,7 @@ impl LobbyPage {
                     .px(px(16.))
                     .gap(px(12.))
                     .items_center()
+                    .when(phone, |d| d.flex_wrap().gap_y(px(6.)))
                     .when(i > 0, |d| {
                         d.child(
                             div()
@@ -1082,7 +1085,7 @@ impl LobbyPage {
                     })
                     .child(start(
                         div()
-                            .flex_1()
+                            .map(|d| if phone { d.w_full().flex_none() } else { d.flex_1() })
                             .min_w_0()
                             .text_size(px(14.))
                             .font_weight(FontWeight::MEDIUM)

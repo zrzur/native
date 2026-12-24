@@ -268,7 +268,7 @@ impl Render for MyBadgesPage {
                     .items_center()
                     .gap(px(8.))
                     .pt(px(12.))
-                    .px(px(6.))
+                    .px(px(2.))
                     .pb(px(10.))
                     .rounded(px(12.))
                     .hover(move |d| d.bg(hover))

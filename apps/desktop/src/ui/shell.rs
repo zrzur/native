@@ -105,6 +105,13 @@ impl Shell {
         let second = it.next().map(str::to_owned);
         match name {
             "small" => window.defer(cx, move |window, cx| super::voice_mode::set(true, &state, window, cx)),
+            // Zrzur Voice as turned on in Settings (a test keeps nothing)
+            "tools-voice" => {
+                let mut c = crate::desktop::current();
+                c.voice_tools = first == "on";
+                crate::desktop::keep(&c);
+                cx.refresh_windows();
+            }
             "modal" => {
                 let rest = arg.split_once(' ').map(|(_, r)| r.trim().to_owned()).unwrap_or_default();
                 let mut a = rest.split_whitespace().next().unwrap_or_default().to_owned();

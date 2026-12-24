@@ -127,10 +127,10 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .on_click(move |_, _, cx| {
                     // Zrzur Voice: the short list of what a voice window needs
                     let small = super::voice_mode::on();
+                    st.update(cx, |s, cx| s.open_settings(SettingsTarget::User(if small { "voice" } else { "account" }.into()), cx));
                     if small {
                         super::screens::settings_page(false, cx);
                     }
-                    st.update(cx, |s, cx| s.open_settings(SettingsTarget::User(if small { "voice" } else { "account" }.into()), cx))
                 })
         });
 

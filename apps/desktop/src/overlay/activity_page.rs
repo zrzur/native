@@ -136,6 +136,7 @@ impl Render for ActivityPage {
                 .control(toggle(&p, "act-detect-t", detection, det2)),
         );
         let me_add = cx.entity().downgrade();
+        let phone = crate::ui::screens::phone();
         games = games.child(
             div()
                 .w_full()
@@ -146,7 +147,9 @@ impl Render for ActivityPage {
                 .gap(px(8.))
                 .items_center()
                 .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
-                .child(div().w(px(280.)).child(crate::ui::kit::text_field::input_field("act-filter", &self.filter, crate::ui::kit::text_field::FieldLook::default().height(36.).text_size(14.), false, window, cx)))
+                // a narrow window: the button on the line below
+                .when(phone, |d| if crate::ui::is_rtl() { d.flex_col().items_start() } else { d.flex_col().items_end() })
+                .child(div().map(|d| if phone { d.w_full() } else { d.w(px(280.)) }).child(crate::ui::kit::text_field::input_field("act-filter", &self.filter, crate::ui::kit::text_field::FieldLook::default().height(36.).text_size(14.), false, window, cx)))
                 .child(parts::button(&p, "act-add-open", t("Add a program"), Variant::Tonal).on_click(move |_, _, cx| {
                     let _ = me_add.update(cx, |this, cx| {
                         this.adding = !this.adding;

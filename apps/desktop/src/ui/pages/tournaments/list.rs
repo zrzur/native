@@ -270,23 +270,17 @@ impl Render for TournamentList {
             move |_: &gpui::ClickEvent, window: &mut Window, cx: &mut gpui::App| super::form::open(window, cx, &st, &server, None)
         };
         // the head of the events page
-        let header = kit::page_header("trophy")
-            .child(super::super::title("trophy", t("Tournaments").into_owned()))
-            .child(super::super::list_divider())
-            .child(tabs)
-            .when(organiser && !off, |d| {
-                d.child(
-                    sp::icon_button(
-                        &p,
-                        "tournaments-new",
-                        gpui_kit_assets::IconName::Plus,
-                        t("New tournament").into_owned(),
-                        Variant::Filled,
-                    )
-                    .when(at_limit, |b| b.opacity(0.5))
-                    .when(!at_limit, |b| b.on_click(create.clone())),
-                )
-            });
+        let new_button = (organiser && !off).then(|| {
+            sp::icon_button(&p, "tournaments-new", gpui_kit_assets::IconName::Plus, t("New tournament").into_owned(), Variant::Filled)
+                .when(at_limit, |b| b.opacity(0.5))
+                .when(!at_limit, |b| b.on_click(create.clone()))
+                .into_any_element()
+        });
+        let header = super::super::head_with_tabs(
+            kit::page_header("trophy").child(super::super::title("trophy", t("Tournaments").into_owned())),
+            tabs,
+            new_button.into_iter().collect(),
+        );
 
         let mut body = v_flex().w_full().gap(px(20.));
         if organiser && at_limit {

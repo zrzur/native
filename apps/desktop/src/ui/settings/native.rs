@@ -127,16 +127,36 @@ impl Render for NativePage {
                 window.defer(cx, move |window, cx| crate::ui::voice_mode::set(!small, &st, window, cx));
             }
         };
-        let voice_mode = untitled().row(
-            row("native-voice-mode", t("Zrzur Voice"))
+        // off by default: until it is on, no button, no arrow and no keys
+        let wanted = crate::ui::voice_mode::wanted();
+        let turn = {
+            let page = cx.entity();
+            move |cx: &mut gpui::App| {
+                page.update(cx, |this, cx| this.set(|c| c.voice_tools = !c.voice_tools, cx));
+                let _ = crate::ui::voice_switch::listen();
+                cx.refresh_windows();
+            }
+        };
+        let turn2 = turn.clone();
+        let mut voice_mode = untitled();
+        if !small {
+            voice_mode = voice_mode.row(
+                row("native-voice-tools", t("Zrzur Voice"))
+                    .icon(L::Headphones)
+                    .description(t("Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."))
+                    .on_click(move |_, cx| turn(cx))
+                    .control(toggle(&p, "native-voice-tools-t", wanted, move |_, _, cx| turn2(cx))),
+            );
+        }
+        let voice_mode = voice_mode.rows(wanted.then(|| {
+            row("native-voice-mode", if small { t("Zrzur Voice") } else { t("Open Zrzur Voice") })
                 .icon(L::Headphones)
-                .description(t("Only your voice channels, your call and its chat, in a small window. Same account; a call goes on while you switch."))
                 .control(
                     parts::row_button(&p, "native-voice-mode-b", if small { t("Whole app") } else { t_ctx("link", "Open") }, Variant::Tonal)
                         .on_click(move |_, window, cx| flip(window, cx)),
-                ),
-        );
-        let voice_mode = if crate::ui::voice_edge::SUPPORTED {
+                )
+        }));
+        let voice_mode = if wanted && crate::ui::voice_edge::SUPPORTED {
             use crate::ui::voice_edge::{self, Side};
             voice_mode.row(
                 row("native-voice-edge", t("Arrow at the side of the screen"))
@@ -324,7 +344,7 @@ impl Render for NativePage {
         }
         let page = page
             .child(voice_mode.render(&p))
-            .when(crate::ui::voice_switch::SUPPORTED, |d| d.child(self.keys.clone()));
+            .when(wanted && crate::ui::voice_switch::SUPPORTED, |d| d.child(self.keys.clone()));
         // Zrzur Voice: only what belongs to it
         if small {
             return page.child(div().h_0());

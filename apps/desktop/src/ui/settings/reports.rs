@@ -548,7 +548,9 @@ impl Render for ReportsPage {
                     "VeryLimited" => rgb(0xf08a42).into(),
                     _ => p.danger,
                 };
-                let mut steps = hrow().w_full().gap(px(4.));
+                // a narrow window: the bars alone, the level's name is below
+                let names = !crate::ui::screens::phone();
+                let mut steps = hrow().w_full().items_start().gap(px(4.));
                 for l in LEVELS {
                     let current = l == level;
                     steps = steps.child(
@@ -557,15 +559,17 @@ impl Render for ReportsPage {
                             .min_w_0()
                             .gap(px(6.))
                             .child(div().h(px(6.)).rounded(px(999.)).bg(if current { mark } else { border_subtle() }))
-                            .child(
-                                div()
-                                    .w_full()
-                                    .text_center()
-                                    .text_size(px(12.))
-                                    .text_color(if current { p.fg_primary } else { p.fg_muted })
-                                    .when(current, |d| d.font_weight(FontWeight::BOLD))
-                                    .child(standing(l).0),
-                            ),
+                            .when(names, |d| {
+                                d.child(
+                                    div()
+                                        .w_full()
+                                        .text_center()
+                                        .text_size(px(12.))
+                                        .text_color(if current { p.fg_primary } else { p.fg_muted })
+                                        .when(current, |d| d.font_weight(FontWeight::BOLD))
+                                        .child(standing(l).0),
+                                )
+                            }),
                     );
                 }
                 let (name, about) = standing(&level);

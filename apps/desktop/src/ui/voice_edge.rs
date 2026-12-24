@@ -28,9 +28,9 @@ use crate::voice;
 pub const SUPPORTED: bool = cfg!(windows);
 
 /// The arrow: across the edge, along it
-const TAB: (f32, f32) = (26., 84.);
+const TAB: (f32, f32) = (16., 48.);
 /// The strip with the arrow on the window's inner side
-pub const HANDLE: f32 = 24.;
+pub const HANDLE: f32 = 16.;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -144,6 +144,21 @@ fn place(window: &Window) {
     monitors::place_inside_on_top(hwnd, x, y, w, h);
 }
 
+/// The arrow draws its own shape on a see-through window (round towards the
+/// screen, straight along the edge); Windows rounds every other window whole
+fn look(window: &mut Window, cx: &mut App) {
+    let tab = shown() == Shown::Tab;
+    // the window's root paints the theme's colour behind everything
+    if let Some(root) = window.root::<gpui_component::Root>().flatten() {
+        root.update(cx, |root, cx| {
+            root.style().background = tab.then(|| gpui::transparent_black().into());
+            cx.notify();
+        });
+    }
+    window.set_background_appearance(if tab { gpui::WindowBackgroundAppearance::Transparent } else { gpui::WindowBackgroundAppearance::Opaque });
+    win::own_shape(win::hwnd_of(window), tab);
+}
+
 /// Away: only the arrow stays
 pub fn tuck(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
     if !SUPPORTED || shown() == Shown::Tab {
@@ -156,6 +171,7 @@ pub fn tuck(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
     super::screens::monitors::free_size(hwnd, true);
     super::screens::monitors::no_focus(hwnd, true);
     SHOWN.set(Shown::Tab);
+    look(window, cx);
     place(window);
     win::give_back(BEHIND.replace(0));
     crate::platform::trim::let_go(window.window_handle(), state.clone(), cx);
@@ -171,6 +187,7 @@ pub fn pull(window: &mut Window, cx: &mut App) {
     BEHIND.set(if front.other { front.hwnd } else { 0 });
     let hwnd = win::hwnd_of(window);
     SHOWN.set(Shown::Out);
+    look(window, cx);
     super::screens::monitors::no_focus(hwnd, false);
     place(window);
     super::screens::monitors::free_size(hwnd, false);
@@ -178,12 +195,13 @@ pub fn pull(window: &mut Window, cx: &mut App) {
 }
 
 /// An ordinary window again (the whole app comes back)
-pub fn leave(window: &Window) {
+pub fn leave(window: &mut Window, cx: &mut App) {
     if shown() == Shown::Free {
         return;
     }
     let hwnd = win::hwnd_of(window);
     SHOWN.set(Shown::Free);
+    look(window, cx);
     BEHIND.set(0);
     super::screens::monitors::no_focus(hwnd, false);
     super::screens::monitors::free_size(hwnd, false);
@@ -233,9 +251,9 @@ pub fn tab(rings: bool, cx: &App) -> AnyElement {
     });
     let color = if call.is_some_and(|(_, speaking)| speaking) { tok::presence_online() } else { tok::fg_primary() };
     let mark = if rings {
-        Some(icon("phone", 16., tok::presence_online()))
+        Some(icon("phone", 12., tok::presence_online()))
     } else {
-        call.map(|(muted, _)| icon(if muted { "microphone-slash" } else { "microphone" }, 16., if muted { tok::danger_muted() } else { tok::fg_secondary() }))
+        call.map(|(muted, _)| icon(if muted { "microphone-slash" } else { "microphone" }, 12., if muted { tok::danger_muted() } else { tok::fg_secondary() }))
     };
     div()
         .id("voice-edge-tab")
@@ -244,11 +262,18 @@ pub fn tab(rings: bool, cx: &App) -> AnyElement {
         .when(side.upright(), |d| d.flex_col())
         .items_center()
         .justify_center()
-        .gap(px(10.))
+        .gap(px(6.))
         .bg(super::frame::tok::bg_frame())
+        .border_color(super::home_kit::tok::card_border())
+        .map(|d| match side {
+            Side::Right => d.rounded_l(px(8.)).border_l_1().border_y_1(),
+            Side::Left => d.rounded_r(px(8.)).border_r_1().border_y_1(),
+            Side::Top => d.rounded_b(px(8.)).border_b_1().border_x_1(),
+            Side::Bottom => d.rounded_t(px(8.)).border_t_1().border_x_1(),
+        })
         .hover(|d| d.bg(tok::bg_input()))
         .cursor_pointer()
-        .child(icon(arrow(side, false), 18., color))
+        .child(icon(arrow(side, false), 12., color))
         .children(mark)
         .on_mouse_down(MouseButton::Left, |_, _, _| HELD.set(Some((win::pointer().unwrap_or_default(), false))))
         .on_mouse_move(|ev, window, _| {
@@ -300,7 +325,7 @@ pub fn with_handle(content: AnyElement, state: &Entity<AppState>) -> AnyElement 
         .bg(super::frame::tok::bg_frame())
         .cursor_pointer()
         .hover(|d| d.bg(tok::bg_input()))
-        .child(icon(arrow(side, true), 18., tok::fg_primary()))
+        .child(icon(arrow(side, true), 12., tok::fg_primary()))
         .tooltip(super::kit::tooltip::tooltip(super::voice_switch::hint(t("Hide to the side of the screen").into_owned(), super::voice_switch::Action::Show)))
         .on_click(move |_, window, cx| tuck(&st, window, cx));
     let content = div().flex_1().min_w_0().min_h_0().map(|d| if side.upright() { d.h_full() } else { d.w_full() }).child(content);
