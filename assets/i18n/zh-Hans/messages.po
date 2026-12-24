@@ -51834,15 +51834,15 @@ msgstr "测试时使用的地址"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Used instead of your page for you and your testers. This computer works too."
-msgstr "供你和测试者代替正式网页使用。也可以用这台电脑。"
+msgstr "供你和测试人员代替正式网页使用。也可以用这台电脑。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Testers ({0} of {1})"
-msgstr "测试者（{0}/{1}）"
+msgstr "测试人员（{0}/{1}）"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Testers have to be your friends on Zrzur."
-msgstr "测试者必须是你在 Zrzur 上的好友。"
+msgstr "测试人员必须是你在 Zrzur 上的好友。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "From 16"
@@ -51906,11 +51906,11 @@ msgstr "谁先来试用？"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Only you and your testers can open it until it is published."
-msgstr "发布之前，只有你和测试者可以打开。"
+msgstr "发布之前，只有你和测试人员可以打开。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "After this change it goes back to your testers and needs a new review."
-msgstr "修改后将退回给测试者，并需要重新审核。"
+msgstr "修改后将退回给测试人员，并需要重新审核。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "When you are speaking"
@@ -52010,7 +52010,7 @@ msgstr "用一句话说明你的活动为什么需要它。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "At most {0} testers."
-msgstr "最多 {0} 位测试者。"
+msgstr "最多 {0} 位测试人员。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Prove first that the addresses are yours."
@@ -52070,7 +52070,7 @@ msgstr "Zrzur 团队已将其暂停。你可以修改，但只有他们能重新
 
 #: apps/desktop/src/ui/room_apps
 msgid "Prove that the addresses are yours, then your testers can open it."
-msgstr "证明这些地址属于你之后，测试者即可打开。"
+msgstr "证明这些地址属于你之后，测试人员即可打开。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Nobody can open it yet."
@@ -52078,11 +52078,11 @@ msgstr "目前还没有人能打开。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "You and your testers can open it."
-msgstr "你和测试者可以打开。"
+msgstr "你和测试人员可以打开。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "The Zrzur team looks at it. You and your testers can still open it."
-msgstr "Zrzur 团队正在审核。你和测试者仍可打开。"
+msgstr "Zrzur 团队正在审核。你和测试人员仍可打开。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Everyone can open it where a server allows it."
@@ -52094,7 +52094,7 @@ msgstr "在你恢复之前，没有人能打开。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Let testers in"
-msgstr "允许测试者使用"
+msgstr "允许测试人员使用"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Go on"
@@ -52166,7 +52166,7 @@ msgstr "删除 {0} 的活动？"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Its addresses, testers and what people allowed it are gone. This can't be undone."
-msgstr "其地址、测试者以及大家授予的权限都会消失。此操作无法撤销。"
+msgstr "其地址、测试人员以及大家授予的权限都会消失。此操作无法撤销。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "In testing"
@@ -52175,3 +52175,15 @@ msgstr "测试中"
 #: apps/desktop/src/ui/room_apps
 msgid "What is your activity?"
 msgstr "你的活动是什么？"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities of bots"
+msgstr "机器人的活动"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Bots can open games and tools in voice rooms. Everyone is asked before one opens. Off closes what is open."
+msgstr "机器人可以在语音房间中打开游戏和工具。打开前会询问每个人。关闭后，正在打开的内容会一并关闭。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Allowed here"
+msgstr "此处允许"

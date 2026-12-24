@@ -52175,3 +52175,15 @@ msgstr "На проверке у тестировщиков"
 #: apps/desktop/src/ui/room_apps
 msgid "What is your activity?"
 msgstr "Что это за активность?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities of bots"
+msgstr "Активности ботов"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Bots can open games and tools in voice rooms. Everyone is asked before one opens. Off closes what is open."
+msgstr "Боты могут открывать игры и инструменты в голосовых комнатах. Каждого спросят перед открытием. Выключение закрывает всё открытое."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Allowed here"
+msgstr "Разрешены здесь"

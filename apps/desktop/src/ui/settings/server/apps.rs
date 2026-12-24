@@ -76,6 +76,8 @@ pub struct AppsPage {
     server: String,
     bots: Option<Result<Vec<BotRow>, String>>,
     webhooks: Entity<WebhooksPanel>,
+    /// (0067) only where the host offers activities of bots
+    activities: Option<Entity<crate::ui::room_apps::server::ServerActivities>>,
 }
 
 #[derive(Clone)]
@@ -102,7 +104,9 @@ impl AppsPage {
             }
         })
         .detach();
-        let mut page = Self { state, server, bots: None, webhooks };
+        let activities = crate::ui::room_apps::offered(state.read(cx))
+            .then(|| cx.new(|cx| crate::ui::room_apps::server::ServerActivities::new(state.clone(), server.clone(), cx)));
+        let mut page = Self { state, server, bots: None, webhooks, activities };
         page.load_bots(cx);
         page
     }
@@ -349,6 +353,9 @@ impl Render for AppsPage {
                 ))
             })
             .when_some(bots, |d, body| d.child(anchor(&p, "bots", Some(t("Bots").into_owned().into()), None, None, body)))
+            .when_some(self.activities.clone().filter(|_| manage), |d, body| {
+                d.child(anchor(&p, "activities", Some(t("Activities").into_owned().into()), None, None, body))
+            })
             .when(hooks, |d| {
                 d.child(anchor(
                     &p,

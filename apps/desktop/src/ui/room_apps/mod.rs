@@ -18,6 +18,7 @@ pub mod link;
 mod picker;
 mod proof;
 mod rules;
+pub mod server;
 mod start;
 pub mod tab;
 
@@ -94,7 +95,13 @@ fn people(max: i32) -> String {
 }
 
 fn made_by(developer: &str) -> String {
-    t_args("by {0}", &[("0", developer.to_owned().into())])
+    t_args("by {0}", &[("0", apart(developer).into())])
+}
+
+/// One part of a line that reads in its own direction, so its full stop stays
+/// at its own end ("حتى 8 أشخاص · One draws, the others guess.")
+fn apart(s: &str) -> String {
+    if crate::ui::is_rtl() || crate::ui::dir_text::has_rtl(s) { format!("\u{2068}{s}\u{2069}") } else { s.to_owned() }
 }
 
 fn state_word(s: RoomAppState) -> String {

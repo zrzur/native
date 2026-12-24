@@ -53856,3 +53856,15 @@ msgstr "Im Test"
 #: apps/desktop/src/ui/room_apps
 msgid "What is your activity?"
 msgstr "Was ist deine Aktivität?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities of bots"
+msgstr "Aktivitäten von Bots"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Bots can open games and tools in voice rooms. Everyone is asked before one opens. Off closes what is open."
+msgstr "Bots können Spiele und Werkzeuge in Sprachräumen öffnen. Alle werden gefragt, bevor sich etwas öffnet. Ausschalten schließt, was offen ist."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Allowed here"
+msgstr "Hier erlaubt"

@@ -54017,3 +54017,15 @@ msgstr "قيد التجربة"
 #: apps/desktop/src/ui/room_apps
 msgid "What is your activity?"
 msgstr "ما هو نشاطك؟"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities of bots"
+msgstr "أنشطة البوتات"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Bots can open games and tools in voice rooms. Everyone is asked before one opens. Off closes what is open."
+msgstr "يمكن للبوتات فتح ألعاب وأدوات في الغرف الصوتية. يُسأل كل شخص قبل فتحها. الإيقاف يغلق ما هو مفتوح."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Allowed here"
+msgstr "المسموح هنا"

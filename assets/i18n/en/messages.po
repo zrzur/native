@@ -53854,3 +53854,15 @@ msgstr "In testing"
 #: apps/desktop/src/ui/room_apps
 msgid "What is your activity?"
 msgstr "What is your activity?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities of bots"
+msgstr "Activities of bots"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Bots can open games and tools in voice rooms. Everyone is asked before one opens. Off closes what is open."
+msgstr "Bots can open games and tools in voice rooms. Everyone is asked before one opens. Off closes what is open."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Allowed here"
+msgstr "Allowed here"

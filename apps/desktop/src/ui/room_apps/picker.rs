@@ -12,7 +12,7 @@ use serde_json::Value;
 use zrzur_core::room_app::{DataStartRoomApp, RoomAppCard, RoomAppList, RoomAppPlatform};
 use zrzur_i18n::{t, t_args};
 
-use super::{SIGN, call, link, people, small_cover, start, test_mark};
+use super::{SIGN, apart, call, link, people, small_cover, start, test_mark};
 use crate::state::{AppState, Route};
 use crate::theme::Palette;
 use crate::ui::colors;
@@ -199,15 +199,15 @@ impl Render for Picker {
             None => (vec![], None),
         };
         let any = !own.is_empty() || self.list.as_ref().is_some_and(|l| !l.apps.is_empty());
-        let frame = Frame::new("room-apps").title(t("Activities").into_owned()).show_close(false).actions_at_end().error(self.error.clone()).action(Action::cancel());
+        let frame = Frame::new("room-apps").title(t("Activities").into_owned()).show_close(false).actions_at_end().error(self.error.clone());
         // on its way, or it could not be read (the frame says why)
         if self.list.is_none() && own.is_empty() {
-            return frame.child(div().w_full().h(px(76.)).when(self.error.is_none(), |d| {
+            return frame.action(Action::close()).child(div().w_full().h(px(76.)).when(self.error.is_none(), |d| {
                 d.flex().items_center().justify_center().child(frame::spinner(p.fg_secondary, "room-apps-wait"))
             }));
         }
         if !any {
-            return self.empty(frame, &p, cx);
+            return self.empty(frame.action(Action::close()), &p, cx);
         }
         let mut list = v_flex().w_full().gap(px(8.));
         let shown = own.iter().filter(|o| words.trim().is_empty() || o.name.to_lowercase().contains(&words.trim().to_lowercase()));
@@ -222,7 +222,7 @@ impl Render for Picker {
             let below = match mine {
                 Some((_, _, n)) => t_args("{0} playing now", &[("0", (*n as i64).into())]),
                 None if a.description.is_empty() => people(a.max_people),
-                None => format!("{} · {}", people(a.max_people), a.description),
+                None => format!("{} · {}", people(a.max_people), apart(&a.description)),
             };
             // one at a time in a room
             let off = run.is_some() && mine.is_none();
@@ -234,6 +234,7 @@ impl Render for Picker {
         }
         let joins = run.is_some_and(|r| self.chosen.as_deref() == Some(r.0.as_str()));
         frame
+            .action(Action::cancel())
             .action(Action::new(if joins { t("Join") } else { t("Play") }.into_owned()).disabled(self.chosen.is_none()).loading(self.busy).on_click(move |window, cx| {
                 let _ = me.update(cx, |this, cx| this.play(window, cx));
             }))
