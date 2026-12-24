@@ -170,7 +170,11 @@ pub struct Page {
     pending_redirects: Option<String>,
     oauth: Load<Value>,
     oauth_error: Option<String>,
+    /// said beside the secret, not under the redirects
+    secret_error: Option<String>,
     secret: Option<String>,
+    /// the tab on screen (a tab that opens reads the bot again)
+    open_tab: String,
     scopes: Vec<&'static str>,
     /// `Install`'s and `SignInLink`'s permission ticks
     install_permissions: i64,
@@ -198,9 +202,17 @@ pub struct Page {
 }
 
 impl Page {
-    /// A bot is open: its forms may hold changes not saved yet.
-    pub fn has_unsaved(&self) -> bool {
+    /// Something typed and not saved, or a new bot's token not seen yet.
+    /// Else the page is let go of: it reads everything again next time, and
+    /// a token or secret shown once does not wait in it.
+    pub fn has_unsaved(&self, cx: &gpui::App) -> bool {
         self.open_bot.is_some()
+            && (self.redirects_typed
+                || self.created_token.is_some()
+                || self.general.as_ref().is_some_and(|g| g.read(cx).dirty(cx))
+                || self.discover.as_ref().is_some_and(|d| d.read(cx).has_unsaved())
+                || self.verification.as_ref().is_some_and(|v| v.read(cx).has_unsaved(cx))
+                || self.command_editor.as_ref().is_some_and(|c| c.read(cx).has_unsaved(cx)))
     }
 
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -220,6 +232,7 @@ impl Page {
                 // a value set from the server is not an edit
                 if this.pending_redirects.is_none() && !this.setting_redirects {
                     this.redirects_typed = true;
+                    this.oauth_error = None;
                 }
                 cx.notify();
             }
@@ -238,7 +251,9 @@ impl Page {
             pending_redirects: None,
             oauth: Load::Loading,
             oauth_error: None,
+            secret_error: None,
             secret: None,
+            open_tab: String::new(),
             scopes: vec!["identify"],
             install_permissions: DEFAULT_PERMISSIONS,
             signin_permissions: DEFAULT_PERMISSIONS,
@@ -305,7 +320,7 @@ impl Page {
     fn load_bots(&mut self, cx: &mut Context<Self>) {
         self.asked = true;
         kit::load(&self.state, cx, |api| async move { api.discover_own_bots().await }, |this: &mut Self, r, cx| {
-            this.stale_tabs = this.open_bot.is_some();
+            this.stale_tabs = this.open_bot.is_some() && r.is_ok();
             this.bots = match r {
                 Ok(v) => {
                     let users = v.get("users").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -320,6 +335,8 @@ impl Page {
                             .collect(),
                     )
                 }
+                // a failed refresh keeps the list and the open bot
+                Err(_) if matches!(this.bots, Load::Done(_)) => return,
                 Err(e) => Load::Failed(e),
             };
             cx.notify();
@@ -346,15 +363,30 @@ impl Page {
         self.secret = None;
         self.error = None;
         self.oauth_error = None;
+        self.secret_error = None;
+        self.redirects_typed = false;
+        self.busy = false;
         self.copied = None;
         self.scopes = vec!["identify"];
         self.install_permissions = DEFAULT_PERMISSIONS;
         self.signin_permissions = DEFAULT_PERMISSIONS;
         self.signin_redirect = None;
         self.access_token = None;
+        self.load_oauth(cx);
+    }
+
+    /// The bot's sign-in settings. Until they are here nothing of them can
+    /// be changed: saving would replace redirects nobody has seen.
+    fn load_oauth(&mut self, cx: &mut Context<Self>) {
+        let Some(app) = self.open_bot.clone() else { return };
         self.oauth = Load::Loading;
-        let app = id.to_owned();
-        kit::load(&self.state, cx, move |api| async move { api.app_oauth(&app).await }, |this: &mut Self, r, cx| {
+        cx.notify();
+        let asked = app.clone();
+        kit::load(&self.state, cx, move |api| async move { api.app_oauth(&app).await }, move |this: &mut Self, r, cx| {
+            // the answer for a bot that was left
+            if this.open_bot.as_deref() != Some(asked.as_str()) {
+                return;
+            }
             this.oauth = match r {
                 Ok(v) => Load::Done(v),
                 Err(e) => Load::Failed(e),
@@ -397,15 +429,24 @@ impl Page {
     /// `OAuth2.save`: the typed lines, trimmed, empty ones dropped.
     fn save_redirects(&mut self, cx: &mut Context<Self>) {
         let Some(app) = self.open_bot.clone() else { return };
-        if !self.redirects_typed || self.busy {
+        if !self.redirects_typed || self.busy || !matches!(self.oauth, Load::Done(_)) {
             return;
         }
         let list: Vec<String> = self.redirects.read(cx).value().lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect();
+        if let Some(problem) = redirects_problem(&list) {
+            self.oauth_error = Some(problem);
+            cx.notify();
+            return;
+        }
+        let asked = app.clone();
         let body = json!({ "redirect_uris": list });
         self.busy = true;
         self.oauth_error = None;
         cx.notify();
-        kit::load(&self.state, cx, move |api| async move { api.edit_app_oauth(&app, body).await }, |this: &mut Self, r, cx| {
+        kit::load(&self.state, cx, move |api| async move { api.edit_app_oauth(&app, body).await }, move |this: &mut Self, r, cx| {
+            if this.open_bot.as_deref() != Some(asked.as_str()) {
+                return;
+            }
             this.busy = false;
             match r {
                 Ok(v) => {
@@ -474,7 +515,16 @@ impl Page {
         let _ = &st;
         let list: AnyElement = match &self.bots {
             Load::Loading => muted(t("Loading…").into_owned()).into_any_element(),
-            Load::Failed(e) => muted(e.clone()).text_color(tok::danger()).into_any_element(),
+            Load::Failed(e) => {
+                let this = cx.entity().downgrade();
+                untitled().row(retry_row(&p, "developers-list", e.clone(), move |cx| {
+                    let _ = this.update(cx, |v, cx| {
+                        v.bots = Load::Loading;
+                        v.load_bots(cx);
+                        cx.notify();
+                    });
+                })).render(&p).into_any_element()
+            }
             Load::Done(bots) if bots.is_empty() => muted(t("No applications yet. Create one to get a bot account and its token.").into_owned()).into_any_element(),
             Load::Done(bots) => {
                 // `AppGrid`: repeat(auto-fill, minmax(240px, 1fr))
@@ -542,11 +592,23 @@ impl Page {
         if self.open_bot.as_deref() != Some(bot.id.as_str()) {
             self.open(&bot, window, cx);
         } else if std::mem::take(&mut self.stale_tabs) {
-            let st = self.state.clone();
-            let (bid, bv, uv) = (bot.id.clone(), bot.bot.clone(), bot.user.clone());
-            self.verification = Some(cx.new(|cx| verification::VerificationTab::new(st.clone(), bid.clone(), bv, uv, window, cx)));
-            let (bv, uv) = (bot.bot.clone(), bot.user.clone());
-            self.discover = Some(cx.new(|cx| discover::DiscoverTab::new(st, bid, bv, uv, window, cx)));
+            // read again in place: what is typed in them stays
+            if let Some(v) = &self.verification {
+                v.update(cx, |v, cx| v.refresh(cx));
+            }
+            if let Some(d) = &self.discover {
+                d.update(cx, |d, cx| d.refresh(bot.bot.clone(), bot.user.clone(), cx));
+            }
+        } else if self.open_tab != tab {
+            // an intent switched on, or a profile saved, on another tab
+            match (tab, &self.verification, &self.discover) {
+                ("verification", Some(v), _) => v.update(cx, |v, cx| v.refresh(cx)),
+                ("discover", _, Some(d)) => d.update(cx, |d, cx| d.refresh(bot.bot.clone(), bot.user.clone(), cx)),
+                _ => {}
+            }
+        }
+        if self.open_tab != tab {
+            self.open_tab = tab.to_owned();
         }
         if tab == "bot" {
             if self.created_token.as_ref().is_some_and(|(id, _)| *id == bot.id) {
@@ -788,6 +850,18 @@ impl Page {
             .gap(px(6.))
             .child(muted(t("Let people sign in to your app with Zrzur. The client ID is the application ID above.").into_owned()))
             .child(doc_link(&self.state, p.link, "developers-docs-oauth", t("How OAuth2 sign-in works").into_owned(), "/oauth2"));
+        // not read yet, or not readable: never shown as "none"
+        match &self.oauth {
+            Load::Done(_) => {}
+            Load::Loading => return v_flex().gap(px(24.)).child(intro).child(muted(t("Loading…").into_owned())).into_any_element(),
+            Load::Failed(e) => {
+                let this = cx.entity().downgrade();
+                let failed = untitled().row(retry_row(&p, "developers-oauth", e.clone(), move |cx| {
+                    let _ = this.update(cx, |v, cx| v.load_oauth(cx));
+                }));
+                return v_flex().gap(px(24.)).child(intro).child(failed.render(&p)).into_any_element();
+            }
+        }
 
         let secret_row = match self.secret.clone() {
             Some(secret) => self.copy_row("secret", L::Key, t("Client secret").into_owned(), secret, Some(t("Copy it now. It won't be shown again.").into_owned()), cx),
@@ -802,13 +876,16 @@ impl Page {
                         parts::button(&p, "developers-secret-btn", if has_secret { t("Reset secret") } else { t("Create secret") }.into_owned(), Variant::Tonal).on_click(
                             move |_, window, cx| {
                                 let this = this.clone();
-                                let st2 = st.clone();
                                 let app = app.clone();
                                 super::super::modals::account::open_mfa_flow(window, cx, &st, move |ticket, _window, cx| {
                                     let Some(ticket) = ticket else { return };
                                     let _ = this.update(cx, |v, cx| {
-                                        let _ = &st2;
-                                        kit::load(&v.state, cx, move |api| async move { api.reset_app_secret(&app, ticket).await }, |this: &mut Self, r, cx| {
+                                        v.secret_error = None;
+                                        let asked = app.clone();
+                                        kit::load(&v.state, cx, move |api| async move { api.reset_app_secret(&app, ticket).await }, move |this: &mut Self, r, cx| {
+                                            if this.open_bot.as_deref() != Some(asked.as_str()) {
+                                                return;
+                                            }
                                             match r {
                                                 Ok(v) => {
                                                     // the secret is shown once and never logged
@@ -817,7 +894,7 @@ impl Page {
                                                         o["has_secret"] = json!(true);
                                                     }
                                                 }
-                                                Err(e) => this.oauth_error = Some(e),
+                                                Err(e) => this.secret_error = Some(e),
                                             }
                                             cx.notify();
                                         });
@@ -853,7 +930,8 @@ impl Page {
                     // `Actions`: the form's one action, at its end
                     .child(hrow().map(crate::ui::kit::justify_row_end).child(save)),
             );
-        let error = self.oauth_error.clone().map(|e| kit::start(div()).text_color(tok::danger()).child(e));
+        let error = self.oauth_error.clone().map(|e| kit::start(div()).text_color(tok::danger()).child(para(e)));
+        let secret_error = self.secret_error.clone().map(|e| kit::start(div()).text_color(tok::danger()).child(para(e)));
 
         // `SignInLink`
         let mut ticks = hrow().flex_wrap().gap_x(px(16.)).gap_y(px(6.));
@@ -949,10 +1027,70 @@ impl Page {
             .gap(px(24.))
             .child(intro)
             .child(untitled().row(secret_row).render(&p))
+            .children(secret_error)
             .child(redirects.render(&p))
             .children(error)
             .child(signin.render(&p))
             .into_any_element()
+    }
+}
+
+/// "This could not be loaded", why, and Try again.
+fn retry_row(p: &crate::theme::Palette, id: &'static str, why: String, again: impl Fn(&mut gpui::App) + 'static) -> Row {
+    row(format!("{id}-failed"), t("This could not be loaded. Try again.").into_owned())
+        .icon(L::TriangleAlert)
+        .description(why)
+        .control(parts::button(p, SharedString::from(format!("{id}-retry")), t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| again(cx)))
+}
+
+/// `oauth_limits`: how many redirects, and how long one may be
+const REDIRECTS_MAX: usize = 10;
+const REDIRECT_MAX: usize = 512;
+
+/// `validate_redirect_uri` on the server
+fn redirect_ok(uri: &str) -> bool {
+    if uri.is_empty() || uri.len() > REDIRECT_MAX || uri.contains('#') || uri.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    let (rest, local) = match (uri.strip_prefix("https://"), uri.strip_prefix("http://")) {
+        (Some(rest), _) => (rest, false),
+        (_, Some(rest)) => (rest, true),
+        _ => return false,
+    };
+    let host = rest.split(['/', '?']).next().unwrap_or_default();
+    if host.is_empty() || host.contains('@') {
+        return false;
+    }
+    let name = host.rsplit_once(':').map(|(h, _)| h).unwrap_or(host);
+    !local || matches!(name, "localhost" | "127.0.0.1" | "[::1]")
+}
+
+/// The first redirect the server would refuse, in plain words.
+fn redirects_problem(list: &[String]) -> Option<String> {
+    if list.len() > REDIRECTS_MAX {
+        return Some(zrzur_i18n::t_args("At most {0} redirects.", &[("0", (REDIRECTS_MAX as i64).into())]));
+    }
+    let bad = list.iter().find(|u| !redirect_ok(u))?;
+    Some(zrzur_i18n::t_args(
+        "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test.",
+        &[("0", crate::ui::arg(crate::ui::messages::reminders::cut(bad, 80)))],
+    ))
+}
+
+#[cfg(test)]
+mod redirect_tests {
+    use super::*;
+
+    #[test]
+    fn redirects_as_the_server_takes_them() {
+        for ok in ["https://a.example/cb", "http://localhost:3000/cb", "http://127.0.0.1/cb", "http://[::1]:80/cb"] {
+            assert!(redirect_ok(ok), "{ok}");
+        }
+        for bad in ["http://example.com/cb", "https://", "ftp://a.example", "https://a.example/#x", "https://a b.example", "https://me@a.example/", "a.example"] {
+            assert!(!redirect_ok(bad), "{bad}");
+        }
+        assert!(redirects_problem(&vec!["https://a.example".to_owned(); 10]).is_none());
+        assert!(redirects_problem(&vec!["https://a.example".to_owned(); 11]).is_some());
     }
 }
 

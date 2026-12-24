@@ -1530,11 +1530,26 @@ impl MfaFlow {
             &self.state,
             window,
             cx,
-            move |api| async move { api.mfa_ticket(&response).await },
-            |this: &mut Self, r, window, cx| {
+            move |api| async move {
+                match api.mfa_ticket(&response).await {
+                    // a wrong or already used code
+                    Err(e) if method != Method::Password && e.kind().as_deref() == Some("InvalidToken") => Ok(None),
+                    r => r.map(Some),
+                }
+            },
+            move |this: &mut Self, r, window, cx| {
                 this.busy = false;
                 match r {
-                    Ok(ticket) => {
+                    Ok(None) => {
+                        this.error = Some(
+                            match method {
+                                Method::Recovery => t("This recovery code didn't work. Check it and try again."),
+                                _ => t("This code didn't work. Wait for the next code and enter it once."),
+                            }
+                            .into_owned(),
+                        );
+                    }
+                    Ok(Some(ticket)) => {
                         // close first: what the ticket is for may open the next dialog
                         let cb = this.callback.borrow_mut().take();
                         window.close_dialog(cx);

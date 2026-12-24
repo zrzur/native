@@ -55,6 +55,7 @@ gpui-component = "=1.0.0"
 gpui-kit-assets = "=1.0.0"
 gpui-base = "=1.0.0"
 # link_open.rs: zrzur_logic::link_safety takes a Url (already in Cargo.lock)
+unicode-properties = { version = "0.1.3", default-features = false, features = ["general-category"] }
 url = "2.5"
 rustls = { workspace = true }
 raw-window-handle = "0.6"

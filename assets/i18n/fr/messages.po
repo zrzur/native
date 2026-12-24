@@ -51752,3 +51752,10 @@ msgstr "Le son n’est pas masqué"
 msgid "A program that records the computer's sound also records calls and sounds of Zrzur. Choose only the game's sound there."
 msgstr "Un programme qui enregistre le son de l’ordinateur enregistre aussi les appels et les sons de Zrzur. N’y choisis que le son du jeu."
 
+#: apps/desktop/src/ui/pages/developers.rs
+msgid "At most {0} redirects."
+msgstr "{0} redirections au maximum."
+
+#: apps/desktop/src/ui/pages/developers.rs
+msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
+msgstr "Cette redirection ne convient pas : {0}. Utilisez https sans # ni espace, ou http://localhost pour vos essais."

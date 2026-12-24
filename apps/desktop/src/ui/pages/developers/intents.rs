@@ -196,7 +196,7 @@ impl Render for IntentsPanel {
                     row(SharedString::from(format!("intent-{bit}")), t(intent.title).into_owned())
                         .icon(intent.icon)
                         .description_el(
-                            v_flex().child(directed(&t(intent.text))).child(
+                            v_flex().child(crate::ui::dir_text::says(&t(intent.text))).child(
                                 // `State`: block, 4px above, 12/600, success when on
                                 div()
                                     .mt(px(4.))

@@ -123,6 +123,13 @@ fn settled(s: &str) -> bool {
     s.starts_with(LRM) || (s.starts_with(RLM) && (s.ends_with(RLM) || s.ends_with(LRM)))
 }
 
+/// A sentence that only got marks around it (`home_kit::says`): without
+/// them, so [`says`] lays out one that mixes Latin words or wraps. As it was,
+/// "… يستخدم تطبيقك PKCE." showed its last word first.
+pub fn unmarked(s: &str) -> &str {
+    s.strip_prefix(RLM).and_then(|r| r.strip_suffix(RLM)).filter(|r| !r.contains(RLM) && !r.contains(LRM)).unwrap_or(s)
+}
+
 /// A sentence of the interface, in the interface's direction.
 pub fn says(s: impl AsRef<str>) -> AnyElement {
     let s = s.as_ref();
@@ -494,6 +501,16 @@ pub fn name_one(s: impl AsRef<str>) -> AnyElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn marks_come_off_a_whole_sentence_only() {
+        assert_eq!(unmarked("\u{200F}تطبيقك PKCE.\u{200F}"), "تطبيقك PKCE.");
+        assert_eq!(unmarked("\u{200F}BattleTag الخاص بك"), "\u{200F}BattleTag الخاص بك");
+        // runs already in visual order keep their marks
+        let runs = "\u{200F}أ\u{200F}\u{200E}b\u{200E}\u{200F}ج\u{200F}";
+        assert_eq!(unmarked(runs), runs);
+        assert_eq!(unmarked("Hello."), "Hello.");
+    }
 
     #[test]
     fn mixed_needs_both() {

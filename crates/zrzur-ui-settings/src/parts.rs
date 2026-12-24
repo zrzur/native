@@ -339,7 +339,7 @@ impl Row {
     pub fn description(mut self, d: impl Into<SharedString>) -> Self {
         let d: SharedString = d.into();
         if !d.is_empty() {
-            self.description = Some(div().child(zrzur_ui_kit::dir_text::says(d)).into_any_element());
+            self.description = Some(div().child(zrzur_ui_kit::dir_text::says(zrzur_ui_kit::dir_text::unmarked(&d))).into_any_element());
         }
         self
     }

@@ -53433,3 +53433,10 @@ msgstr "Der Ton wird nicht verborgen"
 msgid "A program that records the computer's sound also records calls and sounds of Zrzur. Choose only the game's sound there."
 msgstr "Ein Programm, das den Ton des Computers aufnimmt, nimmt auch Anrufe und Töne von Zrzur auf. Wähle dort nur den Ton des Spiels."
 
+#: apps/desktop/src/ui/pages/developers.rs
+msgid "At most {0} redirects."
+msgstr "Höchstens {0} Weiterleitungen."
+
+#: apps/desktop/src/ui/pages/developers.rs
+msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
+msgstr "Diese Weiterleitung geht nicht: {0}. Nimm https ohne # und Leerzeichen oder http://localhost zum Testen."

@@ -53594,3 +53594,10 @@ msgstr "الصوت لا يُخفى"
 msgid "A program that records the computer's sound also records calls and sounds of Zrzur. Choose only the game's sound there."
 msgstr "البرنامج الذي يسجل صوت الحاسوب يسجل أيضًا مكالمات زرزور وأصواته. اختر فيه صوت اللعبة فقط."
 
+#: apps/desktop/src/ui/pages/developers.rs
+msgid "At most {0} redirects."
+msgstr "{0} روابط عودة كحد أقصى."
+
+#: apps/desktop/src/ui/pages/developers.rs
+msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
+msgstr "رابط العودة هذا لا يصلح: {0}. استخدم https بلا # ولا مسافات، أو http://localhost أثناء التجربة."

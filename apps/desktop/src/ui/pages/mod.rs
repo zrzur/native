@@ -157,7 +157,7 @@ impl Pages {
         if self.applications.as_ref().is_some_and(|p| p.read(cx).has_unsaved(cx)) {
             typed.push("applications");
         }
-        if self.developers.as_ref().is_some_and(|p| p.read(cx).has_unsaved()) {
+        if self.developers.as_ref().is_some_and(|p| p.read(cx).has_unsaved(cx)) {
             typed.push("developers");
         }
         macro_rules! drop_page {

@@ -63,6 +63,8 @@ pub struct GeneralTab {
     pending_links: Option<Vec<String>>,
     touched_links: Vec<bool>,
     pending_bio: Option<String>,
+    /// the name after "Change bot name" (or the server's newer one)
+    pending_name: Option<String>,
     editing: Option<Editing>,
     avatar_pick: Option<std::path::PathBuf>,
     banner_pick: Option<std::path::PathBuf>,
@@ -149,6 +151,7 @@ impl GeneralTab {
             pending_links: None,
             touched_links: vec![false; BOT_LINKS.len()],
             pending_bio: None,
+            pending_name: None,
             editing: None,
             avatar_pick: None,
             banner_pick: None,
@@ -171,6 +174,9 @@ impl GeneralTab {
         kit::load(&self.state, cx, move |api| async move { api.fetch_bot(&bot).await }, |this: &mut Self, r, cx| {
             if let Ok(v) = r {
                 let record = v.get("bot").cloned().unwrap_or(Value::Null);
+                if let Some(user) = v.get("user").filter(|u| u.is_object()) {
+                    this.take_user(user.clone(), cx);
+                }
                 this.saved_links = BOT_LINKS.iter().map(|(k, _)| js(&record, k).unwrap_or("").to_owned()).collect();
                 this.pending_links = Some(this.saved_links.clone());
                 cx.notify();
@@ -191,9 +197,28 @@ impl GeneralTab {
         });
     }
 
+    /// The bot's account as the server has it now; a name typed here and
+    /// not saved stays.
+    fn take_user(&mut self, user: Value, cx: &mut Context<Self>) {
+        self.username = js(&user, "username").unwrap_or("").to_owned();
+        self.discriminator = js(&user, "discriminator").unwrap_or("").to_owned();
+        let name = js(&user, "display_name").unwrap_or("").to_owned();
+        if name != self.saved.0 {
+            if self.values(cx).0 == self.saved.0.trim() {
+                self.pending_name = Some(name.clone());
+            }
+            self.saved.0 = name;
+        }
+        self.user = user;
+        cx.notify();
+    }
+
     fn values(&self, cx: &gpui::App) -> (String, String, String) {
         (
-            self.display_name.read(cx).value().trim().to_owned(),
+            match &self.pending_name {
+                Some(n) => n.trim().to_owned(),
+                None => self.display_name.read(cx).value().trim().to_owned(),
+            },
             self.pronouns.read(cx).value().trim().to_owned(),
             // the profile arrived but the field has not drawn it yet
             match &self.pending_bio {
@@ -223,7 +248,7 @@ impl GeneralTab {
             || self.banner_removed
     }
 
-    fn dirty(&self, cx: &gpui::App) -> bool {
+    pub fn dirty(&self, cx: &gpui::App) -> bool {
         let links = self.link_values(cx);
         self.profile_dirty(cx)
             || self.public != self.saved_public
@@ -313,6 +338,26 @@ impl GeneralTab {
         }
         // the profile (`DataEditUser`), only what changed
         let (name, pronouns, bio) = self.values(cx);
+        // the server's limits (`DataEditUser`)
+        let count = |s: &str| s.chars().count();
+        let between = |label: &str, min: i64, max: i64| {
+            let rule = zrzur_i18n::t_args("Between {min} and {max} characters.", &[("min", min.into()), ("max", max.into())]);
+            Some(format!("{}: {rule}", t(label)))
+        };
+        let problem = if name != self.saved.0.trim() && !name.is_empty() && !(2..=32).contains(&count(&name)) {
+            between("Display name", 2, 32)
+        } else if pronouns != self.saved.1.trim() && count(&pronouns) > 24 {
+            between("Pronouns", 1, 24)
+        } else if bio != self.saved.2.trim() && count(&bio) > 2000 {
+            between("Bio", 1, 2000)
+        } else {
+            None
+        };
+        if problem.is_some() {
+            self.error = problem;
+            cx.notify();
+            return;
+        }
         let profile_dirty = self.profile_dirty(cx);
         let mut user_body = json!({ "remove": [] });
         let mut remove: Vec<&str> = vec![];
@@ -441,9 +486,22 @@ impl GeneralTab {
         (Some(own.unwrap_or_else(|| crate::ui::avatar::default_avatar_for(&self.bot_id))), has)
     }
 
+    /// "Change bot name", then the page shows the new one everywhere.
+    fn rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let this = cx.entity().downgrade();
+        let done: super::super::super::modals::bots::OnDone = Rc::new(move |_, cx| {
+            let _ = this.update(cx, |v, cx| {
+                v.load(cx);
+                (v.on_saved)(cx);
+            });
+        });
+        super::super::super::modals::bots::open_edit_bot_username(window, cx, &self.state, &self.bot_id, Some(done));
+    }
+
     /// `dev general-*` (debug): fill a field or press a button.
     pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match cmd {
+            "general-rename" => self.rename(window, cx),
             "general-name" => self.display_name.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "general-pronouns" => self.pronouns.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "general-bio" => {
@@ -500,6 +558,13 @@ fn inline(id: &'static str, small: bool) -> gpui::Stateful<gpui::Div> {
 
 impl Render for GeneralTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(n) = self.pending_name.take() {
+            let username = self.username.clone();
+            self.display_name.update(cx, |s, cx| {
+                s.set_placeholder(username, window, cx);
+                s.set_value(n, window, cx);
+            });
+        }
         if let Some(b) = self.pending_bio.take() {
             self.bio.update(cx, |s, cx| s.set_value(b, window, cx));
         }
@@ -635,12 +700,12 @@ impl Render for GeneralTab {
         );
 
         // ---- Account (attached to the form)
-        let st = self.state.clone();
-        let bot = self.bot_id.clone();
-        let handle = format!("{}#{}", self.username, self.discriminator);
+        // the tag as everywhere else: `#0000` is not shown
+        let handle = format!("{}{tag}", self.username);
+        let renamer = cx.entity().downgrade();
         let account = section(t("Account"))
             .row(row("developers-username", t("Username")).icon(L::AtSign).description(handle).navigational().on_click(move |window, cx| {
-                super::super::super::modals::bots::open_edit_bot_username(window, cx, &st, &bot);
+                let _ = renamer.update(cx, |v, cx| v.rename(window, cx));
             }))
             .row({
                 let this = cx.entity().downgrade();

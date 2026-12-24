@@ -202,6 +202,9 @@ pub fn error_message(e: &zrzur_core::ApiError) -> String {
                 };
                 return zrzur_i18n::t(key).into_owned();
             }
+            Some("TooManyCommands") => {
+                return zrzur_i18n::t_args("An app can have up to {max} commands.", &[("max", num("max").into())]);
+            }
             Some("TooManyOwnedServers") => {
                 return zrzur_i18n::t_args(
                     "You own {max} servers, the most one person can own. Delete one or give it to someone else first.",

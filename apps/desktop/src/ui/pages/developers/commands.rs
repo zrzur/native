@@ -244,6 +244,8 @@ pub struct CommandsTab {
     /// the import field empties on the next frame (a window is needed)
     import_clear: bool,
     copied: bool,
+    /// the list could not be read (nothing to show yet)
+    load_error: Option<String>,
 }
 
 impl CommandsTab {
@@ -292,13 +294,20 @@ impl CommandsTab {
             import_changed: false,
             import_clear: false,
             copied: false,
+            load_error: None,
         };
         // a failed refresh keeps what is shown
         this.load(cx);
         this
     }
 
+    /// a command is being written, or a list waits in the import field
+    pub fn has_unsaved(&self, cx: &gpui::App) -> bool {
+        self.editor.is_some() || !self.import.read(cx).value().trim().is_empty()
+    }
+
     fn keep(&mut self, list: Vec<Value>) {
+        self.load_error = None;
         if let Ok(mut c) = CACHE.lock() {
             c.insert(self.bot_id.clone(), list.clone());
         }
@@ -307,16 +316,18 @@ impl CommandsTab {
 
     /// `readCommands` / `load`
     fn load(&mut self, cx: &mut Context<Self>) {
+        self.load_error = None;
         let app = self.bot_id.clone();
         kit::load(
             &self.state,
             cx,
             move |api| async move { api.app_global_commands(&app).await },
             |this: &mut Self, r, cx| {
-                if let Ok(v) = r {
-                    this.keep(as_list(v));
-                    cx.notify();
+                match r {
+                    Ok(v) => this.keep(as_list(v)),
+                    Err(e) => this.load_error = this.commands.is_none().then_some(e),
                 }
+                cx.notify();
             },
         );
     }
@@ -394,16 +405,20 @@ impl CommandsTab {
         self.confirming = None;
         self.error = None;
         let app = self.bot_id.clone();
+        let gone = id.clone();
         kit::load(
             &self.state,
             cx,
             move |api| async move {
                 api.delete_app_global_command(&app, &id).await?;
-                Ok(as_list(api.app_global_commands(&app).await?))
+                // deleted: a failed read after it is no failed delete
+                Ok(api.app_global_commands(&app).await.ok().map(as_list))
             },
-            |this: &mut Self, r, cx| {
+            move |this: &mut Self, r, cx| {
                 match r {
                     Ok(l) => {
+                        let left = || this.commands.iter().flatten().filter(|c| js(c, "_id") != Some(gone.as_str())).cloned().collect();
+                        let l = l.unwrap_or_else(left);
                         this.keep(l);
                         this.notice = Some(t("Command deleted.").into_owned());
                     }
@@ -790,7 +805,23 @@ impl CommandsTab {
                     .child(t("How commands work").into_owned()),
             );
         let body: AnyElement = match &self.commands {
-            None => muted(t("Loading…").into_owned()).into_any_element(),
+            None => match self.load_error.clone() {
+                Some(e) => {
+                    let this = cx.entity().downgrade();
+                    untitled()
+                        .row(
+                            parts::row("commands-load-failed", t("This could not be loaded. Try again.").into_owned())
+                                .icon(L::TriangleAlert)
+                                .description(e)
+                                .control(parts::button(&p, "commands-retry", t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
+                                    let _ = this.update(cx, |v, cx| v.load(cx));
+                                })),
+                        )
+                        .render(&p)
+                        .into_any_element()
+                }
+                None => muted(t("Loading…").into_owned()).into_any_element(),
+            },
             Some(l) if l.is_empty() => kit::start(div())
                 .p(px(16.))
                 .rounded(px(10.))
@@ -842,7 +873,7 @@ impl CommandsTab {
         let id2 = id.clone();
         row(SharedString::from(format!("command-{id}")), title)
             .icon(if ty == "ChatInput" { L::SquareTerminal } else { L::List })
-            .description_el(v_flex().children(desc.map(|d| kit::auto_dir(&d))).child(kit::start(div()).child(kit::says(line))))
+            .description_el(v_flex().children(desc.map(|d| kit::auto_dir(&d))).child(kit::start(div()).child(crate::ui::dir_text::says(line))))
             .control(
                 hrow()
                     .gap(px(8.))
@@ -1250,7 +1281,7 @@ impl CommandsTab {
                         .text_size(px(12.))
                         .line_height(px(16.))
                         .text_color(tok::fg_muted())
-                        .child(kit::says(h))
+                        .child(crate::ui::dir_text::says(h))
                         .into_any_element(),
                 ),
                 _ => None,
@@ -1879,7 +1910,7 @@ fn legend(text: String) -> gpui::Div {
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tok::fg_secondary())
-        .child(kit::says(text))
+        .child(crate::ui::dir_text::says(text))
 }
 
 fn field_label(text: String) -> gpui::Div {
@@ -1888,7 +1919,7 @@ fn field_label(text: String) -> gpui::Div {
         .line_height(px(18.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(tok::fg_secondary())
-        .child(kit::says(text))
+        .child(crate::ui::dir_text::says(text))
 }
 
 /// `FieldError`
@@ -1950,7 +1981,7 @@ fn section_head(title: String) -> gpui::Div {
             .text_size(px(15.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(tok::fg_primary())
-            .child(kit::says(title)),
+            .child(crate::ui::dir_text::says(title)),
     )
 }
 
@@ -1983,7 +2014,7 @@ fn disclosure_summary(id: impl Into<gpui::ElementId>, label: String, open: bool,
         .text_color(tok::fg_primary())
         .on_click(move |_, _, cx| toggle(cx))
         .child(Icon::new(caret).size(px(14.)))
-        .child(kit::says(label))
+        .child(crate::ui::dir_text::says(label))
 }
 
 impl Render for CommandsTab {

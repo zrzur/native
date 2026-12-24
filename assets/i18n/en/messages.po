@@ -53431,3 +53431,10 @@ msgstr "Sound is not hidden"
 msgid "A program that records the computer's sound also records calls and sounds of Zrzur. Choose only the game's sound there."
 msgstr "A program that records the computer's sound also records calls and sounds of Zrzur. Choose only the game's sound there."
 
+#: apps/desktop/src/ui/pages/developers.rs
+msgid "At most {0} redirects."
+msgstr "At most {0} redirects."
+
+#: apps/desktop/src/ui/pages/developers.rs
+msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
+msgstr "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."

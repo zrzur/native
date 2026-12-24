@@ -51752,3 +51752,10 @@ msgstr "Звук не скрывается"
 msgid "A program that records the computer's sound also records calls and sounds of Zrzur. Choose only the game's sound there."
 msgstr "Программа, которая записывает звук компьютера, записывает и звонки, и звуки Zrzur. Выберите в ней только звук игры."
 
+#: apps/desktop/src/ui/pages/developers.rs
+msgid "At most {0} redirects."
+msgstr "Не более {0} адресов перенаправления."
+
+#: apps/desktop/src/ui/pages/developers.rs
+msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
+msgstr "Этот адрес не подходит: {0}. Используйте https без # и пробелов или http://localhost для проверки."

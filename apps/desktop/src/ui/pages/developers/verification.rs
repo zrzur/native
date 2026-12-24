@@ -318,22 +318,22 @@ pub(super) fn web_link(url: &'static str) -> Part {
 
 /// `TextField`'s label, 13/600 secondary.
 pub(super) fn label(s: impl Into<SharedString>, p: &Palette) -> gpui::Div {
-    kit::start(div()).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(directed(&Into::<SharedString>::into(s)))
+    kit::start(div()).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_secondary).child(crate::ui::dir_text::says(&Into::<SharedString>::into(s)))
 }
 
 /// `TextField`'s helper (12, muted) or its error (danger).
 pub(super) fn helper(s: impl Into<SharedString>, error: bool, p: &Palette) -> gpui::Div {
-    kit::start(div()).text_size(px(12.)).line_height(px(16.)).text_color(if error { p.danger } else { p.fg_muted }).child(directed(&Into::<SharedString>::into(s)))
+    kit::start(div()).text_size(px(12.)).line_height(px(16.)).text_color(if error { p.danger } else { p.fg_muted }).child(crate::ui::dir_text::says(&Into::<SharedString>::into(s)))
 }
 
 /// `Refused`: 13/20 danger
 pub(super) fn refused(s: impl Into<SharedString>, p: &Palette) -> gpui::Div {
-    kit::start(div()).text_size(px(13.)).line_height(px(20.)).text_color(p.danger).child(directed(&Into::<SharedString>::into(s)))
+    kit::start(div()).text_size(px(13.)).line_height(px(20.)).text_color(p.danger).child(crate::ui::dir_text::says(&Into::<SharedString>::into(s)))
 }
 
 /// `Muted` (14, muted)
 pub(super) fn muted(s: impl Into<SharedString>, p: &Palette) -> gpui::Div {
-    kit::start(div()).text_size(px(14.)).text_color(p.fg_muted).child(directed(&Into::<SharedString>::into(s)))
+    kit::start(div()).text_size(px(14.)).text_color(p.fg_muted).child(crate::ui::dir_text::says(&Into::<SharedString>::into(s)))
 }
 
 /// `SettingsFormPanel`: the panel with 16px inside.
@@ -392,6 +392,8 @@ pub struct VerificationTab {
     record: Load<Record>,
     /// the bot's profile text
     description: String,
+    /// the profile could not be read: the description is unknown, not missing
+    description_failed: bool,
     verification: Load<Value>,
     editing: bool,
     statement: Entity<TextareaState>,
@@ -434,6 +436,7 @@ impl VerificationTab {
             bot_id,
             record: Load::Loading,
             description: String::new(),
+            description_failed: false,
             verification: Load::Loading,
             editing: false,
             statement,
@@ -450,6 +453,22 @@ impl VerificationTab {
         this
     }
 
+    /// The tab opens again, or the bot changed on another tab: what the
+    /// server has now, and what is typed here stays.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.official.update(cx, |o, cx| o.look_again(cx));
+        self.load_record(cx);
+        self.load_description(cx);
+        if self.busy.is_none() {
+            self.load_verification(cx);
+        }
+    }
+
+    /// something typed or ticked and not sent
+    pub fn has_unsaved(&self, cx: &gpui::App) -> bool {
+        self.editing || self.agreed || !self.statement_text(cx).trim().is_empty()
+    }
+
     /// `useBotRecord`
     fn load_record(&mut self, cx: &mut Context<Self>) {
         let bot = self.bot_id.clone();
@@ -461,10 +480,9 @@ impl VerificationTab {
                     this.official.update(cx, |o, cx| o.set_record(linked, name, cx));
                     this.record = Load::Done(rec);
                 }
-                Err(_) => {
-                    this.official.update(cx, |o, cx| o.set_record(None, None, cx));
-                    this.record = Load::Failed;
-                }
+                // a failed refresh keeps what is known
+                Err(_) if matches!(this.record, Load::Done(_)) => {}
+                Err(_) => this.record = Load::Failed,
             }
             cx.notify();
         });
@@ -474,10 +492,11 @@ impl VerificationTab {
     fn load_description(&mut self, cx: &mut Context<Self>) {
         let bot = self.bot_id.clone();
         kit::load(&self.state, cx, move |api| async move { api.profile_json(&bot).await }, |this: &mut Self, r, cx| {
+            this.description_failed = r.is_err() && this.description.is_empty();
             if let Ok(v) = r {
                 this.description = js(&v, "content").unwrap_or("").to_owned();
-                cx.notify();
             }
+            cx.notify();
         });
     }
 
@@ -489,6 +508,7 @@ impl VerificationTab {
         kit::load(&self.state, cx, move |api| async move { api.bot_verification_request(&bot, Op::Read, None).await }, |this: &mut Self, r, cx| {
             this.verification = match r {
                 Ok(v) => Load::Done(v),
+                Err(_) if matches!(this.verification, Load::Done(_)) => return,
                 Err(_) => Load::Failed,
             };
             cx.notify();
@@ -736,8 +756,8 @@ impl VerificationTab {
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .child(kit::start(div()).text_size(px(15.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(directed(&title)))
-                    .child(kit::start(div()).mt(px(2.)).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary).child(directed(&text))),
+                    .child(kit::start(div()).text_size(px(15.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(crate::ui::dir_text::says(&title)))
+                    .child(kit::start(div()).mt(px(2.)).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(&text))),
             );
         let request = s.get("request");
         let note = request
@@ -842,9 +862,21 @@ impl VerificationTab {
     /// `Requirements`
     fn requirements(&self, s: &Value, cx: &mut Context<Self>) -> AnyElement {
         let p = crate::ui::colors(cx);
-        let loading = matches!(self.record, Load::Loading);
+        // not read: none of it is "missing"
+        let failed = matches!(self.record, Load::Failed) || self.description_failed;
+        let loading = failed || matches!(self.record, Load::Loading);
         let mut sec = section(t("What a request needs").into_owned())
             .description(directed(&t("Everything here can be fixed and changed at any time, also while a request waits.")));
+        if failed {
+            let this = cx.entity().downgrade();
+            sec = sec.row(
+                row("verify-record-failed", t("This application could not be loaded.").into_owned())
+                    .icon(L::TriangleAlert)
+                    .control(parts::button(&p, "verify-record-retry", t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
+                        let _ = this.update(cx, |v, cx| v.refresh(cx));
+                    })),
+            );
+        }
         for line in self.needs() {
             let (title, why) = match line.code {
                 "description" => (t("A description of the bot"), t("People and the team see what the bot does. Write it in the bot's profile on the General tab.")),
@@ -962,7 +994,7 @@ impl VerificationTab {
             .min_w(px(240.))
             .child(dt(L::ShieldCheck, t("Privileged intents in this request").into_owned()))
             .child(
-                kit::start(div()).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary).child(directed(&match &intents {
+                kit::start(div()).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(&match &intents {
                     None => t("Loading…").into_owned(),
                     Some(n) if n.is_empty() => t("None. Turn them on in the Bot tab first if your bot needs them.").into_owned(),
                     Some(n) => n.clone(),
@@ -1046,7 +1078,8 @@ impl VerificationTab {
                 )
                 .when(agree_error, |d| d.child(refused(t("Tick the box to confirm.").into_owned(), &p)))
         });
-        let blocked = stage != Stage::Waiting && self.blocked();
+        let unread = self.rec().is_none() || self.description_failed;
+        let blocked = stage != Stage::Waiting && !unread && self.blocked();
         let busy = self.busy == Some(Busy::Send);
         let send_label = if busy {
             t("Sending…")
@@ -1057,7 +1090,7 @@ impl VerificationTab {
                 _ => t("Send request"),
             }
         };
-        let disabled = busy || blocked || intents.is_none();
+        let disabled = busy || blocked || unread;
         let t_send = cx.entity().downgrade();
         let mut submit = hrow().map(crate::ui::kit::justify_row_end).gap(px(8.)).flex_wrap();
         if self.editing {
@@ -1143,7 +1176,7 @@ impl Render for VerificationTab {
                             .line_height(px(20.))
                             .text_color(p.fg_primary)
                             .child(Icon::new(L::CircleCheck).size(px(18.)).text_color(p.success))
-                            .child(kit::start(div()).flex_1().child(directed(&n))),
+                            .child(kit::start(div()).flex_1().child(crate::ui::dir_text::says(&n))),
                     );
                 }
                 if (self.can_apply() && stage != Stage::Verified) || stage == Stage::Changes {

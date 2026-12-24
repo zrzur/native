@@ -62,6 +62,20 @@ pub fn kind_key(kind: &str) -> Option<&'static str> {
         "MissingPermission" => "You do not have permission to do this.",
         "Banned" => "You are banned from this server.",
         "FeatureDisabled" => "This feature is currently disabled.",
+        "FailedValidation" | "InvalidProperty" | "InvalidFlagValue" | "IncorrectData" => "Something you entered isn't valid. Check it and try again.",
+        "InvalidOperation" => "This can't be done right now. Check what you entered and try again.",
+        "OperationFailed" => "That didn't work. Try again in a moment.",
+        "NotOwner" => "Only the owner can do this.",
+        "OfficialAccount" => "You can't do this with an official account. To reply, open a ticket.",
+        "UnknownApplication" => "This app doesn't exist any more.",
+        "UnknownCommand" => "This command doesn't exist any more.",
+        "CommandAlreadyExists" => "A command with this name already exists.",
+        "SignedDeliveryRejected" => "That address didn't pass the test. Check it and try again.",
+        "MissingIntent" => "This bot isn't allowed to do this.",
+        "BotNeedsVerification" => "This bot needs to be verified before it can join more servers.",
+        "BotNotVerified" => "Only a verified bot can have an official server.",
+        "BotNotInServer" => "Add the bot to this server first, then try again.",
+        "OfficialServerTaken" => "This server is already the official server of another bot.",
         _ => return None,
     })
 }
@@ -88,6 +102,10 @@ mod tests {
     fn keys() {
         assert_eq!(kind_key("InvalidSession"), Some("Please log in again."));
         assert_eq!(kind_key("Nope"), None);
+        // the developer panel's refusals say what is wrong
+        for kind in ["FailedValidation", "InvalidOperation", "NotOwner", "BotNotInServer", "BotNotVerified", "OfficialServerTaken", "CommandAlreadyExists"] {
+            assert!(kind_key(kind).is_some(), "{kind}");
+        }
         assert_eq!(outbox_key("Nope"), "Failed to send");
         assert_eq!(error_key(&ApiError::Network("x".into())), "Reconnecting…");
     }

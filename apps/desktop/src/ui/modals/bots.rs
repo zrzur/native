@@ -15,7 +15,7 @@
 //! | `AddBot.tsx` (+ `consentParts.ts`)    | [`open_add_bot`]               |
 //! | `MyApplications.tsx`                  | [`open_my_applications`]       |
 //! | `InstallApp.tsx`                      | [`open_install_app`]           |
-//! | `MFAFlow.tsx` (password only, here)   | [`confirm_identity`]           |
+//! | `MFAFlow.tsx` (`account.rs`)           | [`confirm_identity`]           |
 //!
 //! Tokens and secrets are shown only where the web shows them and never
 //! logged.
@@ -130,6 +130,13 @@ pub enum BotNameProblem {
     Character,
 }
 
+/// `\p{L}`, as the server checks it. `is_alphabetic` also takes vowel marks
+/// (Arabic harakat), which the server refuses.
+fn is_letter(c: char) -> bool {
+    use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory as _};
+    c.general_category_group() == GeneralCategoryGroup::Letter
+}
+
 /// `botNameProblem`: empty is no problem yet.
 pub fn bot_name_problem(name: &str) -> Option<BotNameProblem> {
     if name.is_empty() {
@@ -147,7 +154,7 @@ pub fn bot_name_problem(name: &str) -> Option<BotNameProblem> {
     }
     // ^(\p{L}|\p{Nd}|[_.-])+( (\p{L}|\p{Nd}|[_.-])+)*$
     let ok = name.split(' ').all(|word| {
-        !word.is_empty() && word.chars().all(|c| c.is_alphabetic() || is_decimal_digit(c) || matches!(c, '_' | '.' | '-'))
+        !word.is_empty() && word.chars().all(|c| is_letter(c) || is_decimal_digit(c) || matches!(c, '_' | '.' | '-'))
     });
     if !ok {
         return Some(BotNameProblem::Character);
@@ -317,95 +324,20 @@ const SENSITIVE: [i64; 6] = [1 << 1, 1 << 2, 1 << 3, 1 << 6, 1 << 7, 1 << 37];
 
 // ------------------------------------------------- confirm it's you (MFA)
 
-type OnTicket = Rc<dyn Fn(String, &mut Window, &mut App)>;
-
-/// The web's `mfaFlow` for a known account, with a password: asks for it,
-/// trades it for a ticket and hands the ticket on. (Authenticator and
-/// recovery codes belong to the MFA dialog of the account lane.)
+/// The web's `mfaFlow`: asks the way the account needs (its authenticator
+/// or a recovery code when two-step sign-in is on, else the password: the
+/// server refuses a password then) and hands the ticket on. Cancel does nothing.
 pub fn confirm_identity(
     window: &mut Window,
     cx: &mut App,
     state: &Entity<AppState>,
-    on_ticket: impl Fn(String, &mut Window, &mut App) + 'static,
-) -> Entity<ConfirmIdentity> {
-    let view = cx.new(|cx| ConfirmIdentity::new(state.clone(), Rc::new(on_ticket), window, cx));
-    frame::open(window, cx, Size::Sm, false, view.clone());
-    view.read(cx).password.clone().update(cx, |s, cx| s.focus(window, cx));
-    super::dev_view(cx, &view, ConfirmIdentity::dev);
-    view
-}
-
-pub struct ConfirmIdentity {
-    state: Entity<AppState>,
-    password: Entity<InputState>,
-    on_ticket: OnTicket,
-    busy: bool,
-    error: Option<String>,
-    _subs: Vec<Subscription>,
-}
-
-impl ConfirmIdentity {
-    fn new(state: Entity<AppState>, on_ticket: OnTicket, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let password = cx.new(|cx| InputState::new(window, cx).masked(true));
-        let subs = vec![cx.subscribe_in(&password, window, |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
-            InputEvent::PressEnter { .. } => this.confirm(window, cx),
-            InputEvent::Change => cx.notify(),
-            _ => {}
-        })];
-        Self { state, password, on_ticket, busy: false, error: None, _subs: subs }
-    }
-
-    /// `type <password>`, `ok`
-    pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
-        match cmd {
-            "type" => self.password.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
-            "ok" => self.confirm(window, cx),
-            _ => {}
+    on_ticket: impl FnOnce(String, &mut Window, &mut App) + 'static,
+) {
+    super::account::open_mfa_flow(window, cx, state, move |ticket, window, cx| {
+        if let Some(ticket) = ticket {
+            on_ticket(ticket, window, cx);
         }
-        cx.notify();
-    }
-
-    fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let password = self.password.read(cx).value().to_string();
-        if password.is_empty() || self.busy {
-            return;
-        }
-        self.busy = true;
-        self.error = None;
-        cx.notify();
-        run_api(
-            &self.state,
-            window,
-            cx,
-            move |api| async move { api.mfa_ticket(&v0::MFAResponse::Password { password }).await },
-            |this: &mut Self, r, window, cx| {
-                this.busy = false;
-                match r {
-                    Ok(ticket) => {
-                        window.close_dialog(cx);
-                        (this.on_ticket)(ticket.token, window, cx);
-                    }
-                    Err(e) => this.error = Some(super::error_message(&e)),
-                }
-                cx.notify();
-            },
-        );
-    }
-}
-
-impl Render for ConfirmIdentity {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Details, window);
-        let empty = self.password.read(cx).value().is_empty();
-        let me = cx.entity();
-        Frame::new("confirm-identity")
-            .title(t("Confirm it's you").into_owned())
-            .error(self.error.clone())
-            .disabled(self.busy)
-            .child(kit::field("mfa-password", &self.password).label(t("Password").into_owned()).password().render(window, cx))
-            .action(Action::cancel())
-            .action(Action::new(t("Confirm").into_owned()).disabled(empty).loading(self.busy).on_click(act(&me, Self::confirm)))
-    }
+    });
 }
 
 // --------------------------------------------------------- CreateBot.tsx
@@ -532,7 +464,7 @@ pub fn open_delete_bot(
     name: &str,
     on_delete: Option<OnDone>,
 ) -> Entity<DeleteBot> {
-    let view = cx.new(|_| DeleteBot { state: state.clone(), bot: bot.into(), name: name.into(), on_delete, busy: false });
+    let view = cx.new(|_| DeleteBot { state: state.clone(), bot: bot.into(), name: name.into(), on_delete, busy: false, error: None });
     frame::open(window, cx, Size::Sm, false, view.clone());
     super::dev_view(cx, &view, DeleteBot::dev);
     view
@@ -544,6 +476,7 @@ pub struct DeleteBot {
     name: String,
     on_delete: Option<OnDone>,
     busy: bool,
+    error: Option<String>,
 }
 
 impl DeleteBot {
@@ -564,6 +497,7 @@ impl DeleteBot {
 
     fn delete(&mut self, ticket: String, window: &mut Window, cx: &mut Context<Self>) {
         self.busy = true;
+        self.error = None;
         cx.notify();
         let bot = self.bot.clone();
         run_api(&self.state, window, cx, move |api| async move { api.delete_bot(&bot, &ticket).await }, |this: &mut Self, r, window, cx| {
@@ -575,7 +509,7 @@ impl DeleteBot {
                         f(window, cx);
                     }
                 }
-                Err(e) => this.state.update(cx, |s, cx| s.show_error(super::error_message(&e), cx)),
+                Err(e) => this.error = Some(super::error_message(&e)),
             }
             cx.notify();
         });
@@ -589,6 +523,7 @@ impl Render for DeleteBot {
             .danger()
             .title(tf("Delete {0}?", &[arg(self.name.clone())]))
             .description(t("Once it's deleted, there's no going back.").into_owned())
+            .error(self.error.clone())
             .disabled(self.busy)
             .action(Action::cancel())
             .action(
@@ -604,8 +539,14 @@ impl Render for DeleteBot {
 // --------------------------------------------------- EditBotUsername.tsx
 
 /// "Change bot name": the name people see (a space becomes `_` in the
-/// handle).
-pub fn open_edit_bot_username(window: &mut Window, cx: &mut App, state: &Entity<AppState>, bot: &str) -> Entity<EditBotUsername> {
+/// handle). `on_saved`: the new name is on the server.
+pub fn open_edit_bot_username(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    bot: &str,
+    on_saved: Option<OnDone>,
+) -> Entity<EditBotUsername> {
     let (current, tag) = {
         let s = state.read(cx);
         match s.store.user(bot) {
@@ -613,7 +554,7 @@ pub fn open_edit_bot_username(window: &mut Window, cx: &mut App, state: &Entity<
             None => (String::new(), String::new()),
         }
     };
-    let view = cx.new(|cx| EditBotUsername::new(state.clone(), bot.into(), current, tag, window, cx));
+    let view = cx.new(|cx| EditBotUsername::new(state.clone(), bot.into(), current, tag, on_saved, window, cx));
     frame::open(window, cx, Size::Md, false, view.clone());
     super::dev_view(cx, &view, EditBotUsername::dev);
     view
@@ -623,6 +564,7 @@ pub struct EditBotUsername {
     state: Entity<AppState>,
     bot: String,
     tag: String,
+    on_saved: Option<OnDone>,
     name: Entity<InputState>,
     busy: bool,
     error: Option<ApiError>,
@@ -630,14 +572,22 @@ pub struct EditBotUsername {
 }
 
 impl EditBotUsername {
-    fn new(state: Entity<AppState>, bot: String, current: String, tag: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        state: Entity<AppState>,
+        bot: String,
+        current: String,
+        tag: String,
+        on_saved: Option<OnDone>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx).default_value(current));
         let subs = vec![cx.subscribe_in(&name, window, |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
             InputEvent::PressEnter { .. } => this.submit(window, cx),
             InputEvent::Change => cx.notify(),
             _ => {}
         })];
-        let mut this = Self { state, bot, tag, name, busy: false, error: None, _subs: subs };
+        let mut this = Self { state, bot, tag, on_saved, name, busy: false, error: None, _subs: subs };
         if this.tag.is_empty() {
             this.fetch(window, cx);
         }
@@ -691,7 +641,12 @@ impl EditBotUsername {
             |this: &mut Self, r, window, cx| {
                 this.busy = false;
                 match r {
-                    Ok(_) => window.close_dialog(cx),
+                    Ok(_) => {
+                        window.close_dialog(cx);
+                        if let Some(f) = this.on_saved.clone() {
+                            f(window, cx);
+                        }
+                    }
                     Err(e) => this.error = Some(e),
                 }
                 cx.notify();
@@ -749,6 +704,7 @@ pub fn open_reset_bot_token(
         busy: false,
         visible: false,
         copy_failed: false,
+        error: None,
     });
     frame::open(window, cx, Size::Sm, false, view.clone());
     super::dev_view(cx, &view, ResetBotToken::dev);
@@ -764,6 +720,7 @@ pub struct ResetBotToken {
     busy: bool,
     visible: bool,
     copy_failed: bool,
+    error: Option<String>,
 }
 
 impl ResetBotToken {
@@ -788,6 +745,7 @@ impl ResetBotToken {
 
     fn reset_with(&mut self, ticket: String, window: &mut Window, cx: &mut Context<Self>) {
         self.busy = true;
+        self.error = None;
         cx.notify();
         let bot = self.bot.clone();
         run_api(
@@ -798,8 +756,12 @@ impl ResetBotToken {
             |this: &mut Self, r, _window, cx| {
                 this.busy = false;
                 match r {
-                    Ok(v) => this.token = v.get("token").and_then(Value::as_str).map(str::to_owned),
-                    Err(e) => this.state.update(cx, |s, cx| s.show_error(super::error_message(&e), cx)),
+                    // an answer without a token is a failure, never the same question again
+                    Ok(v) => match v.get("token").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+                        Some(token) => this.token = Some(token.to_owned()),
+                        None => this.error = Some(t("That didn't work. Try again in a moment.").into_owned()),
+                    },
+                    Err(e) => this.error = Some(super::error_message(&e)),
                 }
                 cx.notify();
             },
@@ -831,6 +793,7 @@ impl Render for ResetBotToken {
                     t("This will invalidate the current token and stop any existing instances of the bot from running.")
                         .into_owned(),
                 )
+                .error(self.error.clone())
                 .action(Action::cancel())
                 .action(
                     Action::new(t("Reset").into_owned())
@@ -922,11 +885,21 @@ pub fn open_interactions_endpoint(
     view
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Read {
+    Waiting,
+    Failed,
+    Done,
+}
+
 pub struct InteractionsEndpoint {
     state: Entity<AppState>,
     bot: String,
     url: Entity<InputState>,
     saved: Option<String>,
+    /// what the server holds was read: before that a secret could be
+    /// replaced without a warning
+    read: Read,
     has_secret: bool,
     /// shown once; never logged
     secret: Option<String>,
@@ -946,11 +919,12 @@ impl InteractionsEndpoint {
                 cx.notify()
             }
         })];
-        let this = Self {
+        let mut this = Self {
             state,
             bot,
             url,
             saved: None,
+            read: Read::Waiting,
             has_secret: false,
             secret: None,
             busy: false,
@@ -960,8 +934,16 @@ impl InteractionsEndpoint {
             details: None,
             _subs: subs,
         };
-        let bot = this.bot.clone();
-        run_api(&this.state, window, cx, move |api| async move { api.fetch_bot(&bot).await }, |this: &mut Self, r, window, cx| {
+        this.load(window, cx);
+        this
+    }
+
+    fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.read = Read::Waiting;
+        self.problem = None;
+        self.details = None;
+        let bot = self.bot.clone();
+        run_api(&self.state, window, cx, move |api| async move { api.fetch_bot(&bot).await }, |this: &mut Self, r, window, cx| {
             match r {
                 Ok(v) => {
                     let bot = v.get("bot").cloned().unwrap_or_default();
@@ -969,12 +951,15 @@ impl InteractionsEndpoint {
                     this.saved = endpoint.clone();
                     this.url.update(cx, |s, cx| s.set_value(endpoint.unwrap_or_default(), window, cx));
                     this.has_secret = bot.get("interactions_secret_version").and_then(Value::as_i64).unwrap_or(0) > 0;
+                    this.read = Read::Done;
                 }
-                Err(e) => this.state.update(cx, |s, cx| s.show_error(super::error_message(&e), cx)),
+                Err(e) => {
+                    this.read = Read::Failed;
+                    this.problem = Some(super::error_message(&e));
+                }
             }
             cx.notify();
         });
-        this
     }
 
     /// `url <address>`, `secret`, `save`, `remove`
@@ -1037,6 +1022,11 @@ impl InteractionsEndpoint {
     /// Make / New / Replace secret: the secret in use stops working at
     /// once, so say so first.
     fn secret_pressed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.read {
+            Read::Waiting => return,
+            Read::Failed => return self.load(window, cx),
+            Read::Done => {}
+        }
         if self.has_secret && !self.replacing {
             self.replacing = true;
             cx.notify();
@@ -1139,7 +1129,9 @@ impl Render for InteractionsEndpoint {
         let p = colors(cx);
         let me = cx.entity();
         let url_empty = self.url.read(cx).value().trim().is_empty();
-        let secret_text = if self.replacing {
+        let secret_text = if self.read == Read::Failed {
+            t("Try again")
+        } else if self.replacing {
             t("Replace secret")
         } else if self.has_secret {
             t("New secret")
@@ -1207,7 +1199,7 @@ impl Render for InteractionsEndpoint {
         f.action(
             Action::new(secret_text)
                 .variant(if self.replacing { ActionVariant::Destructive } else { ActionVariant::Secondary })
-                .loading(self.busy)
+                .loading(self.busy || self.read == Read::Waiting)
                 .on_click(act(&me, Self::secret_pressed)),
         )
         .action(
@@ -1452,7 +1444,7 @@ impl Render for AddBot {
             let bot_avatar = bucket_url(s, "avatars", &invite.avatar)
                 .unwrap_or_else(|| format!("{}/users/{}/default_avatar", s.api_base.trim_end_matches('/'), invite.id));
             let mine = s.store.me.clone().and_then(|me| user_avatar(s, &me, None));
-            (bot_avatar, mine, bucket_url(s, "banners", &invite.banner))
+            (bot_avatar, mine, bucket_url(s, "backgrounds", &invite.banner))
         };
         let dots = hrow().gap(px(5.)).children([1.0f32, 0.7, 0.45].map(|o| div().size(px(5.)).rounded_full().bg(p.accent.opacity(0.7 * o))));
         let pair = hrow()
@@ -2054,7 +2046,7 @@ pub fn dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App,
             open_reset_bot_token(window, cx, state, &a, &n);
         }
         "edit-bot-username" => {
-            open_edit_bot_username(window, cx, state, &a);
+            open_edit_bot_username(window, cx, state, &a, None);
         }
         "interactions" => {
             open_interactions_endpoint(window, cx, state, &a);

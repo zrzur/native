@@ -72,6 +72,8 @@ pub struct DiscoverTab {
     user: Value,
     /// the bot's profile: description and banner for the preview
     profile: Option<Value>,
+    /// it could not be read: banner and description are unknown, not missing
+    profile_failed: bool,
     request: Load,
     category: Option<String>,
     language: Option<String>,
@@ -143,6 +145,7 @@ impl DiscoverTab {
             bot,
             user,
             profile: None,
+            profile_failed: false,
             request: Load::Loading,
             category: None,
             language: None,
@@ -155,15 +158,41 @@ impl DiscoverTab {
             saved: false,
         };
         this.fetch(cx);
-        // `profile`: `user.fetchProfile()`
-        let id = this.bot_id.clone();
-        kit::load(&this.state, cx, move |api| async move { api.profile_json(&id).await }, |this: &mut Self, r, cx| {
-            this.profile = r.ok();
-            cx.notify();
-        });
+        this.load_profile(cx);
         // the Promote block needs to know whether billing is on
         crate::ui::modals::plus::ensure(&this.state, cx);
         this
+    }
+
+    /// `profile`: `user.fetchProfile()`
+    fn load_profile(&mut self, cx: &mut Context<Self>) {
+        let id = self.bot_id.clone();
+        kit::load(&self.state, cx, move |api| async move { api.profile_json(&id).await }, |this: &mut Self, r, cx| {
+            match r {
+                Ok(v) => {
+                    this.profile = Some(v);
+                    this.profile_failed = false;
+                }
+                Err(_) => this.profile_failed = this.profile.is_none(),
+            }
+            cx.notify();
+        });
+    }
+
+    /// The bot changed on another tab, or this one opens again: the picture,
+    /// name and answer of the server now; details being edited stay.
+    pub fn refresh(&mut self, bot: Value, user: Value, cx: &mut Context<Self>) {
+        self.bot = bot;
+        self.user = user;
+        self.load_profile(cx);
+        if !self.busy && !self.has_unsaved() {
+            self.fetch(cx);
+        }
+        cx.notify();
+    }
+
+    pub fn has_unsaved(&self) -> bool {
+        matches!(self.request, Load::Ready(_)) && self.dirty()
     }
 
     fn fetch(&mut self, cx: &mut Context<Self>) {
@@ -186,6 +215,8 @@ impl DiscoverTab {
             |this: &mut Self, r, cx| {
                 match r {
                     Ok(v) => this.take(v),
+                    // a failed refresh keeps what is shown
+                    Err(_) if matches!(this.request, Load::Ready(_)) => {}
                     Err(e) => this.request = Load::Failed(e),
                 }
                 cx.notify();
@@ -494,6 +525,15 @@ impl Render for DiscoverTab {
                     e.clone(),
                     None,
                 ));
+                let this = cx.entity().downgrade();
+                base = base.child(hrow().child(parts::button(&p, "discover-retry", t("Try again").into_owned(), parts::Variant::Tonal).on_click(move |_, _, cx| {
+                    let _ = this.update(cx, |v, cx| {
+                        v.request = Load::Loading;
+                        v.fetch(cx);
+                        v.load_profile(cx);
+                        cx.notify();
+                    });
+                })));
             }
             Load::Ready(stored) => {
                 let reason = stored
@@ -611,11 +651,13 @@ impl DiscoverTab {
             self.profile
                 .as_ref()
                 .and_then(|v| v.get("background"))
-                .is_some_and(|b| !b.is_null()),
+                .is_some_and(|b| !b.is_null())
+                || self.profile_failed,
             self.profile
                 .as_ref()
                 .and_then(|v| js(v, "content"))
-                .is_some_and(|d| !d.trim().is_empty()),
+                .is_some_and(|d| !d.trim().is_empty())
+                || self.profile_failed,
         ];
         let have = listing::preview_have(have);
         let complete = have.iter().all(|h| *h);

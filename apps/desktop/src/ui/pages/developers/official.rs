@@ -154,6 +154,13 @@ impl OfficialServer {
         }
     }
 
+    /// The tab opened again: a bot added since then can be chosen.
+    pub fn look_again(&mut self, cx: &mut Context<Self>) {
+        self.looked.clear();
+        self.membership.retain(|_, m| matches!(m, Membership::Member));
+        cx.notify();
+    }
+
     /// The bot record arrived (`linked`, `username`, `loading=false`).
     pub fn set_record(&mut self, linked: Option<String>, username: Option<String>, cx: &mut Context<Self>) {
         self.loading = false;
