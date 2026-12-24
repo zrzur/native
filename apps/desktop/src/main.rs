@@ -166,6 +166,7 @@ fn main() {
             // modals, pop-out windows): none go to GPUI's keep-forever store
             image_cache::shared(cx);
             startup::mark("init done, opening the window");
+            ui::stream_privacy::early();
             let opened = cx.open_window(options, move |window, cx| {
                 redraw::set_main(window.window_handle(), cx);
                 // (lane detailA) Windows 11 round corners (overlay/win.rs)

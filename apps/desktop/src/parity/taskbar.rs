@@ -7,7 +7,7 @@
 //! Windows: `FlashWindowEx` and `ITaskbarList3::SetOverlayIcon`; the badge
 //! is drawn here (a red circle with the number, 9+ past nine).
 
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering};
 
 use gpui::{AnyWindowHandle, App, Entity};
 
@@ -19,6 +19,36 @@ static HWND: AtomicIsize = AtomicIsize::new(0);
 /// (lane toggles) Settings › Desktop: the flash and the badge, each on by default
 static FLASH: AtomicBool = AtomicBool::new(true);
 static BADGE: AtomicBool = AtomicBool::new(true);
+/// The count now, shown or not
+static COUNT: AtomicUsize = AtomicUsize::new(0);
+
+/// Streamer mode hides all of Zrzur: no count and no flash on the taskbar,
+/// which is in every recording of a whole screen
+pub fn hide(on: bool) {
+    let h = HWND.load(Ordering::Relaxed);
+    if on {
+        imp::stop_flash(h);
+    }
+    imp::badge(h, if on { 0 } else { COUNT.load(Ordering::Relaxed) });
+}
+
+/// The button of a window of ours, there or not. Back only where it was
+/// taken away here: a window in the tray has none.
+pub fn button(h: isize, on: bool) {
+    static AWAY: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(Vec::new());
+    {
+        let mut away = AWAY.lock().unwrap_or_else(|e| e.into_inner());
+        let was = away.contains(&h);
+        match on {
+            true if !was => return,
+            true => away.retain(|x| *x != h),
+            // again is right: Windows gives it back when the window is shown
+            false if !was => away.push(h),
+            false => {}
+        }
+    }
+    imp::button(h, on);
+}
 
 /// (lane toggles) The flash on or off.
 pub fn set_flash(on: bool) {
@@ -46,6 +76,7 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
     cx.observe(&state, move |state, cx| {
         // (lane toggles) the badge off: none, and the count is not worked out
         if !BADGE.load(Ordering::Relaxed) {
+            COUNT.store(0, Ordering::Relaxed);
             if last != 0 {
                 last = 0;
                 imp::badge(HWND.load(Ordering::Relaxed), 0);
@@ -55,7 +86,10 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
         let n = crate::desktop::tray::badge_count(state.read(cx));
         if n != last {
             last = n;
-            imp::badge(HWND.load(Ordering::Relaxed), n);
+            COUNT.store(n, Ordering::Relaxed);
+            if !crate::ui::hide_all::on() {
+                imp::badge(HWND.load(Ordering::Relaxed), n);
+            }
         }
     })
     .detach();
@@ -64,7 +98,7 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
 /// Flashes the taskbar button until the window comes forward (only while
 /// it is in the background).
 pub fn flash() {
-    if !FLASH.load(Ordering::Relaxed) {
+    if !FLASH.load(Ordering::Relaxed) || crate::ui::hide_all::on() {
         return;
     }
     imp::flash(HWND.load(Ordering::Relaxed));
@@ -254,10 +288,7 @@ mod imp {
 
     use image::ImageEncoder as _;
 
-    pub fn badge(h: isize, n: usize) {
-        if h == 0 {
-            return;
-        }
+    fn with_list(f: impl FnOnce(&ITaskbarList3, &mut Option<HICON>)) {
         TASKBAR.with(|cell| {
             let mut slot = cell.borrow_mut();
             if slot.is_none() {
@@ -268,7 +299,29 @@ mod imp {
                 }
                 *slot = Some((list, None));
             }
-            let Some((list, current)) = slot.as_mut() else { return };
+            if let Some((list, current)) = slot.as_mut() {
+                f(list, current);
+            }
+        });
+    }
+
+    pub fn button(h: isize, on: bool) {
+        if h == 0 {
+            return;
+        }
+        with_list(|list, _| {
+            let done = unsafe { if on { list.AddTab(hwnd(h)) } else { list.DeleteTab(hwnd(h)) } };
+            if let Err(e) = done {
+                log::warn!("taskbar button: {e}");
+            }
+        });
+    }
+
+    pub fn badge(h: isize, n: usize) {
+        if h == 0 {
+            return;
+        }
+        with_list(|list, current| {
             let next = if n == 0 { None } else { icon(n) };
             let label: Vec<u16> = super::badge_text(n).encode_utf16().chain(std::iter::once(0)).collect();
             let shown = unsafe { list.SetOverlayIcon(hwnd(h), next.unwrap_or_default(), PCWSTR(label.as_ptr())) };
@@ -292,6 +345,7 @@ mod imp {
 mod imp {
     pub fn flash(_: isize) {}
     pub fn stop_flash(_: isize) {}
+    pub fn button(_: isize, _: bool) {}
     pub fn badge(_: isize, n: usize) {
         let props = format!("{{'count': <int64 {n}>, 'count-visible': <{}>}}", n > 0);
         let app = format!("application://{}.desktop", crate::platform::identity::APP_ID);
@@ -329,6 +383,7 @@ mod imp {
     }
 
     pub fn stop_flash(_: isize) {}
+    pub fn button(_: isize, _: bool) {}
 
     pub fn badge(_: isize, n: usize) {
         if !main_thread() {
@@ -351,6 +406,7 @@ mod imp {
 mod imp {
     pub fn flash(_: isize) {}
     pub fn stop_flash(_: isize) {}
+    pub fn button(_: isize, _: bool) {}
     pub fn badge(_: isize, _: usize) {}
 }
 

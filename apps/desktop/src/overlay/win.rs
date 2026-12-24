@@ -631,10 +631,12 @@ pub fn hwnd_of(window: &gpui::Window) -> isize {
 pub fn capture_hwnd(hwnd: isize, allow: bool) -> bool {
     #[cfg(windows)]
     {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_MONITOR, WDA_NONE};
         // SAFETY: a top-level window handle of this process; a stale one is refused by the call
         unsafe {
-            SetWindowDisplayAffinity(hwnd as _, if allow { WDA_NONE } else { WDA_EXCLUDEFROMCAPTURE }) != 0
+            // older: a black window in the capture, nothing of what is on it
+            let out = if crate::ui::stream_privacy::supported() { WDA_EXCLUDEFROMCAPTURE } else { WDA_MONITOR };
+            SetWindowDisplayAffinity(hwnd as _, if allow { WDA_NONE } else { out }) != 0
         }
     }
     #[cfg(not(windows))]

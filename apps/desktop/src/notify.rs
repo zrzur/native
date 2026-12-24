@@ -48,6 +48,10 @@ pub fn set_show_content(on: bool) {
 
 /// Shows the notification without holding up the window.
 pub fn show(title: String, body: String) {
+    // the system draws it, so viewers would see it
+    if crate::ui::hide_all::on() {
+        return;
+    }
     std::thread::spawn(move || {
         let mut n = notify_rust::Notification::new();
         n.summary(&title).body(&body).appname("Zrzur");

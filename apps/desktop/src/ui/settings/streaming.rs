@@ -26,6 +26,11 @@ impl StreamingPage {
     }
 }
 
+/// What the mode's switch does, by the choice below it
+pub fn title() -> std::borrow::Cow<'static, str> {
+    if privacy::choice().viewers == Viewers::Nothing && privacy::hides_all() { t("Hide Zrzur from viewers") } else { t("Hide what is private from viewers") }
+}
+
 /// A switch for one of the choices
 fn switch(p: &crate::theme::Palette, id: &'static str, icon: L, title: &'static str, line: &'static str, on: bool, flip: fn(&mut Choice)) -> parts::Row {
     row(id, t(title))
@@ -50,27 +55,30 @@ impl Render for StreamingPage {
         };
         let shortcut = zrzur_i18n::t_args("Shortcut: <0>{0}</0>", &[("0", crate::ui::arg(combo))]).replace("<0>", "\u{2066}").replace("</0>", "\u{2069}");
 
-        let nothing = c.viewers == Viewers::Nothing;
+        let all = privacy::hides_all();
+        let nothing = c.viewers == Viewers::Nothing && all;
         // the page's title says it already
         let mut mode = parts::untitled()
-            .description(if works {
+            .description(if works || nothing {
                 t("For streams, recordings and screen shares. On your own screen nothing changes. A capture card or a camera in front of the screen still sees everything.")
             } else {
                 t("This system cannot hide windows from a capture (Windows 10 version 2004 or newer can). So names and your email are covered on your screen too, and viewers see the pages you open.")
             })
             .row(
-                row("st-on", t("Hide what is private from viewers"))
+                row("st-on", title())
                     .icon(L::EyeOff)
                     .description(shortcut)
                     .on_click(|_, cx| privacy::toggle(cx))
                     .control(parts::toggle(&p, "st-on-t", on, |_, _, cx| privacy::toggle(cx))),
             );
-        if works {
+        if works || all {
             mode = mode.row(
                 row("st-viewers", t("What viewers see"))
                     .icon(L::Monitor)
-                    .description(if nothing {
-                        t("Zrzur is never in the picture. What is behind it shows.")
+                    .description(if nothing && works {
+                        t("No page, menu, dialog or notification of Zrzur is in the picture, also when the whole screen is recorded. Viewers see what is behind it.")
+                    } else if nothing {
+                        t("Viewers see a black window where Zrzur is. For it to be gone completely, Windows 10 version 2004 or newer is needed.")
                     } else {
                         t("While something private is open, viewers see a plain card in its place.")
                     })
@@ -79,12 +87,30 @@ impl Render for StreamingPage {
                         "st-viewers-s",
                         &c.viewers,
                         vec![
-                            (Viewers::Pages, t("No private pages").into_owned().into(), None),
                             (Viewers::Nothing, t("Nothing of Zrzur").into_owned().into(), None),
+                            (Viewers::Pages, t("No private pages").into_owned().into(), None),
                         ],
                         |to, _, cx| privacy::change(|c| c.viewers = to, cx),
                     )),
             );
+        }
+
+        if nothing {
+            mode = mode
+                .row(switch(
+                    &p,
+                    "st-taskbar",
+                    L::AppWindow,
+                    "Hide the taskbar button too",
+                    "Its count is hidden either way. Open Zrzur from its icon beside the clock meanwhile.",
+                    c.taskbar,
+                    |c| c.taskbar = !c.taskbar,
+                ))
+                .row(
+                    row("st-sound", t("Sound is not hidden"))
+                        .icon(L::Volume2)
+                        .description(t("A program that records the computer's sound also records calls and sounds of Zrzur. Choose only the game's sound there.")),
+                );
         }
 
         // ---- what is private (nothing to choose when all of it is hidden)

@@ -51720,3 +51720,35 @@ msgstr "Choisir"
 msgid "None chosen"
 msgstr "Aucun choisi"
 
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hide Zrzur from viewers"
+msgstr "Masquer Zrzur aux spectateurs"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Streamer mode: hide Zrzur from viewers"
+msgstr "Mode streamer : masquer Zrzur aux spectateurs"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "No page, menu, dialog or notification of Zrzur is in the picture, also when the whole screen is recorded. Viewers see what is behind it."
+msgstr "Aucune page, aucun menu, aucune fenêtre ni notification de Zrzur n’est à l’image, même quand tout l’écran est enregistré. On voit ce qui est derrière."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Viewers see a black window where Zrzur is. For it to be gone completely, Windows 10 version 2004 or newer is needed."
+msgstr "Les spectateurs voient une fenêtre noire à la place de Zrzur. Pour qu’il disparaisse complètement, il faut Windows 10 version 2004 ou plus récent."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Hide the taskbar button too"
+msgstr "Masquer aussi le bouton de la barre des tâches"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Its count is hidden either way. Open Zrzur from its icon beside the clock meanwhile."
+msgstr "Son compteur est masqué dans tous les cas. En attendant, ouvre Zrzur depuis son icône à côté de l’horloge."
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "Sound is not hidden"
+msgstr "Le son n’est pas masqué"
+
+#: apps/desktop/src/ui/settings/streaming.rs
+msgid "A program that records the computer's sound also records calls and sounds of Zrzur. Choose only the game's sound there."
+msgstr "Un programme qui enregistre le son de l’ordinateur enregistre aussi les appels et les sons de Zrzur. N’y choisis que le son du jeu."
+

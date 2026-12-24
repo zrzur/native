@@ -77,6 +77,7 @@ pub mod voice_channel;
 pub mod voice_edge;
 pub mod voice_mode;
 pub mod voice_switch;
+pub mod hide_all;
 pub mod stand_in;
 pub mod stream_privacy;
 pub mod voice_panel;

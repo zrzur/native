@@ -293,7 +293,7 @@ impl Render for AccountPage {
         let st_stream = self.state.clone();
         let streamer = section(t("Streamer mode"))
             .row(
-                row("acc-streamer", t("Hide what is private from viewers"))
+                row("acc-streamer", crate::ui::settings::streaming::title())
                     .icon(L::EyeOff)
                     .on_click(|_, cx| crate::ui::stream_privacy::toggle(cx))
                     .control(parts::toggle(&p, "acc-streamer-t", streamer_on, |_, _, cx| crate::ui::stream_privacy::toggle(cx))),

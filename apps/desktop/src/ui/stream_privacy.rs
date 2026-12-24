@@ -8,6 +8,12 @@
 //! capture at once, so before that frame is presented. It comes back once a
 //! frame without anything private was presented and [`LINGER`] passed.
 //! In its place viewers see a calm card (`ui/stand_in.rs`), not a hole.
+//!
+//! That is the second choice, "no private pages". The first one, and what
+//! streamer mode does unless the person says otherwise, is nothing of Zrzur
+//! at all (Maher 2026-12-24): no window, menu, dialog, notification or count
+//! (`ui/hide_all.rs`), whatever page is open and whatever records.
+//!
 //! The person's own screen stays as it is: nothing on it is covered, moved
 //! or renamed. Only where the system cannot hide windows are names replaced
 //! ([`masked`]).
@@ -51,9 +57,9 @@ const PROGRAMS: [&str; 10] = [
 #[serde(rename_all = "lowercase")]
 pub enum Viewers {
     /// Zrzur, but no private page
-    #[default]
     Pages,
     /// nothing of Zrzur, ever
+    #[default]
     Nothing,
 }
 
@@ -61,6 +67,9 @@ pub enum Viewers {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Choice {
+    /// (`viewers` in the file was written by test builds with every other
+    /// choice, also where nobody had chosen it)
+    #[serde(rename = "show")]
     pub viewers: Viewers,
     /// mentions, saved messages, reminders are private
     pub inbox: bool,
@@ -75,11 +84,13 @@ pub struct Choice {
     pub programs: bool,
     /// no notifications of the system meanwhile
     pub quiet: bool,
+    /// (nothing of Zrzur) no button on the taskbar either
+    pub taskbar: bool,
 }
 
 impl Default for Choice {
     fn default() -> Self {
-        Self { viewers: Viewers::Pages, inbox: true, names: true, details: true, servers: vec![], programs: false, quiet: false }
+        Self { viewers: Viewers::Nothing, inbox: true, names: true, details: true, servers: vec![], programs: false, quiet: false, taskbar: false }
     }
 }
 
@@ -295,6 +306,16 @@ pub fn supported() -> bool {
     false
 }
 
+/// Can this system keep all of Zrzur from viewers? Windows before 10 2004
+/// too: they see a black window then.
+pub fn hides_all() -> bool {
+    cfg!(windows)
+}
+
+fn hides(choice: &Choice) -> bool {
+    supported() || (choice.viewers == Viewers::Nothing && hides_all())
+}
+
 /// Takes a window out of the capture or lets it in; false when Windows
 /// would not
 fn apply(hwnd: isize, out: bool) -> bool {
@@ -303,7 +324,11 @@ fn apply(hwnd: isize, out: bool) -> bool {
     if std::env::var_os("ZRZUR_CAST_PICTURES").is_some() {
         return true;
     }
-    supported() && win::capture_hwnd(hwnd, !out)
+    let done = hides_all() && win::capture_hwnd(hwnd, !out);
+    if done && out {
+        super::hide_all::wipe(hwnd);
+    }
+    done
 }
 
 /// The card viewers see in the window's place, there or gone. "Nothing of
@@ -320,8 +345,9 @@ fn stand_in(g: &mut Guard, id: WindowId) {
 
 fn take_out(g: &mut Guard, id: WindowId) {
     stand_in(g, id);
+    let able = hides(g.choice());
     let Some(v) = g.windows.get_mut(&id) else { return };
-    let done = apply(v.hwnd, true);
+    let done = able && apply(v.hwnd, true);
     if !done {
         // tried again with the next frame; the sign says it meanwhile
         v.out = false;
@@ -335,7 +361,7 @@ pub fn begin(shows: &[Private], window: &mut Window) {
     let on = super::voice::streamer::on();
     let id = window.window_handle().window_id();
     let hwnd = win::hwnd_of(window);
-    let watch = with(|g| {
+    let (watch, no_button) = with(|g| {
         g.on = on;
         let choice = g.choice();
         let page = shows.iter().any(|p| choice.counts(p));
@@ -344,13 +370,23 @@ pub fn begin(shows: &[Private], window: &mut Window) {
         v.hwnd = hwnd;
         v.page = page;
         v.frames += 1;
+        let fresh = v.frames == 1;
         let go = on && (page || nothing) && v.mark();
         if go {
             take_out(g, id);
         }
         stand_in(g, id);
-        g.windows.get_mut(&id).is_some_and(|v| v.out && !std::mem::replace(&mut v.watching, true))
+        let no_button = fresh && on && nothing && g.choice().taskbar;
+        #[cfg(target_os = "macos")]
+        if fresh {
+            drop(super::hide_all::thread());
+        }
+        (g.windows.get_mut(&id).is_some_and(|v| v.out && !std::mem::replace(&mut v.watching, true)), no_button)
     });
+    if no_button {
+        // (a window opened meanwhile) once it is there for the taskbar
+        window.on_next_frame(|_, _| taskbar());
+    }
     if watch {
         window.on_next_frame(presented);
     }
@@ -406,6 +442,7 @@ fn presented(window: &mut Window, cx: &mut App) {
 fn cover_all(cx: &mut App) {
     with(|g| {
         g.on = super::voice::streamer::on();
+        everything(g);
         if g.on {
             let ids: Vec<WindowId> = g.windows.iter_mut().filter_map(|(id, v)| v.cover().then_some(*id)).collect();
             for id in ids {
@@ -413,7 +450,47 @@ fn cover_all(cx: &mut App) {
             }
         }
     });
+    taskbar();
     cx.refresh_windows();
+}
+
+/// Nothing of Zrzur: also what no page draws, or all of that back
+fn everything(g: &mut Guard) {
+    let on = g.always();
+    let own: Vec<isize> = g.windows.values().map(|v| v.hwnd).collect();
+    super::hide_all::set(on, &own);
+}
+
+/// The taskbar's side of it. Not inside [`with`]: the taskbar is another
+/// process, and while it answers this one may draw.
+fn taskbar() {
+    let (on, no_button, own) = with(|g| (g.always(), g.choice().taskbar, g.windows.values().map(|v| v.hwnd).collect::<Vec<_>>()));
+    crate::parity::taskbar::hide(on);
+    for h in own {
+        crate::parity::taskbar::button(h, !(on && no_button));
+    }
+}
+
+/// Before the first window opens: it must not be seen for a moment either
+pub fn early() {
+    // (tests) on since the last time, without writing it down
+    #[cfg(debug_assertions)]
+    if std::env::var_os("ZRZUR_CAST_START").is_some() {
+        keep(|s| s.set_streamer_mode(true));
+    }
+    with(|g| {
+        g.on = super::voice::streamer::on();
+        if g.always() {
+            super::hide_all::set(true, &[]);
+        }
+    });
+}
+
+/// The main window came back from the tray: Windows gives it its button again
+pub fn shown_again() {
+    if with(|g| g.always() && g.choice().taskbar) {
+        taskbar();
+    }
 }
 
 /// Recovery words on screen: this window stays out, streamer mode or not
@@ -442,7 +519,7 @@ pub fn release(id: WindowId) {
 
 /// Names on the page are replaced: only while the system cannot hide windows
 pub fn masked() -> bool {
-    !supported() && super::voice::streamer::on()
+    super::voice::streamer::on() && !with(|g| hides(g.choice()))
 }
 
 /// A reminder's words are on screen until its message goes
@@ -475,7 +552,7 @@ pub enum Sign {
 pub fn sign(window: &Window) -> Sign {
     let id = window.window_handle().window_id();
     with(|g| {
-        if !supported() || g.failed {
+        if !hides(g.choice()) || g.failed {
             Sign::Bare
         } else if g.windows.get(&id).is_some_and(|v| v.out) {
             Sign::Out
@@ -661,6 +738,8 @@ pub fn start(cx: &mut App) {
         }
     })
     .detach();
+    with(everything);
+    taskbar();
     look(cx);
 }
 
@@ -689,7 +768,7 @@ fn look(cx: &mut App) {
     with(|g| g.look = Some(task));
 }
 
-/// `cast on|off|pages|nothing|programs|server <id>|key <bind> <times>`
+/// `cast on|off|pages|nothing|taskbar|programs|server <id>|key <bind> <times>`
 #[cfg(debug_assertions)]
 pub fn dev(arg: &str, cx: &mut App) {
     let (name, rest) = arg.trim().split_once(' ').unwrap_or((arg.trim(), ""));
@@ -701,8 +780,15 @@ pub fn dev(arg: &str, cx: &mut App) {
         }
         "pages" => change(|c| c.viewers = Viewers::Pages, cx),
         "nothing" => change(|c| c.viewers = Viewers::Nothing, cx),
+        "taskbar" => change(|c| c.taskbar = !c.taskbar, cx),
         "programs" => change(|c| c.programs = !c.programs, cx),
         "server" => change(|c| c.servers = vec![rest.to_owned()], cx),
+        // the system's own windows, for a look at what a capture sees of them
+        "dialog" => {
+            let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+            cx.spawn(async move |_: &mut gpui::AsyncApp| drop(rx.await)).detach();
+        }
+        "menu" => crate::desktop::tray::dev_menu(rest),
         "key" => {
             let (key, times) = rest.split_once(' ').unwrap_or((rest, "1"));
             let mut c = crate::desktop::current();
@@ -744,6 +830,20 @@ mod tests {
         c.servers = vec!["a".into()];
         assert!(c.counts(&Private::Conversations) && !c.counts(&Private::Inbox) && !c.counts(&Private::Details) && !c.counts(&Private::Names));
         assert!(c.counts(&Private::Server("a".into())) && !c.counts(&Private::Server("b".into())));
+    }
+
+    #[test]
+    fn all_of_zrzur_is_hidden_unless_someone_chose_otherwise() {
+        assert_eq!(Choice::default().viewers, Viewers::Nothing);
+        // what test builds wrote for everyone is no choice
+        let old: Choice = serde_json::from_str(r#"{"viewers":"pages","quiet":true}"#).unwrap();
+        assert_eq!((old.viewers, old.quiet), (Viewers::Nothing, true));
+        let chosen = Choice { viewers: Viewers::Pages, ..Choice::default() };
+        let kept: Choice = serde_json::from_str(&serde_json::to_string(&chosen).unwrap()).unwrap();
+        assert_eq!(kept, chosen);
+        // an older Windows can hide all of it (black), not single pages
+        assert_eq!(hides(&Choice::default()), cfg!(windows));
+        assert_eq!(hides(&chosen), supported());
     }
 
     #[test]
@@ -833,7 +933,7 @@ mod tests {
 
     #[test]
     fn notifications_say_no_more_than_the_window() {
-        let mut c = Choice::default();
+        let mut c = Choice { viewers: Viewers::Pages, ..Choice::default() };
         let (dm, server) = (Private::Conversations, Private::Server("s".into()));
         assert_eq!(notice_rule(false, &c, &dm), Notice::Full);
         assert_eq!(notice_rule(true, &c, &dm), Notice::Bare);

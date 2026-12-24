@@ -145,6 +145,9 @@ fn act(state: &Entity<AppState>, window: AnyWindowHandle, action: Activation, cx
 /// ([`keep_call_toasts`]). The app plays its own ringtone, so the toast is
 /// silent.
 pub fn show_call(channel: &str, title: String, body: String, avatar: Option<String>) {
+    if crate::ui::hide_all::on() {
+        return;
+    }
     let toast = Toast { title, body, channel: channel.to_owned(), avatar, reply: false };
     std::thread::spawn(move || {
         #[cfg(windows)]
@@ -222,6 +225,9 @@ fn open(state: &Entity<AppState>, channel: &str, cx: &mut App) -> bool {
 /// Shows the notification for `message` (`title` and `body` from
 /// `logic::notifications::for_message`), and flashes the taskbar button.
 pub fn show(state: &AppState, title: String, body: String, message: &v0::Message) {
+    if crate::ui::hide_all::on() {
+        return;
+    }
     super::taskbar::flash();
     let server = match state.store.channels.get(&message.channel) {
         Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),

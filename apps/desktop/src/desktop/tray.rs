@@ -77,6 +77,8 @@ pub(crate) fn badge_count(s: &AppState) -> usize {
     conversations + requests + mentions
 }
 
+/// (all of Zrzur hidden from viewers: the icon beside the clock is in their
+/// picture, so it looks as always and says nothing)
 fn labels(unread: usize) -> Shown {
     Shown {
         unread,
@@ -168,11 +170,20 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
     .detach();
 }
 
+/// Development command `cast menu <x> <y>`: the icon's menu, there
+#[cfg(debug_assertions)]
+pub fn dev_menu(at: &str) {
+    #[cfg(windows)]
+    imp::dev_menu(at);
+    let _ = at;
+}
+
 /// The window back from the tray, in front
 pub fn show(window: AnyWindowHandle, cx: &mut App) {
     // shown and brought forward on the Win32 worker (tray.rs imp::show)
     #[cfg(windows)]
     let _ = window.update(cx, |_, w, _| imp::show(crate::overlay::win::hwnd_of(w)));
+    crate::ui::stream_privacy::shown_again();
     // a Mac app hidden by its Close button comes back first
     #[cfg(target_os = "macos")]
     cx.activate(true);
@@ -364,6 +375,8 @@ mod imp {
     unsafe fn notify(hwnd: HWND, op: u32) {
         unsafe {
             let shown = SHOWN.lock().unwrap().clone().unwrap_or_default();
+            let hidden = crate::ui::hide_all::on();
+            let unread = if hidden { 0 } else { shown.unread };
             let (plain, dot) = *ICONS.lock().unwrap();
             let mut data: NOTIFYICONDATAW = std::mem::zeroed();
             data.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
@@ -371,10 +384,10 @@ mod imp {
             data.uID = 1;
             data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
             data.uCallbackMessage = WM_TRAY;
-            data.hIcon = (if shown.unread > 0 && dot != 0 { dot } else { plain }) as HICON;
+            data.hIcon = (if unread > 0 && dot != 0 { dot } else { plain }) as HICON;
             // the count reads left to right in every language
-            let tip = if shown.unread > 0 { format!("Zrzur (\u{2066}{}\u{2069})", shown.unread) } else { "Zrzur".to_owned() };
-            let tip = shown.streaming.iter().fold(tip, |tip, s| format!("{tip}\n{s}"));
+            let tip = if unread > 0 { format!("Zrzur (\u{2066}{unread}\u{2069})") } else { "Zrzur".to_owned() };
+            let tip = shown.streaming.iter().filter(|_| !hidden).fold(tip, |tip, s| format!("{tip}\n{s}"));
             for (i, c) in tip.encode_utf16().take(data.szTip.len() - 1).enumerate() {
                 data.szTip[i] = c;
             }
@@ -395,10 +408,16 @@ mod imp {
             AppendMenuW(m, MF_STRING, ID_EXIT, wide(&shown.exit).as_ptr());
             let mut pt: POINT = std::mem::zeroed();
             GetCursorPos(&mut pt);
+            #[cfg(debug_assertions)]
+            if let Some((x, y)) = DEV_AT.lock().unwrap().take() {
+                (pt.x, pt.y) = (x, y);
+            }
             // the menu closes when clicked elsewhere only if its window is in front
             SetForegroundWindow(hwnd);
             let rtl = zrzur_i18n::locale().is_rtl();
             let flags = TPM_RETURNCMD | TPM_RIGHTBUTTON | if rtl { TPM_LAYOUTRTL } else { 0 };
+            // the menu is a window of its own
+            let _out = crate::ui::hide_all::thread();
             let picked = TrackPopupMenu(m, flags, pt.x, pt.y, 0, hwnd, std::ptr::null()) as usize;
             DestroyMenu(m);
             let cmd = match picked {
@@ -439,6 +458,16 @@ mod imp {
             }
             DefWindowProcW(hwnd, msg, wp, lp)
         }
+    }
+
+    #[cfg(debug_assertions)]
+    static DEV_AT: std::sync::Mutex<Option<(i32, i32)>> = std::sync::Mutex::new(None);
+
+    #[cfg(debug_assertions)]
+    pub fn dev_menu(at: &str) {
+        *DEV_AT.lock().unwrap() = at.split_once(' ').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
+        // SAFETY: a message to our own window
+        unsafe { PostMessageW(HWND_TRAY.load(Ordering::Relaxed) as HWND, WM_TRAY, 0, WM_RBUTTONUP as LPARAM) };
     }
 
     pub fn spawn(tx: futures::channel::mpsc::UnboundedSender<Cmd>) {
