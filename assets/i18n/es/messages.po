@@ -51759,3 +51759,419 @@ msgstr "Como máximo {0} redirecciones."
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
 msgstr "Esta redirección no sirve: {0}. Usa https sin # ni espacios, o http://localhost mientras pruebas."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where it runs"
+msgstr "Dónde funciona"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it asks for"
+msgstr "Qué pide"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Why? People read this line"
+msgstr "¿Por qué? La gente lee esta línea"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This picture can't be read. Choose a PNG, JPEG, WebP or GIF."
+msgstr "No se puede leer esta imagen. Elige PNG, JPEG, WebP o GIF."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This picture is too large."
+msgstr "Esta imagen es demasiado grande."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Who makes it"
+msgstr "Quién la hace"
+
+#: apps/desktop/src/ui/room_apps
+msgid "One line about it"
+msgstr "Una línea sobre ella"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address of your page"
+msgstr "Dirección de tu página"
+
+#: apps/desktop/src/ui/room_apps
+msgid "An https address of a folder. You prove later that it is yours."
+msgstr "Una dirección https de una carpeta. Después demuestras que es tuya."
+
+#: apps/desktop/src/ui/room_apps
+msgid "More addresses"
+msgstr "Más direcciones"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your page may load nothing from elsewhere. Give each other server a path here."
+msgstr "Tu página no puede cargar nada de otro sitio. Da aquí una ruta a cada otro servidor."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Add address"
+msgstr "Añadir dirección"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On the computer"
+msgstr "En el ordenador"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On the phone"
+msgstr "En el móvil"
+
+#: apps/desktop/src/ui/room_apps
+msgid "In the browser"
+msgstr "En el navegador"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For whom"
+msgstr "Para quién"
+
+#: apps/desktop/src/ui/room_apps
+msgid "How the phone is held"
+msgstr "Cómo se sostiene el móvil"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address while testing"
+msgstr "Dirección durante las pruebas"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Used instead of your page for you and your testers. This computer works too."
+msgstr "Se usa en lugar de tu página para ti y tus probadores. También sirve este ordenador."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Testers ({0} of {1})"
+msgstr "Probadores ({0} de {1})"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Testers have to be your friends on Zrzur."
+msgstr "Los probadores tienen que ser tus amigos en Zrzur."
+
+#: apps/desktop/src/ui/room_apps
+msgid "From 16"
+msgstr "Desde 16 años"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Adults, in age-restricted rooms"
+msgstr "Adultos, en salas con límite de edad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Either way"
+msgstr "De ambas formas"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Upright"
+msgstr "En vertical"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Sideways"
+msgstr "En horizontal"
+
+#: apps/desktop/src/ui/room_apps
+msgid "People read this before they open it."
+msgstr "La gente lee esto antes de abrirla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where is your page?"
+msgstr "¿Dónde está tu página?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Zrzur stands between, so your server never sees anyone's IP address."
+msgstr "Zrzur queda en medio: tu servidor nunca ve la dirección IP de nadie."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where does it run?"
+msgstr "¿Dónde funciona?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "In voice rooms of servers that allow it."
+msgstr "En salas de voz de servidores que lo permiten."
+
+#: apps/desktop/src/ui/room_apps
+msgid "What does it ask for?"
+msgstr "¿Qué pide?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone decides for themselves; at first all of it is off."
+msgstr "Cada persona decide; al principio todo está desactivado."
+
+#: apps/desktop/src/ui/room_apps
+msgid "What does it look like?"
+msgstr "¿Qué aspecto tiene?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A wide picture, at least 1280 × 720. People see it like this."
+msgstr "Una imagen ancha, de 1280 × 720 como mínimo. Así la ve la gente."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Who tries it first?"
+msgstr "¿Quién la prueba primero?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Only you and your testers can open it until it is published."
+msgstr "Hasta que se publique, solo tú y tus probadores podéis abrirla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "After this change it goes back to your testers and needs a new review."
+msgstr "Tras este cambio vuelve a tus probadores y necesita otra revisión."
+
+#: apps/desktop/src/ui/room_apps
+msgid "When you are speaking"
+msgstr "Cuándo estás hablando"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The names of this room and server"
+msgstr "Los nombres de esta sala y este servidor"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show on your profile that you are playing"
+msgstr "Mostrar en tu perfil que estás jugando"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Up to {0} people"
+msgstr "Hasta {0} personas"
+
+#: apps/desktop/src/ui/room_apps
+msgid "by {0}"
+msgstr "de {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities are off here"
+msgstr "Las actividades están desactivadas aquí"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity is for older people."
+msgstr "Esta actividad es para personas mayores."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened here any more."
+msgstr "Esta actividad ya no se puede abrir aquí."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Search activities"
+msgstr "Buscar actividades"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} playing now"
+msgstr "Jugando ahora: {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Find activities"
+msgstr "Encontrar actividades"
+
+#: apps/desktop/src/ui/room_apps
+msgid "No activities on this server yet"
+msgstr "Aún no hay actividades en este servidor"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Name of the record"
+msgstr "Nombre del registro"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address of the file"
+msgstr "Dirección del archivo"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it says"
+msgstr "Lo que contiene"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Is this address yours?"
+msgstr "¿Esta dirección es tuya?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Put this line at {0}. It can stay there."
+msgstr "Pon esta línea en {0}. Puede quedarse ahí."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This developer name can't be used."
+msgstr "No se puede usar este nombre de desarrollador."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The line about it can't be used as it is."
+msgstr "La línea sobre ella no se puede usar tal como está."
+
+#: apps/desktop/src/ui/room_apps
+msgid "A path is used twice or can't be used."
+msgstr "Una ruta está repetida o no se puede usar."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Enter the address of your page."
+msgstr "Introduce la dirección de tu página."
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} addresses."
+msgstr "{0} direcciones como máximo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose at least one place, and 1 to 99 people."
+msgstr "Elige al menos un lugar y de 1 a 99 personas."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Say in one line why your activity asks for this."
+msgstr "Di en una línea por qué tu actividad pide esto."
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} testers."
+msgstr "{0} probadores como máximo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove first that the addresses are yours."
+msgstr "Demuestra primero que las direcciones son tuyas."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The proof was not found there yet. A new DNS record can take a while."
+msgstr "Aún no se ha encontrado la prueba ahí. Un registro DNS nuevo puede tardar un poco."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Use an https address of a folder, for example https://draw.example.com."
+msgstr "Usa una dirección https de una carpeta, por ejemplo https://draw.example.com."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Enter who makes it."
+msgstr "Indica quién la hace."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This text is too long."
+msgstr "Este texto es demasiado largo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Use an https address, or http://localhost with its port."
+msgstr "Usa una dirección https, o http://localhost con su puerto."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It sees your name and picture"
+msgstr "Ve tu nombre y tu foto"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It also asks for"
+msgstr "También pide"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It runs on the developer's server and is not part of Zrzur. What you do in it is not end-to-end encrypted."
+msgstr "Funciona en el servidor del desarrollador y no forma parte de Zrzur. Lo que haces en ella no está cifrado de extremo a extremo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Join a voice room first, on a server that has activities switched on."
+msgstr "Únete primero a una sala de voz, en un servidor con las actividades activadas."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your bot can open a page inside voice rooms"
+msgstr "Tu bot puede abrir una página dentro de las salas de voz"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A game or a tool that people use together. You need a web page of your own."
+msgstr "Un juego o una herramienta para usar en grupo. Necesitas una página web propia."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Set up an activity"
+msgstr "Configurar una actividad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team paused it. You can change it; only they can start it again."
+msgstr "El equipo de Zrzur la ha pausado. Puedes cambiarla; solo ellos pueden reactivarla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove that the addresses are yours, then your testers can open it."
+msgstr "Demuestra que las direcciones son tuyas y tus probadores podrán abrirla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nobody can open it yet."
+msgstr "Nadie puede abrirla todavía."
+
+#: apps/desktop/src/ui/room_apps
+msgid "You and your testers can open it."
+msgstr "Tú y tus probadores podéis abrirla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at it. You and your testers can still open it."
+msgstr "El equipo de Zrzur la está revisando. Tú y tus probadores aún podéis abrirla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone can open it where a server allows it."
+msgstr "Todos pueden abrirla donde un servidor lo permita."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nobody can open it until you go on."
+msgstr "Nadie puede abrirla hasta que la reanudes."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Let testers in"
+msgstr "Dejar entrar a los probadores"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Go on"
+msgstr "Reanudar"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open in my room"
+msgstr "Abrir en mi sala"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your activity"
+msgstr "Tu actividad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nothing"
+msgstr "Nada"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your own picture"
+msgstr "Tu propia imagen"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The drawn picture of your bot"
+msgstr "La imagen dibujada de tu bot"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Addresses to prove"
+msgstr "Direcciones por demostrar"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove"
+msgstr "Demostrar"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The addresses are proved to be yours"
+msgstr "Está demostrado que las direcciones son tuyas"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page with your terms"
+msgstr "Una página con tus condiciones"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page about privacy"
+msgstr "Una página sobre privacidad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A cover"
+msgstr "Una portada"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A person of the Zrzur team looks at it before everyone can open it."
+msgstr "Una persona del equipo de Zrzur la revisa antes de que todos puedan abrirla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Send to review"
+msgstr "Enviar a revisión"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Delete activity"
+msgstr "Eliminar actividad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The bot stays. Rooms where it is open close it at once."
+msgstr "El bot se queda. Se cierra al momento en las salas donde esté abierta."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Delete the activity of {0}?"
+msgstr "¿Eliminar la actividad de {0}?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Its addresses, testers and what people allowed it are gone. This can't be undone."
+msgstr "Se pierden sus direcciones, probadores y permisos concedidos. No se puede deshacer."
+
+#: apps/desktop/src/ui/room_apps
+msgid "In testing"
+msgstr "En pruebas"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What is your activity?"
+msgstr "¿Qué es tu actividad?"

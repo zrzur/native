@@ -623,6 +623,8 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
             !connected || vs.share_busy,
             move |cx| super::screen::toggle(&st3, cx),
         ))
+        // (0067) only where activities of bots are switched on
+        .children(crate::ui::room_apps::button(state, vs, cx))
         // (lane buttons, Maher) no soundboard here: it is in the voice panel
         // on the left already, so it never shows twice
         // your own temporary room (or one you moderate): its controls

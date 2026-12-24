@@ -51759,3 +51759,419 @@ msgstr "最多 {0} 个重定向地址。"
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
 msgstr "这个重定向地址不可用：{0}。请使用不含 # 和空格的 https 地址，测试时可用 http://localhost。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where it runs"
+msgstr "在哪里运行"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it asks for"
+msgstr "它会请求什么"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Why? People read this line"
+msgstr "为什么？大家会看到这一行"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This picture can't be read. Choose a PNG, JPEG, WebP or GIF."
+msgstr "无法读取此图片。请选择 PNG、JPEG、WebP 或 GIF。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This picture is too large."
+msgstr "此图片太大。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Who makes it"
+msgstr "制作者"
+
+#: apps/desktop/src/ui/room_apps
+msgid "One line about it"
+msgstr "一句话介绍"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address of your page"
+msgstr "你的网页地址"
+
+#: apps/desktop/src/ui/room_apps
+msgid "An https address of a folder. You prove later that it is yours."
+msgstr "一个 https 文件夹地址。稍后你需要证明它属于你。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "More addresses"
+msgstr "更多地址"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your page may load nothing from elsewhere. Give each other server a path here."
+msgstr "你的网页不能从别处加载内容。请在这里为其他每台服务器指定路径。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Add address"
+msgstr "添加地址"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On the computer"
+msgstr "在电脑上"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On the phone"
+msgstr "在手机上"
+
+#: apps/desktop/src/ui/room_apps
+msgid "In the browser"
+msgstr "在浏览器中"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For whom"
+msgstr "适合谁"
+
+#: apps/desktop/src/ui/room_apps
+msgid "How the phone is held"
+msgstr "手机的握持方向"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address while testing"
+msgstr "测试时使用的地址"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Used instead of your page for you and your testers. This computer works too."
+msgstr "供你和测试者代替正式网页使用。也可以用这台电脑。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Testers ({0} of {1})"
+msgstr "测试者（{0}/{1}）"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Testers have to be your friends on Zrzur."
+msgstr "测试者必须是你在 Zrzur 上的好友。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From 16"
+msgstr "16 岁以上"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Adults, in age-restricted rooms"
+msgstr "成年人，仅限有年龄限制的房间"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Either way"
+msgstr "均可"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Upright"
+msgstr "竖屏"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Sideways"
+msgstr "横屏"
+
+#: apps/desktop/src/ui/room_apps
+msgid "People read this before they open it."
+msgstr "大家在打开之前会看到这些。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where is your page?"
+msgstr "你的网页在哪里？"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Zrzur stands between, so your server never sees anyone's IP address."
+msgstr "Zrzur 居中转发，你的服务器看不到任何人的 IP 地址。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where does it run?"
+msgstr "它在哪里运行？"
+
+#: apps/desktop/src/ui/room_apps
+msgid "In voice rooms of servers that allow it."
+msgstr "在允许它的服务器的语音房间中。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What does it ask for?"
+msgstr "它会请求什么？"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone decides for themselves; at first all of it is off."
+msgstr "由每个人自己决定；一开始全部关闭。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What does it look like?"
+msgstr "它看起来怎么样？"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A wide picture, at least 1280 × 720. People see it like this."
+msgstr "一张宽图，至少 1280 × 720。大家看到的就是这样。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Who tries it first?"
+msgstr "谁先来试用？"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Only you and your testers can open it until it is published."
+msgstr "发布之前，只有你和测试者可以打开。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "After this change it goes back to your testers and needs a new review."
+msgstr "修改后将退回给测试者，并需要重新审核。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "When you are speaking"
+msgstr "你何时在说话"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The names of this room and server"
+msgstr "此房间和服务器的名称"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show on your profile that you are playing"
+msgstr "在你的个人资料中显示你正在玩"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Up to {0} people"
+msgstr "最多 {0} 人"
+
+#: apps/desktop/src/ui/room_apps
+msgid "by {0}"
+msgstr "由 {0} 制作"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities are off here"
+msgstr "此处已关闭活动"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity is for older people."
+msgstr "此活动仅供年龄更大的人使用。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened here any more."
+msgstr "此处无法再打开此活动。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Search activities"
+msgstr "搜索活动"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} playing now"
+msgstr "{0} 人正在玩"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Find activities"
+msgstr "查找活动"
+
+#: apps/desktop/src/ui/room_apps
+msgid "No activities on this server yet"
+msgstr "此服务器还没有活动"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Name of the record"
+msgstr "记录名称"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address of the file"
+msgstr "文件地址"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it says"
+msgstr "内容"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Is this address yours?"
+msgstr "这个地址是你的吗？"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Put this line at {0}. It can stay there."
+msgstr "将此行放到 {0}。可以一直保留。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This developer name can't be used."
+msgstr "无法使用此开发者名称。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The line about it can't be used as it is."
+msgstr "这句介绍无法按原样使用。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A path is used twice or can't be used."
+msgstr "有路径重复或无法使用。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Enter the address of your page."
+msgstr "请输入你的网页地址。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} addresses."
+msgstr "最多 {0} 个地址。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose at least one place, and 1 to 99 people."
+msgstr "请至少选择一个平台，人数为 1 到 99。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Say in one line why your activity asks for this."
+msgstr "用一句话说明你的活动为什么需要它。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} testers."
+msgstr "最多 {0} 位测试者。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove first that the addresses are yours."
+msgstr "请先证明这些地址属于你。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The proof was not found there yet. A new DNS record can take a while."
+msgstr "尚未在那里找到证明。新的 DNS 记录可能需要一些时间生效。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Use an https address of a folder, for example https://draw.example.com."
+msgstr "请使用 https 文件夹地址，例如 https://draw.example.com。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Enter who makes it."
+msgstr "请输入制作者。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This text is too long."
+msgstr "此文本太长。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Use an https address, or http://localhost with its port."
+msgstr "请使用 https 地址，或带端口的 http://localhost。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It sees your name and picture"
+msgstr "它会看到你的名字和头像"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It also asks for"
+msgstr "它还会请求"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It runs on the developer's server and is not part of Zrzur. What you do in it is not end-to-end encrypted."
+msgstr "它运行在开发者的服务器上，不属于 Zrzur。你在其中的操作没有端到端加密。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Join a voice room first, on a server that has activities switched on."
+msgstr "请先加入语音房间，且所在服务器已开启活动。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your bot can open a page inside voice rooms"
+msgstr "你的机器人可以在语音房间中打开网页"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A game or a tool that people use together. You need a web page of your own."
+msgstr "供大家一起使用的游戏或工具。你需要有自己的网页。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Set up an activity"
+msgstr "设置活动"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team paused it. You can change it; only they can start it again."
+msgstr "Zrzur 团队已将其暂停。你可以修改，但只有他们能重新启动。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove that the addresses are yours, then your testers can open it."
+msgstr "证明这些地址属于你之后，测试者即可打开。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nobody can open it yet."
+msgstr "目前还没有人能打开。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "You and your testers can open it."
+msgstr "你和测试者可以打开。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at it. You and your testers can still open it."
+msgstr "Zrzur 团队正在审核。你和测试者仍可打开。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone can open it where a server allows it."
+msgstr "只要服务器允许，所有人都可以打开。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nobody can open it until you go on."
+msgstr "在你恢复之前，没有人能打开。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Let testers in"
+msgstr "允许测试者使用"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Go on"
+msgstr "恢复"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open in my room"
+msgstr "在我的房间中打开"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your activity"
+msgstr "你的活动"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nothing"
+msgstr "无"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your own picture"
+msgstr "你自己的图片"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The drawn picture of your bot"
+msgstr "你的机器人的绘制图片"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Addresses to prove"
+msgstr "待证明的地址"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove"
+msgstr "证明"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The addresses are proved to be yours"
+msgstr "已证明这些地址属于你"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page with your terms"
+msgstr "包含你的条款的页面"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page about privacy"
+msgstr "隐私说明页面"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A cover"
+msgstr "封面"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A person of the Zrzur team looks at it before everyone can open it."
+msgstr "在向所有人开放之前，Zrzur 团队会有人进行审核。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Send to review"
+msgstr "提交审核"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Delete activity"
+msgstr "删除活动"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The bot stays. Rooms where it is open close it at once."
+msgstr "机器人会保留。正在打开它的房间会立即关闭它。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Delete the activity of {0}?"
+msgstr "删除 {0} 的活动？"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Its addresses, testers and what people allowed it are gone. This can't be undone."
+msgstr "其地址、测试者以及大家授予的权限都会消失。此操作无法撤销。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "In testing"
+msgstr "测试中"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What is your activity?"
+msgstr "你的活动是什么？"

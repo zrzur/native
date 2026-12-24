@@ -1,0 +1,200 @@
+//! Activities of bots (proposal 0067, `agents/activities-bots.md`): what a
+//! person sees before a page opens, and what its developer sets up. The page
+//! itself is the other part (`ui/activity`): it is reached through
+//! [`link::open_room_app`] only, after the person's own press on Play.
+//!
+//! - [`picker`]: the box "Activities" of a voice room
+//! - [`start`]: the start card, and every way that leads to it
+//! - [`tab`], [`editor`], [`proof`]: the developer panel's tab, its card of
+//!   six steps, and the proof that an address is the developer's
+//! - [`rules`]: what an activity must be, in plain functions
+//!
+//! With the host's switch off nothing here is drawn, asked for or kept.
+
+#[cfg(debug_assertions)]
+pub mod dev;
+mod editor;
+pub mod link;
+mod picker;
+mod proof;
+mod rules;
+mod start;
+pub mod tab;
+
+pub use picker::open_picker;
+
+use gpui::prelude::FluentBuilder as _;
+use gpui::{AnyElement, App, Entity, FontWeight, Hsla, IntoElement, ObjectFit, ParentElement as _, Styled as _, StyledImage as _, div, img, px};
+use serde_json::Value;
+use zrzur_core::models::Channel;
+use zrzur_core::room_app::{self, RoomAppPermission, RoomAppState};
+use zrzur_i18n::{t, t_args};
+
+use crate::state::AppState;
+use crate::theme::Palette;
+use crate::ui::dir_text::says_line;
+use crate::ui::kit::hrow;
+use crate::ui::voice::room::{Tone, control};
+use crate::voice::{Phase, VoiceState};
+
+/// The line icon of activities, the same everywhere
+pub const SIGN: &str = "game-controller";
+
+/// The host offers activities of bots
+pub fn offered(s: &AppState) -> bool {
+    #[cfg(debug_assertions)]
+    if dev::on() {
+        return true;
+    }
+    s.config.as_ref().is_some_and(|c| c.feature("room_apps"))
+}
+
+/// A voice room of a server that has them switched on
+fn room_allows(s: &AppState, channel: &str) -> bool {
+    #[cfg(debug_assertions)]
+    if dev::on() {
+        return true;
+    }
+    offered(s)
+        && match s.store.channels.get(channel) {
+            Some(Channel::TextChannel { server, .. }) => room_app::of_server(server).enabled,
+            _ => false,
+        }
+}
+
+/// The button in the call's bar (only where something may be opened)
+pub fn button(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<AnyElement> {
+    let channel = vs.channel.clone()?;
+    if !room_allows(state.read(cx), &channel) {
+        return None;
+    }
+    let st = state.clone();
+    Some(control("vc-room-apps", SIGN, t("Activities").into_owned(), Tone::Neutral, vs.phase != Phase::Connected, move |cx| {
+        let (st, channel) = (st.clone(), channel.clone());
+        if let Some(main) = crate::redraw::main_handle(cx) {
+            cx.defer(move |cx| {
+                let _ = main.update(cx, |_, window, cx| open_picker(&st, &channel, window, cx));
+            });
+        }
+    }))
+}
+
+/// What a permission means for the person who is asked
+fn permission_name(p: RoomAppPermission) -> String {
+    match p {
+        RoomAppPermission::VoiceRead => t("When you are speaking"),
+        RoomAppPermission::PlaceRead => t("The names of this room and server"),
+        RoomAppPermission::PresenceWrite => t("Show on your profile that you are playing"),
+    }
+    .into_owned()
+}
+
+fn people(max: i32) -> String {
+    if max <= 1 { t("For one person").into_owned() } else { t_args("Up to {0} people", &[("0", i64::from(max).into())]) }
+}
+
+fn made_by(developer: &str) -> String {
+    t_args("by {0}", &[("0", developer.to_owned().into())])
+}
+
+fn state_word(s: RoomAppState) -> String {
+    match s {
+        RoomAppState::Draft => t("Draft"),
+        RoomAppState::Testing => t("In testing"),
+        RoomAppState::Review => t("In review"),
+        RoomAppState::Published => t("Published"),
+        RoomAppState::Paused => t("Paused"),
+    }
+    .into_owned()
+}
+
+fn state_color(p: &Palette, s: RoomAppState) -> Hsla {
+    match s {
+        RoomAppState::Draft => p.fg_muted,
+        RoomAppState::Testing | RoomAppState::Paused => p.warning,
+        RoomAppState::Review => p.accent,
+        RoomAppState::Published => crate::ui::home_kit::tok::success(),
+    }
+}
+
+/// A small coloured dot and a word
+fn dot(p: &Palette, color: Hsla, word: String) -> AnyElement {
+    hrow()
+        .flex_none()
+        .gap(px(6.))
+        .items_center()
+        .text_size(px(13.))
+        .line_height(px(18.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(p.fg_secondary)
+        .child(div().flex_none().size(px(8.)).rounded_full().bg(color))
+        .child(says_line(word))
+        .into_any_element()
+}
+
+fn test_mark(p: &Palette) -> AnyElement {
+    dot(p, p.warning, t("Test").into_owned())
+}
+
+/// The cover, filling a box of this size; without one, the drawn picture a
+/// bot has in Discover
+fn cover(s: &AppState, file: Option<&Value>, app: &str, w: f32, h: f32) -> gpui::Div {
+    let r = crate::ui::kit::shape::field();
+    let url = file.and_then(|f| crate::ui::home_kit::file_url_of(s, f, "banners"));
+    let app = app.to_owned();
+    let art = move || crate::ui::discover_art::listing_art(true, Some("gaming"), &app, 0, 0, r, r).into_any_element();
+    div().relative().flex_none().w(px(w)).h(px(h)).rounded(px(r)).overflow_hidden().map(|d| match url {
+        Some(u) => d.child(img(u).absolute().inset_0().size_full().rounded(px(r)).object_fit(ObjectFit::Cover).with_fallback(art)),
+        None => d.child(art()),
+    })
+}
+
+/// In a row: its cover, or the bot's own picture (the drawn one is too fine
+/// for this size)
+fn small_cover(s: &AppState, file: Option<&Value>, app: &str, p: &Palette) -> AnyElement {
+    let (w, h) = (78., 44.);
+    if file.is_some() {
+        return cover(s, file, app, w, h).into_any_element();
+    }
+    let face = crate::ui::avatar::avatar(crate::ui::avatar::user_avatar(s, app, None), 40., p, None);
+    div().flex_none().w(px(w)).flex().justify_center().child(face).into_any_element()
+}
+
+/// The server's word for what went wrong, in the person's language
+fn error_text(e: &zrzur_core::ApiError) -> String {
+    if let Some(p) = zrzur_core::routes_room_apps::what_failed(e).and_then(|w| rules::told(&w)) {
+        return p.text;
+    }
+    match e.kind().as_deref() {
+        Some("NotFriends") => t("Testers have to be your friends on Zrzur.").into_owned(),
+        Some("FeatureDisabled") => t("Activities are off here").into_owned(),
+        Some("AgeRestricted") => t("This activity is for older people.").into_owned(),
+        Some("NotFound") => t("This activity can't be opened here any more.").into_owned(),
+        _ => crate::errors::error_text(e),
+    }
+}
+
+/// [`crate::ui::modals::call`] with the words of activities
+fn call<V, T, Fut>(
+    state: &Entity<AppState>,
+    window: &gpui::Window,
+    cx: &mut gpui::Context<V>,
+    call: impl FnOnce(zrzur_core::Api) -> Fut,
+    done: impl FnOnce(&mut V, Result<T, (String, Option<String>)>, &mut gpui::Window, &mut gpui::Context<V>) + 'static,
+) where
+    V: 'static,
+    T: Send + 'static,
+    Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
+{
+    let Some(api) = state.read(cx).api.clone() else { return };
+    let fut = call(api);
+    cx.spawn_in(window, async move |this, cx| {
+        let r = match crate::runtime::run(fut).await {
+            Ok(Ok(v)) => Ok(v),
+            Ok(Err(e)) => Err((error_text(&e), zrzur_core::routes_room_apps::what_failed(&e))),
+            Err(e) => Err((e.to_string(), None)),
+        };
+        let _ = this.update_in(cx, |v, window, cx| done(v, r, window, cx));
+    })
+    .detach();
+}

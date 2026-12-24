@@ -1,0 +1,347 @@
+//! What an activity must be, in plain functions: the server's rules
+//! (`change_room_app`, `clean_target`), said before anything is sent. The
+//! server checks all of it again.
+
+use url::{Host, Url};
+use zrzur_core::room_app::{DataRoomApp, RoomApp, RoomAppMapping, RoomAppPermission, RoomAppPlatform, RoomAppState};
+use zrzur_i18n::{t, t_args};
+
+pub const MAX_ADDRESSES: usize = 10;
+pub const MAX_TESTERS: usize = 10;
+pub const MAX_PEOPLE: i32 = 99;
+pub const MAX_DEVELOPER: usize = 64;
+pub const MAX_DESCRIPTION: usize = 200;
+pub const MAX_REASON: usize = 120;
+
+pub const PERMISSIONS: [RoomAppPermission; 3] = [RoomAppPermission::VoiceRead, RoomAppPermission::PlaceRead, RoomAppPermission::PresenceWrite];
+
+fn plain_path(path: &str) -> bool {
+    path.split('/').skip(1).all(|part| {
+        !part.is_empty()
+            && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~'))
+            && !part.bytes().all(|b| b == b'.')
+    })
+}
+
+/// The host of an address as somebody typed it: https, a name, a folder.
+/// `local`: this computer is allowed too (the test address).
+pub fn host_of(raw: &str, local: bool) -> Option<String> {
+    let raw = raw.trim();
+    if raw.is_empty() || raw.contains(['\\', '%', '?', '#', '@']) {
+        return None;
+    }
+    let full = if raw.contains("://") { raw.to_owned() } else { format!("https://{raw}") };
+    let written = full.split_once("://")?.1;
+    let written = written.find('/').map_or("", |at| &written[at..]).trim_end_matches('/');
+    let url = Url::parse(&full).ok()?;
+    let host = match url.host()? {
+        Host::Domain(name) => name.trim_end_matches('.').to_ascii_lowercase(),
+        Host::Ipv4(ip) if ip.is_loopback() => "127.0.0.1".to_owned(),
+        _ => return None,
+    };
+    let here = is_local(&host);
+    let good = if here {
+        local && matches!(url.scheme(), "http" | "https")
+    } else {
+        url.scheme() == "https" && url.port().is_none() && host.contains('.')
+    };
+    let file = written.rsplit('/').next().is_some_and(|last| last.contains('.'));
+    (good && plain_path(written) && !file).then_some(host)
+}
+
+pub fn is_local(host: &str) -> bool {
+    matches!(host, "localhost" | "127.0.0.1")
+}
+
+/// A path in the activity's own address, or `None`
+pub fn prefix_of(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    if raw == "/" {
+        return Some("/".into());
+    }
+    let path = raw.trim_end_matches('/');
+    let path = if path.starts_with('/') { path.to_owned() } else { format!("/{path}") };
+    let first = path[1..].split('/').next()?;
+    (path.len() <= 100 && plain_path(&path) && !first.starts_with('.')).then_some(path)
+}
+
+/// The six steps of the card
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    About,
+    Address,
+    Places,
+    Asks,
+    Looks,
+    Try,
+}
+
+pub const STEPS: [Step; 6] = [Step::About, Step::Address, Step::Places, Step::Asks, Step::Looks, Step::Try];
+
+/// What is wrong, and in which step it can be put right
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Problem {
+    pub step: Step,
+    pub text: String,
+}
+
+fn at(step: Step, text: String) -> Problem {
+    Problem { step, text }
+}
+
+/// The server's word for what is wrong, in the person's language
+pub fn told(what: &str) -> Option<Problem> {
+    Some(match what {
+        "developer" => at(Step::About, t("This developer name can't be used.").into_owned()),
+        "description" => at(Step::About, t("The line about it can't be used as it is.").into_owned()),
+        "target" => at(Step::Address, bad_address()),
+        "prefix" => at(Step::Address, t("A path is used twice or can't be used.").into_owned()),
+        "no_root_mapping" => at(Step::Address, t("Enter the address of your page.").into_owned()),
+        "too_many_mappings" => at(Step::Address, t_args("At most {0} addresses.", &[("0", (MAX_ADDRESSES as i64).into())])),
+        "max_people" | "platforms" | "places" => at(Step::Places, t("Choose at least one place, and 1 to 99 people.").into_owned()),
+        "permissions" | "reason" => at(Step::Asks, t("Say in one line why your activity asks for this.").into_owned()),
+        "testers" => at(Step::Try, t_args("At most {0} testers.", &[("0", (MAX_TESTERS as i64).into())])),
+        "unproved_hosts" => at(Step::Try, t("Prove first that the addresses are yours.").into_owned()),
+        "proof_not_found" => at(Step::Try, t("The proof was not found there yet. A new DNS record can take a while.").into_owned()),
+        _ => return None,
+    })
+}
+
+pub fn bad_address() -> String {
+    t("Use an https address of a folder, for example https://draw.example.com.").into_owned()
+}
+
+/// What the card holds
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Draft {
+    pub data: DataRoomApp,
+}
+
+impl Draft {
+    /// The stored one, or a new one named after its maker
+    pub fn of(app: Option<&RoomApp>, developer: &str) -> Self {
+        let Some(a) = app else {
+            return Self {
+                data: DataRoomApp {
+                    state: None,
+                    developer: developer.chars().take(MAX_DEVELOPER).collect(),
+                    description: String::new(),
+                    cover: None,
+                    max_people: 8,
+                    mappings: vec![RoomAppMapping { prefix: "/".into(), target: String::new() }],
+                    test_target: None,
+                    testers: vec![],
+                    platforms: vec![RoomAppPlatform::Desktop],
+                    places: vec![zrzur_core::room_app::RoomAppPlace::Voice],
+                    orientation: Default::default(),
+                    permissions: vec![],
+                    age: Default::default(),
+                },
+            };
+        };
+        let mut mappings = a.mappings.clone();
+        // the page itself is always the first
+        mappings.sort_by_key(|m| m.prefix != "/");
+        if mappings.first().is_none_or(|m| m.prefix != "/") {
+            mappings.insert(0, RoomAppMapping { prefix: "/".into(), target: String::new() });
+        }
+        Self {
+            data: DataRoomApp {
+                state: None,
+                developer: a.developer.clone(),
+                description: a.description.clone(),
+                cover: cover_id(a),
+                max_people: a.max_people.clamp(1, MAX_PEOPLE),
+                mappings,
+                test_target: a.test_target.clone(),
+                testers: a.testers.clone(),
+                platforms: a.platforms.clone(),
+                places: vec![zrzur_core::room_app::RoomAppPlace::Voice],
+                orientation: a.orientation,
+                permissions: a.permissions.clone(),
+                age: a.age,
+            },
+        }
+    }
+
+    /// The first thing wrong in this step
+    pub fn wrong(&self, step: Step) -> Option<Problem> {
+        let d = &self.data;
+        match step {
+            Step::About => {
+                if d.developer.trim().is_empty() {
+                    return Some(at(step, t("Enter who makes it.").into_owned()));
+                }
+                (d.developer.chars().count() > MAX_DEVELOPER || d.description.chars().count() > MAX_DESCRIPTION)
+                    .then(|| at(step, t("This text is too long.").into_owned()))
+            }
+            Step::Address => {
+                let page = d.mappings.first().map(|m| m.target.as_str()).unwrap_or_default();
+                if page.trim().is_empty() {
+                    return told("no_root_mapping");
+                }
+                if d.mappings.iter().any(|m| host_of(&m.target, false).is_none()) {
+                    return told("target");
+                }
+                let mut seen = vec![];
+                for m in &d.mappings {
+                    match prefix_of(&m.prefix) {
+                        Some(p) if !seen.contains(&p) => seen.push(p),
+                        _ => return told("prefix"),
+                    }
+                }
+                None
+            }
+            Step::Places => (d.platforms.is_empty() || !(1..=MAX_PEOPLE).contains(&d.max_people)).then(|| told("places")).flatten(),
+            Step::Asks => d
+                .permissions
+                .iter()
+                .any(|p| p.reason.trim().is_empty() || p.reason.chars().count() > MAX_REASON)
+                .then(|| told("reason"))
+                .flatten(),
+            Step::Looks => None,
+            Step::Try => d.test_target.as_ref().is_some_and(|x| host_of(x, true).is_none()).then(|| {
+                at(step, t("Use an https address, or http://localhost with its port.").into_owned())
+            }),
+        }
+    }
+
+    /// The first thing wrong up to and with this step
+    pub fn wrong_until(&self, step: Step) -> Option<Problem> {
+        STEPS.iter().take_while(|s| **s as usize <= step as usize).find_map(|s| self.wrong(*s))
+    }
+
+    /// As it is sent: trimmed, paths with their slash
+    pub fn sent(&self) -> DataRoomApp {
+        let mut d = self.data.clone();
+        d.developer = d.developer.trim().to_owned();
+        d.description = d.description.trim().to_owned();
+        for m in &mut d.mappings {
+            m.target = m.target.trim().to_owned();
+            if let Some(p) = prefix_of(&m.prefix) {
+                m.prefix = p;
+            }
+        }
+        for p in &mut d.permissions {
+            p.reason = p.reason.trim().to_owned();
+        }
+        d.test_target = d.test_target.map(|x| x.trim().to_owned()).filter(|x| !x.is_empty());
+        d
+    }
+}
+
+pub fn cover_id(a: &RoomApp) -> Option<String> {
+    a.cover.as_ref()?.get("_id")?.as_str().map(str::to_owned)
+}
+
+/// A saved change that takes a published activity back to its testers
+pub fn needs_review_again(old: &RoomApp, new: &DataRoomApp) -> bool {
+    let public = matches!(old.state, RoomAppState::Review | RoomAppState::Published);
+    let mut before = old.mappings.clone();
+    let mut now = new.mappings.clone();
+    before.sort_by(|a, b| a.prefix.cmp(&b.prefix));
+    now.sort_by(|a, b| a.prefix.cmp(&b.prefix));
+    public && (before != now || old.permissions != new.permissions || old.age != new.age || old.developer != new.developer)
+}
+
+/// Before the review: what is there and what is missing
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Need {
+    Proof,
+    Terms,
+    Privacy,
+    Cover,
+    Description,
+}
+
+pub fn needs(app: &RoomApp, unproved: &[String], terms: &str, privacy: &str) -> Vec<(Need, bool)> {
+    vec![
+        (Need::Proof, unproved.is_empty()),
+        (Need::Description, !app.description.trim().is_empty()),
+        (Need::Cover, app.cover.is_some()),
+        (Need::Terms, !terms.trim().is_empty()),
+        (Need::Privacy, !privacy.trim().is_empty()),
+    ]
+}
+
+/// What the person has to be asked: nothing new, no card. `None`: the list
+/// is what the card shows.
+pub fn asks_new(wanted: &[RoomAppPermission], answered: Option<&[RoomAppPermission]>) -> bool {
+    answered.is_none_or(|a| wanted.iter().any(|p| !a.contains(p)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zrzur_core::room_app::RoomAppPermissionAsk;
+
+    fn draft(target: &str) -> Draft {
+        let mut d = Draft::of(None, "Bird Games");
+        d.data.mappings[0].target = target.into();
+        d
+    }
+
+    #[test]
+    fn addresses() {
+        for (raw, host) in [("https://draw.example.com", "draw.example.com"), ("Draw.Example.com/v1/", "draw.example.com")] {
+            assert_eq!(host_of(raw, false).as_deref(), Some(host), "{raw}");
+        }
+        for raw in ["", "http://draw.example.com", "https://draw.example.com:8443", "https://10.0.0.1", "https://a.example.com/x.html", "https://localhost", "https://a.com/?x", "draw"] {
+            assert_eq!(host_of(raw, false), None, "{raw}");
+        }
+        assert_eq!(host_of("http://localhost:3000", true).as_deref(), Some("localhost"));
+        assert_eq!(host_of("http://draw.example.com", true), None);
+    }
+
+    #[test]
+    fn paths() {
+        assert_eq!(prefix_of("api/").as_deref(), Some("/api"));
+        assert_eq!(prefix_of("/").as_deref(), Some("/"));
+        for raw in ["", "/.proxy", "/.zrzur/x", "/a//b", "/a b"] {
+            assert_eq!(prefix_of(raw), None, "{raw}");
+        }
+    }
+
+    #[test]
+    fn steps_say_what_is_wrong() {
+        assert_eq!(draft("").wrong_until(Step::Try).unwrap().step, Step::Address);
+        let mut d = draft("https://draw.example.com");
+        assert_eq!(d.wrong_until(Step::Try), None);
+        d.data.mappings.push(RoomAppMapping { prefix: "/".into(), target: "https://api.example.com".into() });
+        assert_eq!(d.wrong(Step::Address), told("prefix"));
+        d.data.mappings[1].prefix = "api".into();
+        assert_eq!(d.sent().mappings[1].prefix, "/api");
+        d.data.permissions.push(RoomAppPermissionAsk { id: RoomAppPermission::VoiceRead, reason: " ".into() });
+        assert_eq!(d.wrong_until(Step::Looks).unwrap().step, Step::Asks);
+        // a step that comes later does not stop an earlier one
+        assert_eq!(d.wrong_until(Step::Places), None);
+    }
+
+    #[test]
+    fn the_page_comes_first_and_the_cover_stays() {
+        let app = RoomApp {
+            mappings: vec![RoomAppMapping { prefix: "/api".into(), target: "a".into() }, RoomAppMapping { prefix: "/".into(), target: "b".into() }],
+            cover: Some(serde_json::json!({"_id": "C1"})),
+            max_people: 4,
+            state: RoomAppState::Published,
+            ..Default::default()
+        };
+        let d = Draft::of(Some(&app), "");
+        assert_eq!((d.data.mappings[0].target.as_str(), d.data.cover.as_deref()), ("b", Some("C1")));
+        // the order alone is no change
+        assert!(!needs_review_again(&app, &d.data));
+        let mut other = d.data.clone();
+        other.max_people = 5;
+        assert!(!needs_review_again(&app, &other));
+        other.mappings[0].target = "c".into();
+        assert!(needs_review_again(&app, &other));
+    }
+
+    #[test]
+    fn asked_only_for_something_new() {
+        use RoomAppPermission::*;
+        assert!(asks_new(&[], None));
+        assert!(!asks_new(&[VoiceRead], Some(&[VoiceRead, PlaceRead])));
+        assert!(asks_new(&[VoiceRead, PresenceWrite], Some(&[VoiceRead])));
+    }
+}

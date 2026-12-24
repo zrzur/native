@@ -53601,3 +53601,419 @@ msgstr "{0} روابط عودة كحد أقصى."
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
 msgstr "رابط العودة هذا لا يصلح: {0}. استخدم https بلا # ولا مسافات، أو http://localhost أثناء التجربة."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where it runs"
+msgstr "أين يعمل"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it asks for"
+msgstr "ما يطلبه"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Why? People read this line"
+msgstr "لماذا؟ يقرأ الناس هذا السطر"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This picture can't be read. Choose a PNG, JPEG, WebP or GIF."
+msgstr "تعذّرت قراءة هذه الصورة. اختر PNG أو JPEG أو WebP أو GIF."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This picture is too large."
+msgstr "هذه الصورة كبيرة جدًا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Who makes it"
+msgstr "من يصنعه"
+
+#: apps/desktop/src/ui/room_apps
+msgid "One line about it"
+msgstr "سطر واحد عنه"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address of your page"
+msgstr "عنوان صفحتك"
+
+#: apps/desktop/src/ui/room_apps
+msgid "An https address of a folder. You prove later that it is yours."
+msgstr "عنوان https لمجلد. تثبت لاحقًا أنه لك."
+
+#: apps/desktop/src/ui/room_apps
+msgid "More addresses"
+msgstr "عناوين أخرى"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your page may load nothing from elsewhere. Give each other server a path here."
+msgstr "لا يمكن لصفحتك تحميل شيء من مكان آخر. أعطِ كل خادم آخر مسارًا هنا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Add address"
+msgstr "إضافة عنوان"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On the computer"
+msgstr "على الحاسوب"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On the phone"
+msgstr "على الهاتف"
+
+#: apps/desktop/src/ui/room_apps
+msgid "In the browser"
+msgstr "في المتصفح"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For whom"
+msgstr "لمن"
+
+#: apps/desktop/src/ui/room_apps
+msgid "How the phone is held"
+msgstr "كيف يُمسك الهاتف"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address while testing"
+msgstr "العنوان أثناء التجربة"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Used instead of your page for you and your testers. This computer works too."
+msgstr "يُستخدم بدل صفحتك لك وللمختبرين. يصلح هذا الحاسوب أيضًا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Testers ({0} of {1})"
+msgstr "المختبرون ({0} من {1})"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Testers have to be your friends on Zrzur."
+msgstr "يجب أن يكون المختبرون من أصدقائك على زرزور."
+
+#: apps/desktop/src/ui/room_apps
+msgid "From 16"
+msgstr "من عمر 16"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Adults, in age-restricted rooms"
+msgstr "البالغون، في الغرف المقيّدة بالعمر"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Either way"
+msgstr "في الاتجاهين"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Upright"
+msgstr "عموديًا"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Sideways"
+msgstr "أفقيًا"
+
+#: apps/desktop/src/ui/room_apps
+msgid "People read this before they open it."
+msgstr "يقرأ الناس هذا قبل أن يفتحوه."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where is your page?"
+msgstr "أين صفحتك؟"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Zrzur stands between, so your server never sees anyone's IP address."
+msgstr "زرزور يقف في الوسط، فلا يرى خادمك عنوان IP لأحد."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where does it run?"
+msgstr "أين يعمل؟"
+
+#: apps/desktop/src/ui/room_apps
+msgid "In voice rooms of servers that allow it."
+msgstr "في الغرف الصوتية للسيرفرات التي تسمح به."
+
+#: apps/desktop/src/ui/room_apps
+msgid "What does it ask for?"
+msgstr "ماذا يطلب؟"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone decides for themselves; at first all of it is off."
+msgstr "كل شخص يقرر بنفسه، وكلها متوقفة في البداية."
+
+#: apps/desktop/src/ui/room_apps
+msgid "What does it look like?"
+msgstr "كيف يبدو؟"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A wide picture, at least 1280 × 720. People see it like this."
+msgstr "صورة عريضة، 1280 × 720 على الأقل. يراها الناس هكذا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Who tries it first?"
+msgstr "من يجرّبه أولًا؟"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Only you and your testers can open it until it is published."
+msgstr "لا يفتحه إلا أنت والمختبرون حتى يُنشر."
+
+#: apps/desktop/src/ui/room_apps
+msgid "After this change it goes back to your testers and needs a new review."
+msgstr "بعد هذا التغيير يعود إلى المختبرين ويحتاج إلى مراجعة جديدة."
+
+#: apps/desktop/src/ui/room_apps
+msgid "When you are speaking"
+msgstr "متى تتكلم"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The names of this room and server"
+msgstr "اسم هذه الغرفة والسيرفر"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show on your profile that you are playing"
+msgstr "إظهار أنك تلعب في ملفك الشخصي"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Up to {0} people"
+msgstr "حتى {0} أشخاص"
+
+#: apps/desktop/src/ui/room_apps
+msgid "by {0}"
+msgstr "من {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities are off here"
+msgstr "الأنشطة متوقفة هنا"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity is for older people."
+msgstr "هذا النشاط لأعمار أكبر."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened here any more."
+msgstr "لم يعد فتح هذا النشاط ممكنًا هنا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Search activities"
+msgstr "ابحث في الأنشطة"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} playing now"
+msgstr "يلعب الآن: {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Find activities"
+msgstr "البحث عن أنشطة"
+
+#: apps/desktop/src/ui/room_apps
+msgid "No activities on this server yet"
+msgstr "لا أنشطة على هذا السيرفر بعد"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Name of the record"
+msgstr "اسم السجل"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address of the file"
+msgstr "عنوان الملف"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it says"
+msgstr "ما يُكتب فيه"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Is this address yours?"
+msgstr "هل هذا العنوان لك؟"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Put this line at {0}. It can stay there."
+msgstr "ضع هذا السطر في {0}. يمكنه البقاء هناك."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This developer name can't be used."
+msgstr "لا يمكن استخدام اسم المطوّر هذا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The line about it can't be used as it is."
+msgstr "لا يمكن استخدام السطر الذي يصفه كما هو."
+
+#: apps/desktop/src/ui/room_apps
+msgid "A path is used twice or can't be used."
+msgstr "هناك مسار مستخدم مرتين أو لا يصلح."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Enter the address of your page."
+msgstr "أدخل عنوان صفحتك."
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} addresses."
+msgstr "{0} عناوين كحد أقصى."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose at least one place, and 1 to 99 people."
+msgstr "اختر مكانًا واحدًا على الأقل، ومن 1 إلى 99 شخصًا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Say in one line why your activity asks for this."
+msgstr "اكتب في سطر واحد لماذا يطلب نشاطك هذا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} testers."
+msgstr "{0} مختبرين كحد أقصى."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove first that the addresses are yours."
+msgstr "أثبت أولًا أن العناوين لك."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The proof was not found there yet. A new DNS record can take a while."
+msgstr "لم يُعثر على الإثبات هناك بعد. قد يستغرق سجل DNS الجديد بعض الوقت."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Use an https address of a folder, for example https://draw.example.com."
+msgstr "استخدم عنوان https لمجلد، مثل https://draw.example.com."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Enter who makes it."
+msgstr "أدخل اسم من يصنعه."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This text is too long."
+msgstr "هذا النص طويل جدًا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Use an https address, or http://localhost with its port."
+msgstr "استخدم عنوان https، أو http://localhost مع المنفذ."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It sees your name and picture"
+msgstr "يرى اسمك وصورتك"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It also asks for"
+msgstr "ويطلب أيضًا"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It runs on the developer's server and is not part of Zrzur. What you do in it is not end-to-end encrypted."
+msgstr "يعمل على خادم المطوّر وليس جزءًا من زرزور. ما تفعله فيه ليس مشفّرًا من طرف إلى طرف."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Join a voice room first, on a server that has activities switched on."
+msgstr "انضم أولًا إلى غرفة صوتية في سيرفر الأنشطةُ مفعّلة فيه."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your bot can open a page inside voice rooms"
+msgstr "يمكن لبوتك فتح صفحة داخل الغرف الصوتية"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A game or a tool that people use together. You need a web page of your own."
+msgstr "لعبة أو أداة يستخدمها الناس معًا. تحتاج إلى صفحة ويب خاصة بك."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Set up an activity"
+msgstr "إعداد نشاط"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team paused it. You can change it; only they can start it again."
+msgstr "أوقفه فريق زرزور مؤقتًا. يمكنك تعديله، لكنهم وحدهم من يعيد تشغيله."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove that the addresses are yours, then your testers can open it."
+msgstr "أثبت أن العناوين لك، وبعدها يستطيع المختبرون فتحه."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nobody can open it yet."
+msgstr "لا يمكن لأحد فتحه بعد."
+
+#: apps/desktop/src/ui/room_apps
+msgid "You and your testers can open it."
+msgstr "يمكنك أنت والمختبرون فتحه."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at it. You and your testers can still open it."
+msgstr "فريق زرزور يراجعه. لا يزال بإمكانك أنت والمختبرين فتحه."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone can open it where a server allows it."
+msgstr "يمكن للجميع فتحه حيث يسمح السيرفر بذلك."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nobody can open it until you go on."
+msgstr "لا يمكن لأحد فتحه حتى تستأنفه."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Let testers in"
+msgstr "السماح للمختبرين"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Go on"
+msgstr "استئناف"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open in my room"
+msgstr "فتح في غرفتي"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your activity"
+msgstr "نشاطك"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nothing"
+msgstr "لا شيء"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your own picture"
+msgstr "صورتك الخاصة"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The drawn picture of your bot"
+msgstr "الصورة المرسومة لبوتك"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Addresses to prove"
+msgstr "عناوين يجب إثباتها"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove"
+msgstr "إثبات"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The addresses are proved to be yours"
+msgstr "ثبت أن العناوين لك"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page with your terms"
+msgstr "صفحة بشروطك"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page about privacy"
+msgstr "صفحة عن الخصوصية"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A cover"
+msgstr "غلاف"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A person of the Zrzur team looks at it before everyone can open it."
+msgstr "يراجعه شخص من فريق زرزور قبل أن يتمكن الجميع من فتحه."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Send to review"
+msgstr "إرسال للمراجعة"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Delete activity"
+msgstr "حذف النشاط"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The bot stays. Rooms where it is open close it at once."
+msgstr "يبقى البوت. يُغلق النشاط فورًا في الغرف المفتوح فيها."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Delete the activity of {0}?"
+msgstr "حذف نشاط {0}؟"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Its addresses, testers and what people allowed it are gone. This can't be undone."
+msgstr "تُحذف عناوينه ومختبروه وما سمح به الناس له. لا يمكن التراجع عن ذلك."
+
+#: apps/desktop/src/ui/room_apps
+msgid "In testing"
+msgstr "قيد التجربة"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What is your activity?"
+msgstr "ما هو نشاطك؟"

@@ -18,6 +18,8 @@ pub use zrzur_ui_kit::emoji_data; // (K38 split) in the kit crate
 pub mod embeds;
 // sites' own players playing in the message (WebView2 on Windows)
 pub mod web_player;
+/// (0067) activities of bots: the box, the start card, the developer's tab
+pub mod room_apps;
 pub mod emoji_picker;
 pub mod flag_emoji;
 // (lane parity) favourites, most used, skin tone

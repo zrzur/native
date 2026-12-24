@@ -1,0 +1,486 @@
+//! The tab "Activity" of a bot in the developer panel: where its activity
+//! stands, the parts of it (each opens the card at its step), the proofs that
+//! are missing, the review, and the way out.
+
+use std::rc::Rc;
+
+use gpui::prelude::FluentBuilder as _;
+use gpui::{AnyElement, App, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px};
+use gpui_component::v_flex;
+use gpui_kit_assets::IconName as L;
+use serde_json::Value;
+use zrzur_core::models::Channel;
+use zrzur_core::room_app::{self, RoomAppCard, RoomAppOwned, RoomAppState};
+use zrzur_i18n::{t, t_args};
+
+use super::editor::{self, Bot, age_word, step_word};
+use super::proof::{self, OnOwned};
+use super::rules::{Draft, Need, STEPS, Step, needs};
+use super::{SIGN, call, cover, dot, made_by, people, permission_name, start, state_color, state_word};
+use crate::state::AppState;
+use crate::theme::Palette;
+use crate::ui::colors;
+use crate::ui::dir_text::{name_one, says};
+use crate::ui::home_kit::js;
+use crate::ui::kit::hrow;
+use crate::ui::modals::frame::{self, Action, Frame};
+use crate::ui::settings::parts::{self, Variant, row, section};
+
+pub struct ActivityTab {
+    state: Entity<AppState>,
+    bot: Bot,
+    /// `None`: on its way
+    owned: Option<Option<RoomAppOwned>>,
+    asked: bool,
+    busy: bool,
+    error: Option<String>,
+}
+
+fn bot_of(id: &str, bot: &Value, user: &Value) -> Bot {
+    let link = |key: &str| js(bot, key).unwrap_or_default().to_owned();
+    Bot {
+        id: id.to_owned(),
+        name: js(user, "display_name").or_else(|| js(user, "username")).unwrap_or("?").to_owned(),
+        terms: link("terms_of_service_url"),
+        privacy: link("privacy_policy_url"),
+    }
+}
+
+impl ActivityTab {
+    pub fn new(state: Entity<AppState>, id: &str, bot: &Value, user: &Value, cx: &mut Context<Self>) -> Self {
+        // debug: `room-app-tab <what>`
+        #[cfg(debug_assertions)]
+        cx.subscribe(&state, |this: &mut Self, _, ev: &crate::state::StateEvent, cx| {
+            if let crate::state::StateEvent::Dev(cmd) = ev
+                && cmd.name == "room-app-tab"
+            {
+                this.dev(cmd.arg.trim(), cx);
+            }
+        })
+        .detach();
+        let _ = &cx;
+        Self { bot: bot_of(id, bot, user), state, owned: None, asked: false, busy: false, error: None }
+    }
+
+    /// The bot was read again: its name and links may be others
+    pub fn refresh(&mut self, bot: &Value, user: &Value, cx: &mut Context<Self>) {
+        self.bot = bot_of(&self.bot.id, bot, user);
+        self.asked = false;
+        cx.notify();
+    }
+
+    /// `new`, `edit <step>`, `prove`, `try`, `delete`, `reload`
+    #[cfg(debug_assertions)]
+    fn dev(&mut self, arg: &str, cx: &mut Context<Self>) {
+        let (what, rest) = arg.split_once(' ').unwrap_or((arg, ""));
+        let step = rest.parse::<usize>().ok().and_then(|i| STEPS.get(i)).copied().unwrap_or(Step::About);
+        let what = what.to_owned();
+        let me = cx.entity();
+        let Some(main) = crate::redraw::main_handle(cx) else { return };
+        cx.defer(move |cx| {
+            let _ = main.update(cx, |_, window, cx| {
+                me.update(cx, |this, cx| match what.as_str() {
+                    "edit" => this.edit(step, window, cx),
+                    "prove" => {
+                        if let Some(h) = this.owned.clone().flatten().and_then(|o| o.unproved_hosts.first().cloned()) {
+                            this.prove(&h, window, cx)
+                        }
+                    }
+                    "try" => this.try_it(window, cx),
+                    "delete" => this.ask_delete(window, cx),
+                    _ => {
+                        this.asked = false;
+                        cx.notify();
+                    }
+                })
+            });
+        });
+    }
+
+    fn load(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.asked = true;
+        self.error = None;
+        #[cfg(debug_assertions)]
+        if let Some(o) = super::dev::owned() {
+            self.owned = Some(o);
+            return;
+        }
+        let bot = self.bot.id.clone();
+        call(
+            &self.state.clone(),
+            window,
+            cx,
+            move |api| async move { api.bot_room_app(&bot).await },
+            |this: &mut Self, r, _, cx| {
+                match r {
+                    Ok(o) => this.owned = Some(o),
+                    Err((e, _)) => this.error = Some(e),
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    fn on_owned(&self, cx: &mut Context<Self>) -> OnOwned {
+        let me = cx.entity().downgrade();
+        Rc::new(move |o, cx: &mut App| {
+            let _ = me.update(cx, |this, cx| {
+                this.owned = Some(Some(o));
+                this.error = None;
+                cx.notify();
+            });
+        })
+    }
+
+    fn edit(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
+        let saved = self.on_owned(cx);
+        editor::open(&self.state.clone(), self.bot.clone(), self.owned.clone().flatten(), step, saved, window, cx);
+    }
+
+    fn prove(&mut self, host: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(o) = self.owned.clone().flatten() else { return };
+        let done = self.on_owned(cx);
+        proof::open(&self.state.clone(), &self.bot.id, host, &o.proof, done, window, cx);
+    }
+
+    /// Sends one change; the answer is the activity as it is now
+    fn change<Fut>(&mut self, window: &Window, cx: &mut Context<Self>, go: impl FnOnce(zrzur_core::Api, String) -> Fut)
+    where
+        Fut: std::future::Future<Output = Result<RoomAppOwned, zrzur_core::ApiError>> + Send + 'static,
+    {
+        if std::mem::replace(&mut self.busy, true) {
+            return;
+        }
+        self.error = None;
+        cx.notify();
+        let bot = self.bot.id.clone();
+        call(&self.state.clone(), window, cx, move |api| go(api, bot), |this: &mut Self, r, _, cx| {
+            this.busy = false;
+            match r {
+                Ok(o) => this.owned = Some(Some(o)),
+                Err((e, _)) => this.error = Some(e),
+            }
+            cx.notify();
+        });
+    }
+
+    fn let_testers_in(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(o) = self.owned.clone().flatten() else { return };
+        let mut data = Draft::of(Some(&o.app), "").sent();
+        data.state = Some(RoomAppState::Testing);
+        self.change(window, cx, |api, bot| async move { api.save_bot_room_app(&bot, &data).await });
+    }
+
+    /// Opens the start card in the voice room the owner is in
+    fn try_it(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(o) = self.owned.clone().flatten() else { return };
+        let room = crate::voice::current_channel(cx).filter(|r| {
+            let s = self.state.read(cx);
+            matches!(s.store.channels.get(r), Some(Channel::TextChannel { server, .. }) if room_app::of_server(server).enabled)
+        });
+        #[cfg(debug_assertions)]
+        let room = room.or_else(|| super::dev::on().then(String::new));
+        let Some(room) = room else {
+            self.error = Some(t("Join a voice room first, on a server that has activities switched on.").into_owned());
+            return cx.notify();
+        };
+        let a = o.app;
+        let card = RoomAppCard {
+            app_id: self.bot.id.clone(),
+            name: self.bot.name.clone(),
+            developer: a.developer,
+            description: a.description,
+            cover: a.cover,
+            max_people: a.max_people,
+            platforms: a.platforms,
+            orientation: a.orientation,
+            age: a.age,
+            permissions: a.permissions,
+            terms_of_service_url: self.bot.terms.clone(),
+            privacy_policy_url: self.bot.privacy.clone(),
+            test: a.state != RoomAppState::Published,
+            installed: true,
+        };
+        start::open_card(&self.state.clone(), &room, card, None, &[], None, window, cx);
+    }
+
+    fn ask_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let me = cx.entity().downgrade();
+        let ask = gpui::AppContext::new(cx, |_| AskDelete { tab: me, state: self.state.clone(), bot: self.bot.clone(), busy: false, error: None });
+        frame::open(window, cx, frame::CARD, false, ask);
+    }
+
+    // ---------------------------------------------------------- what is drawn
+
+    fn nothing_yet(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        v_flex()
+            .w_full()
+            .py(px(40.))
+            .gap(px(12.))
+            .items_center()
+            .child(crate::ui::kit::icon(SIGN, 40., p.fg_muted))
+            .child(
+                v_flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(div().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(crate::ui::dir_text::says_line(t("Your bot can open a page inside voice rooms"))))
+                    .child(div().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says_line(t("A game or a tool that people use together. You need a web page of your own.")))),
+            )
+            .child(parts::button(p, "room-app-new", t("Set up an activity").into_owned(), Variant::Filled).on_click(cx.listener(|this, _, window, cx| this.edit(Step::About, window, cx))))
+            .into_any_element()
+    }
+
+    fn head(&self, p: &Palette, o: &RoomAppOwned, cx: &mut Context<Self>) -> AnyElement {
+        let a = &o.app;
+        let what = match a.state {
+            _ if a.stopped => t("The Zrzur team paused it. You can change it; only they can start it again."),
+            RoomAppState::Draft if !o.unproved_hosts.is_empty() => t("Prove that the addresses are yours, then your testers can open it."),
+            RoomAppState::Draft => t("Nobody can open it yet."),
+            RoomAppState::Testing => t("You and your testers can open it."),
+            RoomAppState::Review => t("The Zrzur team looks at it. You and your testers can still open it."),
+            RoomAppState::Published => t("Everyone can open it where a server allows it."),
+            RoomAppState::Paused => t("Nobody can open it until you go on."),
+        };
+        let mut buttons = hrow().flex_none().gap(px(8.));
+        let ready = o.unproved_hosts.is_empty();
+        match a.state {
+            RoomAppState::Draft if ready => {
+                buttons = buttons.child(
+                    parts::button(p, "room-app-testing", t("Let testers in").into_owned(), Variant::Filled).on_click(cx.listener(|this, _, window, cx| this.let_testers_in(window, cx))),
+                );
+            }
+            RoomAppState::Draft => {}
+            RoomAppState::Paused => {
+                if !a.stopped {
+                    buttons = buttons.child(
+                        parts::button(p, "room-app-go-on", t("Go on").into_owned(), Variant::Filled)
+                            .on_click(cx.listener(|this, _, window, cx| this.change(window, cx, |api, bot| async move { api.pause_bot_room_app(&bot, false).await }))),
+                    );
+                }
+            }
+            _ => {
+                buttons = buttons
+                    .child(
+                        parts::button(p, "room-app-pause", t("Pause").into_owned(), Variant::Tonal)
+                            .on_click(cx.listener(|this, _, window, cx| this.change(window, cx, |api, bot| async move { api.pause_bot_room_app(&bot, true).await }))),
+                    )
+                    .child(parts::button(p, "room-app-try", t("Open in my room").into_owned(), Variant::Filled).on_click(cx.listener(|this, _, window, cx| this.try_it(window, cx))));
+            }
+        }
+        let narrow = crate::ui::screens::phone();
+        parts::panel(p)
+            .p(px(16.))
+            .child(
+                hrow()
+                    .w_full()
+                    .gap(px(16.))
+                    .items_center()
+                    .when(narrow, |d| d.flex_wrap())
+                    .child(cover(self.state.read(cx), a.cover.as_ref(), &self.bot.id, 144., 81.))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(4.))
+                            .child(
+                                hrow()
+                                    .w_full()
+                                    .gap(px(12.))
+                                    .items_center()
+                                    .child(div().min_w_0().truncate().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(name_one(self.bot.name.clone())))
+                                    .child(dot(p, state_color(p, a.state), state_word(a.state))),
+                            )
+                            .child(div().w_full().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary).child(says(what))),
+                    )
+                    .child(buttons.when(self.busy, |d| d.opacity(0.5))),
+            )
+            .into_any_element()
+    }
+
+    /// The parts of it, as the card has its steps
+    fn parts(&self, p: &Palette, o: &RoomAppOwned, cx: &mut Context<Self>) -> AnyElement {
+        let a = &o.app;
+        // the servers behind it, the page's first
+        let mut hosts: Vec<&str> = vec![];
+        for m in a.mappings.iter().filter(|m| m.prefix == "/").chain(a.mappings.iter().filter(|m| m.prefix != "/")) {
+            let host = m.target.split("://").last().unwrap_or_default().split('/').next().unwrap_or_default();
+            if !hosts.contains(&host) {
+                hosts.push(host);
+            }
+        }
+        let mut sec = section(t("Your activity").into_owned());
+        for step in STEPS {
+            let (icon, line) = match step {
+                Step::About => (L::Info, if a.description.is_empty() { made_by(&a.developer) } else { a.description.clone() }),
+                Step::Address => (L::Link, hosts.join(" · ")),
+                Step::Places => (L::Monitor, format!("{} · {}", people(a.max_people), age_word(a.age))),
+                Step::Asks => (
+                    L::ShieldCheck,
+                    if a.permissions.is_empty() { t("Nothing").into_owned() } else { a.permissions.iter().map(|x| permission_name(x.id)).collect::<Vec<_>>().join(" · ") },
+                ),
+                Step::Looks => (L::Image, if a.cover.is_some() { t("Your own picture").into_owned() } else { t("The drawn picture of your bot").into_owned() }),
+                Step::Try if a.testers.is_empty() => (L::Users, t("Only you").into_owned()),
+                Step::Try => (
+                    L::Users,
+                    t_args("Testers ({0} of {1})", &[("0", (a.testers.len() as i64).into()), ("1", (super::rules::MAX_TESTERS as i64).into())]),
+                ),
+            };
+            let me = cx.entity().downgrade();
+            sec = sec.row(row(SharedString::from(format!("room-app-part-{step:?}")), step_word(step)).icon(icon).description(line).navigational().on_click(move |window, cx| {
+                let _ = me.update(cx, |this, cx| this.edit(step, window, cx));
+            }));
+        }
+        sec.render(p)
+    }
+
+    fn proofs(&self, p: &Palette, o: &RoomAppOwned, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if o.unproved_hosts.is_empty() {
+            return None;
+        }
+        let mut sec = section(t("Addresses to prove").into_owned());
+        for (i, host) in o.unproved_hosts.iter().enumerate() {
+            let h = host.clone();
+            sec = sec.row(
+                row(("room-app-host", i), host.clone())
+                    .icon(L::Globe)
+                    .control(parts::row_button(p, ("room-app-prove", i), t("Prove").into_owned(), Variant::Tonal).on_click(cx.listener(move |this, _, window, cx| this.prove(&h, window, cx)))),
+            );
+        }
+        Some(sec.render(p))
+    }
+
+    /// Before everybody can open it: what is there, what is missing
+    fn review(&self, p: &Palette, o: &RoomAppOwned, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !matches!(o.app.state, RoomAppState::Draft | RoomAppState::Testing) || o.app.stopped {
+            return None;
+        }
+        let list = needs(&o.app, &o.unproved_hosts, &self.bot.terms, &self.bot.privacy);
+        let ready = o.app.state == RoomAppState::Testing && list.iter().all(|n| n.1);
+        let mut lines = v_flex().w_full().gap(px(8.));
+        for (need, there) in list {
+            let word = match need {
+                Need::Proof => t("The addresses are proved to be yours"),
+                Need::Terms => t("A page with your terms"),
+                Need::Privacy => t("A page about privacy"),
+                Need::Cover => t("A cover"),
+                Need::Description => t("One line about it"),
+            };
+            lines = lines.child(dot(p, if there { crate::ui::home_kit::tok::success() } else { p.warning }, word.into_owned()));
+        }
+        Some(
+            section(t("Publish").into_owned())
+                .description(t("A person of the Zrzur team looks at it before everyone can open it.").into_owned())
+                .child(
+                    parts::panel(p).p(px(16.)).child(
+                        hrow().w_full().gap(px(16.)).items_end().child(lines.flex_1().min_w_0()).child(
+                            parts::button(p, "room-app-submit", t("Send to review").into_owned(), Variant::Filled)
+                                .flex_none()
+                                .when(!ready || self.busy, |d| d.opacity(0.5))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    if ready {
+                                        this.change(window, cx, |api, bot| async move { api.submit_bot_room_app(&bot).await });
+                                    }
+                                })),
+                        ),
+                    ),
+                )
+                .render(p),
+        )
+    }
+}
+
+impl Render for ActivityTab {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.asked {
+            self.load(window, cx);
+        }
+        let p = colors(cx);
+        let error = self.error.clone().map(|e| div().w_full().text_size(px(14.)).line_height(px(20.)).text_color(p.error).child(says(e)));
+        let body = match self.owned.clone() {
+            None if self.error.is_some() => {
+                hrow().child(parts::button(&p, "room-app-again", t("Try again").into_owned(), Variant::Tonal).on_click(cx.listener(|this, _, _, cx| {
+                    this.asked = false;
+                    cx.notify();
+                })))
+                .into_any_element()
+            }
+            None => div().w_full().py(px(24.)).flex().justify_center().child(frame::spinner(p.fg_secondary, "room-app-wait")).into_any_element(),
+            Some(None) => self.nothing_yet(&p, cx),
+            Some(Some(o)) => {
+                let danger = (!o.app.stopped).then(|| {
+                    section(t("Danger zone").into_owned())
+                        .row(
+                            row("room-app-delete", t("Delete activity").into_owned())
+                                .icon(L::Trash)
+                                .danger(true)
+                                .description(crate::ui::home_kit::says(t("The bot stays. Rooms where it is open close it at once.")))
+                                .control(parts::row_button(&p, "room-app-delete-btn", t("Delete").into_owned(), Variant::Danger).on_click(cx.listener(|this, _, window, cx| this.ask_delete(window, cx)))),
+                        )
+                        .render(&p)
+                });
+                v_flex()
+                    .w_full()
+                    .gap(px(24.))
+                    .child(self.head(&p, &o, cx))
+                    .children(self.proofs(&p, &o, cx))
+                    .child(self.parts(&p, &o, cx))
+                    .children(self.review(&p, &o, cx))
+                    .children(danger)
+                    .into_any_element()
+            }
+        };
+        v_flex().w_full().gap(px(16.)).children(error).child(body)
+    }
+}
+
+/// "Delete the activity?"
+struct AskDelete {
+    tab: gpui::WeakEntity<ActivityTab>,
+    state: Entity<AppState>,
+    bot: Bot,
+    busy: bool,
+    error: Option<String>,
+}
+
+impl Render for AskDelete {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let me = cx.entity().downgrade();
+        Frame::new("room-app-delete-ask")
+            .title(t_args("Delete the activity of {0}?", &[("0", self.bot.name.clone().into())]))
+            .description(t("Its addresses, testers and what people allowed it are gone. This can't be undone.").into_owned())
+            .danger()
+            .show_close(false)
+            .actions_at_end()
+            .error(self.error.clone())
+            .action(Action::cancel())
+            .action(Action::new(t("Delete").into_owned()).loading(self.busy).on_click(move |window, cx| {
+                let _ = me.update(cx, |this, cx| {
+                    if std::mem::replace(&mut this.busy, true) {
+                        return;
+                    }
+                    cx.notify();
+                    let bot = this.bot.id.clone();
+                    call(
+                        &this.state.clone(),
+                        window,
+                        cx,
+                        move |api| async move { api.delete_bot_room_app(&bot).await },
+                        |this: &mut Self, r, window, cx| {
+                            this.busy = false;
+                            match r {
+                                Ok(()) => {
+                                    let _ = this.tab.update(cx, |t, cx| {
+                                        t.owned = Some(None);
+                                        cx.notify();
+                                    });
+                                    frame::close(window, cx);
+                                }
+                                Err((e, _)) => this.error = Some(e),
+                            }
+                            cx.notify();
+                        },
+                    );
+                });
+            }))
+    }
+}

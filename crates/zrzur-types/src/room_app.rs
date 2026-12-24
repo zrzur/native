@@ -1,0 +1,365 @@
+//! Activities of bots (proposal 0067): a web page of a developer that people
+//! open together in a voice room. Not in the pinned models yet; the names are
+//! the backend's (`models/src/v0/room_apps.rs`).
+
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
+use serde_json::Value;
+
+/// A list from a newer server: what this app does not know is left out
+fn known<'de, T: DeserializeOwned, D: Deserializer<'de>>(d: D) -> Result<Vec<T>, D::Error> {
+    Ok(Vec::<Value>::deserialize(d)?.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
+}
+
+/// Where the activity of a bot stands
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomAppState {
+    #[default]
+    Draft,
+    /// The owner and the testers can open it
+    Testing,
+    /// Sent in; the owner and the testers can still open it
+    Review,
+    Published,
+    Paused,
+}
+
+/// What an activity may ask a person for
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RoomAppPermission {
+    #[serde(rename = "voice.read")]
+    VoiceRead,
+    #[serde(rename = "place.read")]
+    PlaceRead,
+    #[serde(rename = "presence.write")]
+    PresenceWrite,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomAppPlatform {
+    Desktop,
+    Phone,
+    Web,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomAppPlace {
+    Voice,
+    Chat,
+    Private,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomAppOrientation {
+    #[default]
+    Any,
+    Portrait,
+    Landscape,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RoomAppAge {
+    #[default]
+    #[serde(rename = "all")]
+    All,
+    #[serde(rename = "16")]
+    Sixteen,
+    #[serde(rename = "18")]
+    Adult,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomAppProof {
+    /// A TXT record at `_zrzur-verification.<host>`
+    Dns,
+    /// A line in `https://<host>/.well-known/zrzur-verification.txt`
+    Website,
+}
+
+/// Where requests to a path of the activity go
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct RoomAppMapping {
+    pub prefix: String,
+    pub target: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RoomAppPermissionAsk {
+    pub id: RoomAppPermission,
+    /// The developer's one line about it
+    #[serde(default)]
+    pub reason: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct RoomAppVerifiedHost {
+    pub host: String,
+    pub method: RoomAppProof,
+    #[serde(default)]
+    pub at: i64,
+}
+
+/// The activity as its owner sees it
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct RoomApp {
+    pub state: RoomAppState,
+    pub developer: String,
+    pub description: String,
+    /// a file object
+    pub cover: Option<Value>,
+    pub max_people: i32,
+    pub mappings: Vec<RoomAppMapping>,
+    pub test_target: Option<String>,
+    pub testers: Vec<String>,
+    #[serde(deserialize_with = "known")]
+    pub platforms: Vec<RoomAppPlatform>,
+    #[serde(deserialize_with = "known")]
+    pub places: Vec<RoomAppPlace>,
+    pub orientation: RoomAppOrientation,
+    #[serde(deserialize_with = "known")]
+    pub permissions: Vec<RoomAppPermissionAsk>,
+    pub age: RoomAppAge,
+    pub verified_hosts: Vec<RoomAppVerifiedHost>,
+    pub paused_from: Option<RoomAppState>,
+    /// Paused by the platform: its owner cannot start it again
+    pub stopped: bool,
+    pub revision: i64,
+}
+
+/// `GET`/`PUT /bots/:bot/room_app`
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct RoomAppOwned {
+    pub app: RoomApp,
+    #[serde(default)]
+    pub unproved_hosts: Vec<String>,
+    /// The line that proves a host
+    #[serde(default)]
+    pub proof: String,
+}
+
+/// The whole activity, as it is sent
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct DataRoomApp {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<RoomAppState>,
+    pub developer: String,
+    pub description: String,
+    pub cover: Option<String>,
+    pub max_people: i32,
+    pub mappings: Vec<RoomAppMapping>,
+    pub test_target: Option<String>,
+    pub testers: Vec<String>,
+    pub platforms: Vec<RoomAppPlatform>,
+    pub places: Vec<RoomAppPlace>,
+    pub orientation: RoomAppOrientation,
+    pub permissions: Vec<RoomAppPermissionAsk>,
+    pub age: RoomAppAge,
+}
+
+/// An activity as people see it before they open it
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct RoomAppCard {
+    /// The bot's id
+    pub app_id: String,
+    pub name: String,
+    #[serde(default)]
+    pub developer: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub cover: Option<Value>,
+    #[serde(default)]
+    pub max_people: i32,
+    #[serde(default, deserialize_with = "known")]
+    pub platforms: Vec<RoomAppPlatform>,
+    #[serde(default)]
+    pub orientation: RoomAppOrientation,
+    #[serde(default)]
+    pub age: RoomAppAge,
+    #[serde(default, deserialize_with = "known")]
+    pub permissions: Vec<RoomAppPermissionAsk>,
+    #[serde(default)]
+    pub terms_of_service_url: String,
+    #[serde(default)]
+    pub privacy_policy_url: String,
+    /// Tried by its owner and testers: not reviewed yet
+    #[serde(default)]
+    pub test: bool,
+    /// Its bot is on this server
+    #[serde(default)]
+    pub installed: bool,
+}
+
+/// `GET /channels/:room/room_apps`
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct RoomAppList {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default, deserialize_with = "known")]
+    pub apps: Vec<RoomAppCard>,
+    /// What is open there now (a `RoomActivity`)
+    #[serde(default)]
+    pub activity: Option<Value>,
+}
+
+/// `POST /channels/:room/room_apps/:app`
+#[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct DataStartRoomApp {
+    /// What the person allowed on the card, maybe nothing. Left out: use
+    /// what was allowed before, or ask
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub consents: Option<Vec<RoomAppPermission>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub join: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub platform: Option<RoomAppPlatform>,
+}
+
+/// The answer to a person who wants to open an activity
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum RoomAppStarted {
+    /// Show the card first, then send `consents`. Nothing was started
+    ConsentNeeded {
+        app: Box<RoomAppCard>,
+        #[serde(default, deserialize_with = "known")]
+        allowed: Vec<RoomAppPermission>,
+    },
+    /// The person is in it now
+    Opened(RoomAppOpened),
+}
+
+#[derive(Deserialize, Clone, PartialEq)]
+pub struct RoomAppOpened {
+    /// The room's activity (`RoomActivity`, `kind: app`)
+    pub session: Value,
+    /// The address to open, once and only for half a minute
+    pub open: String,
+    /// For the page, to show to its own server
+    pub launch_token: String,
+    /// The person's number in this activity
+    pub person: String,
+    #[serde(default, deserialize_with = "known")]
+    pub allowed: Vec<RoomAppPermission>,
+}
+
+/// The address and the token let somebody in: never in a log
+impl std::fmt::Debug for RoomAppOpened {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RoomAppOpened").field("allowed", &self.allowed).finish_non_exhaustive()
+    }
+}
+
+/// `Server.room_apps`, and the answer of `PATCH /servers/:id/room_apps`
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct ServerRoomApps {
+    pub enabled: bool,
+    /// Those that may not be opened here
+    pub blocked: Vec<String>,
+}
+
+/// Servers that have (or had) activities of bots switched on
+static SERVERS: LazyLock<Mutex<HashMap<String, ServerRoomApps>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+pub fn set_server(server: &str, to: ServerRoomApps) {
+    if let Ok(mut s) = SERVERS.lock() {
+        if to == ServerRoomApps::default() {
+            s.remove(server);
+        } else {
+            s.insert(server.to_owned(), to);
+        }
+    }
+}
+
+/// The server's switch and its blocked activities (off when it never said)
+pub fn of_server(server: &str) -> ServerRoomApps {
+    SERVERS.lock().ok().and_then(|s| s.get(server).cloned()).unwrap_or_default()
+}
+
+/// Looks through any JSON (an events frame, a REST answer) for the field
+pub fn note_value(v: &Value) {
+    match v {
+        Value::Object(o) => {
+            let text = |k: &str| o.get(k).and_then(Value::as_str);
+            let read = |v: &Value| serde_json::from_value::<ServerRoomApps>(v.clone()).unwrap_or_default();
+            // a whole server: without the field it is off
+            if let (Some(id), Some(_), Some(true)) = (text("_id"), text("owner"), o.get("channels").map(Value::is_array)) {
+                return set_server(id, o.get("room_apps").map(read).unwrap_or_default());
+            }
+            if let (Some("ServerUpdate"), Some(id)) = (text("type"), text("id")) {
+                if let Some(apps) = o.get("data").and_then(|d| d.get("room_apps")) {
+                    set_server(id, read(apps));
+                }
+                return;
+            }
+            o.values().filter(|v| v.is_object() || v.is_array()).for_each(note_value);
+        }
+        Value::Array(a) => a.iter().filter(|v| v.is_object() || v.is_array()).for_each(note_value),
+        _ => {}
+    }
+}
+
+/// The frames that can carry the field
+pub fn frame_matters(kind: &str) -> bool {
+    matches!(kind, "Ready" | "ServerCreate" | "ServerUpdate")
+}
+
+/// A REST answer's bytes: looked through only when they hold the field
+pub fn note_bytes(bytes: &[u8]) {
+    const FIELD: &[u8] = b"\"room_apps\"";
+    if bytes.windows(FIELD.len()).any(|w| w == FIELD)
+        && let Ok(v) = serde_json::from_slice::<Value>(bytes)
+    {
+        note_value(&v);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_servers_switch() {
+        let server = |apps: Value| json!({"type": "Ready", "servers": [{"_id": "R1", "owner": "u", "channels": [], "room_apps": apps}]});
+        note_value(&server(json!({"enabled": true, "blocked": ["B"]})));
+        assert!(of_server("R1").enabled && of_server("R1").blocked == ["B"] && !of_server("R2").enabled);
+        note_value(&json!({"type": "ServerUpdate", "id": "R1", "data": {"name": "x"}}));
+        assert!(of_server("R1").enabled);
+        note_value(&json!({"type": "ServerUpdate", "id": "R1", "data": {"room_apps": {"enabled": false}}}));
+        assert!(!of_server("R1").enabled);
+        note_bytes(br#"{"features":{"room_apps":true}}"#);
+    }
+
+    #[test]
+    fn a_newer_server_is_understood() {
+        let l: RoomAppList = serde_json::from_value(json!({"enabled": true, "apps": [
+            {"app_id": "A", "name": "Draw", "permissions": [{"id": "voice.read", "reason": "r"}, {"id": "camera.read", "reason": "x"}], "platforms": ["desktop", "tv"]}
+        ]}))
+        .unwrap();
+        assert_eq!(l.apps[0].permissions.len(), 1);
+        assert_eq!(l.apps[0].platforms, [RoomAppPlatform::Desktop]);
+    }
+
+    #[test]
+    fn the_two_answers() {
+        let a: RoomAppStarted = serde_json::from_value(json!({"result": "consent_needed", "app": {"app_id": "A", "name": "Draw"}, "allowed": []})).unwrap();
+        assert!(matches!(a, RoomAppStarted::ConsentNeeded { .. }));
+        let b: RoomAppStarted =
+            serde_json::from_value(json!({"result": "opened", "session": {}, "open": "https://a/secret", "launch_token": "secret", "person": "1", "allowed": ["voice.read"]})).unwrap();
+        assert!(matches!(&b, RoomAppStarted::Opened(o) if o.allowed == [RoomAppPermission::VoiceRead]));
+        assert!(!format!("{b:?}").contains("secret"));
+        // an empty answer is an answer; none is not sent
+        assert_eq!(serde_json::to_value(DataStartRoomApp { consents: Some(vec![]), ..Default::default() }).unwrap(), json!({"consents": []}));
+        assert_eq!(serde_json::to_value(DataStartRoomApp::default()).unwrap(), json!({}));
+    }
+}
