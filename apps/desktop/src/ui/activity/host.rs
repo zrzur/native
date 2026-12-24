@@ -47,6 +47,8 @@ const FIRST: &str = "(()=>{for(const k of ['RTCPeerConnection','webkitRTCPeerCon
 const r=requestAnimationFrame.bind(window),c=cancelAnimationFrame.bind(window),m=new Map();let id=0,t0=0,q=0;const step=t=>{if(t-t0<15.6){q=r(step);return}t0=t-Math.min((t-t0)%16.6,8);q=0;const a=[...m.values()];m.clear();for(const f of a)try{f(t)}catch(e){reportError(e)}};\
 window.requestAnimationFrame=f=>{m.set(++id,f);if(!q)q=r(step);return id};window.cancelAnimationFrame=i=>{m.delete(i);if(!m.size&&q){c(q);q=0}}})()";
 
+use super::watch::{host_of, plain_host};
+
 /// What to open.
 pub enum Page {
     /// A page of the activities service: its one-time address and its origin
@@ -57,17 +59,10 @@ pub enum Page {
     Own { address: String, html: String, csp: String, hosts: Vec<String> },
 }
 
-fn host_of(address: &str) -> &str {
-    let rest = address.split_once("://").map_or("", |(_, r)| r);
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    host.rsplit_once(':').map_or(host, |(h, _)| h)
-}
-
 /// One of `hosts` (exactly, or below a `*.` one).
 pub fn known_host(address: &str, hosts: &[String]) -> bool {
-    let host = host_of(address).to_ascii_lowercase();
+    let host = host_of(address);
     !host.is_empty()
-        && !host.contains('@')
         && hosts.iter().any(|h| match h.strip_prefix("*.") {
             Some(below) => host == below || host.strip_suffix(below).is_some_and(|r| r.ends_with('.')),
             None => host == *h,
@@ -101,12 +96,13 @@ impl Page {
     /// name but the ones the activity needs is ever looked up.
     fn browser_args(&self) -> String {
         let mut rules = "MAP * ~NOTFOUND".to_owned();
-        let own = [host_of(self.first()).to_owned()];
+        let own = [host_of(self.first())];
         let names: &[String] = match self {
             Page::Remote { .. } => &own,
             Page::Own { hosts, .. } => hosts,
         };
-        for h in names {
+        // a name that is not plain is left out, so it does not resolve at all
+        for h in names.iter().filter(|h| plain_host(h.strip_prefix("*.").unwrap_or(h))) {
             rules += &format!(" , EXCLUDE {h}");
             if let Some(below) = h.strip_prefix("*.") {
                 rules += &format!(" , EXCLUDE {below}");
@@ -732,7 +728,7 @@ mod tests {
         for good in ["https://www.youtube.com/x", "https://youtube.com/", "https://files.example:8080/a"] {
             assert!(known_host(good, &hosts), "{good}");
         }
-        for bad in ["https://notyoutube.com/", "https://youtube.com.evil.example/", "https://x.files.example/", "https://a@files.example/", "files.example", ""] {
+        for bad in ["https://notyoutube.com/", "https://youtube.com.evil.example/", "https://x.files.example/", "https://a@files.example/", "https://www.youtube.com:x@evil.example/", "https://evil.example\\@youtube.com/", "files.example", ""] {
             assert!(!known_host(bad, &hosts), "{bad}");
         }
     }
@@ -744,5 +740,12 @@ mod tests {
         assert!(p.may_frame("https://draw.a.example/?x=1") && p.may_frame("blob:https://draw.a.example/1"));
         assert!(!p.may_frame("https://draw.a.example.evil/") && !p.may_frame("file:///C:/x") && !p.may_frame("data:text/html,x"));
         assert!(p.browser_args().contains("MAP * ~NOTFOUND , EXCLUDE draw.a.example\""));
+        // nothing in an address adds to the engine's start line
+        for bad in ["https://a,exclude*.example/.zrzur/start", "https://x\" --no-sandbox \"/.zrzur/start", "https://a:b@c.example/"] {
+            let p = Page::Remote { start: bad.into(), origin: String::new() };
+            assert!(p.browser_args().contains("\"MAP * ~NOTFOUND\""), "{}", p.browser_args());
+        }
+        let p = Page::Own { address: "https://a.example/".into(), html: String::new(), csp: String::new(), hosts: vec!["*.b.example".into(), "c;d,e".into()] };
+        assert!(p.browser_args().contains("\"MAP * ~NOTFOUND , EXCLUDE *.b.example , EXCLUDE b.example\""));
     }
 }

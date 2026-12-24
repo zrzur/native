@@ -447,13 +447,14 @@ fn end(why: Option<String>, cx: &mut App) {
     refresh(cx);
 }
 
+/// The address as the engine reads it, and its origin.
 /// `https://…` everywhere; development builds also open the service on this
 /// computer.
-fn origin_of(address: &str) -> Option<String> {
+fn origin_of(address: &str) -> Option<(String, String)> {
     let u = url::Url::parse(address).ok()?;
     let host = u.host_str()?;
     let here = cfg!(debug_assertions) && u.scheme() == "http" && (host == "localhost" || host.ends_with(".localhost"));
-    ((u.scheme() == "https" || here) && u.path() == "/.zrzur/start" && u.username().is_empty() && u.password().is_none()).then(|| u.origin().ascii_serialization())
+    ((u.scheme() == "https" || here) && u.path() == "/.zrzur/start" && u.username().is_empty() && u.password().is_none()).then(|| (u.to_string(), u.origin().ascii_serialization()))
 }
 
 #[cfg(windows)]
@@ -461,7 +462,7 @@ fn start_page(state: &Entity<AppState>, open: Option<String>, cx: &mut App) {
     use futures::StreamExt as _;
     let Some(kind) = ui(|u| u.session.as_ref().map(|s| s.kind)) else { return };
     let page = match kind {
-        Kind::Draw | Kind::App => open.and_then(|start| origin_of(&start).map(|origin| host::Page::Remote { start, origin })),
+        Kind::Draw | Kind::App => open.and_then(|start| origin_of(&start).map(|(start, origin)| host::Page::Remote { start, origin })),
         Kind::Watch => {
             let files = state.read(cx).config.as_ref().and_then(|c| c.files_url());
             let (html, csp, hosts) = watch::page(files.as_deref());
@@ -567,7 +568,13 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
             };
             stop(state, turn, why.into_owned(), cx);
         }
-        host::Ev::Link(to) => open_link(&to, cx),
+        // only the video player opens windows ("Watch on YouTube"); a page of
+        // an activity has to ask with its own message (`link::ask`)
+        host::Ev::Link(to) => {
+            if ui(|u| u.session.as_ref().is_some_and(|s| s.kind == Kind::Watch)) {
+                open_link(&to, cx);
+            }
+        }
         host::Ev::Message(m) => match ui(|u| u.session.as_ref().map(|s| s.kind)) {
             Some(Kind::Draw | Kind::App) => match ui(|u| u.session.as_mut()?.bridge.as_mut()?.hear(&m.text)) {
                 Some(bridge::Do::Send(v)) => later(cx, move || host::post(&v)),
@@ -832,7 +839,7 @@ mod tests {
 
     #[test]
     fn only_the_services_address() {
-        assert_eq!(origin_of("https://draw.a.example/.zrzur/start?ticket=x").as_deref(), Some("https://draw.a.example"));
+        assert_eq!(origin_of("https://Draw.a.example/.zrzur/start?ticket=x"), Some(("https://draw.a.example/.zrzur/start?ticket=x".into(), "https://draw.a.example".into())));
         for bad in ["http://draw.a.example/.zrzur/start?ticket=x", "https://a.example/x", "https://u:p@a.example/.zrzur/start", "file:///.zrzur/start", "x"] {
             assert_eq!(origin_of(bad), None, "{bad}");
         }

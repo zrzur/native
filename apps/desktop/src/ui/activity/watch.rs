@@ -115,11 +115,27 @@ fn random() -> u64 {
     std::hash::RandomState::new().build_hasher().finish()
 }
 
+/// A plain name: it goes into the engine's start line and into rules of the
+/// page, where a comma, a quote or a semicolon would mean something else.
+pub fn plain_host(host: &str) -> bool {
+    !host.is_empty() && host.len() <= 253 && host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
+}
+
+/// The host as the engine itself reads the address; empty when there is
+/// none, it is no plain name, or a name and password stand before it.
+pub fn host_of(address: &str) -> String {
+    url::Url::parse(address)
+        .ok()
+        .filter(|u| u.username().is_empty() && u.password().is_none())
+        .and_then(|u| u.host_str().filter(|h| plain_host(h)).map(str::to_owned))
+        .unwrap_or_default()
+}
+
 /// The page, its rules and the names it may reach.
 pub fn page(files: Option<&str>) -> (String, String, Vec<String>) {
     let nonce = format!("{:016x}{:016x}", random(), random());
     // the file server's origin only, for the rules
-    let files = files.and_then(|f| url::Url::parse(f).ok()).filter(|u| matches!(u.scheme(), "https" | "http") && u.host_str().is_some());
+    let files = files.and_then(|f| url::Url::parse(f).ok()).filter(|u| matches!(u.scheme(), "https" | "http") && !host_of(u.as_str()).is_empty());
     let origin = files.as_ref().map(|u| u.origin().ascii_serialization()).unwrap_or_else(|| "'none'".into());
     let csp = format!(
         "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; frame-src {YOUTUBE}; media-src {origin}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
