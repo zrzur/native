@@ -623,6 +623,8 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
             !connected || vs.share_busy,
             move |cx| super::screen::toggle(&st3, cx),
         ))
+        // (0067) only where the server has activities on
+        .children(crate::ui::activity::button(state, vs, cx))
         // (lane buttons, Maher) no soundboard here: it is in the voice panel
         // on the left already, so it never shows twice
         // your own temporary room (or one you moderate): its controls
@@ -784,6 +786,7 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
         .when(screen_focus, |v| v.on_mouse_move(|_, _, cx| crate::ui::screens::call_bar::touch(cx)))
         .children(super::stage::render(state, vs, p, cx))
         .children(weak_network(vs))
+        .children(crate::ui::activity::banner(state, vs, p, cx))
         .child({
             // (lane motion) someone leaving fades out in place (220 ms) before the
             // grid closes up (kit/pop.rs exit hold); joining plays in tile.rs
@@ -796,7 +799,10 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
             for (k, _, _) in &gone {
                 crate::ui::kit::pop::forget("vc-tiles", k);
             }
-            participants(&list, &gone, vs, p, window)
+            // (0067) the activity you are in takes the large place, in the
+            // main window only
+            let small = || list.iter().map(|d| tile::render(d, 128., 72., p)).collect();
+            (!own_window).then(|| crate::ui::activity::stage(state, vs, small, p, window, cx)).flatten().unwrap_or_else(|| participants(&list, &gone, vs, p, window))
         })
         .when(vs.soundboard_open && (fullscreen || screen_focus) && server_call, |v| {
             v.children(channel.as_ref().map(|c| super::soundboard::render(&st, c, cx)))

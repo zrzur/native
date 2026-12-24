@@ -51759,3 +51759,131 @@ msgstr "{0} redirections au maximum."
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
 msgstr "Cette redirection ne convient pas : {0}. Utilisez https sans # ni espace, ou http://localhost pour vos essais."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Watch together"
+msgstr "Regarder ensemble"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Draw and guess"
+msgstr "Dessine et devine"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Leave the activity"
+msgstr "Quitter l’activité"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "One video at the same moment for everyone in it."
+msgstr "Une vidéo, au même moment pour toutes les personnes présentes."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "One draws, the others guess, each in their own language."
+msgstr "Une personne dessine, les autres devinent, chacune dans sa langue."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Do something together in this room. Only those who join take part."
+msgstr "Faites quelque chose ensemble dans ce salon. Seules les personnes qui rejoignent participent."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "This video can't be played here. The others may still see it."
+msgstr "Cette vidéo ne peut pas être lue ici. Les autres la voient peut-être."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Nothing is on. Add a video."
+msgstr "Rien n’est en cours. Ajoutez une vidéo."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Nothing is on. The host adds a video."
+msgstr "Rien n’est en cours. L’hôte ajoute une vidéo."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Pause for everyone"
+msgstr "Mettre en pause pour tout le monde"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Play for everyone"
+msgstr "Lire pour tout le monde"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Sound on"
+msgstr "Activer le son"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Sound off"
+msgstr "Couper le son"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Hide the list"
+msgstr "Masquer la liste"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Play now"
+msgstr "Lire maintenant"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Only the host controls what plays"
+msgstr "Seul l’hôte contrôle la lecture"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "YouTube link, or a video sent in a message"
+msgstr "Lien YouTube, ou vidéo envoyée dans un message"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Another activity is already running in this room"
+msgstr "Une autre activité est déjà en cours dans ce salon"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "This link doesn't work here. Use a YouTube link or a video sent in a message you can read."
+msgstr "Ce lien ne fonctionne pas ici. Utilisez un lien YouTube ou une vidéo envoyée dans un message que vous pouvez lire."
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Activities are off here"
+msgstr "Les activités sont désactivées ici"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "The list is full"
+msgstr "La liste est pleine"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "This file is not a video"
+msgstr "Ce fichier n’est pas une vidéo"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "The activity does not answer"
+msgstr "L’activité ne répond pas"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Windows needs a newer WebView2 for activities"
+msgstr "Windows a besoin d’un WebView2 plus récent pour les activités"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "The activity stopped by itself"
+msgstr "L’activité s’est arrêtée toute seule"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Closed: it used too much memory"
+msgstr "Fermée : elle utilisait trop de mémoire"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Closed: it sent far too many requests"
+msgstr "Fermée : elle envoyait beaucoup trop de requêtes"
+
+#: apps/desktop/src/ui/settings/server/features.rs
+msgid "Watch videos together and play in voice rooms. A button for them shows in the call."
+msgstr "Regardez des vidéos ensemble et jouez dans les salons vocaux. Un bouton apparaît dans l’appel."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "In testing"
+msgstr "En test"
+
+#: apps/desktop/src/ui/activity/link.rs
+msgid "Open this address in your browser?"
+msgstr "Ouvrir cette adresse dans votre navigateur ?"
+
+#: apps/desktop/src/ui/activity/link.rs
+msgid "The activity asks for this, not Zrzur."
+msgstr "C’est l’activité qui le demande, pas Zrzur."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
+msgstr "Une vidéo au même moment pour tous les participants. YouTube voit votre adresse Internet, comme sur son propre site. Sans chiffrement de bout en bout."

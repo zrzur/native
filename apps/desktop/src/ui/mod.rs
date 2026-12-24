@@ -18,6 +18,8 @@ pub use zrzur_ui_kit::emoji_data; // (K38 split) in the kit crate
 pub mod embeds;
 // sites' own players playing in the message (WebView2 on Windows)
 pub mod web_player;
+/// (0067) activities in voice rooms
+pub mod activity;
 pub mod emoji_picker;
 pub mod flag_emoji;
 // (lane parity) favourites, most used, skin tone
@@ -219,6 +221,7 @@ impl ZrzurApp {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         cx.subscribe(&state, |this, state, ev: &crate::state::StateEvent, cx| {
             if matches!(ev, crate::state::StateEvent::LanguageChanged) {
+                activity::language_changed(cx);
                 let rtl = zrzur_i18n::locale().is_rtl();
                 let size = state.read(cx).text_size;
                 apply_theme(rtl, size, cx);
@@ -248,6 +251,7 @@ impl Render for ZrzurApp {
         crate::image_cache::set_scale(window.scale_factor());
         // players not drawn in this frame hide (web_player)
         web_player::after_frame(window);
+        activity::after_frame(window);
         // start-up timing (startup.rs)
         crate::startup::mark("first render"); crate::startup::count_render();
         crate::ui::messages::scroll_perf::window_start();

@@ -614,6 +614,14 @@ pub enum EventV1 {
         id: String,
         data: revolt_models::v0::StageChange,
     },
+    /// (0067) the activity in a voice room changed (the whole state; none: over)
+    RoomActivityUpdate {
+        id: String,
+        #[serde(default)]
+        activity: Option<crate::room_activity::RoomActivity>,
+        #[serde(default)]
+        now: u64,
+    },
     /// Clips or recording in a voice room changed (the whole state)
     VoiceCaptureUpdate {
         id: String,

@@ -110,6 +110,7 @@ pub use zrzur_types::models;
 pub use zrzur_types::embed_progress;
 /// Role name styles (proposal 0052)
 pub use zrzur_types::role_name_style;
+pub use zrzur_types::room_activity;
 
 /// The names most programs need: `use zrzur_core::prelude::*;`.
 pub mod prelude {
