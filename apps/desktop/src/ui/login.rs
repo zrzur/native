@@ -841,7 +841,7 @@ impl LoginView {
                             .children(error)
                             .child(row(rtl).w_full().mt(px(8.)).child(button))
                             // (lane qr) the phone approves it, no password typed here
-                            .child(self.qr_button(p, cx)),
+                            .children(login_qr::PHONE_CAN_SCAN.then(|| self.qr_button(p, cx))),
                     )
                     .children(passkey_error)
                     .children(self.back_to_accounts(p, rtl, cx))

@@ -22,6 +22,10 @@ use super::{LoginView, paragraph, row};
 use crate::runtime::run;
 use crate::theme::Palette;
 
+/// The button is in development builds only until a published phone app can
+/// scan the code (none can on 2026-12-24); then this becomes `true`
+pub(super) const PHONE_CAN_SCAN: bool = cfg!(debug_assertions);
+
 /// How often the waiting app asks (as Zrzur Voice does)
 const CLAIM_EVERY: Duration = Duration::from_secs(2);
 /// Side of the drawn code, quiet zone included
