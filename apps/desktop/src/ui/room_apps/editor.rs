@@ -192,7 +192,9 @@ impl Editor {
 
     /// What is wrong up to this step is said, and its step shown
     fn stop_at(&mut self, until: Step, cx: &mut Context<Self>) -> bool {
-        let wrong = self.gather(cx).wrong_until(until);
+        // developing against a Zrzur on this computer: its pages may be here too
+        let local = self.state.read(cx).api.as_ref().and_then(|a| url::Url::parse(a.base()).ok()).is_some_and(|u| u.host_str().is_some_and(rules::is_local));
+        let wrong = self.gather(cx).wrong_until(until, local);
         if let Some(w) = wrong {
             (self.step, self.error) = (w.step, Some(w.text));
         } else if self.bad_link(cx) {

@@ -165,7 +165,7 @@ impl Draft {
     }
 
     /// The first thing wrong in this step
-    pub fn wrong(&self, step: Step) -> Option<Problem> {
+    pub fn wrong(&self, step: Step, local: bool) -> Option<Problem> {
         let d = &self.data;
         match step {
             Step::About => {
@@ -180,7 +180,7 @@ impl Draft {
                 if page.trim().is_empty() {
                     return told("no_root_mapping");
                 }
-                if d.mappings.iter().any(|m| host_of(&m.target, false).is_none()) {
+                if d.mappings.iter().any(|m| host_of(&m.target, local).is_none()) {
                     return told("target");
                 }
                 let mut seen = vec![];
@@ -207,8 +207,8 @@ impl Draft {
     }
 
     /// The first thing wrong up to and with this step
-    pub fn wrong_until(&self, step: Step) -> Option<Problem> {
-        STEPS.iter().take_while(|s| **s as usize <= step as usize).find_map(|s| self.wrong(*s))
+    pub fn wrong_until(&self, step: Step, local: bool) -> Option<Problem> {
+        STEPS.iter().take_while(|s| **s as usize <= step as usize).find_map(|s| self.wrong(*s, local))
     }
 
     /// As it is sent: trimmed, paths with their slash
@@ -304,17 +304,20 @@ mod tests {
 
     #[test]
     fn steps_say_what_is_wrong() {
-        assert_eq!(draft("").wrong_until(Step::Try).unwrap().step, Step::Address);
+        assert_eq!(draft("").wrong_until(Step::Try, false).unwrap().step, Step::Address);
         let mut d = draft("https://draw.example.com");
-        assert_eq!(d.wrong_until(Step::Try), None);
+        assert_eq!(d.wrong_until(Step::Try, false), None);
+        // a page on this computer only while the app talks to a Zrzur on this computer
+        let here = draft("http://127.0.0.1:4180");
+        assert_eq!((here.wrong_until(Step::Try, true), here.wrong(Step::Address, false)), (None, told("target")));
         d.data.mappings.push(RoomAppMapping { prefix: "/".into(), target: "https://api.example.com".into() });
-        assert_eq!(d.wrong(Step::Address), told("prefix"));
+        assert_eq!(d.wrong(Step::Address, false), told("prefix"));
         d.data.mappings[1].prefix = "api".into();
         assert_eq!(d.sent().mappings[1].prefix, "/api");
         d.data.permissions.push(RoomAppPermissionAsk { id: RoomAppPermission::VoiceRead, reason: " ".into() });
-        assert_eq!(d.wrong_until(Step::Looks).unwrap().step, Step::Asks);
+        assert_eq!(d.wrong_until(Step::Looks, false).unwrap().step, Step::Asks);
         // a step that comes later does not stop an earlier one
-        assert_eq!(d.wrong_until(Step::Places), None);
+        assert_eq!(d.wrong_until(Step::Places, false), None);
     }
 
     #[test]
