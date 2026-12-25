@@ -159,6 +159,9 @@ pub struct Bridge {
     token: Token,
     /// numbers of those who speak now and may be told
     speaking: BTreeSet<String>,
+    /// shown in the small view, and what the page was told of that
+    small: bool,
+    small_told: bool,
     language: String,
     hello: bool,
     events: BTreeSet<String>,
@@ -181,7 +184,7 @@ fn frame(cmd: &str, evt: Value, data: Value, nonce: Value) -> Value {
 
 impl Bridge {
     pub fn new(app: &str, me: Person, seat: Option<Seat>, language: &str) -> Self {
-        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, token: Token::default(), speaking: BTreeSet::new(), language: language.into(), hello: false, events: BTreeSet::new() }
+        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, token: Token::default(), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new() }
     }
 
     fn participants(&self) -> Value {
@@ -231,6 +234,7 @@ impl Bridge {
         self.hello = false;
         self.events.clear();
         self.speaking.clear();
+        self.small_told = false;
         let text = |k: &str| d.get(k).and_then(Value::as_str);
         if d.get("v").and_then(Value::as_u64) != Some(1) || text("encoding") != Some("json") || text("client_id") != Some(self.app.as_str()) {
             return Some(Do::Send(json!([2, {"code": 4001, "message": "Invalid client id"}])));
@@ -306,6 +310,22 @@ impl Bridge {
         }
         self.speaking = now;
         out
+    }
+
+    /// The page is shown large in the call, or small beside something else
+    pub fn set_small(&mut self, small: bool) -> Option<Value> {
+        self.small = small;
+        self.layout_news()
+    }
+
+    /// Discord's `layout_mode`: 0 large, 1 small. A page starts from "large"
+    /// and hears each change, one that loaded while small right after it asked.
+    pub fn layout_news(&mut self) -> Option<Value> {
+        if self.small == self.small_told || !self.hello || !self.events.contains("ACTIVITY_LAYOUT_MODE_UPDATE") {
+            return None;
+        }
+        self.small_told = self.small;
+        Some(frame("DISPATCH", "ACTIVITY_LAYOUT_MODE_UPDATE".into(), json!({"layout_mode": u8::from(self.small)}), Value::Null))
     }
 
     fn ready(&mut self) -> Value {
@@ -511,6 +531,25 @@ mod tests {
         assert_eq!(b.set_language("de"), None, "nobody listens yet");
         cmd(&mut b, "SUBSCRIBE", Some("ZRZUR_LANGUAGE_UPDATE"));
         assert_eq!(b.set_language("fr").unwrap()[1]["data"]["language"], "fr");
+    }
+
+    #[test]
+    fn the_page_hears_when_it_is_small() {
+        let mut b = Bridge::new("draw", lina(), None, "en");
+        assert_eq!(b.set_small(true), None, "no page yet");
+        b.hear(HELLO);
+        assert_eq!(b.layout_news(), None, "it did not ask");
+        cmd(&mut b, "SUBSCRIBE", Some("ACTIVITY_LAYOUT_MODE_UPDATE"));
+        let mode = |v: Option<Value>| v.map(|v| (v[1]["evt"].clone(), v[1]["data"]["layout_mode"].clone()));
+        let news = |n: u8| Some((json!("ACTIVITY_LAYOUT_MODE_UPDATE"), json!(n)));
+        assert_eq!(mode(b.layout_news()), news(1));
+        assert_eq!(b.set_small(true), None, "once");
+        assert_eq!(mode(b.set_small(false)), news(0));
+        // loaded anew: it starts from large again
+        b.set_small(true);
+        b.hear(HELLO);
+        cmd(&mut b, "SUBSCRIBE", Some("ACTIVITY_LAYOUT_MODE_UPDATE"));
+        assert_eq!(mode(b.layout_news()), news(1));
     }
 
     #[test]

@@ -337,11 +337,14 @@ fn surface(still: bool) -> impl IntoElement {
     div().absolute().top_0().left_0().size_full().child(
         canvas(
             |bounds, window: &mut Window, _: &mut App| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
-            move |bounds, hitbox, window: &mut Window, _: &mut App| {
+            move |bounds, hitbox, window: &mut Window, cx: &mut App| {
                 #[cfg(windows)]
-                super::host::seen(bounds, hitbox, still, window);
+                {
+                    super::host::seen(bounds, hitbox, still, window);
+                    super::drawn(still, cx);
+                }
                 #[cfg(not(windows))]
-                let _ = (bounds, hitbox, still, window);
+                let _ = (bounds, hitbox, still, window, cx);
             },
         )
         .size_full(),

@@ -523,6 +523,14 @@ fn tell_speaking(call: &Entity<crate::voice::VoiceState>, cx: &mut App) {
     let _ = (out, cx);
 }
 
+/// The page is drawn large or small now
+#[cfg(windows)]
+fn drawn(small: bool, cx: &mut App) {
+    if let Some(news) = ui(|u| u.session.as_mut()?.bridge.as_mut()?.set_small(small)) {
+        later(cx, move || host::post(&news));
+    }
+}
+
 /// The invite box for the room you are in, in the main window
 fn invite_here(state: &Entity<AppState>, cx: &mut App) {
     if let (Some(room), Some(main)) = (voice::current_channel(cx), crate::redraw::main_handle(cx)) {
@@ -687,7 +695,10 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
         }
         host::Ev::Message(m) => match ui(|u| u.session.as_ref().map(|s| s.kind)) {
             Some(Kind::Draw | Kind::App) => match ui(|u| u.session.as_mut()?.bridge.as_mut()?.hear(&m.text)) {
-                Some(bridge::Do::Send(v)) => later(cx, move || host::post(&v)),
+                Some(bridge::Do::Send(v)) => {
+                    let news = ui(|u| u.session.as_mut()?.bridge.as_mut()?.layout_news());
+                    later(cx, move || [Some(v), news].iter().flatten().for_each(host::post));
+                }
                 Some(bridge::Do::Link { nonce, url }) => {
                     let answer = link::ask(state, &url, cx);
                     cx.spawn(async move |cx| {
