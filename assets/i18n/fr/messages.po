@@ -52365,3 +52365,15 @@ msgstr "Activités de Zrzur"
 
 msgid "It always learns which room and server it runs in, as numbers, not names."
 msgstr "Elle sait toujours dans quel salon et quel serveur elle tourne, par des numéros, pas des noms."
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Sent to {0}"
+msgstr "Envoyé à {0}"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Invite to the activity"
+msgstr "Inviter à l’activité"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "They get a card with the room. Only who may enter the room can join."
+msgstr "La personne reçoit une carte avec le salon. Seuls ceux qui peuvent y entrer peuvent participer."

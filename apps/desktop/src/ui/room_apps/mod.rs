@@ -14,6 +14,7 @@
 //! With the host's switch off nothing here is drawn, asked for or kept.
 
 pub mod allowed;
+mod ask;
 #[cfg(debug_assertions)]
 pub mod dev;
 mod editor;

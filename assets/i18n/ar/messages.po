@@ -54207,3 +54207,15 @@ msgstr "أنشطة زرزور"
 
 msgid "It always learns which room and server it runs in, as numbers, not names."
 msgstr "يعرف دائمًا في أي غرفة وسيرفر يعمل، كأرقام لا كأسماء."
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Sent to {0}"
+msgstr "تم الإرسال إلى {0}"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Invite to the activity"
+msgstr "الدعوة إلى النشاط"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "They get a card with the room. Only who may enter the room can join."
+msgstr "تصلهم بطاقة فيها الغرفة، ولا ينضم إلا من يحق له دخولها."

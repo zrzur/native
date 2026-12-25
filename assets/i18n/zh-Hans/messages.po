@@ -52365,3 +52365,15 @@ msgstr "Zrzur 的活动"
 
 msgid "It always learns which room and server it runs in, as numbers, not names."
 msgstr "它始终知道自己在哪个房间和服务器中运行，仅以编号而非名称的形式。"
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Sent to {0}"
+msgstr "已发送给 {0}"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Invite to the activity"
+msgstr "邀请加入活动"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "They get a card with the room. Only who may enter the room can join."
+msgstr "对方会收到带有房间的卡片。只有可以进入该房间的人才能加入。"

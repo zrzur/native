@@ -110,6 +110,9 @@ pub struct RoomAppPerson {
     pub id: String,
     #[serde(default)]
     pub name: String,
+    /// lets the others in it and their pages know when they speak
+    #[serde(default)]
+    pub voice: bool,
 }
 
 /// `GET /channels/:id/activity`

@@ -13,6 +13,7 @@ use crate::ui::activity::{self, joined};
 /// brings its start card
 pub fn connect() {
     activity::set_start_card(|state, _room, app, _session, cx| super::launch(state, app, cx));
+    activity::set_permission_box(super::ask::ask);
 }
 
 /// The person is in: open the page in this voice room. Called only from the

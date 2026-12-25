@@ -424,8 +424,10 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
     // positions are local to the main area (the card is drawn inside it);
     // pointer positions come in window pixels, less the area's origin
     let (origin, view) = AREA.with(|a| a.borrow().get(&window.window_handle().window_id()).copied()).unwrap_or(((0., 0.), (vp.width / px(1.), vp.height / px(1.))));
-    let size = card_size();
-    let (w, h) = size.dims();
+    let page = crate::ui::activity::small_page(vs);
+    // (0067) an activity is worth looking at: 16:9 above the largest buttons
+    let size = if page.is_some() { CardSize::Large } else { card_size() };
+    let (w, h) = if page.is_some() { (320., 236.) } else { size.dims() };
     let card = (w.min(view.0 - 2. * EDGE_GAP).max(0.), h.min(view.1 - 2. * EDGE_GAP).max(0.));
     let drag = DRAG.with(|d| d.get());
     let at = match drag {
@@ -445,6 +447,8 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
     }
     let face = size.avatar();
     let inner: AnyElement = match video {
+        // (0067) the activity you are in, only to look at
+        _ if page.is_some() => div().relative().size_full().children(page).into_any_element(),
         Some(image) => img(image).size_full().rounded(px(8.)).object_fit(ObjectFit::Contain).into_any_element(),
         None => {
             let me = vs.me.clone().unwrap_or_default();
@@ -585,6 +589,8 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
     let pad = if size == CardSize::Small { 6. } else { 8. };
     v_flex()
             .id("voice-pip")
+            // nothing behind it takes a press or a hover
+            .occlude()
             .absolute()
             .left(px(at.0))
             .top(px(at.1))

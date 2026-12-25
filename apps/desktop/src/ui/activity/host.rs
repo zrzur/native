@@ -25,7 +25,7 @@ use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus, SetFocus};
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::{HWND_TOP, IsChild, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos};
 use windows_core::{BOOL, HSTRING, Interface as _, PWSTR};
@@ -138,6 +138,9 @@ pub enum Ev {
 }
 
 struct Seen {
+    window: isize,
+    /// only to look at: presses go to the app under it
+    still: bool,
     bounds: Bounds<Pixels>,
     mask: Bounds<Pixels>,
     hitbox: Hitbox,
@@ -146,7 +149,10 @@ struct Seen {
 struct Live {
     view: WebView,
     env: ICoreWebView2Environment,
+    /// the window it is in now, and the main one
     parent: isize,
+    home: isize,
+    still: bool,
     tell: UnboundedSender<Ev>,
     procs: HashMap<u32, isize>,
     folder: PathBuf,
@@ -160,7 +166,8 @@ struct Live {
 thread_local! {
     static LIVE: RefCell<Option<Live>> = const { RefCell::new(None) };
     static SEEN: RefCell<Option<Seen>> = const { RefCell::new(None) };
-    static SCHEDULED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// windows with a frame to come
+    static SCHEDULED: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) };
 }
 
 struct Parent(isize);
@@ -329,6 +336,8 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
         s.SetIsStatusBarEnabled(false)?;
         s.SetIsBuiltInErrorPageEnabled(false)?;
         s.cast::<ICoreWebView2Settings4>()?.SetIsPasswordAutosaveEnabled(false)?;
+        // the engine keeps less for later, only what the page needs now
+        core.cast::<ICoreWebView2_19>()?.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW)?;
         core.BrowserProcessId(&mut pid)?;
         let mut token = 0i64;
         core.add_PermissionRequested(
@@ -442,7 +451,7 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
     let mut procs = HashMap::new();
     hold(&mut procs, pid);
     view.load_url(&first).context("page")?;
-    let live = Live { view, env, parent, tell, procs, folder, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], over: 0 };
+    let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], over: 0 };
     LIVE.with(|l| *l.borrow_mut() = Some(live));
     tidy.0 = None;
     Ok(())
@@ -469,7 +478,7 @@ pub fn post(v: &serde_json::Value) {
 // ------------------------------------------------------------ its place
 
 /// The page's element was drawn: the page goes there after this frame.
-pub fn seen(bounds: Bounds<Pixels>, hitbox: Hitbox, window: &mut Window) {
+pub fn seen(bounds: Bounds<Pixels>, hitbox: Hitbox, still: bool, window: &mut Window) {
     // a press in the app's own content takes the keys back from the page
     window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
         if phase == gpui::DispatchPhase::Capture {
@@ -477,11 +486,11 @@ pub fn seen(bounds: Bounds<Pixels>, hitbox: Hitbox, window: &mut Window) {
         }
     });
     let mask = window.content_mask().bounds;
-    SEEN.with(|s| *s.borrow_mut() = Some(Seen { bounds, mask, hitbox }));
+    SEEN.with(|s| *s.borrow_mut() = Some(Seen { window: crate::overlay::win::hwnd_of(window), still, bounds, mask, hitbox }));
     schedule(window);
 }
 
-/// Every frame of the main window: a page not drawn in it hides.
+/// Every frame of a window that may show it: a page not drawn in it hides.
 pub fn after_frame(window: &mut Window) {
     if is_open() {
         schedule(window);
@@ -489,7 +498,16 @@ pub fn after_frame(window: &mut Window) {
 }
 
 fn schedule(window: &mut Window) {
-    if !SCHEDULED.with(|s| s.replace(true)) {
+    let hwnd = crate::overlay::win::hwnd_of(window);
+    let new = SCHEDULED.with(|s| {
+        let mut s = s.borrow_mut();
+        let new = !s.contains(&hwnd);
+        if new {
+            s.push(hwnd);
+        }
+        new
+    });
+    if new {
         window.on_next_frame(place);
     }
 }
@@ -504,15 +522,41 @@ fn focus_back(parent: isize) {
     }
 }
 
+fn move_to(l: &mut Live, window: isize) -> bool {
+    let _ = l.view.set_visible(false);
+    focus_back(l.parent);
+    if let Err(e) = l.view.reparent(window) {
+        log::warn!("activity: not moved to the other window: {e}");
+        return false;
+    }
+    (l.parent, l.shown, l.rect) = (window, false, (0, 0, 0, 0));
+    l.region.clear();
+    true
+}
+
+/// The call's own window closes: the page leaves it before, or it would go
+/// with it.
+pub fn go_home() {
+    LIVE.with(|l| {
+        if let Ok(mut l) = l.try_borrow_mut()
+            && let Some(l) = l.as_mut()
+            && l.parent != l.home
+        {
+            let home = l.home;
+            move_to(l, home);
+        }
+    });
+}
+
 fn area(b: &Bounds<Pixels>) -> f32 {
     f32::from(b.size.width).max(0.) * f32::from(b.size.height).max(0.)
 }
 
 fn place(window: &mut Window, _: &mut gpui::App) {
-    SCHEDULED.with(|s| s.set(false));
     let hwnd = crate::overlay::win::hwnd_of(window);
+    SCHEDULED.with(|s| s.borrow_mut().retain(|w| *w != hwnd));
     let scale = window.scale_factor();
-    let seen = SEEN.with(|s| s.borrow_mut().take()).filter(|s| s.hitbox.was_drawn(window));
+    let seen = SEEN.with(|s| s.borrow_mut().take_if(|s| s.window == hwnd)).filter(|s| s.hitbox.was_drawn(window));
     let viewport = Bounds::new(gpui::point(px(0.), px(0.)), window.viewport_size());
     let at = seen.and_then(|s| {
         let visible = s.bounds.intersect(&s.mask).intersect(&viewport);
@@ -520,12 +564,18 @@ fn place(window: &mut Window, _: &mut gpui::App) {
         let mut cuts = s.hitbox.covered_in(visible, window);
         cuts.retain(|(b, _)| *b != own);
         let covered: f32 = cuts.iter().map(|(b, _)| area(&b.intersect(&visible))).sum();
-        (area(&visible) >= 1. && covered < area(&visible) * MOSTLY_COVERED).then_some((s.bounds, visible, cuts))
+        (area(&visible) >= 1. && covered < area(&visible) * MOSTLY_COVERED).then_some((s.bounds, visible, cuts, s.still))
     });
     LIVE.with(|l| {
         let Ok(mut l) = l.try_borrow_mut() else { return };
-        let Some(l) = l.as_mut().filter(|l| l.parent == hwnd && l.loaded) else { return };
-        let Some((bounds, visible, cuts)) = at else {
+        let Some(l) = l.as_mut().filter(|l| l.loaded) else { return };
+        if l.parent != hwnd {
+            // drawn in the other window now (the call's own): it moves there
+            if at.is_none() || !move_to(l, hwnd) {
+                return;
+            }
+        }
+        let Some((bounds, visible, cuts, still)) = at else {
             // it goes on (sound, the game) while nobody looks at it
             if l.shown || l.rect.2 == 0 {
                 l.shown = false;
@@ -571,6 +621,15 @@ fn place(window: &mut Window, _: &mut gpui::App) {
                 SetWindowRgn(l.view.hwnd(), Some(shape), true);
             }
             l.region = region;
+        }
+        if still != l.still {
+            l.still = still;
+            unsafe {
+                let _ = EnableWindow(l.view.hwnd(), !still);
+            }
+            if still {
+                focus_back(l.parent);
+            }
         }
         if !l.shown {
             l.shown = true;

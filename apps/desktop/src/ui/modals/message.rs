@@ -739,7 +739,20 @@ pub fn open_forward_message(
     view
 }
 
+/// The same box for a text of ours (an invite to an activity): an ordinary
+/// message to the place chosen. `title`, `line`: over the box.
+pub fn open_send_text(window: &mut Window, cx: &mut App, state: &Entity<AppState>, title: String, line: String, text: String) {
+    let view = cx.new(|cx| {
+        let mut v = ForwardMessage::new(state.clone(), String::new(), String::new(), window, cx);
+        v.text = Some((title, line, text));
+        v
+    });
+    frame::open(window, cx, Size::Md, false, view.clone());
+    view.read(cx).query.clone().update(cx, |s, cx| s.focus(window, cx));
+}
+
 pub struct ForwardMessage {
+    text: Option<(String, String, String)>,
     state: Entity<AppState>,
     channel: String,
     message: String,
@@ -770,6 +783,7 @@ impl ForwardMessage {
             cx.observe(&note, |_, _, cx| cx.notify()),
         ];
         let mut this = Self {
+            text: None,
             state,
             channel,
             message,
@@ -826,12 +840,20 @@ impl ForwardMessage {
             return;
         }
         self.selected = Some(target.id.clone());
+        let label = if target.kind == "SavedMessages" { t("Saved notes").into_owned() } else { target.name.clone() };
+        if let Some((_, _, text)) = &self.text {
+            let text = text.clone();
+            self.state.update(cx, |s, cx| s.send_message(&target.id, &text, vec![], cx));
+            window.close_dialog(cx);
+            let done = crate::ui::kit::snackbar::SnackbarItem::new(tf("Sent to {0}", &[arg(label)]));
+            crate::ui::kit::snackbar::Snackbars::show(done, cx);
+            return;
+        }
         self.error = None;
         self.sending = true;
         cx.notify();
         let note: String = self.note.read(cx).value().chars().take(NOTE_MAX).collect();
         let (channel, message, key) = (self.channel.clone(), self.message.clone(), self.key.clone());
-        let label = if target.kind == "SavedMessages" { t("Saved notes").into_owned() } else { target.name.clone() };
         let to = target.id.clone();
         let Some(api) = self.state.read(cx).api.clone() else { return };
         cx.spawn_in(window, async move |this, cx| {
@@ -972,7 +994,7 @@ impl Render for ForwardMessage {
             .w_full()
             .min_w_0()
             .gap(px(16.))
-            .child(self.preview(cx))
+            .when(self.text.is_none(), |d| d.child(self.preview(cx)))
             .child(
                 v_flex()
                     .w_full()
@@ -980,16 +1002,16 @@ impl Render for ForwardMessage {
                     .child(frame::text_field(window, cx, Some(SharedString::from(t("Send to").into_owned())), &self.query, None))
                     .child(list),
             )
-            .child(frame::text_field(window, cx, Some(SharedString::from(t("Add a note (optional)").into_owned())), &self.note, Some(NOTE_MAX)))
+            .when(self.text.is_none(), |d| d.child(frame::text_field(window, cx, Some(SharedString::from(t("Add a note (optional)").into_owned())), &self.note, Some(NOTE_MAX))))
             .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(14.)).text_color(p.error).child(e)));
         Frame::new("forward-message")
-            .title(t("Forward message").into_owned())
-            .description(t("A copy goes to the place you choose. Nobody it mentions is notified.").into_owned())
+            .title(self.text.as_ref().map_or_else(|| t("Forward message").into_owned(), |x| x.0.clone()))
+            .description(self.text.as_ref().map_or_else(|| t("A copy goes to the place you choose. Nobody it mentions is notified.").into_owned(), |x| x.1.clone()))
             .disabled(self.sending)
             .child(fields)
             .action(Action::cancel().variant(ActionVariant::Text))
             .action(
-                Action::new(t("Forward").into_owned())
+                Action::new(if self.text.is_some() { t("Send") } else { t("Forward") }.into_owned())
                     .disabled(self.chosen(false).is_none())
                     .loading(self.sending)
                     .on_click(act(&me, Self::send)),

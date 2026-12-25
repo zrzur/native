@@ -18,9 +18,10 @@
 //! right to left. The device's reduced motion (and the app's own) stops it:
 //! the frames stay in the base colour (`_motionReduce: animation none`).
 
+use std::cell::Cell;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, Bounds, Corners, ElementId, Hsla, IntoElement, ParentElement, Pixels, Styled, Window, canvas,
@@ -143,6 +144,28 @@ pub fn held() -> bool {
     HOLD.load(Ordering::Relaxed)
 }
 
+/// The light passes this long, then the placeholders stand still: what never
+/// comes (no connection, a server that does not answer) must not keep the
+/// processor busy, and every pass draws the whole window.
+const LONGEST: Duration = Duration::from_secs(20);
+
+thread_local! {
+    /// since when placeholders are drawn without a break, and the last time
+    static REST: Cell<Option<(Instant, Instant)>> = const { Cell::new(None) };
+}
+
+fn moves(rest: &Cell<Option<(Instant, Instant)>>, now: Instant) -> bool {
+    // a second without any is a new wait; at rest a minute, as anything else
+    // that is redrawn draws them once more
+    let since = rest.get().filter(|(since, last)| {
+        let gap = if last.saturating_duration_since(*since) < LONGEST { 1 } else { 60 };
+        now.saturating_duration_since(*last) < Duration::from_secs(gap)
+    });
+    let since = since.map_or(now, |(since, _)| since);
+    rest.set(Some((since, now)));
+    now.saturating_duration_since(since) < LONGEST
+}
+
 /// One placeholder shape that fills the size it is given, rounded `radius`,
 /// with the light passing over it. Size it like any element (`.w()`, `.h()`,
 /// `.size_full()`, `.max_w_full()`).
@@ -152,7 +175,7 @@ pub fn shimmer(radius: f32, cx: &App) -> impl IntoElement + Styled {
     canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
-            let phase = (!super::presence::css_still()).then(phase);
+            let phase = (!super::presence::css_still() && REST.with(|r| moves(r, Instant::now()))).then(phase);
             paint(bounds, radius, base, light, phase, rtl, window)
         },
     )
@@ -298,6 +321,16 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_light_rests() {
+        let (rest, start) = (Cell::new(None), Instant::now());
+        let at = |ms: u64| moves(&rest, start + Duration::from_millis(ms));
+        assert!((0..200).all(|i| at(i * 100)));
+        assert!(!at(20_000) && !at(20_100));
+        assert!(!at(25_000), "one redraw does not wake it");
+        assert!(at(90_000) && at(95_000), "new waits after a break");
+    }
 
     #[test]
     fn light_is_a_soft_peak_in_the_middle_of_its_period() {
