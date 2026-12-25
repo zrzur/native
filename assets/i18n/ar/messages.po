@@ -54809,3 +54809,7 @@ msgstr "ينظر فيها فريق زرزور بعد أن تستأنف."
 #: apps/desktop/src/ui/room_apps
 msgid "You can't have more bots of your own. Delete one you no longer need, then create this one."
 msgstr "لا يمكنك امتلاك المزيد من البوتات. احذف بوتًا لم تعد بحاجة إليه، ثم أنشئ هذا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Until you send it to review, you and your testers get this instead of your page. This computer works too."
+msgstr "حتى ترسله للمراجعة، يُفتح لك وللمختبرين هذا العنوان بدل صفحتك. يصلح هذا الحاسوب أيضًا."

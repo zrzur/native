@@ -52967,3 +52967,7 @@ msgstr "L'équipe Zrzur les regardera dès que tu reprendras."
 #: apps/desktop/src/ui/room_apps
 msgid "You can't have more bots of your own. Delete one you no longer need, then create this one."
 msgstr "Tu ne peux pas avoir plus de bots. Supprime un bot dont tu n'as plus besoin, puis crée celui-ci."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Until you send it to review, you and your testers get this instead of your page. This computer works too."
+msgstr "Jusqu'à l'envoi pour vérification, toi et tes testeurs ouvrez ceci à la place de ta page. Cet ordinateur convient aussi."
