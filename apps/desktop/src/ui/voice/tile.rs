@@ -166,7 +166,10 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
             // clear of the name beneath it
             let low = h < 110.;
             let size = if low { (h * 0.4).clamp(20., 40.) } else { (h * 0.3).min(112.).max(48.) };
-            div().size_full().flex().items_center().justify_center().when(low, |d| d.items_start().pt(px(h * 0.12))).child(avatar(d.avatar.clone(), size, p, None)).into_any_element()
+            // over it who plays what, and two buttons: the picture stays above them
+            let words = d.ask.is_some() && h >= WORDS;
+            let size = if words { size.min(h - 124.) } else { size };
+            div().size_full().flex().items_center().justify_center().when(low, |d| d.items_start().pt(px(h * 0.12))).when(words, |d| d.pb(px(92.))).child(avatar(d.avatar.clone(), size, p, None)).into_any_element()
         }
     };
 
@@ -292,11 +295,14 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
     crate::ui::kit::pop::live_enter(crate::ui::kit::presence::ring(border_hover(tile, &ring_id), ring_id, speaking, 12., online), "vc-tiles", &join_key)
 }
 
+/// So high has a streamed activity room for words over its buttons
+const WORDS: f32 = 172.;
+
 /// Over a streamed activity until "Watch": who plays what, and the way in.
 /// Nothing of it is asked of the voice server before.
 fn ask(d: &TileData, name: &str, place: bool, h: f32) -> gpui::Div {
     use crate::ui::kit::button::{Button, ButtonSize, ButtonVariant};
-    let low = h < 150.;
+    let low = h < WORDS;
     let who = d.key.0.clone();
     let size = if low { ButtonSize::Xs } else { ButtonSize::Sm };
     let join = d.menu.clone().filter(|_| place).map(|(state, room)| {

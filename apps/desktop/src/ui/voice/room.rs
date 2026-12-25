@@ -835,6 +835,8 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
             crate::ui::modals::create_invite(window, cx, &st, &ch);
         })
     });
+    let invite = invite.map(whole_or_none).map(IntoElement::into_any_element);
+    let invite = if screen_focus { invite.and_then(|i| crate::ui::screens::call_bar::faded(i, fade)) } else { invite };
     // (fixS) in the tall layout the call sits in a part: the call in its
     // own window and full screen (which filled only the part) are not
     // designed there yet, so they wait (Maher 2026-12-19)
@@ -906,7 +908,7 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
                 .overflow_hidden()
                 .when(phone, |r| r.justify_center())
                 .when(!phone, |r| {
-                    r.child(crate::ui::kit::hrow().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).map(crate::ui::kit::justify_row_start).children(invite.map(whole_or_none)).child(status(vs, !fullscreen, state)))
+                    r.child(crate::ui::kit::hrow().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).map(crate::ui::kit::justify_row_start).children(invite).child(status(vs, !fullscreen, state)))
                 })
                 .children(middle)
                 .when(!phone, |r| r.child(crate::ui::kit::hrow().flex_1().map(crate::ui::kit::justify_row_end).children(end))),

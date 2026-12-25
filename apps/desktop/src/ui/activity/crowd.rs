@@ -109,9 +109,11 @@ fn id_of(d: &TileData) -> String {
 /// The row under the activity, always [`HEIGHT`] high
 pub fn row(state: &Entity<AppState>, room: &str, list: &[TileData], width: f32, p: &Palette, cx: &App) -> AnyElement {
     let n = places(width);
+    // your own stream of the page above has nothing to show here
+    let list: Vec<&TileData> = list.iter().filter(|d| !(d.me && d.is_screen() && d.image.is_none())).collect();
     let shown: Vec<&TileData> = if list.len() <= n {
         ROW.with_borrow_mut(|r| r.seats.clear());
-        list.iter().collect()
+        list.clone()
     } else {
         let now = Instant::now();
         // the last place says how many more there are
@@ -162,7 +164,7 @@ pub fn row(state: &Entity<AppState>, room: &str, list: &[TileData], width: f32, 
             }
             r.seats.clone()
         });
-        let by: HashMap<String, &TileData> = list.iter().map(|d| (id_of(d), d)).collect();
+        let by: HashMap<String, &TileData> = list.iter().map(|d| (id_of(d), *d)).collect();
         seats.iter().filter_map(|id| by.get(id).copied()).collect()
     };
     let more = list.len() - shown.len();
