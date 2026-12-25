@@ -5026,8 +5026,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/host.rs",
-      "sha256": "3f159226118a039a39a66ceaf23c3bd6bf5268a84d7735337088e7f27fd64a06",
-      "bytes": 31703,
+      "sha256": "99843ada8013687e111ee3949440c3f525f2a11b6afa669002ae614a865298b7",
+      "bytes": 31897,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5038,14 +5038,14 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/mod.rs",
-      "sha256": "b3f4d7e14d07cc976e1b7af1b6add269220719d5e34c5c1928970e714b1d314b",
-      "bytes": 32629,
+      "sha256": "d58da8fe859c11949acfe12c5498c2f908d9f43867889fd074b98c5308e5a9dc",
+      "bytes": 32841,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/src/ui/activity/view.rs",
-      "sha256": "e782f6056ab44d899138bead5a7ae7fb0d72a8392e617594318c5703891a8d31",
-      "bytes": 21114,
+      "sha256": "11dd89ddb6ed2628eb67f865fbd6761946c8a413b5260ed635d3c2b3c016ec03",
+      "bytes": 21681,
       "category": "product-source-or-build-manifest"
     },
     {
