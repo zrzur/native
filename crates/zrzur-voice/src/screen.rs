@@ -813,6 +813,12 @@ pub async fn start(room: &Room, from: What, limit: Limit, content: Content, prev
         ..Default::default()
     };
     match room.local_participant().publish_track(LocalTrack::Video(track), options).await {
+        // never in the clear in an encrypted call
+        Ok(publication) if room.e2ee_manager().enabled() && publication.encryption_type() == livekit::e2ee::EncryptionType::None => {
+            stop.store(true, Ordering::Relaxed);
+            let _ = room.local_participant().unpublish_track(&publication.sid()).await;
+            anyhow::bail!("This share could not be encrypted")
+        }
         Ok(publication) => Ok(Share { stop, done, sid: publication.sid(), limit, sent }),
         Err(e) => {
             stop.store(true, Ordering::Relaxed);

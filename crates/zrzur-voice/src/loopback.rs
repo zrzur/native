@@ -81,7 +81,19 @@ pub async fn start(room: &Room, hear: Hear) -> anyhow::Result<SystemAudio> {
     let source = NativeAudioSource::new(options, RATE, CHANNELS, 100);
     let track = LocalAudioTrack::create_audio_track("screen_share_audio", RtcAudioSource::Native(source.clone()));
     let feeder = tokio::spawn(async move {
+        #[cfg(debug_assertions)]
+        let (mut loudest, mut frames) = (0u16, 0u32);
         while let Some(samples) = rx.recv().await {
+            // development builds: how loud what goes out was, each 2 s
+            #[cfg(debug_assertions)]
+            {
+                loudest = samples.iter().fold(loudest, |l, s| l.max(s.unsigned_abs()));
+                frames += 1;
+                if frames == 200 {
+                    log::info!("share audio ({hear:?}): peak {loudest}");
+                    (loudest, frames) = (0, 0);
+                }
+            }
             let frame = AudioFrame { data: samples.into(), sample_rate: RATE, num_channels: CHANNELS, samples_per_channel: RATE / 100 };
             if let Err(e) = source.capture_frame(&frame).await {
                 log::debug!("share audio: {e}");
@@ -97,6 +109,13 @@ pub async fn start(room: &Room, hear: Hear) -> anyhow::Result<SystemAudio> {
         ..Default::default()
     };
     match room.local_participant().publish_track(LocalTrack::Audio(track), publish).await {
+        // never in the clear in an encrypted call
+        Ok(p) if room.e2ee_manager().enabled() && p.encryption_type() == livekit::e2ee::EncryptionType::None => {
+            stop.store(true, Ordering::Relaxed);
+            feeder.abort();
+            let _ = room.local_participant().unpublish_track(&p.sid()).await;
+            anyhow::bail!("This sound could not be encrypted")
+        }
         Ok(p) => Ok(SystemAudio { stop, sid: p.sid(), feeder }),
         Err(e) => {
             stop.store(true, Ordering::Relaxed);
