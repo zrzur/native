@@ -14,6 +14,8 @@ use serde_json::json;
 use zrzur_core::room_activity::{RoomActivity, RoomActivityKind as Kind, WatchItem};
 use zrzur_i18n::t;
 
+use crate::ui::room_apps::apart;
+
 use super::{Session, may_steer, seek, server_now, set_volume, steer, trial, ui, watch};
 use crate::state::AppState;
 use crate::theme::Palette;
@@ -45,9 +47,10 @@ const MOST_FACES: usize = 5;
 pub(super) fn title(a: &RoomActivity) -> String {
     match &a.app {
         Some(app) if a.kind == Kind::App => {
-            let mut s = app.name.clone();
+            // each part by itself: names of another script keep their order
+            let mut s = apart(&app.name);
             if !app.developer.is_empty() {
-                s = format!("{s} · {}", app.developer);
+                s = format!("{s} · {}", apart(&app.developer));
             }
             if app.test {
                 s = format!("{s} · {}", t("In testing"));

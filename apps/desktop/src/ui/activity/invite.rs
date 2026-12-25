@@ -239,6 +239,7 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
             .mt(px(6.))
             .max_w(px(420.))
             .w_full()
+            .when(crate::ui::is_rtl(), |d| d.self_end())
             .gap(px(12.))
             .p(px(12.))
             .rounded(px(12.))

@@ -787,6 +787,8 @@ fn environment(start: &Start) -> anyhow::Result<ICoreWebView2Environment> {
     unsafe {
         options.set_additional_browser_arguments(start.args.clone());
         options.set_are_browser_extensions_enabled(false);
+        // thin, over the page: the wide ones take room from a game and are white
+        options.set_scroll_bar_style(COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY);
         let mut lang = [0u16; 85];
         let n = LCIDToLocaleName(GetUserDefaultUILanguage() as u32, Some(&mut lang), LOCALE_ALLOW_NEUTRAL_NAMES).max(1) as usize;
         options.set_language(String::from_utf16_lossy(&lang[..n - 1]));
