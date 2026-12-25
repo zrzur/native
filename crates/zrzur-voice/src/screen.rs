@@ -485,6 +485,32 @@ pub fn thumbnail(kind: Kind, id: u64) -> Option<(u32, u32, Vec<u8>)> {
     first_frame(&mut capturer, &slot)
 }
 
+/// What someone else's picture taker says
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Got {
+    New,
+    /// nothing changed since the last one
+    Same,
+    /// this time not; too often in a row ends the share
+    Failed,
+    /// what was shown is over
+    Gone,
+}
+
+/// Gives the newest picture (B, G, R, A; bytes in a row; width; height)
+pub type Pictures = Box<dyn FnMut(&mut dyn FnMut(&[u8], u32, u32, u32)) -> Got + Send>;
+
+/// Where a share's pictures come from
+pub enum What {
+    Screen(Kind, Option<u64>),
+    /// An activity's page, taken by the app; its track carries [`ACTIVITY`]
+    Activity(Pictures),
+}
+
+/// The name of the track of a streamed activity: the others see by it that
+/// it is no screen
+pub const ACTIVITY: &str = "activity";
+
 /// A share going on: stopping it takes the picture out of the call
 pub struct Share {
     stop: Arc<AtomicBool>,
@@ -558,8 +584,7 @@ struct Sender {
 
 impl Sender {
     /// One frame from the screen into the call
-    fn send(&mut self, frame: &DesktopFrame) {
-        let Some(mut full) = frame_to_i420(frame, self.matrix) else { return };
+    fn send(&mut self, mut full: I420Buffer) {
         let (w, h) = (full.width(), full.height());
         let (tw, th) = fit(w, h, self.limit);
         let mut buffer = if (tw, th) == (w, h) { full } else { full.scale(tw as i32, th as i32) };
@@ -611,13 +636,59 @@ impl Sender {
     }
 }
 
+/// The system's capturer for a screen or a window
+fn of_screen(kind: Kind, id: Option<u64>, sender: Arc<Mutex<Sender>>) -> Result<Box<dyn FnMut() -> Got>, String> {
+    let mut options = options(kind);
+    options.set_include_cursor(true);
+    let mut capturer = DesktopCapturer::new(options).ok_or("This computer doesn't let Zrzur see the screen.")?;
+    let list = capturer.get_source_list();
+    // the one picked, or (nothing picked) the first; a picked window
+    // that is gone never falls back to something else
+    let chosen = match id {
+        Some(id) => list.iter().find(|s| s.id() == id).cloned(),
+        None => list.first().cloned(),
+    };
+    if chosen.is_none() {
+        return Err("No screen found to share.".into());
+    }
+    let failed = Arc::new(AtomicBool::new(false));
+    let fresh = Arc::new(AtomicBool::new(false));
+    let (f, fr) = (failed.clone(), fresh.clone());
+    capturer.start_capture(chosen, move |result| match result {
+        Ok(frame) => {
+            if let Ok(mut s) = sender.lock()
+                && let Some(full) = frame_to_i420(&frame, s.matrix)
+            {
+                s.send(full);
+            }
+            fr.store(true, Ordering::Relaxed);
+        }
+        Err(CaptureError::Temporary) => {}
+        Err(e) => {
+            log::debug!("screen frame: {e:?}");
+            f.store(true, Ordering::Relaxed);
+        }
+    });
+    Ok(Box::new(move || {
+        fresh.store(false, Ordering::Relaxed);
+        failed.store(false, Ordering::Relaxed);
+        capturer.capture_frame();
+        match () {
+            _ if fresh.load(Ordering::Relaxed) => Got::New,
+            _ if failed.load(Ordering::Relaxed) => Got::Failed,
+            _ => Got::Same,
+        }
+    }))
+}
+
 /// Put a screen or window in the call. `preview`: where your own tile's
 /// picture goes (the videos of the call and your id).
-pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, content: Content, preview: Option<(Arc<Videos>, String)>) -> anyhow::Result<Share> {
+pub async fn start(room: &Room, from: What, limit: Limit, content: Content, preview: Option<(Arc<Videos>, String)>) -> anyhow::Result<Share> {
     let source = NativeVideoSource::new(VideoResolution { width: limit.width, height: limit.height }, true);
     let stop = Arc::new(AtomicBool::new(false));
     let sent = Arc::new(AtomicU32::new(0));
     let done = Arc::new(AtomicBool::new(false));
+    let name = if matches!(from, What::Activity(_)) { ACTIVITY } else { "screen" };
 
     // the capturer lives on its own thread (it is not Send); it says at once
     // whether the screen can be taken
@@ -625,57 +696,49 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
     {
         let (source, stop, sent, done) = (source.clone(), stop.clone(), sent.clone(), done.clone());
         std::thread::Builder::new().name("screen-share".into()).spawn(move || {
-            let mut options = options(kind);
-            options.set_include_cursor(true);
-            let Some(mut capturer) = DesktopCapturer::new(options) else {
-                let _ = ready_tx.send(Err("This computer doesn't let Zrzur see the screen.".into()));
-                return;
-            };
-            let list = capturer.get_source_list();
-            // the one picked, or (nothing picked) the first; a picked window
-            // that is gone never falls back to something else
-            let chosen = match id {
-                Some(id) => list.iter().find(|s| s.id() == id).cloned(),
-                None => list.first().cloned(),
-            };
-            if chosen.is_none() {
-                let _ = ready_tx.send(Err("No screen found to share.".into()));
-                return;
-            }
             let sender = Arc::new(Mutex::new(Sender { source, limit, sent, started: Instant::now(), last: Arc::new(Mutex::new(None)), preview, count: 0, preview_small: false, matrix: content.matrix() }));
-            let failed = Arc::new(AtomicBool::new(false));
-            let fresh = Arc::new(AtomicBool::new(false));
-            let (f, fr, s) = (failed.clone(), fresh.clone(), sender.clone());
-            capturer.start_capture(chosen, move |result| match result {
-                Ok(frame) => {
-                    if let Ok(mut s) = s.lock() {
-                        s.send(&frame);
+            // a shared window that closed gives only errors; a screen's pass
+            let ends = !matches!(from, What::Screen(Kind::Screen, _));
+            let mut take: Box<dyn FnMut() -> Got> = match from {
+                What::Screen(kind, id) => match of_screen(kind, id, sender.clone()) {
+                    Ok(take) => take,
+                    Err(why) => {
+                        let _ = ready_tx.send(Err(why));
+                        return;
                     }
-                    fr.store(true, Ordering::Relaxed);
+                },
+                What::Activity(mut pictures) => {
+                    let sender = sender.clone();
+                    Box::new(move || {
+                        pictures(&mut |data, stride, w, h| {
+                            if let Ok(mut s) = sender.lock()
+                                && let Some(full) = bgra_to_i420(data, stride, w, h, s.matrix)
+                            {
+                                s.send(full);
+                            }
+                        })
+                    })
                 }
-                Err(CaptureError::Temporary) => {}
-                Err(e) => {
-                    log::debug!("screen frame: {e:?}");
-                    f.store(true, Ordering::Relaxed);
-                }
-            });
+            };
             let _ = ready_tx.send(Ok(()));
             // one picture per frame time; a slow frame does not pile up
             let every = Duration::from_secs_f64(1.0 / limit.fps.max(1) as f64);
             let mut next = Instant::now();
             let mut misses = 0u32;
             while !stop.load(Ordering::Relaxed) {
-                fresh.store(false, Ordering::Relaxed);
-                failed.store(false, Ordering::Relaxed);
-                capturer.capture_frame();
-                if !fresh.load(Ordering::Relaxed) {
+                let got = take();
+                if got == Got::Gone {
+                    stop.store(true, Ordering::Relaxed);
+                    break;
+                }
+                if got != Got::New {
                     if let Ok(mut s) = sender.lock() {
                         s.send_again();
                     }
                 }
                 // a shared window that closed gives only errors: the share ends
-                misses = if failed.load(Ordering::Relaxed) { misses + 1 } else { 0 };
-                if kind == Kind::Window && misses > limit.fps * 2 {
+                misses = if got == Got::Failed { misses + 1 } else { 0 };
+                if ends && misses > limit.fps * 2 {
                     log::info!("screen share: the window is gone");
                     stop.store(true, Ordering::Relaxed);
                 }
@@ -688,7 +751,7 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
                 }
             }
             // (lane perffix) the capturer (and its frames) go now
-            drop(capturer);
+            drop(take);
             if let Ok(s) = sender.lock() {
                 if let Some((videos, me)) = &s.preview {
                     videos.remove(me, VideoSource::Screen);
@@ -722,7 +785,7 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
         }
     }
 
-    let track = LocalVideoTrack::create_video_track("screen", RtcVideoSource::Native(source));
+    let track = LocalVideoTrack::create_video_track(name, RtcVideoSource::Native(source));
     let options = TrackPublishOptions {
         source: TrackSource::Screenshare,
         // (Maher 2026-12-16: "screen share quality is awful, the colours

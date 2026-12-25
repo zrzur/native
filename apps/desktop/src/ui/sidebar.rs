@@ -1261,6 +1261,8 @@ fn channel_entry(
         .flex_none()
         .gap(px(4.))
         .child(super::dnd::channels::face(id, div().group(group.clone()).relative().mx(px(8.)).child(row).children(tools_el)))
+        // (0072) what runs in the room, under its name
+        .children(is_voice.then(|| super::activity::shown::under_room(id)).flatten())
         .children(if is_voice { super::voice_channel::sidebar_participants(state, id, cx) } else { None })
         .into_any_element()
 }

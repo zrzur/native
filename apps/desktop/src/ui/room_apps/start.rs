@@ -63,9 +63,30 @@ pub(super) fn play<V: 'static>(
     cx: &mut Context<V>,
     failed: impl FnOnce(&mut V, String, &mut Context<V>) + 'static,
 ) {
+    play_from(state, room, app, data, None, window, cx, failed)
+}
+
+/// How a place that is no box closes itself
+pub(super) type Closes = Box<dyn FnOnce(&mut App)>;
+
+/// [`play`] from a place that may be no box
+pub(super) fn play_from<V: 'static>(
+    state: &Entity<AppState>,
+    room: &str,
+    app: &RoomAppCard,
+    data: DataStartRoomApp,
+    closes: Option<Closes>,
+    window: &Window,
+    cx: &mut Context<V>,
+    failed: impl FnOnce(&mut V, String, &mut Context<V>) + 'static,
+) {
     let (st, room2, app2, join) = (state.clone(), room.to_owned(), app.clone(), data.join.clone());
     let (room, id) = (room.to_owned(), app.app_id.clone());
     let (state2, room3) = (state.clone(), room.clone());
+    let away = move |window: &mut Window, cx: &mut App| match closes {
+        Some(close) => close(cx),
+        None => frame::close(window, cx),
+    };
     call_or(
         state,
         window,
@@ -73,14 +94,14 @@ pub(super) fn play<V: 'static>(
         move |api| async move { api.start_room_app(&room, &id, &data).await },
         move |v, r, window, cx| match r {
             Ok(RoomAppStarted::Opened(opened)) => {
-                frame::close(window, cx);
+                away(window, cx);
                 // hung up, or in another room meanwhile
                 if crate::voice::current_channel(cx).as_deref() == Some(room2.as_str()) {
                     link::open_room_app(&st, &room2, &app2, opened, window, cx);
                 }
             }
             Ok(RoomAppStarted::ConsentNeeded { app, allowed }) => {
-                frame::close(window, cx);
+                away(window, cx);
                 cx.defer_in(window, move |_, window, cx| open_card(&st, &room2, *app, None, &allowed, join, window, cx));
             }
             Err((e, _)) => failed(v, e, cx),

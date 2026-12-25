@@ -1,4 +1,4 @@
-//! The card in which a developer sets up the activity of a bot: six steps in
+//! The card in which a developer sets up the activity of a bot: seven steps in
 //! the one creation card. Nothing is sent before Save.
 
 use std::path::PathBuf;
@@ -18,7 +18,7 @@ use zrzur_i18n::{t, t_args, t_ctx};
 
 use super::proof::OnOwned;
 use super::rules::{self, Draft, MAX_ADDRESSES, MAX_DESCRIPTION, MAX_DEVELOPER, MAX_PEOPLE, MAX_REASON, MAX_TESTERS, PERMISSIONS, STEPS, Step};
-use super::{call, cover, made_by, people, permission_name};
+use super::{call, cover, made_by, people, permission_name, words};
 use crate::state::AppState;
 use crate::theme::Palette;
 use crate::ui::colors;
@@ -61,6 +61,9 @@ pub struct Editor {
     asked: [bool; 3],
     reasons: [Entity<InputState>; 3],
     cover: Cover,
+    /// a picture or a silent video
+    preview: Cover,
+    colour: Entity<InputState>,
     test: Entity<InputState>,
     search: Entity<InputState>,
     busy: bool,
@@ -72,6 +75,7 @@ pub struct Editor {
 pub(super) fn step_word(s: Step) -> String {
     match s {
         Step::About => t_ctx("activity", "About"),
+        Step::Sort => t("Kind"),
         Step::Address => t("Address"),
         Step::Places => t("Where it runs"),
         Step::Asks => t("What it asks for"),
@@ -109,6 +113,8 @@ impl Editor {
             asked: PERMISSIONS.map(|p| d.permissions.iter().any(|a| a.id == p)),
             reasons: PERMISSIONS.map(|p| field(&reason(p), why.clone())),
             cover: if d.cover.is_some() { Cover::Stored } else { Cover::None },
+            preview: if d.preview.is_some() { Cover::Stored } else { Cover::None },
+            colour: field(d.colour.as_deref().unwrap_or_default(), "#dc6b07".into()),
             test: field(d.test_target.as_deref().unwrap_or_default(), "http://localhost:3000".into()),
             search: field("", t("Search friends").into_owned()),
             state,
@@ -143,6 +149,9 @@ impl Editor {
             "next" => self.next(window, cx),
             "more" => self.add_address(window, cx),
             "cover" => self.cover = Cover::Picked(arg.into()),
+            "preview" => self.preview = Cover::Picked(arg.into()),
+            "kind" => self.draft.data.kind = Some(arg.to_owned()),
+            "tag" => self.turn_tag(arg),
             "ask" => {
                 if let Some(a) = arg.parse::<usize>().ok().and_then(|i| self.asked.get_mut(i)) {
                     *a = !*a;
@@ -157,6 +166,7 @@ impl Editor {
                     "test" => &self.test,
                     "search" => &self.search,
                     "why" => &self.reasons[0],
+                    "colour" => &self.colour,
                     _ => return,
                 };
                 input.update(cx, |i, cx| i.set_value(text.to_owned(), window, cx));
@@ -179,6 +189,7 @@ impl Editor {
             .collect();
         d.data.permissions =
             PERMISSIONS.iter().enumerate().filter(|(i, _)| self.asked[*i]).map(|(i, id)| RoomAppPermissionAsk { id: *id, reason: read(&self.reasons[i]) }).collect();
+        d.data.colour = Some(read(&self.colour)).filter(|c| !c.is_empty());
         d.data.test_target = Some(read(&self.test)).filter(|x| !x.is_empty());
         d
     }
@@ -246,6 +257,21 @@ impl Editor {
             }
             Cover::Stored => None,
         };
+        let preview = match &self.preview {
+            Cover::Picked(path) => match std::fs::read(path).ok().and_then(|b| preview_kind(&b).map(|k| (b, k))) {
+                Some(p) => Some(p),
+                None => {
+                    self.error = Some(t("This file can't be used. Choose a PNG, JPEG, WebP, MP4 or WebM.").into_owned());
+                    self.step = Step::Looks;
+                    return cx.notify();
+                }
+            },
+            Cover::None => {
+                data.preview = None;
+                None
+            }
+            Cover::Stored => None,
+        };
         // the two pages belong to the bot, not to its activity
         let mut links = json!({});
         for (key, input, old) in [("terms_of_service_url", &self.terms, &self.bot.terms), ("privacy_policy_url", &self.privacy, &self.bot.privacy)] {
@@ -269,6 +295,9 @@ impl Editor {
                 }
                 if let Some((bytes, (mime, ext))) = picture {
                     data.cover = Some(api.upload(&files, "banners", &format!("cover.{ext}"), &bytes, mime).await?);
+                }
+                if let Some((bytes, (mime, ext))) = preview {
+                    data.preview = Some(api.upload(&files, "previews", &format!("preview.{ext}"), &bytes, mime).await?);
                 }
                 api.save_bot_room_app(&bot, &data).await
             },
@@ -318,7 +347,114 @@ impl Editor {
         .detach();
     }
 
+    fn pick_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t("Choose a file").into_owned().into()) });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let _ = this.update(cx, |this, cx| {
+                let kind = std::fs::File::open(&path).ok().and_then(|mut f| {
+                    let mut head = [0u8; 16];
+                    std::io::Read::read(&mut f, &mut head).ok().and_then(|n| preview_kind(&head[..n]))
+                });
+                let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+                this.error = match kind {
+                    None => Some(t("This file can't be used. Choose a PNG, JPEG, WebP, MP4 or WebM.").into_owned()),
+                    Some((mime, _)) if size > if mime.starts_with("video") { 8_000_000 } else { 6_000_000 } => Some(t("This file is too large.").into_owned()),
+                    Some(_) => {
+                        this.preview = Cover::Picked(path);
+                        None
+                    }
+                };
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn turn_tag(&mut self, word: &str) {
+        let tags = &mut self.draft.data.tags;
+        if let Some(i) = tags.iter().position(|x| x == word) {
+            tags.remove(i);
+        } else if tags.len() < words::MAX_TAGS {
+            tags.push(word.to_owned());
+        }
+        self.error = None;
+    }
+
     // ---------------------------------------------------------- the steps
+
+    /// Its kind, a few words about it, and whether one can buy something
+    fn sort(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let me = cx.entity().downgrade();
+        let d = &self.draft.data;
+        let kinds = words::KINDS.iter().filter_map(|k| Some((Some((*k).to_owned()), words::kind(k)?))).collect();
+        let now = d.kind.as_deref().and_then(words::kind).unwrap_or_else(|| t("Not chosen yet").into_owned());
+        let full = d.tags.len() >= words::MAX_TAGS;
+        let chips = words::KINDS.iter().chain(&words::MORE_TAGS).filter_map(|w| Some((*w, words::tag(w)?))).map(|(word, text)| {
+            let on = d.tags.iter().any(|x| x == word);
+            div()
+                .id(SharedString::from(format!("room-app-tag-{word}")))
+                .role(gpui::Role::Button)
+                .aria_label(text.clone())
+                .flex_none()
+                .px(px(10.))
+                .py(px(4.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(if on { p.accent } else { parts::field_border() })
+                .bg(p.field)
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .text_color(if on { p.fg_primary } else { p.fg_secondary })
+                .when(full && !on, |d| d.opacity(0.5))
+                .when(on || !full, |d| {
+                    d.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                        this.turn_tag(word);
+                        cx.notify();
+                    }))
+                })
+                .child(says_one(text))
+        });
+        let chips: Vec<_> = chips.collect();
+        let buys = {
+            let me = me.clone();
+            parts::untitled().row(parts::row("room-app-buys", t("There is something to buy in it").into_owned()).icon(L::ShoppingBag).control(parts::toggle(
+                p,
+                "room-app-buys-toggle",
+                d.purchases,
+                move |on, _, cx| {
+                    let _ = me.update(cx, |this, cx| {
+                        this.draft.data.purchases = on;
+                        cx.notify();
+                    });
+                },
+            )))
+        };
+        v_flex()
+            .w_full()
+            .gap(px(20.))
+            .child(frame::select_field(
+                p,
+                "room-app-kind",
+                Some(t("What kind it is").into_owned().into()),
+                now,
+                event_parts::INNER,
+                menu(&me, kinds, d.kind.clone(), |this, v| {
+                    this.draft.data.kind = v;
+                    this.error = None;
+                }),
+            ))
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(px(8.))
+                    .child(frame::field_label(p, t_args("Words that fit, {0} at most", &[("0", (words::MAX_TAGS as i64).into())])))
+                    .child(hrow().w_full().flex_wrap().gap(px(8.)).children(chips)),
+            )
+            .child(buys.render(p))
+            .into_any_element()
+    }
 
     fn about(&self, window: &Window, cx: &App) -> AnyElement {
         let link = |id: &'static str, name: String, i: &Entity<InputState>| div().w(px(event_parts::half())).child(kit::field(id, i).label(name).ltr().render(window, cx));
@@ -438,7 +574,21 @@ impl Editor {
                         Some(t_ctx("activity", "People at most").into_owned().into()),
                         d.max_people.to_string(),
                         half,
-                        menu(&me, sizes, d.max_people, |this, v| this.draft.data.max_people = v),
+                        menu(&me, sizes, d.max_people, |this, v| {
+                            let d = &mut this.draft.data;
+                            d.max_people = v;
+                            d.min_people = d.min_people.map(|n| n.min(v));
+                        }),
+                    )))
+                    .child(div().w(px(half)).child(frame::select_field(
+                        p,
+                        "room-app-people-least",
+                        Some(t_ctx("activity", "People at least").into_owned().into()),
+                        d.min_people.unwrap_or(1).to_string(),
+                        half,
+                        menu(&me, (1..=d.max_people.clamp(1, 12)).map(|n| (n, n.to_string())).collect(), d.min_people.unwrap_or(1), |this, v| {
+                            this.draft.data.min_people = Some(v)
+                        }),
                     )))
                     .child(div().w(px(half)).child(frame::select_field(
                         p,
@@ -485,7 +635,33 @@ impl Editor {
         all.into_any_element()
     }
 
-    fn looks(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    /// What plays on its card in the shelf
+    fn preview_row(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let there = !matches!(self.preview, Cover::None);
+        let line = match &self.preview {
+            Cover::Picked(path) => path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+            Cover::Stored => t("Your own file").into_owned(),
+            Cover::None => t("A picture, or a video of up to 15 seconds without sound").into_owned(),
+        };
+        let row = parts::row("room-app-preview", t("Preview").into_owned()).description(line).control(
+            hrow()
+                .flex_none()
+                .gap(px(8.))
+                .child(
+                    parts::button(p, "room-app-preview-pick", if there { t("Change") } else { t("Choose a file") }.into_owned(), Variant::Tonal)
+                        .on_click(cx.listener(|this, _, window, cx| this.pick_preview(window, cx))),
+                )
+                .when(there, |d| {
+                    d.child(parts::icon_button(p, "room-app-preview-gone", L::Trash, t_ctx("activity", "Remove").into_owned(), Variant::Text).on_click(cx.listener(|this, _, _, cx| {
+                        this.preview = Cover::None;
+                        cx.notify();
+                    })))
+                }),
+        );
+        parts::untitled().row(row).render(p).into_any_element()
+    }
+
+    fn looks(&self, p: &Palette, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let s = self.state.read(cx);
         let (w, h) = (event_parts::INNER, event_parts::INNER * 9. / 16.);
         let stored = self.old.as_ref().and_then(|o| o.app.cover.as_ref());
@@ -524,6 +700,8 @@ impl Editor {
                         })))
                     }),
             )
+            .child(self.preview_row(p, cx))
+            .child(kit::field("room-app-colour", &self.colour).label(t("Colour of its card").into_owned()).ltr().render(window, cx))
             .into_any_element()
     }
 
@@ -622,6 +800,15 @@ fn links_body(links: &Value) -> Value {
     body
 }
 
+/// A picture as the file server takes it for a preview, or a video
+fn preview_kind(b: &[u8]) -> Option<(&'static str, &'static str)> {
+    match b {
+        _ if b.len() >= 8 && &b[4..8] == b"ftyp" => Some(("video/mp4", "mp4")),
+        _ if b.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) => Some(("video/webm", "webm")),
+        _ => picture_kind(b).filter(|k| k.1 != "gif"),
+    }
+}
+
 fn picture_kind(b: &[u8]) -> Option<(&'static str, &'static str)> {
     Some(match b {
         _ if b.starts_with(b"\x89PNG\r\n\x1a\n") => ("image/png", "png"),
@@ -681,6 +868,7 @@ impl Render for Editor {
         let now = self.step;
         let (title, line) = match now {
             Step::About => (t("What is your activity?"), t("People read this before they open it.")),
+            Step::Sort => (t("What kind is it?"), t("So that people find it in the list.")),
             Step::Address => (t("Where is your page?"), t("Zrzur stands between, so your server never sees anyone's IP address.")),
             Step::Places => (t("Where does it run?"), t("In voice rooms of servers that allow it.")),
             Step::Asks => (t("What does it ask for?"), t("Everyone decides for themselves; at first all of it is off.")),
@@ -692,7 +880,8 @@ impl Render for Editor {
             Step::Address => self.address(&p, room, window, cx),
             Step::Places => self.places(&p, cx),
             Step::Asks => self.asks(&p, window, cx),
-            Step::Looks => self.looks(&p, cx),
+            Step::Sort => self.sort(&p, cx),
+            Step::Looks => self.looks(&p, window, cx),
             Step::Try => self.trying(&p, room, window, cx),
         };
         // a stored one can be looked through and saved from any step
@@ -757,5 +946,7 @@ mod tests {
     fn only_pictures() {
         assert_eq!(picture_kind(b"RIFF\0\0\0\0WEBPVP8 ").map(|k| k.1), Some("webp"));
         assert_eq!(picture_kind(b"<svg>"), None);
+        let kinds = [&b"\0\0\0\x20ftypisom"[..], &[0x1a, 0x45, 0xdf, 0xa3, 0], b"GIF89a", b"RIFF\0\0\0\0WEBPVP8 ", b"MZ"].map(|b| preview_kind(b).map(|k| k.1));
+        assert_eq!(kinds, [Some("mp4"), Some("webm"), None, Some("webp"), None]);
     }
 }

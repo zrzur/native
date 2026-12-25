@@ -225,12 +225,13 @@ impl View {
             View::Pane(p) => p.place(at),
         }
     }
-    fn show(&self, on: bool) {
+    /// `painted`: others watch it, so it goes on drawing out of sight
+    fn show(&self, on: bool, painted: bool) {
         match self {
             View::Window(v) => {
                 let _ = v.set_visible(on);
             }
-            View::Pane(p) => p.show(on, false),
+            View::Pane(p) => p.show(on, painted),
         }
     }
     fn reparent(&self, to: isize) -> anyhow::Result<()> {
@@ -318,6 +319,12 @@ struct Live {
     tell: UnboundedSender<Ev>,
     procs: HashMap<u32, isize>,
     folder: PathBuf,
+    /// the engine's first process: all others, the sound's too, are its own
+    engine: u32,
+    /// said to those who take pictures of the page when it ends; while one of
+    /// them holds it the page is painted, seen here or not
+    gone: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    painted: bool,
     shown: bool,
     loaded: bool,
     rect: (i32, i32, i32, i32),
@@ -606,7 +613,7 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
     let mut procs = HashMap::new();
     hold(&mut procs, pid);
     unsafe { view.core()?.Navigate(&HSTRING::from(&first)) }.context("page")?;
-    let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], over: 0, focused: false, _lists: super::lists::Watch::new(pid) };
+    let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, engine: pid, gone: Default::default(), painted: false, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], over: 0, focused: false, _lists: super::lists::Watch::new(pid) };
     LIVE.with(|l| *l.borrow_mut() = Some(live));
     tidy.0 = None;
     Ok(())
@@ -668,6 +675,16 @@ pub fn may_ask() -> bool {
         (l.front, l.focused) = (on, on);
     }
     allows(l)
+}
+
+/// The page is in sight in the window in front, though the keys may still be
+/// elsewhere: enough for the sign-in box a game brings when it is opened
+pub fn in_sight() -> bool {
+    look().is_some_and(|l| {
+        #[cfg(debug_assertions)]
+        let l = Look { front: dev::FRONT.get().unwrap_or(l.front), ..l };
+        allows(Look { focused: true, ..l })
+    })
 }
 
 /// Where the page is on the screen, while it may be used
@@ -748,7 +765,7 @@ fn focus_back(parent: isize) {
 }
 
 fn move_to(l: &mut Live, window: isize) -> bool {
-    l.view.show(false);
+    l.view.show(false, l.painted);
     focus_back(l.parent);
     if let Err(e) = l.view.reparent(window) {
         log::warn!("activity: not moved to the other window: {e}");
@@ -808,7 +825,7 @@ fn place(window: &mut Window, _: &mut gpui::App) {
             if l.shown || l.rect.2 == 0 {
                 l.shown = false;
                 l.rect = (0, 0, 1, 0);
-                l.view.show(false);
+                l.view.show(false, l.painted);
                 l._lists.hide();
                 focus_back(l.parent);
             }
@@ -859,7 +876,7 @@ fn place(window: &mut Window, _: &mut gpui::App) {
         }
         if !l.shown {
             l.shown = true;
-            l.view.show(true);
+            l.view.show(true, l.painted);
         }
     });
 }
@@ -914,6 +931,7 @@ pub fn guard(limit: u64) -> Duration {
     let over = LIVE.with(|l| {
         let mut l = l.borrow_mut();
         let l = l.as_mut()?;
+        paint(l);
         let mut sum = 0;
         for pid in pids(&l.env) {
             hold(&mut l.procs, pid);
@@ -938,6 +956,34 @@ pub fn guard(limit: u64) -> Duration {
     }
 }
 
+/// Can the page alone be shown to others? (Not with the old window.)
+pub fn can_take() -> bool {
+    LIVE.with(|l| l.try_borrow().is_ok_and(|l| l.as_ref().is_some_and(|l| l.loaded && matches!(l.view, View::Pane(_)))))
+}
+
+/// Pictures of the page alone, and the process whose sound is the page's
+pub fn take() -> Option<(super::take::Take, u32)> {
+    LIVE.with(|l| {
+        let mut l = l.try_borrow_mut().ok()?;
+        let l = l.as_mut().filter(|l| l.loaded)?;
+        let View::Pane(pane) = &l.view else { return None };
+        let take = pane.take(l.gone.clone()).inspect_err(|e| log::warn!("activity picture: {e}")).ok()?;
+        paint(l);
+        Some((take, l.engine))
+    })
+}
+
+/// Painted out of sight only while somebody takes pictures
+fn paint(l: &mut Live) {
+    let on = std::sync::Arc::strong_count(&l.gone) > 1;
+    if on != l.painted {
+        l.painted = on;
+        if !l.shown {
+            l.view.show(false, on);
+        }
+    }
+}
+
 /// Ends the page and its engine. What does not end by itself within three
 /// seconds is ended; then its folder goes.
 pub fn close(wait: bool) {
@@ -945,9 +991,10 @@ pub fn close(wait: bool) {
     for pid in pids(&l.env) {
         hold(&mut l.procs, pid);
     }
+    l.gone.store(true, std::sync::atomic::Ordering::Relaxed);
     let start = Instant::now();
     let Live { view, env, parent, procs, folder, .. } = l;
-    view.show(false);
+    view.show(false, false);
     drop(view);
     drop(env);
     focus_back(parent);

@@ -563,6 +563,11 @@ impl Pane {
         }
     }
 
+    /// Pictures of the page alone, until `gone`
+    pub fn take(&self, gone: std::sync::Arc<std::sync::atomic::AtomicBool>) -> windows_core::Result<super::take::Take> {
+        super::take::Take::new(&self.page.cast()?, gone)
+    }
+
     pub fn reparent(&self, to: isize) -> windows_core::Result<()> {
         unsafe {
             SetParent(self.hwnd, Some(HWND(to as _)))?;

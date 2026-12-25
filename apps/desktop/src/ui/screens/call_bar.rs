@@ -141,7 +141,7 @@ pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, 
             MORE.with(|m| m.set(!m.get()));
             cx.refresh_windows();
         }))
-        .child(control("vcf-leave", "phone-disconnect", t("Disconnect").into_owned(), Tone::Danger, false, |cx| voice::leave(cx)))
+        .child(crate::ui::voice::room::leave_control("vcf-leave", state))
         .into_any_element()
 }
 

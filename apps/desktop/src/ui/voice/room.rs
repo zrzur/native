@@ -116,6 +116,7 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
             screen_full: false,
             live: None,
             joined: true,
+            ask: None,
             menu: Some((state.clone(), channel.clone())),
         };
         let screen = media.screen.then(|| {
@@ -137,6 +138,7 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
                 focused: vs.focus.as_ref() == Some(&key),
                 screen_full: vs.screen_full.as_ref() == Some(&key),
                 live,
+                ask: vs.unwatched(&id).then(|| crate::ui::activity::shown::on_tile(&channel).unwrap_or_else(|| (zrzur_i18n::t("Activities").into_owned(), false))),
                 speaking: false,
                 ..person.clone()
             }
@@ -663,8 +665,65 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
                     .on_click(move |_, window, cx| crate::ui::modals::voice_dialogs::open_call_room_controls(&st5, window, cx)),
             )
         })
-        .child(control("vc-leave", "phone-disconnect", t("Disconnect").into_owned(), Tone::Danger, false, |cx| voice::leave(cx)))
+        .child(leave_control("vc-leave", state))
         .into_any_element()
+}
+
+/// The red button: out of the activity while you are in one, the call goes on
+/// (0072); else out of the call
+pub(crate) fn leave_control(id: &'static str, state: &Entity<AppState>) -> AnyElement {
+    if crate::ui::activity::joined::inside() {
+        let st = state.clone();
+        return control(id, "sign-out", t("Leave the activity").into_owned(), Tone::Danger, false, move |cx| crate::ui::activity::leave(&st, cx));
+    }
+    control(id, "phone-disconnect", t("Disconnect").into_owned(), Tone::Danger, false, |cx| voice::leave(cx))
+}
+
+/// (0072) Alone in the call: whom to bring and what to do, two words under
+/// the one tile
+fn alone(state: &Entity<AppState>, vs: &VoiceState, may_invite: bool, cx: &App) -> Option<AnyElement> {
+    let room = vs.channel.clone()?;
+    if vs.phase != Phase::Connected || !vs.people.is_empty() || vs.sharing() || crate::ui::activity::shown::runs_in(&room).is_some() {
+        return None;
+    }
+    let choose = crate::ui::room_apps::press(state, vs, cx).map(|(_, press)| press);
+    if !may_invite && choose.is_none() {
+        return None;
+    }
+    let word = |id: &'static str, glyph: &'static str, label: String| {
+        crate::ui::kit::hrow()
+            .id(id)
+            .role(gpui::Role::Button)
+            .aria_label(label.clone())
+            .h(px(40.))
+            .px(px(16.))
+            .gap(px(8.))
+            .rounded(px(12.))
+            .bg(tok::bg_raised())
+            .cursor_pointer()
+            .hover(|d| d.bg(tok::nav_hover()))
+            .text_size(px(14.))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(tok::fg_primary())
+            .child(crate::ui::kit::icon(glyph, 20., tok::fg_primary()))
+            .child(crate::ui::dir_text::says_line(label))
+    };
+    Some(
+        crate::ui::kit::hrow()
+            .flex_none()
+            .w_full()
+            .flex_wrap()
+            .justify_center()
+            .gap(px(8.))
+            .when(may_invite, |r| {
+                let (st, room) = (state.clone(), room.clone());
+                r.child(word("vc-alone-invite", "user-plus", t("Invite to voice").into_owned()).on_click(move |_, window, cx| {
+                    crate::ui::modals::create_invite(window, cx, &st, &room);
+                }))
+            })
+            .children(choose.map(|press| word("vc-alone-activity", crate::ui::room_apps::SIGN, t("Choose an activity").into_owned()).on_click(move |_, _, cx| press(cx))))
+            .into_any_element(),
+    )
 }
 
 /// Which of the call's button rows goes under the call (one at most, so
@@ -810,6 +869,7 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
             let small = || list.iter().map(|d| tile::render(d, 128., 72., p)).collect();
             (own_window == crate::parity::popout::is_open()).then(|| crate::ui::activity::stage(state, vs, small, p, window, cx)).flatten().unwrap_or_else(|| participants(&list, &gone, vs, p, window))
         })
+        .children((!phone).then(|| alone(state, vs, can_invite, cx)).flatten())
         .when(vs.soundboard_open && (fullscreen || screen_focus) && server_call, |v| {
             v.children(channel.as_ref().map(|c| super::soundboard::render(&st, c, cx)))
         })

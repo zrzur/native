@@ -3499,13 +3499,13 @@ impl ChatView {
                 emoji.tooltip(t("Open emoji picker").into_owned())
             };
             // everything that can be started here: activities and apps
-            let launcher = crate::ui::room_apps::launcher::offers(self.state.read(cx), &channel).then(|| {
-                let open = crate::ui::room_apps::launcher::is_open(&channel, cx);
-                let words = crate::ui::room_apps::launcher::label(self.state.read(cx), &channel);
+            let launcher = crate::ui::room_apps::shelf::offers(self.state.read(cx), &channel).then(|| {
+                let open = crate::ui::room_apps::shelf::is_open(&channel, cx);
+                let words = crate::ui::room_apps::shelf::label(self.state.read(cx), &channel);
                 let button = IconBtn::new("composer-launcher", crate::ui::room_apps::SIGN, 40., 22.).feel(crate::ui::kit::alive::Feel::lift());
                 let button = if open { button.aria_label(words).colors(tokens::icon_active(), tokens::icon_active()) } else { button.tooltip(words) };
                 let (st, ch, back) = (self.state.clone(), channel.clone(), self.composer.read(cx).focus_handle(cx));
-                button.build().on_click(move |_, window, cx| crate::ui::room_apps::launcher::toggle(&st, &ch, back.clone(), window, cx))
+                button.build().on_click(move |_, window, cx| crate::ui::room_apps::shelf::toggle(&st, &ch, back.clone(), window, cx))
             });
             // SilentMark: `@silent` typed; pressing it takes the word out
             let text = self.composer.read(cx).value().to_string();
@@ -3895,7 +3895,7 @@ impl ChatView {
             )
             .children(picker)
             .children(crate::ui::messages::media_picker::overlay(&channel, cx))
-            .children(crate::ui::room_apps::launcher::overlay(&channel, cx))
+            .children(crate::ui::room_apps::shelf::overlay(&channel, cx))
             .into_any_element()
     }
 }

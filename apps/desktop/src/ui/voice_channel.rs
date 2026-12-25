@@ -98,7 +98,7 @@ fn toggle_chat(cx: &mut App) {
 
 /// The room's header (the web's `ChannelHeader` on the call: no band, no
 /// line): the speaker, the name, and the room chat button
-fn header(name: &str) -> AnyElement {
+fn header(name: &str, runs: Option<AnyElement>) -> AnyElement {
     let open = chat_open();
     crate::ui::kit::hrow()
         .h(px(sizes::HEADER))
@@ -108,7 +108,7 @@ fn header(name: &str) -> AnyElement {
         .text_color(tok::fg_primary())
         .font_weight(FontWeight::SEMIBOLD)
         .child(icon("speaker-high", 22., tok::icon_muted())) // (lane icons) ChannelHeader.tsx HeaderIcon: 22
-        .child(div().flex_1().min_w_0().truncate().child(name.to_owned()))
+        .child(crate::ui::kit::hrow().flex_1().min_w_0().gap(px(8.)).child(div().min_w_0().truncate().child(name.to_owned())).children(runs))
         .child(
             div()
                 .id("vc-room-chat")
@@ -320,7 +320,7 @@ fn page(state: &Entity<AppState>, channel: &str, name: &str, stage: AnyElement, 
         .bg(tok::call_bg())
         .when(beside && !crate::ui::is_rtl(), |c| c.rounded_r(px(16.)).overflow_hidden())
         .when(beside && crate::ui::is_rtl(), |c| c.rounded_l(px(16.)).overflow_hidden())
-        .child(header(name))
+        .child(header(name, super::activity::shown::in_head(state, channel, cx)))
         .children(strip)
         .child(div().relative().flex().flex_1().min_h_0().min_w_0().bg(tok::call_bg()).child(stage));
     crate::ui::kit::hrow()

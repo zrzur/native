@@ -8,7 +8,7 @@ use gpui::{App, Entity};
 use zrzur_core::room_app::{DataStartRoomApp, RoomAppAllowed, RoomAppCard, RoomAppPermission, RoomAppStarted};
 use zrzur_i18n::t;
 
-use super::{error_text, offered, picker, room_allows, start};
+use super::{error_text, offered, plan, room_allows, start};
 use crate::state::AppState;
 use crate::ui::kit::snackbar;
 
@@ -104,7 +104,7 @@ fn answers(card: &RoomAppCard, known: Option<RoomAppAllowed>) -> (Option<Vec<Roo
 
 /// `known`: what the person answered it before
 fn show(state: &Entity<AppState>, room: &str, app: &str, list: zrzur_core::room_app::RoomAppList, known: Option<RoomAppAllowed>, cx: &mut App) {
-    let join = match picker::running(&list) {
+    let join = match plan::runs_in(list.activity.as_ref()) {
         Some((runs, session, _)) if runs == app => Some(session),
         Some(_) => return say(t("Another activity is open in your room."), cx),
         None => None,

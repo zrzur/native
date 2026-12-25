@@ -305,6 +305,12 @@ impl Bridge {
         Ok(())
     }
 
+    /// No sign-in box of it came up yet: the first one may come by itself,
+    /// before the person pressed anything in the page
+    pub fn first_sign_in(&self) -> bool {
+        !self.asking && self.asked.is_none() && self.refused[Box_::SignIn as usize] == 0
+    }
+
     /// The box is gone. `refused`: the person saw it and said no.
     pub fn closed(&mut self, what: Box_, refused: bool) {
         self.asking = false;

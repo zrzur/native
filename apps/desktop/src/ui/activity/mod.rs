@@ -22,6 +22,10 @@ mod host;
 mod lists;
 #[cfg(windows)]
 mod pane;
+pub mod stream;
+#[cfg(windows)]
+mod take;
+pub mod shown;
 mod view;
 mod watch;
 
@@ -391,6 +395,7 @@ fn joined(state: &Entity<AppState>, channel: &str, mut info: RoomActivityInfo, t
         let name = crate::ui::people::name_in(&s.store, s.store.me.as_deref().unwrap_or_default(), server.as_deref());
         bridge::Bridge::new("draw", bridge::Person { id: "0".into(), name }, None, zrzur_i18n::locale().code())
     });
+    crate::ui::room_apps::local::used(state, activity.kind.path(), cx);
     enter(channel, activity, bridge, cx);
     take(state, channel, info, took, cx);
     start_page(state, open, cx);
@@ -493,6 +498,19 @@ pub struct SignIn {
     pub scopes: Vec<String>,
     /// PKCE, for the page's own server
     pub challenge: Option<String>,
+    /// The first time in this activity: it follows from the person's own
+    /// Start, so the box comes without a press in the page
+    pub first: bool,
+}
+
+impl SignIn {
+    /// The box may come up now
+    pub fn may_show(&self) -> bool {
+        #[cfg(windows)]
+        return page_in_front() || self.first && host::in_sight();
+        #[cfg(not(windows))]
+        false
+    }
 }
 
 /// The answer is the code
@@ -508,7 +526,8 @@ pub fn set_sign_in_box(open: AskWho) {
 #[cfg(windows)]
 fn sign_in(state: &Entity<AppState>, turn: u64, nonce: String, scopes: Vec<String>, challenge: Option<String>, cx: &mut App) {
     let (Some(api), Some((room, app, session))) = (state.read(cx).api.clone(), running_app()) else { return };
-    let wants = SignIn { room, app, session, scopes, challenge };
+    let first = ui(|u| u.session.as_ref().and_then(|s| s.bridge.as_ref()).is_some_and(bridge::Bridge::first_sign_in));
+    let wants = SignIn { room, app, session, scopes, challenge, first };
     let state = state.clone();
     cx.spawn(async move |cx| {
         let first = wants.clone();
@@ -520,7 +539,7 @@ fn sign_in(state: &Entity<AppState>, turn: u64, nonce: String, scopes: Vec<Strin
         let code = match r {
             Ok(Ok(RoomAppAuthorized::Code { code })) => Ok(code),
             Ok(Ok(RoomAppAuthorized::ConsentNeeded { .. })) => {
-                let front = host::may_ask();
+                let front = wants.may_show();
                 let may = ui(|u| {
                     let b = u.session.as_mut().filter(|_| u.turn == turn)?.bridge.as_mut()?;
                     b.front = front;
@@ -594,6 +613,7 @@ pub fn open_app(state: &Entity<AppState>, channel: &str, opened: OpenedApp, cx: 
     let seat = bridge::Seat { launch_token: opened.launch_token, allowed: opened.allowed, place };
     let mut bridge = bridge::Bridge::new(&app.app_id, bridge::Person { id: opened.person, name }, Some(seat), zrzur_i18n::locale().code());
     bridge.set_people(known_people(&opened.activity));
+    crate::ui::room_apps::local::used(state, &app.app_id, cx);
     enter(channel, opened.activity.clone(), Some(bridge), cx);
     apply(state, channel, Some(opened.activity), cx);
     start_page(state, Some(opened.open), cx);
@@ -711,6 +731,10 @@ fn end(why: Option<String>, cx: &mut App) {
         u.link = None;
         u.error = why;
     });
+    // its stream has nothing to show any more
+    if voice::get(cx).is_some_and(|v| v.read(cx).streaming()) {
+        cx.defer(voice::stop_share);
+    }
     #[cfg(windows)]
     later(cx, || host::close(false));
     refresh(cx);
@@ -1133,7 +1157,7 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
             if let Some(main) = crate::redraw::main_handle(cx) {
                 let st = state.clone();
                 let Some(room) = voice::current_channel(cx) else { return };
-                let _ = main.update(cx, |_, window, cx| crate::ui::room_apps::open_picker(&st, &room, window, cx));
+                let _ = main.update(cx, |_, window, cx| crate::ui::room_apps::open_shelf(&st, &room, window, cx));
             }
         }
         "say" => ui(|u| {
@@ -1160,6 +1184,11 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
         // so, after the page got the keys
         #[cfg(windows)]
         "front" => later(cx, move || host::dev::front(&rest)),
+        // the button; `stream save <png>`: the picture the others get, at once
+        "stream" if rest.is_empty() => stream::toggle(state, cx),
+        #[cfg(windows)]
+        "stream" => stream::save(rest.trim_start_matches("save ").to_owned(), cx),
+        "watch" => voice::watch(&rest, cx),
         #[cfg(windows)]
         "cursor" => later(cx, host::dev::cursor),
         #[cfg(windows)]

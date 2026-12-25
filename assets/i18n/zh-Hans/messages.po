@@ -52465,3 +52465,297 @@ msgstr "所有人同看一个视频"
 #: apps/desktop/src/ui/room_apps/mod.rs
 msgid "Start an activity"
 msgstr "开始活动"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Any number"
+msgstr "人数不限"
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is something to buy in it"
+msgstr "内含付费内容"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Runs on the developer's server"
+msgstr "在开发者的服务器上运行"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Why do I see this?"
+msgstr "为什么我会看到它？"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Hide this ad"
+msgstr "隐藏此广告"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show in the list again"
+msgstr "重新显示在列表中"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Hide from the list"
+msgstr "从列表中隐藏"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This colour can't be used."
+msgstr "无法使用这个颜色。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This preview can't be used."
+msgstr "无法使用这个预览。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose what kind of activity it is."
+msgstr "请选择活动类型。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} words."
+msgstr "最多 {0} 个词。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Search apps and commands"
+msgstr "搜索应用和命令"
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is no voice room here where you can start it."
+msgstr "这里没有可以启动它的语音房间。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Recently used"
+msgstr "最近使用"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Ads"
+msgstr "广告"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Ad"
+msgstr "广告"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For developers"
+msgstr "开发者专用"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} wants to use your Zrzur account"
+msgstr "{0} 想使用你的 Zrzur 账号"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Signed in as {0}"
+msgstr "已登录为 {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From the developer:"
+msgstr "来自开发者："
+
+#: apps/desktop/src/ui/room_apps
+msgid "From Zrzur:"
+msgstr "来自 Zrzur："
+
+#: apps/desktop/src/ui/room_apps
+msgid "This lets the developer see:"
+msgstr "开发者将能看到："
+
+#: apps/desktop/src/ui/room_apps
+msgid "The developer never gets:"
+msgstr "开发者永远得不到："
+
+#: apps/desktop/src/ui/room_apps
+msgid "Paid by {0}, for {1}"
+msgstr "由 {0} 付费，为 {1} 投放"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Paid by {0}"
+msgstr "由 {0} 付费"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone sees the same ads, in turn. We do not choose them by your messages, servers, games or age; ads for people over 16 or 18 are only left out for younger people. We count how often an ad is seen and pressed, never by whom."
+msgstr "所有人轮流看到相同的广告。我们不会根据你的消息、服务器、游戏或年龄来挑选；只是不向未满 16 或 18 岁的人显示相应年龄的广告。我们只统计广告被看到和点击的次数，从不记录是谁。"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Drawing"
+msgstr "绘画"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Word games"
+msgstr "文字游戏"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Puzzles"
+msgstr "益智"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Quizzes"
+msgstr "问答"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Card games"
+msgstr "卡牌"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Board games"
+msgstr "桌游"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Action"
+msgstr "动作"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Strategy"
+msgstr "策略"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Sport"
+msgstr "体育"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Music"
+msgstr "音乐"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Social"
+msgstr "社交"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Something else"
+msgstr "其他"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Casual"
+msgstr "休闲"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Party"
+msgstr "派对"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Teams"
+msgstr "组队"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Against each other"
+msgstr "对战"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "With each other"
+msgstr "合作"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Alone"
+msgstr "单人"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Quick"
+msgstr "快节奏"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Long"
+msgstr "长时间"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Creative"
+msgstr "创意"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Learning"
+msgstr "学习"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Story"
+msgstr "剧情"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Relaxing"
+msgstr "放松"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Return to the activity"
+msgstr "返回活动"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose an activity"
+msgstr "选择活动"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This file can't be used. Choose a PNG, JPEG, WebP, MP4 or WebM."
+msgstr "无法使用此文件。请选择 PNG、JPEG、WebP、MP4 或 WebM。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Not chosen yet"
+msgstr "尚未选择"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What kind it is"
+msgstr "类型"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Words that fit, {0} at most"
+msgstr "合适的词，最多 {0} 个"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your own file"
+msgstr "你自己的文件"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A picture, or a video of up to 15 seconds without sound"
+msgstr "一张图片，或 15 秒以内的无声视频"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Colour of its card"
+msgstr "卡片颜色"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What kind is it?"
+msgstr "它是什么类型？"
+
+#: apps/desktop/src/ui/room_apps
+msgid "So that people find it in the list."
+msgstr "方便大家在列表中找到它。"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "People at least"
+msgstr "最少人数"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Stop streaming"
+msgstr "停止直播"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Stream {0}"
+msgstr "直播 {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} is playing {1}"
+msgstr "{0} 正在玩 {1}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Others hear the activity, not the call."
+msgstr "其他人听到的是活动，不是通话。"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Stream"
+msgstr "直播"

@@ -13,6 +13,10 @@ fn known<'de, T: DeserializeOwned, D: Deserializer<'de>>(d: D) -> Result<Vec<T>,
     Ok(Vec::<Value>::deserialize(d)?.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
 }
 
+fn known_one<'de, T: DeserializeOwned, D: Deserializer<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    Ok(serde_json::from_value(Value::deserialize(d)?).ok())
+}
+
 fn known_if_said<'de, T: DeserializeOwned, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<T>>, D::Error> {
     Ok(Option::<Vec<Value>>::deserialize(d)?.map(|l| l.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect()))
 }
@@ -136,6 +140,13 @@ pub struct RoomApp {
     /// Paused by the platform: its owner cannot start it again
     pub stopped: bool,
     pub revision: i64,
+    pub colour: Option<String>,
+    /// a file object
+    pub preview: Option<Value>,
+    pub kind: Option<String>,
+    pub tags: Vec<String>,
+    pub min_people: Option<i32>,
+    pub purchases: bool,
 }
 
 /// `GET`/`PUT /bots/:bot/room_app`
@@ -166,6 +177,19 @@ pub struct DataRoomApp {
     pub orientation: RoomAppOrientation,
     pub permissions: Vec<RoomAppPermissionAsk>,
     pub age: RoomAppAge,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub colour: Option<String>,
+    /// the file's id
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_people: Option<i32>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub purchases: bool,
 }
 
 /// An activity as people see it before they open it
@@ -200,6 +224,94 @@ pub struct RoomAppCard {
     /// Its bot is on this server
     #[serde(default)]
     pub installed: bool,
+    /// The bot's picture, a file object
+    #[serde(default)]
+    pub icon: Option<Value>,
+    /// `#rrggbb`
+    #[serde(default)]
+    pub colour: Option<String>,
+    /// A picture or a silent video, a file object
+    #[serde(default)]
+    pub preview: Option<Value>,
+    /// Fixed words; the app has the texts and leaves out what it does not know
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub min_people: Option<i32>,
+    #[serde(default)]
+    pub purchases: bool,
+    #[serde(default, deserialize_with = "known")]
+    pub places: Vec<RoomAppPlace>,
+    #[serde(default)]
+    pub support_url: Option<String>,
+}
+
+/// Something paid for in the shelf
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct RoomAppAd {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub advertiser: String,
+    /// Said only when it is somebody else
+    #[serde(default)]
+    pub payer: Option<String>,
+    #[serde(flatten)]
+    pub what: RoomAppAdKind,
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RoomAppAdKind {
+    /// Of an activity here
+    Activity { app: Box<RoomAppCard> },
+    /// Of a game or a thing in a shop elsewhere
+    Outside(Box<RoomAppOutside>),
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct RoomAppOutside {
+    pub name: String,
+    pub line: String,
+    pub text: String,
+    pub icon: Option<Value>,
+    pub cover: Option<Value>,
+    pub preview: Option<Value>,
+    pub colour: Option<String>,
+    pub tags: Vec<String>,
+    pub age: RoomAppAge,
+    pub shop: String,
+    pub url: String,
+    pub host: String,
+}
+
+/// `GET /room_apps/shelf`
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct RoomAppShelf {
+    #[serde(deserialize_with = "known_one")]
+    pub place: Option<RoomAppPlace>,
+    pub can_start: bool,
+    /// Our own that may be started here: `watch`, `draw`
+    pub ours: Vec<String>,
+    #[serde(deserialize_with = "known")]
+    pub apps: Vec<RoomAppCard>,
+    #[serde(deserialize_with = "known")]
+    pub testing: Vec<RoomAppCard>,
+    pub activity: Option<Value>,
+    #[serde(deserialize_with = "known")]
+    pub ads: Vec<RoomAppAd>,
+}
+
+/// What is counted of an ad, without a name
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomAppAdSeen {
+    Shown,
+    Opened,
+    Pressed,
 }
 
 /// `GET /channels/:room/room_apps`

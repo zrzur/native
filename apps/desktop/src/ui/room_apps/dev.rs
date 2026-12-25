@@ -2,6 +2,9 @@
 //! while the server's part is built. `room-app fake <case>` switches them on
 //! (nothing is drawn from them before), `room-app fake off` off again.
 //!
+//! `room-app fake file <path>`: the shelf's answer from a file, with real files
+//! of the server in it.
+//!
 //! `room-app box`: the box "Activities"; `room-app start <n>`: a start card.
 //! The boxes themselves are driven with `dlg …`, the tab with `room-app-tab …`.
 
@@ -9,7 +12,7 @@ use std::cell::RefCell;
 
 use gpui::{App, Entity};
 use serde_json::{Value, json};
-use zrzur_core::room_app::{RoomAppList, RoomAppOwned};
+use zrzur_core::room_app::{RoomAppList, RoomAppOwned, RoomAppShelf};
 
 use crate::state::AppState;
 
@@ -29,13 +32,35 @@ fn cards() -> Value {
     json!([
         {"app_id": "01KD0000000000000000000001", "name": "Draw & Guess", "developer": "Bird Games", "description": "One draws, the others guess.", "max_people": 8,
          "platforms": ["desktop", "phone"], "orientation": "any", "age": "all", "installed": true, "test": true,
+         "kind": "drawing", "tags": ["drawing", "party", "quick"], "min_people": 2, "colour": "#dc6b07", "purchases": true,
          "permissions": [{"id": "voice.read", "reason": "The bird above your head sings while you speak."}, {"id": "presence.write", "reason": "Friends see that they can join you."}],
          "terms_of_service_url": "https://draw.example.com/terms", "privacy_policy_url": "https://draw.example.com/privacy"},
         {"app_id": "01KD0000000000000000000002", "name": "شطرنج", "developer": "ورشة سما", "description": "مباراة سريعة بين اثنين والبقية يشاهدون.", "max_people": 25,
-         "platforms": ["desktop"], "orientation": "any", "age": "all", "installed": true, "permissions": []},
+         "platforms": ["desktop"], "orientation": "any", "age": "all", "installed": true, "kind": "board", "tags": ["board", "strategy", "versus"], "colour": "#7ea4ac", "permissions": []},
         {"app_id": "01KD0000000000000000000003", "name": "A Quiz with a Rather Long Name That Does Not Fit in One Line", "developer": "Studio with a long name", "description": "Forty questions about maps, birds and rivers, new ones every day.", "max_people": 99,
          "platforms": ["desktop"], "orientation": "any", "age": "16", "installed": true, "permissions": [{"id": "place.read", "reason": "The name of your room is the name of your team."}]}
     ])
+}
+
+/// What the shelf asks for
+pub(super) fn shelf() -> Option<RoomAppShelf> {
+    let case = case()?;
+    if let Some(path) = case.strip_prefix("file ") {
+        return std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).or_else(|| Some(RoomAppShelf::default()));
+    }
+    let mut s = super::plan::from_list(list()?);
+    if !s.apps.is_empty() || !s.testing.is_empty() {
+        s.ours = vec!["watch".into(), "draw".into()];
+        s.ads = serde_json::from_value(json!([
+            {"_id": "AD1", "kind": "activity", "advertiser": "ورشة سما", "app": cards()[1]},
+            {"_id": "AD2", "kind": "outside", "advertiser": "Example Studio GmbH", "payer": "Example Media Ltd", "name": "Night Owls", "line": "Build a nest before the storm.",
+             "text": "Gather twigs by day and keep the nest warm at night. Up to four owls share one tree, and every storm takes something away. Whoever still sits on a branch in the morning tells the story.",
+             "colour": "#3b2a6f", "tags": ["strategy", "co_op"], "age": "16", "shop": "steam", "url": "https://store.example.com/app/1", "host": "store.example.com"},
+            {"_id": "AD3", "kind": "outside", "advertiser": "Nest Ltd", "name": "Feather Fair", "line": "A weekend of small games.", "shop": "website", "url": "https://fair.example.com/", "host": "fair.example.com"}
+        ]))
+        .unwrap_or_default();
+    }
+    Some(s)
 }
 
 pub(super) fn list() -> Option<RoomAppList> {
@@ -115,7 +140,7 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
         "box" => {
             // of a server: as in one of its rooms
             let room = st.read(cx).store.servers.get(&rest).and_then(|v| v.channels.first().cloned()).unwrap_or_default();
-            super::open_picker(&st, &room, window, cx)
+            super::open_shelf(&st, &room, window, cx)
         }
         "launch" => super::launch(&st, &rest, cx),
         "press" => crate::ui::interactions::dev_launch(&st, "01KD0000000000000000000001", rest != "others", cx),

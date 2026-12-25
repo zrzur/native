@@ -3,7 +3,8 @@
 //! itself is the other part (`ui/activity`): it is reached through
 //! [`link::open_room_app`] only, after the person's own press on Play.
 //!
-//! - [`picker`]: the box "Activities" of a voice room
+//! - [`shelf`]: everything one may start here, and [`card`]: one of them;
+//!   [`plan`] says what stands where, [`local`] what this computer keeps
 //! - [`start`]: the start card; [`launch`](mod@launch): every other way that leads to it
 //! - [`server`]: a server's switch and its blocked ones
 //! - [`allowed`]: what this person allowed each, and taking it back
@@ -15,23 +16,26 @@
 
 pub mod allowed;
 mod ask;
+mod card;
 #[cfg(debug_assertions)]
 pub mod dev;
 mod editor;
 pub mod face;
 mod launch;
-pub mod launcher;
 pub mod link;
-mod picker;
+pub mod local;
+mod plan;
 mod proof;
 mod rules;
 pub mod server;
+pub mod shelf;
 mod sign_in;
 mod start;
 pub mod tab;
+mod words;
 
 pub use launch::launch;
-pub use picker::open_picker;
+pub use shelf::open_box as open_shelf;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{AnyElement, App, Entity, FontWeight, Hsla, IntoElement, ObjectFit, ParentElement as _, Styled as _, StyledImage as _, div, img, px};
@@ -80,11 +84,11 @@ fn room_allows(s: &AppState, channel: &str) -> bool {
         }
 }
 
-/// The one button in the call's bar (only where something may be opened):
-/// the box, or out of the activity you are in
+/// The button in the call's bar (only where something may be opened): the
+/// shelf. Lit while you are in one; out of it goes the red button
 pub fn button(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<AnyElement> {
     let (inside, press) = press(state, vs, cx)?;
-    let (label, tone) = if inside { (t("Leave the activity"), Tone::On) } else { (t("Activities"), Tone::Neutral) };
+    let (label, tone) = (t("Activities"), if inside { Tone::On } else { Tone::Neutral });
     Some(control("vc-activities", SIGN, label.into_owned(), tone, vs.phase != Phase::Connected, press))
 }
 
@@ -92,12 +96,12 @@ pub fn button(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<Any
 /// words, whether the person is in one, and what it does
 pub fn panel_button(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<(String, bool, impl Fn(&mut App) + 'static)> {
     let (inside, press) = press(state, vs, cx)?;
-    let label = if inside { t("Leave the activity") } else { t("Start an activity") };
+    let label = if inside { t("Activities") } else { t("Start an activity") };
     Some((label.into_owned(), inside, press))
 }
 
-/// Whether the person is in an activity, and the press: the box, or out of it
-fn press(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<(bool, impl Fn(&mut App) + 'static)> {
+/// Whether the person is in an activity, and the press: the shelf
+pub fn press(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<(bool, impl Fn(&mut App) + 'static)> {
     let channel = vs.channel.clone()?;
     let inside = joined::inside();
     let s = state.read(cx);
@@ -108,13 +112,10 @@ fn press(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<(bool, i
     }
     let st = state.clone();
     Some((inside, move |cx: &mut App| {
-        if inside {
-            return crate::ui::activity::leave(&st, cx);
-        }
         let (st, channel) = (st.clone(), channel.clone());
         if let Some(main) = crate::redraw::main_handle(cx) {
             cx.defer(move |cx| {
-                let _ = main.update(cx, |_, window, cx| open_picker(&st, &channel, window, cx));
+                let _ = main.update(cx, |_, window, cx| open_shelf(&st, &channel, window, cx));
             });
         }
     }))
@@ -264,8 +265,9 @@ mod word_tests {
         all.extend([
             "Sign in to {0}", "You sign in as", "It gets", "It never gets", "Your password, your e-mail address or your messages",
             "You can take this back at any time in Settings, Connected apps.", "Signed in with your Zrzur account", "The list of your servers",
-            "Activities and apps", "Search activities and apps", "Search apps", "Commands: {0}", "Choose a voice room", "Nothing to start here yet",
-            "One video for everyone", "Start an activity",
+            "Activities and apps", "Search activities", "Search apps and commands", "Ad", "Ads", "Paid by {0}, for {1}", "Why do I see this?", "Hide this ad",
+            "One video for everyone", "Start an activity", "Stop streaming", "Stream {0}", "{0} is playing {1}", "Others hear the activity, not the call.",
+            "What kind is it?", "{0} wants to use your Zrzur account", "Return to the activity",
         ]);
         for l in zrzur_i18n::available() {
             for w in &all {

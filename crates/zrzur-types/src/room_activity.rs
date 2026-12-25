@@ -97,6 +97,12 @@ pub struct RoomActivityApp {
     /// a file, as the server sends it
     #[serde(default)]
     pub cover: Option<Value>,
+    /// the bot's picture, a file
+    #[serde(default)]
+    pub icon: Option<Value>,
+    /// `#rrggbb`
+    #[serde(default)]
+    pub colour: Option<String>,
     /// tried by its owner and testers, not reviewed
     #[serde(default)]
     pub test: bool,

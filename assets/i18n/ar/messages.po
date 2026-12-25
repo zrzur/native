@@ -54307,3 +54307,297 @@ msgstr "فيديو واحد للجميع"
 #: apps/desktop/src/ui/room_apps/mod.rs
 msgid "Start an activity"
 msgstr "ابدأ نشاطًا"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Any number"
+msgstr "أي عدد"
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is something to buy in it"
+msgstr "فيه أشياء للشراء"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Runs on the developer's server"
+msgstr "يعمل على خادم المطوّر"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Why do I see this?"
+msgstr "لماذا أرى هذا؟"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Hide this ad"
+msgstr "إخفاء هذا الإعلان"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show in the list again"
+msgstr "إظهاره في القائمة من جديد"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Hide from the list"
+msgstr "إخفاؤه من القائمة"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This colour can't be used."
+msgstr "لا يمكن استخدام هذا اللون."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This preview can't be used."
+msgstr "لا يمكن استخدام هذه المعاينة."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose what kind of activity it is."
+msgstr "اختر نوع النشاط."
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} words."
+msgstr "{0} كلمات كحد أقصى."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Search apps and commands"
+msgstr "ابحث في التطبيقات والأوامر"
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is no voice room here where you can start it."
+msgstr "لا توجد هنا غرفة صوتية يمكنك تشغيله فيها."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Recently used"
+msgstr "المستخدمة مؤخرًا"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Ads"
+msgstr "إعلانات"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Ad"
+msgstr "إعلان"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For developers"
+msgstr "للمطوّرين"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} wants to use your Zrzur account"
+msgstr "يريد {0} استخدام حسابك في زرزور"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Signed in as {0}"
+msgstr "مسجّل الدخول باسم {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From the developer:"
+msgstr "من المطوّر:"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From Zrzur:"
+msgstr "من زرزور:"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This lets the developer see:"
+msgstr "يتيح هذا للمطوّر أن يرى:"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The developer never gets:"
+msgstr "لا يحصل المطوّر أبدًا على:"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Paid by {0}, for {1}"
+msgstr "دفع ثمنه {0} لصالح {1}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Paid by {0}"
+msgstr "دفع ثمنه {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone sees the same ads, in turn. We do not choose them by your messages, servers, games or age; ads for people over 16 or 18 are only left out for younger people. We count how often an ad is seen and pressed, never by whom."
+msgstr "يرى الجميع الإعلانات نفسها بالتناوب. لا نختارها حسب رسائلك أو خوادمك أو ألعابك أو عمرك، وإعلانات من هم فوق 16 أو 18 لا تظهر فقط لمن هم أصغر. نعدّ كم مرة يُشاهد الإعلان ويُضغط، ولا نعرف أبدًا من فعل ذلك."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Drawing"
+msgstr "رسم"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Word games"
+msgstr "ألعاب كلمات"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Puzzles"
+msgstr "ألغاز"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Quizzes"
+msgstr "مسابقات أسئلة"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Card games"
+msgstr "ألعاب ورق"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Board games"
+msgstr "ألعاب لوحية"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Action"
+msgstr "أكشن"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Strategy"
+msgstr "استراتيجية"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Sport"
+msgstr "رياضة"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Music"
+msgstr "موسيقى"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Social"
+msgstr "تواصل"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Something else"
+msgstr "شيء آخر"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Casual"
+msgstr "خفيفة"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Party"
+msgstr "للحفلات"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Teams"
+msgstr "فرق"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Against each other"
+msgstr "ضد بعضكم"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "With each other"
+msgstr "مع بعضكم"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Alone"
+msgstr "لوحدك"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Quick"
+msgstr "سريعة"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Long"
+msgstr "طويلة"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Creative"
+msgstr "إبداعية"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Learning"
+msgstr "تعليمية"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Story"
+msgstr "قصة"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Relaxing"
+msgstr "هادئة"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Return to the activity"
+msgstr "العودة إلى النشاط"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose an activity"
+msgstr "اختيار نشاط"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This file can't be used. Choose a PNG, JPEG, WebP, MP4 or WebM."
+msgstr "لا يمكن استخدام هذا الملف. اختر PNG أو JPEG أو WebP أو MP4 أو WebM."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Not chosen yet"
+msgstr "لم يُختر بعد"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What kind it is"
+msgstr "نوعه"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Words that fit, {0} at most"
+msgstr "كلمات تناسبه، {0} كحد أقصى"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your own file"
+msgstr "ملفك الخاص"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A picture, or a video of up to 15 seconds without sound"
+msgstr "صورة، أو فيديو حتى 15 ثانية دون صوت"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Colour of its card"
+msgstr "لون بطاقته"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What kind is it?"
+msgstr "ما نوعه؟"
+
+#: apps/desktop/src/ui/room_apps
+msgid "So that people find it in the list."
+msgstr "حتى يجده الناس في القائمة."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "People at least"
+msgstr "أقل عدد للأشخاص"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Stop streaming"
+msgstr "إيقاف البث"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Stream {0}"
+msgstr "بث {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} is playing {1}"
+msgstr "{0} يلعب {1}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Others hear the activity, not the call."
+msgstr "يسمع الآخرون النشاط، لا المكالمة."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Stream"
+msgstr "بث"

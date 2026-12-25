@@ -20,7 +20,7 @@
 //! Links from e-mails (`https://<app>/login/verify/…` and the same path
 //! under `zrzur://`) come in through [`open_link`].
 
-pub(super) mod flows;
+pub(crate) mod flows;
 pub(super) mod invite;
 // (G-194, G-195) username and age after signing in
 pub(crate) mod steps;

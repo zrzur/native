@@ -247,7 +247,7 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: impl FnOnce() -> 
         let (bold, plain) = (gpui::FontWeight::SEMIBOLD, gpui::FontWeight::NORMAL);
         let (developer, test) = after(&activity);
         let pin = if crate::parity::popout::is_open() { 40. } else { 0. };
-        let buttons = if blamed(&activity, &me).is_some() { 2. } else { 1. };
+        let buttons = 1. + if blamed(&activity, &me).is_some() { 1. } else { 0. } + if super::stream::now(state, cx).is_some() { 1. } else { 0. };
         head_fits(&Widths {
             // the sign, the round buttons, and a gap at each
             room: ui(|u| u.width) - 16. - pin - 32. - buttons * 48. - 16.,
@@ -283,6 +283,7 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: impl FnOnce() -> 
         .children(test.filter(|_| head_parts.test).map(quiet))
         .when(head_parts.faces, |d| d.child(faces(s, &activity, server.as_deref(), p)))
         .child(div().flex_1())
+        .children(super::stream::button(state, "activity-stream", 36., cx))
         .child(small("activity-invite", "user-plus", t("Invite to the activity").into_owned(), false, {
             let (st, room, server) = (state.clone(), channel.to_owned(), server.clone());
             move |window, cx| super::open_invite(&st, server.as_deref(), &room, None, window, cx)

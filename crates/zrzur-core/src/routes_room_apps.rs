@@ -2,7 +2,7 @@
 
 use reqwest::Method;
 use serde_json::{Value, json};
-use zrzur_types::room_app::{DataRoomApp, DataRoomAppAuthorize, DataStartRoomApp, RoomAppAllowed, RoomAppAuthenticated, RoomAppAuthorized, RoomAppList, RoomAppOwned, RoomAppProof, RoomAppStarted, ServerRoomApps};
+use zrzur_types::room_app::{DataRoomApp, DataRoomAppAuthorize, DataStartRoomApp, RoomAppAllowed, RoomAppAuthenticated, RoomAppAdSeen, RoomAppAuthorized, RoomAppCard, RoomAppList, RoomAppOwned, RoomAppProof, RoomAppShelf, RoomAppStarted, ServerRoomApps};
 
 use zrzur_types::models::ServerCommands;
 use zrzur_types::room_app;
@@ -51,6 +51,21 @@ impl Api {
     /// Pauses it for everybody, or lets it go on as before
     pub async fn pause_bot_room_app(&self, bot: &str, paused: bool) -> Result<RoomAppOwned> {
         self.post(&format!("/bots/{}/room_app/pause", seg(bot)), &json!({ "paused": paused })).await
+    }
+
+    /// `GET /room_apps/shelf`: everything the shelf shows in this channel
+    pub async fn room_shelf(&self, channel: &str, lang: &str) -> Result<RoomAppShelf> {
+        self.get(&format!("/room_apps/shelf?channel={}&platform=desktop&lang={}", seg(channel), seg(lang))).await
+    }
+
+    /// `GET /room_apps/:app`: the card behind a link
+    pub async fn room_app_card(&self, app: &str) -> Result<RoomAppCard> {
+        self.get(&format!("/room_apps/{}", seg(app))).await
+    }
+
+    /// `POST /room_apps/ads/:ad/seen`: a number of the day goes up by one
+    pub async fn room_app_ad_seen(&self, ad: &str, what: RoomAppAdSeen) -> Result<()> {
+        self.request(Method::POST, &format!("/room_apps/ads/{}/seen", seg(ad)), Some(json!({ "what": what })), &Extra::default()).await
     }
 
     /// `GET /channels/:room/room_apps`: what may be started in a voice room

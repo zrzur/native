@@ -99,13 +99,19 @@ pub fn open_file_link(url: &str, window: &mut Window, cx: &mut App) {
 
 /// `LinkWarningModal`.
 pub fn open_link_warning(url: Url, display: &str, window: &mut Window, cx: &mut App) {
-    let view = cx.new(|_| LinkWarningView { warning: safety::LinkWarning::new(url, display), checked: false });
+    open_link_warning_then(url, display, window, cx, |_| {});
+}
+
+/// [`open_link_warning`]; `opened` hears of the yes
+pub fn open_link_warning_then(url: Url, display: &str, window: &mut Window, cx: &mut App, opened: impl Fn(&mut App) + 'static) {
+    let view = cx.new(|_| LinkWarningView { warning: safety::LinkWarning::new(url, display), checked: false, opened: std::rc::Rc::new(opened) });
     frame::open(window, cx, Size::Md, false, view);
 }
 
 struct LinkWarningView {
     warning: safety::LinkWarning,
     checked: bool,
+    opened: std::rc::Rc<dyn Fn(&mut App)>,
 }
 
 /// `Link`: underlined, breaks anywhere
@@ -147,6 +153,7 @@ impl Render for LinkWarningView {
         };
         let scrutiny = w.scrutiny();
         let (url, remember) = (w.url.to_string(), w.remember_on_continue(self.checked));
+        let opened = self.opened.clone();
         let can_continue = w.can_continue(self.checked);
         let z_fg = crate::ui::frame::tok::fg_primary();
         let z_muted = crate::ui::frame::tok::fg_muted();
@@ -198,6 +205,7 @@ impl Render for LinkWarningView {
                         }
                         frame::close(window, cx);
                         cx.open_url(&url);
+                        opened(cx);
                         if let Some(origin) = remember.clone() {
                             crate::logic::stores().lock().update("linkSafety", |st| {
                                 st.link_safety.trust(&origin);

@@ -213,6 +213,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
             .when(rtl, |d| d.pr(px(8.)).pl(px(6.)))
             .border_b_1()
             .border_color(tok::border_subtle())
+            // (0072) the activity you are in, above the call
+            .children((!super::voice_mode::on()).then(|| super::activity::shown::line(state, &super::colors(cx), cx)).flatten())
             .child(
                 crate::ui::kit::hrow()
                     .gap(px(4.))

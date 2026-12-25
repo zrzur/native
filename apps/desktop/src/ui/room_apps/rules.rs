@@ -65,10 +65,11 @@ pub fn prefix_of(raw: &str) -> Option<String> {
     (path.len() <= 100 && plain_path(&path) && !first.starts_with('.')).then_some(path)
 }
 
-/// The six steps of the card
+/// The seven steps of the card
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     About,
+    Sort,
     Address,
     Places,
     Asks,
@@ -76,7 +77,7 @@ pub enum Step {
     Try,
 }
 
-pub const STEPS: [Step; 6] = [Step::About, Step::Address, Step::Places, Step::Asks, Step::Looks, Step::Try];
+pub const STEPS: [Step; 7] = [Step::About, Step::Sort, Step::Address, Step::Places, Step::Asks, Step::Looks, Step::Try];
 
 /// What is wrong, and in which step it can be put right
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,7 +99,11 @@ pub fn told(what: &str) -> Option<Problem> {
         "prefix" => at(Step::Address, t("A path is used twice or can't be used.").into_owned()),
         "no_root_mapping" => at(Step::Address, t("Enter the address of your page.").into_owned()),
         "too_many_mappings" => at(Step::Address, t_args("At most {0} addresses.", &[("0", (MAX_ADDRESSES as i64).into())])),
-        "max_people" | "platforms" | "places" => at(Step::Places, t("Choose at least one place, and 1 to 99 people.").into_owned()),
+        "colour" => at(Step::Looks, t("This colour can't be used.").into_owned()),
+        "preview" => at(Step::Looks, t("This preview can't be used.").into_owned()),
+        "kind" => at(Step::Sort, t("Choose what kind of activity it is.").into_owned()),
+        "tags" => at(Step::Sort, t_args("At most {0} words.", &[("0", (super::words::MAX_TAGS as i64).into())])),
+        "min_people" | "max_people" | "platforms" | "places" => at(Step::Places, t("Choose at least one place, and 1 to 99 people.").into_owned()),
         "permissions" | "reason" => at(Step::Asks, t("Say in one line why your activity asks for this.").into_owned()),
         "testers" => at(Step::Try, t_args("At most {0} testers.", &[("0", (MAX_TESTERS as i64).into())])),
         "unproved_hosts" => at(Step::Try, t("Prove first that the addresses are yours.").into_owned()),
@@ -109,6 +114,12 @@ pub fn told(what: &str) -> Option<Problem> {
 
 pub fn bad_address() -> String {
     t("Use an https address of a folder, for example https://draw.example.com.").into_owned()
+}
+
+/// `#rrggbb`, as the server takes it
+pub fn colour_of(raw: &str) -> Option<String> {
+    let hex = raw.trim().trim_start_matches('#').to_ascii_lowercase();
+    (hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then(|| format!("#{hex}"))
 }
 
 /// What the card holds
@@ -136,6 +147,12 @@ impl Draft {
                     orientation: Default::default(),
                     permissions: vec![],
                     age: Default::default(),
+                    colour: None,
+                    preview: None,
+                    kind: None,
+                    tags: vec![],
+                    min_people: None,
+                    purchases: false,
                 },
             };
         };
@@ -156,10 +173,17 @@ impl Draft {
                 test_target: a.test_target.clone(),
                 testers: a.testers.clone(),
                 platforms: a.platforms.clone(),
-                places: vec![zrzur_core::room_app::RoomAppPlace::Voice],
+                // other places were chosen elsewhere: they stay
+                places: if a.places.is_empty() { vec![zrzur_core::room_app::RoomAppPlace::Voice] } else { a.places.clone() },
                 orientation: a.orientation,
                 permissions: a.permissions.clone(),
                 age: a.age,
+                colour: a.colour.clone(),
+                preview: file_id(a.preview.as_ref()),
+                kind: a.kind.clone(),
+                tags: a.tags.clone(),
+                min_people: a.min_people,
+                purchases: a.purchases,
             },
         }
     }
@@ -199,7 +223,8 @@ impl Draft {
                 .any(|p| p.reason.trim().is_empty() || p.reason.chars().count() > MAX_REASON)
                 .then(|| told("reason"))
                 .flatten(),
-            Step::Looks => None,
+            Step::Sort => None,
+            Step::Looks => d.colour.as_ref().is_some_and(|c| colour_of(c).is_none()).then(|| told("colour")).flatten(),
             Step::Try => d.test_target.as_ref().is_some_and(|x| host_of(x, true).is_none()).then(|| {
                 at(step, t("Use an https address, or http://localhost with its port.").into_owned())
             }),
@@ -225,13 +250,19 @@ impl Draft {
         for p in &mut d.permissions {
             p.reason = p.reason.trim().to_owned();
         }
+        d.colour = d.colour.and_then(|c| colour_of(&c));
+        d.min_people = d.min_people.map(|n| n.clamp(1, d.max_people.max(1))).filter(|n| *n > 1);
         d.test_target = d.test_target.map(|x| x.trim().to_owned()).filter(|x| !x.is_empty());
         d
     }
 }
 
 pub fn cover_id(a: &RoomApp) -> Option<String> {
-    a.cover.as_ref()?.get("_id")?.as_str().map(str::to_owned)
+    file_id(a.cover.as_ref())
+}
+
+pub fn file_id(file: Option<&serde_json::Value>) -> Option<String> {
+    file?.get("_id")?.as_str().map(str::to_owned)
 }
 
 /// A saved change that takes a published activity back to its testers
@@ -241,13 +272,19 @@ pub fn needs_review_again(old: &RoomApp, new: &DataRoomApp) -> bool {
     let mut now = new.mappings.clone();
     before.sort_by(|a, b| a.prefix.cmp(&b.prefix));
     now.sort_by(|a, b| a.prefix.cmp(&b.prefix));
-    public && (before != now || old.permissions != new.permissions || old.age != new.age || old.developer != new.developer)
+    public && (before != now || old.permissions != new.permissions || old.age != new.age
+            || old.developer != new.developer
+            || (&old.colour, &old.kind, &old.tags) != (&new.colour, &new.kind, &new.tags)
+            || file_id(old.preview.as_ref()) != new.preview
+            || old.min_people.unwrap_or(1) != new.min_people.unwrap_or(1)
+            || old.purchases != new.purchases)
 }
 
 /// Before the review: what is there and what is missing
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Need {
     Proof,
+    Kind,
     Terms,
     Privacy,
     Cover,
@@ -258,6 +295,7 @@ pub fn needs(app: &RoomApp, unproved: &[String], terms: &str, privacy: &str) -> 
     vec![
         (Need::Proof, unproved.is_empty()),
         (Need::Description, !app.description.trim().is_empty()),
+        (Need::Kind, app.kind.is_some()),
         (Need::Cover, app.cover.is_some()),
         (Need::Terms, !terms.trim().is_empty()),
         (Need::Privacy, !privacy.trim().is_empty()),

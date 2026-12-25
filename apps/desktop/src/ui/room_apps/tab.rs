@@ -16,7 +16,7 @@ use zrzur_i18n::{t, t_args};
 use super::editor::{self, Bot, age_word, step_word};
 use super::proof::{self, OnOwned};
 use super::rules::{Draft, Need, STEPS, Step, needs};
-use super::{SIGN, call, cover, dot, made_by, people, permission_name, start, state_color, state_word};
+use super::{SIGN, call, cover, dot, made_by, people, permission_name, start, state_color, state_word, words};
 use crate::state::AppState;
 use crate::theme::Palette;
 use crate::ui::colors;
@@ -186,6 +186,15 @@ impl ActivityTab {
         };
         let a = o.app;
         let card = RoomAppCard {
+            icon: None,
+            colour: a.colour,
+            preview: a.preview,
+            kind: a.kind,
+            tags: a.tags,
+            min_people: a.min_people,
+            purchases: a.purchases,
+            places: a.places,
+            support_url: None,
             app_id: self.bot.id.clone(),
             name: self.bot.name.clone(),
             developer: a.developer,
@@ -312,6 +321,13 @@ impl ActivityTab {
         for step in STEPS {
             let (icon, line) = match step {
                 Step::About => (L::Info, if a.description.is_empty() { made_by(&a.developer) } else { a.description.clone() }),
+                Step::Sort => (
+                    L::Tag,
+                    match a.kind.as_deref().and_then(words::kind) {
+                        Some(k) => std::iter::once(k).chain(words::tags(&a.tags)).collect::<Vec<_>>().join(" · "),
+                        None => t("Not chosen yet").into_owned(),
+                    },
+                ),
                 Step::Address => (L::Link, hosts.join(" · ")),
                 Step::Places => (L::Monitor, format!("{} · {}", people(a.max_people), age_word(a.age))),
                 Step::Asks => (
@@ -362,6 +378,7 @@ impl ActivityTab {
                 Need::Proof => t("The addresses are proved to be yours"),
                 Need::Terms => t("A page with your terms"),
                 Need::Privacy => t("A page about privacy"),
+                Need::Kind => t("What kind it is"),
                 Need::Cover => t("A cover"),
                 Need::Description => t("One line about it"),
             };
