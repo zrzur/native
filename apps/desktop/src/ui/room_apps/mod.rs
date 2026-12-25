@@ -32,7 +32,7 @@ use gpui::{AnyElement, App, Entity, FontWeight, Hsla, IntoElement, ObjectFit, Pa
 use serde_json::Value;
 use zrzur_core::models::Channel;
 use zrzur_core::room_app::{self, RoomAppPermission, RoomAppState};
-use zrzur_i18n::{t, t_args};
+use zrzur_i18n::{t, t_args, t_ctx};
 
 use crate::state::AppState;
 use crate::theme::Palette;
@@ -93,8 +93,14 @@ fn permission_name(p: RoomAppPermission) -> String {
     .into_owned()
 }
 
+/// "Play" of an activity: not the word of a film or a song, which most
+/// languages have apart
+pub fn play() -> std::borrow::Cow<'static, str> {
+    t_ctx("activity", "Play")
+}
+
 fn people(max: i32) -> String {
-    if max <= 1 { t("For one person").into_owned() } else { t_args("Up to {0} people", &[("0", i64::from(max).into())]) }
+    if max <= 1 { t_ctx("activity", "For one person").into_owned() } else { t_args("Up to {0} people", &[("0", i64::from(max).into())]) }
 }
 
 fn made_by(developer: &str) -> String {
@@ -143,7 +149,7 @@ fn dot(p: &Palette, color: Hsla, word: String) -> AnyElement {
 }
 
 fn test_mark(p: &Palette) -> AnyElement {
-    dot(p, p.warning, t("Test").into_owned())
+    dot(p, p.warning, t_ctx("activity", "Test").into_owned())
 }
 
 /// The cover, filling a box of this size; without one, the drawn picture a

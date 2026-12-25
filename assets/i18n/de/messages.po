@@ -53876,3 +53876,38 @@ msgstr "In deinem Raum ist eine andere Aktivität offen."
 #: apps/desktop/src/ui/room_apps
 msgid "This activity can't be opened in your voice room."
 msgstr "Diese Aktivität kann in deinem Sprachraum nicht geöffnet werden."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Play"
+msgstr "Spielen"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Test"
+msgstr "Test"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "About"
+msgstr "Über"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Everyone"
+msgstr "Alle"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Remove"
+msgstr "Entfernen"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "For one person"
+msgstr "Für eine Person"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "People at most"
+msgstr "Höchstzahl an Personen"

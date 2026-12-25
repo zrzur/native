@@ -193,7 +193,7 @@ impl Render for StartCard {
             .items_center()
             .child(div().min_w_0().child(says(made_by(&a.developer))))
             .when(a.test, |d| d.child(test_mark(&p)));
-        let word = if self.join.is_some() { t("Join") } else { t("Play") }.into_owned();
+        let word = if self.join.is_some() { t("Join") } else { super::play() }.into_owned();
         Frame::new("room-app-start")
             .title(a.name.clone())
             // an Arabic name starts where the app's text starts

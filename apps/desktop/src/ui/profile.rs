@@ -1158,7 +1158,7 @@ impl Render for ProfileView {
             if bot && self.bot.activity {
                 let (st, u) = (state.clone(), uid.clone());
                 parts.push(
-                    text_button("play", Some(crate::ui::room_apps::SIGN), t("Play").into_owned(), tone::current().is_none(), move |_, window, cx| {
+                    text_button("play", Some(crate::ui::room_apps::SIGN), crate::ui::room_apps::play().into_owned(), tone::current().is_none(), move |_, window, cx| {
                         close_profile(card, window, cx);
                         crate::ui::room_apps::launch(&st, &u, cx);
                     })

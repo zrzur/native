@@ -52195,3 +52195,38 @@ msgstr "你的房间中正在进行另一个活动。"
 #: apps/desktop/src/ui/room_apps
 msgid "This activity can't be opened in your voice room."
 msgstr "无法在你的语音房间中打开此活动。"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Play"
+msgstr "开始"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Test"
+msgstr "测试"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "About"
+msgstr "简介"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Everyone"
+msgstr "所有人"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Remove"
+msgstr "移除"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "For one person"
+msgstr "单人"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "People at most"
+msgstr "人数上限"

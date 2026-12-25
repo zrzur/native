@@ -14,7 +14,7 @@ use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_core::models::RelationshipStatus;
 use zrzur_core::room_app::{RoomAppAge, RoomAppMapping, RoomAppOrientation, RoomAppOwned, RoomAppPermission, RoomAppPermissionAsk, RoomAppPlatform};
-use zrzur_i18n::{t, t_args};
+use zrzur_i18n::{t, t_args, t_ctx};
 
 use super::proof::OnOwned;
 use super::rules::{self, Draft, MAX_ADDRESSES, MAX_DESCRIPTION, MAX_DEVELOPER, MAX_PEOPLE, MAX_REASON, MAX_TESTERS, PERMISSIONS, STEPS, Step};
@@ -71,7 +71,7 @@ pub struct Editor {
 /// The word over a step, and in the list on the tab
 pub(super) fn step_word(s: Step) -> String {
     match s {
-        Step::About => t("About"),
+        Step::About => t_ctx("activity", "About"),
         Step::Address => t("Address"),
         Step::Places => t("Where it runs"),
         Step::Asks => t("What it asks for"),
@@ -346,7 +346,7 @@ impl Editor {
                     .items_center()
                     .child(div().flex_none().w(px(112.)).child(kit::field(("room-app-path", i), path).ltr().render(window, cx)))
                     .child(div().flex_1().min_w_0().child(kit::field(("room-app-to", i), to).ltr().render(window, cx)))
-                    .child(parts::icon_button(p, ("room-app-address-gone", i), L::Trash, t("Remove").into_owned(), Variant::Text).on_click(cx.listener(
+                    .child(parts::icon_button(p, ("room-app-address-gone", i), L::Trash, t_ctx("activity", "Remove").into_owned(), Variant::Text).on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.more.remove(i);
                             this.error = None;
@@ -432,7 +432,7 @@ impl Editor {
                     .child(div().w(px(half)).child(frame::select_field(
                         p,
                         "room-app-people",
-                        Some(t("People at most").into_owned().into()),
+                        Some(t_ctx("activity", "People at most").into_owned().into()),
                         d.max_people.to_string(),
                         half,
                         menu(&me, sizes, d.max_people, |this, v| this.draft.data.max_people = v),
@@ -515,7 +515,7 @@ impl Editor {
                             .on_click(cx.listener(|this, _, window, cx| this.pick_cover(window, cx))),
                     )
                     .when(own, |d| {
-                        d.child(parts::icon_button(p, "room-app-cover-gone", L::Trash, t("Remove").into_owned(), Variant::Text).on_click(cx.listener(|this, _, _, cx| {
+                        d.child(parts::icon_button(p, "room-app-cover-gone", L::Trash, t_ctx("activity", "Remove").into_owned(), Variant::Text).on_click(cx.listener(|this, _, _, cx| {
                             this.cover = Cover::None;
                             cx.notify();
                         })))
@@ -631,7 +631,7 @@ fn picture_kind(b: &[u8]) -> Option<(&'static str, &'static str)> {
 
 pub(super) fn age_word(a: RoomAppAge) -> String {
     match a {
-        RoomAppAge::All => t("Everyone"),
+        RoomAppAge::All => t_ctx("activity", "Everyone"),
         RoomAppAge::Sixteen => t("From 16"),
         RoomAppAge::Adult => t("Adults, in age-restricted rooms"),
     }

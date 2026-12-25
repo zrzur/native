@@ -53768,7 +53768,7 @@ msgstr "إظهار أنك تلعب في ملفك الشخصي"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Up to {0} people"
-msgstr "حتى {0} أشخاص"
+msgstr "حتى {0, plural, two {شخصين} few {# أشخاص} many {# شخصًا} other {# شخص}}"
 
 #: apps/desktop/src/ui/room_apps
 msgid "by {0}"
@@ -54037,3 +54037,38 @@ msgstr "هناك نشاط آخر مفتوح في غرفتك."
 #: apps/desktop/src/ui/room_apps
 msgid "This activity can't be opened in your voice room."
 msgstr "لا يمكن فتح هذا النشاط في غرفتك الصوتية."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Play"
+msgstr "ابدأ"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Test"
+msgstr "تجريبي"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "About"
+msgstr "نبذة"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Everyone"
+msgstr "الجميع"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Remove"
+msgstr "إزالة"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "For one person"
+msgstr "لشخص واحد"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "People at most"
+msgstr "أقصى عدد للأشخاص"

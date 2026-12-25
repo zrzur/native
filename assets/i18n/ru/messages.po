@@ -51926,7 +51926,7 @@ msgstr "Показывать в профиле, что вы играете"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Up to {0} people"
-msgstr "До {0} человек"
+msgstr "До {0, plural, one {# человека} other {# человек}}"
 
 #: apps/desktop/src/ui/room_apps
 msgid "by {0}"
@@ -52195,3 +52195,38 @@ msgstr "В вашей комнате открыта другая активно�
 #: apps/desktop/src/ui/room_apps
 msgid "This activity can't be opened in your voice room."
 msgstr "Эту активность нельзя открыть в вашей голосовой комнате."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Play"
+msgstr "Играть"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Test"
+msgstr "Тест"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "About"
+msgstr "Описание"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Everyone"
+msgstr "Все"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Remove"
+msgstr "Удалить"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "For one person"
+msgstr "Для одного человека"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "People at most"
+msgstr "Максимум людей"

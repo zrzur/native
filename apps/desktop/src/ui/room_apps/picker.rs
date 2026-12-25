@@ -235,7 +235,7 @@ impl Render for Picker {
         let joins = run.is_some_and(|r| self.chosen.as_deref() == Some(r.0.as_str()));
         frame
             .action(Action::cancel())
-            .action(Action::new(if joins { t("Join") } else { t("Play") }.into_owned()).disabled(self.chosen.is_none()).loading(self.busy).on_click(move |window, cx| {
+            .action(Action::new(if joins { t("Join") } else { super::play() }.into_owned()).disabled(self.chosen.is_none()).loading(self.busy).on_click(move |window, cx| {
                 let _ = me.update(cx, |this, cx| this.play(window, cx));
             }))
             .child(
