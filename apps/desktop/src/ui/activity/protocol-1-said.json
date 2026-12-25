@@ -254,7 +254,7 @@
               "voice_state": {
                 "mute": false,
                 "deaf": false,
-                "self_mute": false,
+                "self_mute": true,
                 "self_deaf": false,
                 "suppress": false
               }
@@ -411,34 +411,6 @@
     [
       1,
       {
-        "cmd": "GET_RELATIONSHIPS",
-        "evt": null,
-        "data": {
-          "relationships": [
-            {
-              "type": 1,
-              "user": {
-                "id": "2",
-                "username": "Omar",
-                "global_name": "Omar",
-                "discriminator": "0",
-                "avatar": null,
-                "avatar_decoration_data": null,
-                "flags": 0,
-                "public_flags": 0,
-                "bot": false,
-                "avatar_url": "/.zrzur/avatar/2"
-              },
-              "here": true
-            }
-          ]
-        },
-        "nonce": "n"
-      }
-    ],
-    [
-      1,
-      {
         "cmd": "GET_SKUS_EMBEDDED",
         "evt": null,
         "data": {
@@ -553,6 +525,49 @@
         "evt": null,
         "data": {
           "opened": true
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_RELATIONSHIPS",
+        "evt": null,
+        "data": {
+          "relationships": [
+            {
+              "type": 1,
+              "user": {
+                "id": "2",
+                "username": "Omar",
+                "global_name": "Omar",
+                "discriminator": "0",
+                "avatar": null,
+                "avatar_decoration_data": null,
+                "flags": 0,
+                "public_flags": 0,
+                "bot": false,
+                "avatar_url": "/.zrzur/avatar/2"
+              },
+              "here": true
+            },
+            {
+              "type": 1,
+              "user": {
+                "id": "3",
+                "username": "Sami",
+                "global_name": "Sami",
+                "discriminator": "0",
+                "avatar": null,
+                "avatar_decoration_data": null,
+                "flags": 0,
+                "public_flags": 0,
+                "bot": false
+              },
+              "here": false
+            }
+          ]
         },
         "nonce": "n"
       }
