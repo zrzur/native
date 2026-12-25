@@ -24,6 +24,12 @@ pub fn is_open() -> bool {
     OPEN.load(Ordering::Relaxed)
 }
 
+/// The window the call is shown in: its own while open, else the main one
+pub fn window_of_call(cx: &App) -> Option<gpui::AnyWindowHandle> {
+    let own = HANDLE.with(|h| *h.borrow()).filter(|h| is_open() && cx.windows().iter().any(|w| w.window_id() == h.window_id()));
+    own.or_else(|| crate::redraw::main_handle(cx))
+}
+
 struct PopOut {
     state: Entity<AppState>,
 }

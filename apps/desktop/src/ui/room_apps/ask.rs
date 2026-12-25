@@ -55,7 +55,7 @@ pub fn ask(state: &Entity<AppState>, room: &str, app: &str, session: &str, wante
             if asks.is_empty() || !joined::inside() || joined::running(&room).is_none_or(|r| r.1 != session) {
                 return;
             }
-            let Some(main) = crate::redraw::main_handle(cx) else { return };
+            let Some(main) = crate::parity::popout::window_of_call(cx) else { return };
             let _ = main.update(cx, |_, window, cx| {
                 let view = cx.new(|_| Ask { state, room, session, app, allowed, asks, tell: Some(tell), busy: false, error: None });
                 frame::open(window, cx, frame::CARD, false, view.clone());

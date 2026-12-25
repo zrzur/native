@@ -922,7 +922,7 @@ impl Render for ForwardMessage {
         crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
         let me = cx.entity();
         let p = colors(cx);
-        let (hover, selected_bg, accent) = (p.hover, p.selected, p.accent);
+        let (hover, accent) = (p.hover, p.accent);
         let mut list = v_flex()
             .id("forward-targets")
             .w_full()
@@ -966,8 +966,10 @@ impl Render for ForwardMessage {
                     .rounded(px(8.))
                     .cursor_pointer()
                     .text_color(p.fg_primary)
+                    // the choice is its border alone, always there so nothing moves
+                    .border_2()
+                    .border_color(if is_selected { accent } else { gpui::transparent_black() })
                     .when(!is_selected, |d| d.hover(move |d| d.bg(hover)))
-                    .when(is_selected, |d| d.bg(selected_bg).border_2().border_color(accent))
                     .child(mark)
                     .child(
                         v_flex()
@@ -976,7 +978,6 @@ impl Render for ForwardMessage {
                             .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).truncate().child(label))
                             .child(div().text_size(px(12.)).text_color(p.fg_muted).truncate().child(target.place.clone())),
                     )
-                    .when(is_selected, |d| d.child(Icon::new(L::Check).size(px(20.)).text_color(accent)))
                     .on_click(move |ev, window, cx| {
                         let double = ev.click_count() >= 2;
                         let id = id.clone();

@@ -103,7 +103,7 @@ fn ui<R>(f: impl FnOnce(&mut Ui) -> R) -> R {
     UI.with(|u| f(&mut u.borrow_mut()))
 }
 
-fn refresh(cx: &mut App) {
+pub(super) fn refresh(cx: &mut App) {
     if let Some(v) = voice::get(cx) {
         v.update(cx, |_, cx| cx.notify());
     }
@@ -213,6 +213,9 @@ fn take(state: &Entity<AppState>, channel: &str, info: RoomActivityInfo, took: u
         learn_clock(u, info.now, Some(took));
         u.available.insert(channel.to_owned(), info.available);
     });
+    if let Some(app) = info.activity.as_ref().and_then(|a| a.app.as_ref()) {
+        crate::ui::room_apps::face::learn(app);
+    }
     let me = state.read(cx).store.me.clone().unwrap_or_default();
     if !info.activity.as_ref().is_some_and(|a| partial(a, &me)) {
         apply(state, channel, info.activity, cx);
@@ -224,6 +227,9 @@ pub fn on_gateway(state: &Entity<AppState>, event: &EventV1, cx: &mut App) {
     match event {
         EventV1::RoomActivityUpdate { id, activity, now } => {
             ui(|u| learn_clock(u, *now, None));
+            if let Some(app) = activity.as_ref().and_then(|a| a.app.as_ref()) {
+                crate::ui::room_apps::face::learn(app);
+            }
             // only rooms this app looks at
             let me = state.read(cx).store.me.clone().unwrap_or_default();
             // the room hears it without what is watched; people in it get
@@ -240,7 +246,10 @@ pub fn on_gateway(state: &Entity<AppState>, event: &EventV1, cx: &mut App) {
             }
         }
         // a new connection may have missed something
-        EventV1::Ready { .. } => ui(|u| u.fetched = None),
+        EventV1::Ready { .. } => {
+            crate::ui::room_apps::face::forget();
+            ui(|u| u.fetched = None)
+        }
         // the server's switch
         EventV1::ServerUpdate { .. } if supported() => {
             if let Some(c) = ui(|u| u.fetched.take()) {
@@ -531,9 +540,9 @@ fn drawn(small: bool, cx: &mut App) {
     }
 }
 
-/// The invite box for the room you are in, in the main window
+/// The invite box for the room you are in, in the window with the page
 fn invite_here(state: &Entity<AppState>, cx: &mut App) {
-    if let (Some(room), Some(main)) = (voice::current_channel(cx), crate::redraw::main_handle(cx)) {
+    if let (Some(room), Some(main)) = (voice::current_channel(cx), crate::parity::popout::window_of_call(cx)) {
         let server = view::server_of(state.read(cx), &room);
         let st = state.clone();
         // after this event: the window may be busy with it
@@ -769,7 +778,7 @@ fn open_link(to: &str, cx: &mut App) {
     if LAST.lock().replace(Instant::now()).is_some_and(|l| l.elapsed() < Duration::from_secs(2)) {
         return;
     }
-    if let Some(main) = crate::redraw::main_handle(cx) {
+    if let Some(main) = crate::parity::popout::window_of_call(cx) {
         let to = to.to_owned();
         let _ = main.update(cx, |_, window, cx| crate::ui::link_open::open_user_link(&to, &to, window, cx));
     }

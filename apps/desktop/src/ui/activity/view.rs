@@ -34,6 +34,61 @@ const WIDE: f32 = 760.;
 /// Windows lower than this do without the row of people
 const LOW: f32 = 700.;
 
+/// Faces beside the name; the others are a number
+const MOST_FACES: usize = 5;
+
+/// How wide each part of the line over the activity is, its gap included
+struct Widths {
+    /// for all of them
+    room: f32,
+    name: f32,
+    developer: f32,
+    test: f32,
+    faces: f32,
+    leave: f32,
+}
+
+/// What stands beside the name; else the button to leave is only its icon,
+/// and the rest is said when the pointer rests on the name
+#[derive(Debug, PartialEq, Eq)]
+struct Beside {
+    developer: bool,
+    test: bool,
+    faces: bool,
+    leave: bool,
+}
+
+/// The name is whole before anything else has a place.
+fn head_fits(w: &Widths) -> Beside {
+    let mut b = Beside { developer: w.developer > 0., test: w.test > 0., faces: true, leave: true };
+    let mut need = w.name + w.developer + w.test + w.faces + w.leave;
+    // from the least needed on
+    for (part, less) in [
+        (&mut b.developer, w.developer),
+        (&mut b.test, w.test),
+        // its icon keeps a place
+        (&mut b.leave, w.leave - 48.),
+        (&mut b.faces, w.faces),
+    ] {
+        if need > w.room {
+            *part = false;
+            need -= less;
+        }
+    }
+    b
+}
+
+/// Its name alone
+fn short(a: &RoomActivity) -> String {
+    a.app.as_ref().filter(|_| a.kind == Kind::App).map_or_else(|| name(a.kind), |app| app.name.clone())
+}
+
+/// After the name of a bot's: who made it, and that it is being tried
+fn after(a: &RoomActivity) -> (Option<String>, Option<String>) {
+    let app = a.app.as_ref().filter(|_| a.kind == Kind::App);
+    (app.map(|x| x.developer.clone()).filter(|d| !d.is_empty()), app.filter(|x| x.test).map(|_| t("In testing").into_owned()))
+}
+
 /// The activity's name; a bot's has the developer's name after it
 fn title(a: &RoomActivity) -> String {
     match &a.app {
@@ -67,12 +122,11 @@ pub(super) fn sign(kind: Kind, size: f32, color: gpui::Hsla) -> AnyElement {
 // ----------------------------------------------------------- the line
 
 fn faces(state: &AppState, activity: &RoomActivity, server: Option<&str>, p: &Palette) -> AnyElement {
-    const MOST: usize = 5;
-    let more = activity.people.len().saturating_sub(MOST);
+    let more = activity.people.len().saturating_sub(MOST_FACES);
     hrow()
         .flex_none()
         .gap(px(4.))
-        .children(activity.people.iter().take(MOST).enumerate().map(|(i, id)| {
+        .children(activity.people.iter().take(MOST_FACES).enumerate().map(|(i, id)| {
             div()
                 .id(("activity-face", i))
                 .tooltip(crate::ui::kit::tooltip::tooltip(people::name_in(&state.store, id, server)))
@@ -188,6 +242,24 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: impl FnOnce() -> 
     let server = server_of(s, channel);
     let wide = ui(|u| u.width) >= WIDE;
     let st = state.clone();
+    let head_parts = {
+        let words = |s: &str, size: f32, weight| crate::ui::profile::chip_row::text_width(window, s, weight) * size / 12.;
+        let (bold, plain) = (gpui::FontWeight::SEMIBOLD, gpui::FontWeight::NORMAL);
+        let (developer, test) = after(&activity);
+        let pin = if crate::parity::popout::is_open() { 40. } else { 0. };
+        let buttons = if blamed(&activity, &me).is_some() { 2. } else { 1. };
+        head_fits(&Widths {
+            // the sign, the round buttons, and a gap at each
+            room: ui(|u| u.width) - 16. - pin - 32. - buttons * 48. - 16.,
+            name: words(&short(&activity), 16., bold),
+            developer: developer.map_or(0., |d| words(&d, 14., plain) + 12.),
+            test: test.map_or(0., |d| words(&d, 14., plain) + 12.),
+            faces: 12. + activity.people.len().min(MOST_FACES) as f32 * 28. + if activity.people.len() > MOST_FACES { 28. } else { 0. },
+            leave: words(&t("Leave the activity"), 14., gpui::FontWeight::MEDIUM) + 36.,
+        })
+    };
+    let (developer, test) = after(&activity);
+    let quiet = |s: String| div().flex_none().text_size(px(14.)).text_color(p.fg_secondary).child(says_line(s));
     let head = hrow()
         .flex_none()
         .w_full()
@@ -196,8 +268,20 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: impl FnOnce() -> 
         // the pin of the call's own window lies there
         .when(crate::parity::popout::is_open(), |d| if crate::ui::is_rtl() { d.pl(px(40.)) } else { d.pr(px(40.)) })
         .child(sign(activity.kind, 20., p.fg_primary))
-        .child(div().min_w_0().truncate().text_size(px(16.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(p.fg_primary).child(says_line(title(&activity))))
-        .child(faces(s, &activity, server.as_deref(), p))
+        .child(
+            div()
+                .id("activity-name")
+                .min_w_0()
+                .truncate()
+                .text_size(px(16.))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(p.fg_primary)
+                .tooltip(crate::ui::kit::tooltip::tooltip(title(&activity)))
+                .child(says_line(short(&activity))),
+        )
+        .children(developer.filter(|_| head_parts.developer).map(quiet))
+        .children(test.filter(|_| head_parts.test).map(quiet))
+        .when(head_parts.faces, |d| d.child(faces(s, &activity, server.as_deref(), p)))
         .child(div().flex_1())
         .child(small("activity-invite", "user-plus", t("Invite to the activity").into_owned(), false, {
             let (st, room, server) = (state.clone(), channel.to_owned(), server.clone());
@@ -210,13 +294,16 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: impl FnOnce() -> 
                 hooks::open(Dialog::ReportContent { kind: "User", id: who.clone(), message: None, label }, window, cx, &st)
             })
         }))
-        .child(
+        .child(if head_parts.leave {
             Button::new("activity-leave")
                 .label(t("Leave the activity").into_owned())
                 .variant(ButtonVariant::Tonal)
                 .size(ButtonSize::Sm)
-                .on_click(move |_, _, cx| leave(&st, cx)),
-        );
+                .on_click(move |_, _, cx| leave(&st, cx))
+                .into_any_element()
+        } else {
+            small("activity-leave", "sign-out", t("Leave the activity").into_owned(), false, move |_, cx| leave(&st, cx))
+        });
 
     let nothing_on = activity.kind == Kind::Watch && activity.watch.as_ref().is_none_or(|w| w.current.is_none());
     let failed = view.failed.is_some();
@@ -319,7 +406,8 @@ fn measure() -> impl IntoElement {
     canvas(
         |bounds, _, cx: &mut App| {
             let width = f32::from(bounds.size.width);
-            let turned = ui(|u| (std::mem::replace(&mut u.width, width) >= WIDE) != (width >= WIDE));
+            // only the window that shows the call draws this: no two widths take turns
+            let turned = ui(|u| (std::mem::replace(&mut u.width, width) - width).abs() >= 1.);
             if turned {
                 cx.defer(super::refresh);
             }
@@ -475,4 +563,22 @@ fn list(state: &Entity<AppState>, activity: &RoomActivity, v: &Shown, wide: bool
             )
         })
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_name_comes_before_all_beside_it() {
+        let at = |room| head_fits(&Widths { room, name: 200., developer: 100., test: 80., faces: 40., leave: 160. });
+        let b = |developer, test, leave, faces| Beside { developer, test, faces, leave };
+        assert_eq!(at(580.), b(true, true, true, true));
+        assert_eq!(at(579.), b(false, true, true, true));
+        assert_eq!(at(479.), b(false, false, true, true));
+        assert_eq!(at(399.), b(false, false, false, true));
+        assert_eq!(at(287.), b(false, false, false, false));
+        // one of our own has neither
+        assert_eq!(head_fits(&Widths { room: 900., name: 200., developer: 0., test: 0., faces: 40., leave: 160. }), b(false, false, true, true));
+    }
 }

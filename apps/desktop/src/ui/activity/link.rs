@@ -34,7 +34,7 @@ pub fn ask(state: &Entity<AppState>, url: &str, cx: &mut App) -> impl Future<Out
     let config = state.read(cx).config.clone();
     let mut ours = vec![crate::ui::modals::app_origin()];
     ours.extend(config.as_ref().and_then(|c| c.files_url()).map(|u| u.to_string()));
-    if let (Some(url), Some(main)) = (allowed(url, &ours), crate::redraw::main_handle(cx)) {
+    if let (Some(url), Some(main)) = (allowed(url, &ours), crate::parity::popout::window_of_call(cx)) {
         // closed in any other way: the view goes, and `tell` with it
         let _ = main.update(cx, |_, window, cx| {
             let view = cx.new(|_| Ask { url, tell: Some(tell) });

@@ -13,6 +13,10 @@ fn known<'de, T: DeserializeOwned, D: Deserializer<'de>>(d: D) -> Result<Vec<T>,
     Ok(Vec::<Value>::deserialize(d)?.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
 }
 
+fn known_if_said<'de, T: DeserializeOwned, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<T>>, D::Error> {
+    Ok(Option::<Vec<Value>>::deserialize(d)?.map(|l| l.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect()))
+}
+
 /// Where the activity of a bot stands
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -280,6 +284,10 @@ pub struct RoomAppAllowed {
     pub developer: String,
     #[serde(default, deserialize_with = "known")]
     pub allowed: Vec<RoomAppPermission>,
+    /// What it asked for when the person answered; an older server does not
+    /// say it
+    #[serde(default, deserialize_with = "known_if_said")]
+    pub asked: Option<Vec<RoomAppPermission>>,
 }
 
 /// Commands that open their bot's activity (`EntryPoint`), by id. The pinned

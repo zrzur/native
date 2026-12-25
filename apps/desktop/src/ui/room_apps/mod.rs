@@ -18,6 +18,7 @@ mod ask;
 #[cfg(debug_assertions)]
 pub mod dev;
 mod editor;
+pub mod face;
 mod launch;
 pub mod link;
 mod picker;

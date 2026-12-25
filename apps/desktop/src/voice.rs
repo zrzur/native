@@ -767,6 +767,20 @@ enum How {
     Moved { url: String, token: String },
 }
 
+/// A development build that is driven by a file of commands
+#[cfg(debug_assertions)]
+fn test_start() -> bool {
+    std::env::var_os("ZRZUR_DEV_COMMANDS").is_some()
+}
+
+/// A test start sends no microphone and plays nobody: every call begins
+/// muted and deafened, however it is joined (`voice-mute` opens it).
+#[cfg(debug_assertions)]
+fn hush(voice: &mut zrzur_voice::Voice) {
+    voice.set_muted(true);
+    voice.set_deafened(true);
+}
+
 fn join_with(state: &Entity<AppState>, channel: &str, how: How, cx: &mut App) {
     let v = entity(cx);
     // (0058) push to talk and the threshold in place before the microphone
@@ -827,7 +841,13 @@ fn join_with(state: &Entity<AppState>, channel: &str, how: How, cx: &mut App) {
                 vs._rejoin = None;
                 vs.session.detach_call();
             }
-            _ => vs.end_call(cx),
+            _ => {
+                vs.end_call(cx);
+                #[cfg(debug_assertions)]
+                if test_start() {
+                    hush(&mut vs.session.voice);
+                }
+            }
         }
         vs._meter = None;
         let (attempt, joining) = vs.session.begin_join(&channel, &me, node, bitrate);
@@ -1504,11 +1524,25 @@ pub fn on_gateway_state(state: &Entity<AppState>, event: &zrzur_core::types::Eve
     match event {
         EventV1::UserMoveVoiceChannel { node, from, to, token } => on_move(state, node, from, to, token, cx),
         EventV1::Ready { .. } => network_back(state, cx),
+        // the room is gone, or you lost it: nobody keeps a call in it,
+        // whatever the voice server still does
+        EventV1::ChannelDelete { .. } | EventV1::ChannelGroupLeave { .. } | EventV1::ServerDelete { .. } | EventV1::ServerMemberLeave { .. } => {
+            let call = current_channel(cx);
+            if room_lost(call.as_deref(), &state.read(cx).store) {
+                log::info!("voice: the room of the call is gone");
+                leave(cx);
+            }
+        }
         EventV1::VoiceCallUpdate { channel_id, initiator_id, ended: false, .. } => {
             ring_attention(state, channel_id, initiator_id, cx)
         }
         _ => {}
     }
+}
+
+/// The call's room is not among the known ones (the store heard it first)
+fn room_lost(call: Option<&str>, store: &zrzur_core::store::Store) -> bool {
+    call.is_some_and(|c| !store.channels.contains_key(c))
 }
 
 /// (fixU) Whether a ringing call asks for attention outside the app: the
@@ -1653,6 +1687,34 @@ pub fn e2ee_call_key(channel: &str, epoch: u64, key: zrzur_cache::Zeroizing<Vec<
 #[cfg(test)]
 mod tests {
     use super::ring_wants_attention;
+
+    #[test]
+    fn a_call_ends_with_its_room() {
+        use zrzur_core::types::EventV1;
+        let mut store = zrzur_core::store::Store::default();
+        for id in ["R", "OTHER"] {
+            let room = serde_json::json!({"channel_type": "TextChannel", "_id": id, "server": "S", "name": id, "voice": {}});
+            store.channels.insert(id.into(), serde_json::from_value(room).unwrap());
+        }
+        assert!(!super::room_lost(Some("R"), &store));
+        store.apply(EventV1::ChannelDelete { id: "OTHER".into() });
+        assert!(!super::room_lost(Some("R"), &store), "another room");
+        store.apply(EventV1::ChannelDelete { id: "R".into() });
+        assert!(super::room_lost(Some("R"), &store));
+        assert!(!super::room_lost(None, &store), "no call");
+    }
+
+    #[test]
+    fn a_test_start_is_muted_and_deafened() {
+        let mut v = zrzur_voice::Voice::new(Default::default());
+        super::hush(&mut v);
+        assert!(v.muted() && v.deafened());
+        // opened in the last call, the next one is quiet again
+        v.set_muted(false);
+        assert!(!v.muted() && !v.deafened());
+        super::hush(&mut v);
+        assert!(v.muted() && v.deafened());
+    }
 
     /// (fixU) a ringing call's toast and flash: only with notifications on,
     /// not on Do Not Disturb, and only when the window is not in front

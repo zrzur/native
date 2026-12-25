@@ -18,7 +18,7 @@ pub mod activity;
 pub mod badges;
 mod bot;
 mod card;
-mod chip_row;
+pub(crate) mod chip_row;
 mod designs;
 #[cfg(debug_assertions)]
 pub mod dev_seed;

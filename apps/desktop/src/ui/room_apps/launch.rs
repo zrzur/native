@@ -5,6 +5,7 @@
 use std::cell::Cell;
 
 use gpui::{App, Entity};
+use zrzur_core::room_app::{RoomAppAllowed, RoomAppCard, RoomAppPermission};
 use zrzur_i18n::t;
 
 use super::{SIGN, any_allowed, error_text, offered, open_picker, picker, room_allows, start};
@@ -45,7 +46,7 @@ pub fn launch(state: &Entity<AppState>, app: &str, cx: &mut App) {
         let Some(room) = my_room(&state, room_allows, cx) else { return };
         #[cfg(debug_assertions)]
         if let Some(list) = super::dev::list() {
-            return show(&state, &room, &app, list, false, cx);
+            return show(&state, &room, &app, list, None, cx);
         }
         let Some(api) = state.read(cx).api.clone() else { return };
         COMING.set(true);
@@ -66,7 +67,7 @@ pub fn launch(state: &Entity<AppState>, app: &str, cx: &mut App) {
                 }
                 match got {
                     Ok(Ok((list, known))) => {
-                        let known = known.iter().any(|k| k.app_id == app);
+                        let known = known.into_iter().find(|k| k.app_id == app);
                         show(&state, &room, &app, list, known, cx)
                     }
                     Ok(Err(e)) => say(error_text(&e), cx),
@@ -78,9 +79,19 @@ pub fn launch(state: &Entity<AppState>, app: &str, cx: &mut App) {
     });
 }
 
-/// `known`: the person answered its questions before. The card then only says
-/// what it is; if it wants something new the server says so on Play.
-fn show(state: &Entity<AppState>, room: &str, app: &str, list: zrzur_core::room_app::RoomAppList, known: bool, cx: &mut App) {
+/// What was answered before, as the card takes it. Another developer asks
+/// again from the start. A server that does not say what it asked for: the
+/// card only says what the activity is, and the server speaks up on Play.
+fn answers(card: &RoomAppCard, known: Option<RoomAppAllowed>) -> (Option<Vec<RoomAppPermission>>, Vec<RoomAppPermission>) {
+    match known {
+        None => (None, vec![]),
+        Some(k) if k.developer != card.developer => (None, k.allowed),
+        Some(k) => (Some(k.asked.unwrap_or_else(|| card.permissions.iter().map(|a| a.id).collect())), k.allowed),
+    }
+}
+
+/// `known`: what the person answered it before
+fn show(state: &Entity<AppState>, room: &str, app: &str, list: zrzur_core::room_app::RoomAppList, known: Option<RoomAppAllowed>, cx: &mut App) {
     let join = match picker::running(&list) {
         Some((runs, session, _)) if runs == app => Some(session),
         Some(_) => return say(t("Another activity is open in your room."), cx),
@@ -89,10 +100,10 @@ fn show(state: &Entity<AppState>, room: &str, app: &str, list: zrzur_core::room_
     let Some(card) = list.apps.into_iter().find(|a| a.app_id == app) else {
         return say(t("This activity can't be opened in your voice room."), cx);
     };
-    let answered: Vec<_> = card.permissions.iter().map(|a| a.id).collect();
+    let (answered, allowed) = answers(&card, known);
     let (state, room) = (state.clone(), room.to_owned());
     if let Some(main) = crate::redraw::main_handle(cx) {
-        let _ = main.update(cx, |_, window, cx| start::open_card(&state, &room, card, known.then_some(&answered[..]), &[], join, window, cx));
+        let _ = main.update(cx, |_, window, cx| start::open_card(&state, &room, card, answered.as_deref(), &allowed, join, window, cx));
     }
 }
 
@@ -116,4 +127,34 @@ pub fn plus_item(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<En
             })
             .into(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use RoomAppPermission::{PlaceRead, VoiceRead};
+    use serde_json::json;
+
+    /// One card: what is new is asked on the first one
+    #[test]
+    fn the_first_card_knows_what_was_asked_before() {
+        let card: RoomAppCard = serde_json::from_value(json!({"app_id": "B", "name": "Sketch", "developer": "Bird Games",
+            "permissions": [{"id": "voice.read", "reason": "a"}, {"id": "place.read", "reason": "b"}]}))
+        .unwrap();
+        let known = |more: serde_json::Value| {
+            let mut v = json!({"app_id": "B", "developer": "Bird Games", "allowed": ["voice.read"]});
+            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            Some(serde_json::from_value::<RoomAppAllowed>(v).unwrap())
+        };
+        let wanted = [VoiceRead, PlaceRead];
+        let asks = |k| {
+            let (answered, allowed) = answers(&card, k);
+            (super::super::rules::asks_new(&wanted, answered.as_deref()), allowed)
+        };
+        assert_eq!(asks(None), (true, vec![]));
+        assert_eq!(asks(known(json!({"asked": ["voice.read"]}))), (true, vec![VoiceRead]), "place.read is new");
+        assert_eq!(asks(known(json!({"asked": ["voice.read", "place.read", "later.on"]}))), (false, vec![VoiceRead]), "a no is an answer");
+        assert_eq!(asks(known(json!({"developer": "Other", "asked": ["voice.read", "place.read"]}))), (true, vec![VoiceRead]));
+        assert_eq!(asks(known(json!({}))), (false, vec![VoiceRead]), "an older server");
+    }
 }
