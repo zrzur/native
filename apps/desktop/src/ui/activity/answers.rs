@@ -12,7 +12,7 @@ use std::time::Duration;
 use gpui::{App, AppContext as _, Context, Entity, ImageFormat, IntoElement, ObjectFit, ParentElement as _, PathPromptOptions, Render, Styled as _, StyledImage as _, Subscription, Window, div, img, px};
 use gpui_component::v_flex;
 use serde_json::{Value, json};
-use zrzur_core::models::{Channel, RelationshipStatus};
+use zrzur_core::models::Channel;
 use zrzur_core::room_activity::RoomActivityKind as Kind;
 use zrzur_i18n::t;
 
@@ -70,7 +70,6 @@ fn facts(state: &Entity<AppState>, cx: &App) -> Option<Facts> {
             topic: description.clone(),
             voice,
             faces: of(&|id| s.store.user(id).is_some_and(|u| u.avatar.is_some())),
-            friends: of(&|id| s.store.user(id).is_some_and(|u| u.relationship == RelationshipStatus::Friend)),
         })
     })
 }
@@ -177,9 +176,8 @@ pub fn fulfil(state: &Entity<AppState>, turn: u64, nonce: String, wish: Wish, cx
             let (Some(api), Some((room, session)), Some((app, _))) = (state.read(cx).api.clone(), here, running()) else { return };
             cx.spawn(async move |cx| {
                 let got = crate::runtime::run(async move { api.room_app_friends(&room, &app, &session).await }).await;
-                // those here come from the app itself
-                let others = got.ok().and_then(Result::ok).map(|l| l.friends.into_iter().filter(|f| !f.here).map(|f| super::bridge::Person { id: f.id, name: f.name }).collect());
-                let v = ui(|u| u.session.as_mut().filter(|_| u.turn == turn)?.bridge.as_mut()?.friends_told(&nonce, others));
+                let all = got.ok().and_then(Result::ok).map(|l| l.friends.into_iter().map(|f| super::bridge::Person { id: f.id, name: f.name }).collect());
+                let v = ui(|u| u.session.as_mut().filter(|_| u.turn == turn)?.bridge.as_mut()?.friends_told(&nonce, all));
                 if let Some(v) = v {
                     let _ = cx.update(|cx| later(cx, move || host::post(&v)));
                 }
