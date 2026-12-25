@@ -275,7 +275,7 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: &[TileData], note
             .children(head)
             .child(middle)
             .when(activity.kind == Kind::Watch, |v| v.child(bar(state, &activity, &view, p)))
-            .when(people, |v| v.child(super::crowd::row(state, channel, tiles, ui(|u| u.width), p)))
+            .when(people, |v| v.child(super::crowd::row(state, channel, tiles, ui(|u| u.width), p, cx)))
             .into_any_element(),
     )
 }

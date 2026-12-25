@@ -1,6 +1,7 @@
 //! The people under the activity: one row of a fixed height however many are
 //! in the room. Who speaks has a place in it, then who plays, then who has a
-//! camera on; the rest are a number that opens the whole list. Only the
+//! camera on; the rest are a number that opens the whole list. It is calm:
+//! nobody in it moves, and a new voice takes one place at a time. Only the
 //! people in the row are drawn, so only their cameras are received.
 
 use std::cell::RefCell;
@@ -33,15 +34,32 @@ const GAP: f32 = 8.;
 /// The speaking ring reaches so far outside a tile
 const RING: f32 = 4.;
 pub const HEIGHT: f32 = TILE.1 + 2. * RING;
-/// Somebody who spoke keeps a place this long, so that a talk between
-/// several people does not move the row
-const HEARD: Duration = Duration::from_secs(8);
+/// One new voice at a time takes a place in a full row, so often at most
+const TURN_OVER: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 struct Row {
     room: String,
     seats: Vec<String>,
+    /// who spoke last when
     heard: HashMap<String, Instant>,
+    /// who speaks now, since when
+    since: HashMap<String, Instant>,
+    /// a voice took a place
+    turned: Option<Instant>,
+    /// the row is drawn again when the next one may
+    waits: bool,
+}
+
+/// Somebody of the room, for the row
+struct Person {
+    id: String,
+    /// how much they are wanted in a free place, 0 the most
+    rank: u8,
+    /// speaks since
+    since: Option<Instant>,
+    /// spoke last
+    heard: Option<Instant>,
 }
 
 thread_local! {
@@ -53,28 +71,35 @@ fn places(width: f32) -> usize {
     (((width - 2. * RING + GAP) / (TILE.0 + GAP)).floor() as usize).max(1)
 }
 
-/// Who sits in the `n` seats. `all`: everybody in order, with how much they
-/// are wanted there (0 the most). Who stays keeps their seat; who comes takes
-/// one that is free.
-fn seat(was: &[String], all: &[(String, u8)], n: usize) -> Vec<String> {
-    let mut wanted: Vec<(u8, bool, usize)> = all.iter().enumerate().map(|(i, (id, rank))| (*rank, !was.contains(id), i)).collect();
-    wanted.sort_unstable();
-    wanted.truncate(n);
-    let mut come: Vec<&String> = wanted.iter().map(|w| &all[w.2].0).collect();
-    let mut seats: Vec<Option<String>> = was
-        .iter()
-        .take(n)
-        .map(|id| {
-            let at = come.iter().position(|c| *c == id)?;
-            Some(come.remove(at).clone())
-        })
-        .collect();
-    // somebody of the row that got shorter is as good as new
-    let mut come = come.into_iter().cloned();
-    for s in seats.iter_mut().filter(|s| s.is_none()) {
-        *s = come.next();
+/// Who sits in the `n` seats, and whether a voice took one. Who is in the row
+/// keeps their place as long as there is one; a free one goes to who is wanted
+/// most; `turn`: the longest voice outside takes the place of the one who has
+/// been silent longest.
+fn seat(was: &[String], all: &[Person], n: usize, turn: bool) -> (Vec<String>, bool) {
+    let find = |id: &String| all.iter().position(|p| p.id == *id);
+    // silent the longest first; of those who never spoke the least wanted, the last
+    let quiet = |at: usize, i: usize| (all[i].since.is_some() || all[i].rank == 0, all[i].heard, std::cmp::Reverse(all[i].rank), std::cmp::Reverse(at));
+    let mut seats: Vec<Option<usize>> = was.iter().map(find).collect();
+    while seats.len() > n {
+        // shorter now: a place left empty goes first
+        let at = (0..seats.len()).min_by_key(|&at| seats[at].map(|i| quiet(at, i))).unwrap_or(0);
+        seats.remove(at);
     }
-    seats.into_iter().flatten().chain(come).collect()
+    seats.resize(n, None);
+    let mut out: Vec<usize> = (0..all.len()).filter(|i| !seats.contains(&Some(*i))).collect();
+    out.sort_by_key(|&i| (all[i].rank, i));
+    let mut out = out.into_iter();
+    for s in seats.iter_mut().filter(|s| s.is_none()) {
+        *s = out.next();
+    }
+    let voice = out.filter(|&i| all[i].since.is_some()).min_by_key(|&i| all[i].since);
+    let place = (0..seats.len()).filter_map(|at| Some((quiet(at, seats[at]?), at))).filter(|(q, _)| !q.0).min().map(|(_, at)| at);
+    let mut turned = false;
+    if let (true, Some(i), Some(at)) = (turn, voice, place) {
+        seats[at] = Some(i);
+        turned = true;
+    }
+    (seats.into_iter().flatten().map(|i| all[i].id.clone()).collect(), turned)
 }
 
 fn id_of(d: &TileData) -> String {
@@ -82,24 +107,31 @@ fn id_of(d: &TileData) -> String {
 }
 
 /// The row under the activity, always [`HEIGHT`] high
-pub fn row(state: &Entity<AppState>, room: &str, list: &[TileData], width: f32, p: &Palette) -> AnyElement {
+pub fn row(state: &Entity<AppState>, room: &str, list: &[TileData], width: f32, p: &Palette, cx: &App) -> AnyElement {
     let n = places(width);
     let shown: Vec<&TileData> = if list.len() <= n {
         ROW.with_borrow_mut(|r| r.seats.clear());
         list.iter().collect()
     } else {
         let now = Instant::now();
-        let all: Vec<(String, u8)> = ROW.with_borrow_mut(|r| {
+        // the last place says how many more there are
+        let seats = ROW.with_borrow_mut(|r| {
             if r.room != room {
                 *r = Row { room: room.to_owned(), ..Default::default() };
             }
-            for d in list.iter().filter(|d| d.speaking) {
-                r.heard.insert(d.key.0.clone(), now);
+            for d in list.iter().filter(|d| !d.is_screen()) {
+                if d.speaking {
+                    r.heard.insert(d.key.0.clone(), now);
+                    r.since.entry(d.key.0.clone()).or_insert(now);
+                } else {
+                    r.since.remove(&d.key.0);
+                }
             }
-            r.heard.retain(|_, at| now.duration_since(*at) < HEARD);
-            list.iter()
+            let all: Vec<Person> = list
+                .iter()
                 .map(|d| {
-                    let rank = if d.is_screen() || r.heard.contains_key(&d.key.0) {
+                    let (since, heard) = if d.is_screen() { (None, None) } else { (r.since.get(&d.key.0).copied(), r.heard.get(&d.key.0).copied()) };
+                    let rank = if d.is_screen() || since.is_some() {
                         0
                     } else if shown::plays(room, &d.key.0) {
                         1
@@ -108,19 +140,38 @@ pub fn row(state: &Entity<AppState>, room: &str, list: &[TileData], width: f32, 
                     } else {
                         3
                     };
-                    (id_of(d), rank)
+                    Person { id: id_of(d), rank, since, heard }
                 })
-                .collect()
-        });
-        // the last place says how many more there are
-        let seats = ROW.with_borrow_mut(|r| {
-            r.seats = seat(&r.seats, &all, n.saturating_sub(1));
+                .collect();
+            let left = r.turned.and_then(|at| TURN_OVER.checked_sub(now.duration_since(at))).filter(|d| !d.is_zero());
+            let (seats, turned) = seat(&r.seats, &all, n.saturating_sub(1), left.is_none());
+            r.seats = seats;
+            if turned {
+                r.turned = Some(now);
+            }
+            // a voice outside waits for its turn: nothing else may draw the row then
+            if !r.waits && all.iter().any(|p| p.since.is_some() && !r.seats.contains(&p.id)) {
+                r.waits = true;
+                let wait = left.unwrap_or(TURN_OVER);
+                cx.spawn(async move |cx| {
+                    cx.background_executor().timer(wait).await;
+                    ROW.with_borrow_mut(|r| r.waits = false);
+                    cx.update(super::refresh);
+                })
+                .detach();
+            }
             r.seats.clone()
         });
         let by: HashMap<String, &TileData> = list.iter().map(|d| (id_of(d), d)).collect();
         seats.iter().filter_map(|id| by.get(id).copied()).collect()
     };
     let more = list.len() - shown.len();
+    // in a full row who comes and goes does so without a movement of its own
+    let tiles: Vec<AnyElement> = if more > 0 {
+        zrzur_ui_kit::pop::as_ghost(|| shown.iter().map(|d| tile::render(d, TILE.0, TILE.1, p)).collect())
+    } else {
+        shown.iter().map(|d| tile::render(d, TILE.0, TILE.1, p)).collect()
+    };
     let st = state.clone();
     hrow()
         .id("activity-people")
@@ -130,7 +181,7 @@ pub fn row(state: &Entity<AppState>, room: &str, list: &[TileData], width: f32, 
         .p(px(RING))
         .gap(px(GAP))
         .justify_center()
-        .children(shown.into_iter().map(|d| tile::render(d, TILE.0, TILE.1, p)))
+        .children(tiles)
         .when(more > 0, |r| {
             r.child(
                 div()
@@ -381,29 +432,55 @@ mod tests {
     fn ids(s: &str) -> Vec<String> {
         s.chars().map(|c| c.to_string()).collect()
     }
-    fn all(s: &str, rank: impl Fn(char) -> u8) -> Vec<(String, u8)> {
-        s.chars().map(|c| (c.to_string(), rank(c))).collect()
+    /// `say`: who speaks (since that second), `spoke`: who spoke last when
+    fn all(s: &str, rank: impl Fn(char) -> u8, say: &[(char, u64)], spoke: &[(char, u64)]) -> Vec<Person> {
+        thread_local!(static T0: Instant = Instant::now());
+        let t0 = T0.with(|t| *t);
+        let at = |l: &[(char, u64)], c| l.iter().find(|x| x.0 == c).map(|x| t0 + Duration::from_secs(x.1));
+        s.chars()
+            .map(|c| {
+                let since = at(say, c);
+                Person { id: c.to_string(), rank: if since.is_some() { 0 } else { rank(c) }, since, heard: at(spoke, c).or(since) }
+            })
+            .collect()
     }
 
     #[test]
-    fn who_speaks_gets_a_place_and_nobody_else_moves() {
-        let first = seat(&[], &all("abcdef", |_| 3), 3);
+    fn a_new_voice_takes_one_place_and_nobody_else_moves() {
+        let quiet = |_| 3;
+        let first = seat(&[], &all("abcdef", quiet, &[], &[]), 3, true).0;
         assert_eq!(first, ids("abc"));
-        // e speaks: the last one of the least wanted makes room
-        assert_eq!(seat(&first, &all("abcdef", |c| if c == 'e' { 0 } else { 3 }), 3), ids("abe"));
-        // who plays goes before a camera, a camera before the rest
-        assert_eq!(seat(&[], &all("abcdef", |c| match c { 'f' => 0, 'd' => 1, 'b' => 2, _ => 3 }), 3), ids("fdb"));
-        // quiet again: everybody keeps their seat
-        assert_eq!(seat(&ids("abe"), &all("abcdef", |_| 3), 3), ids("abe"));
+        // e speaks: nobody ever spoke, the last one makes room
+        assert_eq!(seat(&first, &all("abcdef", quiet, &[('e', 1)], &[]), 3, true), (ids("abe"), true));
+        // a spoke before b: a is silent longer; e speaks and stays
+        let spoke = [('a', 2), ('b', 3)];
+        assert_eq!(seat(&ids("abe"), &all("abcdef", quiet, &[('e', 1), ('d', 4)], &spoke), 3, true), (ids("dbe"), true));
+        // two new ones at once: the one who speaks longer, the other waits
+        assert_eq!(seat(&ids("abe"), &all("abcdef", quiet, &[('f', 5), ('d', 4)], &spoke), 3, true).0, ids("abd"));
+        // too soon after the last change
+        assert_eq!(seat(&ids("abe"), &all("abcdef", quiet, &[('d', 4)], &spoke), 3, false), (ids("abe"), false));
+        // all of them speak: nobody has to go
+        assert_eq!(seat(&ids("abe"), &all("abcdef", quiet, &[('a', 1), ('b', 1), ('e', 1), ('d', 4)], &[]), 3, true), (ids("abe"), false));
+        // quiet again: everybody keeps their place
+        assert_eq!(seat(&ids("abe"), &all("abcdef", quiet, &[], &[]), 3, true), (ids("abe"), false));
+    }
+
+    #[test]
+    fn free_places_go_to_who_is_wanted_most() {
+        let rank = |c| match c { 'd' => 1, 'b' => 2, _ => 3 };
+        assert_eq!(seat(&[], &all("abcdef", rank, &[('f', 1)], &[]), 3, true).0, ids("fdb"));
+        // who starts to play later does not push anybody out
+        assert_eq!(seat(&ids("abc"), &all("abcdef", rank, &[], &[]), 3, true).0, ids("abc"));
     }
 
     #[test]
     fn leaving_and_a_narrower_window() {
-        assert_eq!(seat(&ids("abc"), &all("acdef", |_| 3), 3), ids("adc"));
-        assert_eq!(seat(&ids("abc"), &all("abcdef", |_| 3), 2), ids("ab"));
+        let quiet = |_| 3;
+        assert_eq!(seat(&ids("abc"), &all("acdef", quiet, &[], &[]), 3, true).0, ids("adc"));
+        assert_eq!(seat(&ids("abc"), &all("abcdef", quiet, &[], &[]), 2, true).0, ids("ab"));
         // who speaks stays when the row gets shorter
-        assert_eq!(seat(&ids("abc"), &all("abcdef", |c| if c == 'c' { 0 } else { 3 }), 2), ids("ac"));
-        assert_eq!(seat(&ids("abc"), &all("a", |_| 3), 3), ids("a"));
+        assert_eq!(seat(&ids("abc"), &all("abcdef", quiet, &[('c', 1)], &[]), 2, true).0, ids("ac"));
+        assert_eq!(seat(&ids("abc"), &all("a", quiet, &[], &[]), 3, true).0, ids("a"));
     }
 
     #[test]
