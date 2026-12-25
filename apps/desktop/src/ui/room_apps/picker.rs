@@ -1,5 +1,5 @@
-//! The box "Activities" of a voice room: a search, what may be opened here,
-//! and Play. It asks the server once, when it opens, and keeps nothing.
+//! The box "Activities" of a voice room: our own first, then those of bots,
+//! a search, and Play. It asks the server once, when it opens.
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -12,11 +12,12 @@ use serde_json::Value;
 use zrzur_core::room_app::{DataStartRoomApp, RoomAppCard, RoomAppList, RoomAppPlatform};
 use zrzur_i18n::{t, t_args};
 
-use super::{SIGN, apart, call, link, people, small_cover, start, test_mark};
+use super::{SIGN, apart, call, link, people, room_allows, small_cover, start, test_mark};
 use crate::state::{AppState, Route};
 use crate::theme::Palette;
 use crate::ui::colors;
-use crate::ui::dir_text::{name_one, says_one};
+use crate::ui::activity::joined;
+use crate::ui::dir_text::{name_one, says, says_one};
 use crate::ui::kit::hrow;
 use crate::ui::modals::frame::{self, Action, Frame};
 use crate::ui::modals::{event_parts, kit};
@@ -28,7 +29,9 @@ const LIST: f32 = 5. * 76.;
 pub struct Picker {
     state: Entity<AppState>,
     room: String,
-    list: Option<RoomAppList>,
+    list: RoomAppList,
+    /// answers still on their way
+    waits: usize,
     search: Entity<InputState>,
     chosen: Option<String>,
     busy: bool,
@@ -79,15 +82,54 @@ impl Picker {
             }
         })
         .detach();
-        let mut this = Self { state, room, list: None, search, chosen: None, busy: false, error: None };
+        let mut this = Self { state, room, list: RoomAppList::default(), waits: 0, search, chosen: None, busy: false, error: None };
         this.load(window, cx);
+        // what runs in the room may change while the box is open
+        if let Some(call) = crate::voice::get(cx) {
+            cx.observe(&call, |_, _, cx| cx.notify()).detach();
+        }
         this
+    }
+
+    /// What runs in the room: its id here, session and people
+    fn runs(&self) -> Option<(String, String, usize)> {
+        joined::running(&self.room).or_else(|| running(&self.list))
     }
 
     fn load(&mut self, window: &Window, cx: &mut Context<Self>) {
         #[cfg(debug_assertions)]
         if let Some(l) = super::dev::list() {
             self.take(l);
+            return;
+        }
+        let (bots, own) = {
+            let s = self.state.read(cx);
+            (room_allows(s, &self.room), joined::may_run(s, &self.room) && joined::offers(&self.room).is_none())
+        };
+        self.waits = usize::from(bots) + usize::from(own);
+        if own {
+            let (room, since) = (self.room.clone(), std::time::Instant::now());
+            call(
+                &self.state.clone(),
+                window,
+                cx,
+                move |api| async move { api.room_activity(&room).await },
+                move |this: &mut Self, r, _, cx| {
+                    this.waits -= 1;
+                    match r {
+                        Ok(info) => {
+                            let (st, room) = (this.state.clone(), this.room.clone());
+                            joined::learn(&st, &room, info, since.elapsed().as_millis() as u64, cx);
+                            this.chosen = this.chosen.take().or_else(|| this.runs().map(|r| r.0));
+                        }
+                        Err((e, _)) => this.error = Some(e),
+                    }
+                    cx.notify();
+                },
+            );
+        }
+        self.chosen = self.runs().map(|r| r.0);
+        if !bots {
             return;
         }
         let room = self.room.clone();
@@ -97,6 +139,7 @@ impl Picker {
             cx,
             move |api| async move { api.room_apps(&room).await },
             |this: &mut Self, r, _, cx| {
+                this.waits -= 1;
                 match r {
                     Ok(l) => this.take(l),
                     Err((e, _)) => this.error = Some(e),
@@ -107,15 +150,18 @@ impl Picker {
     }
 
     fn take(&mut self, l: RoomAppList) {
-        self.chosen = running(&l).map(|r| r.0);
-        self.list = Some(l);
+        self.list = l;
+        self.chosen = self.chosen.take().or_else(|| self.runs().map(|r| r.0));
     }
 
     /// `pick <n>`, `search <words>`, `play`
     fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
             "pick" => {
-                self.chosen = arg.parse::<usize>().ok().and_then(|i| found(self.list.as_ref()?, "").get(i).map(|a| a.app_id.clone()));
+                self.chosen = match arg.parse::<usize>() {
+                    Ok(i) => found(&self.list, "").get(i).map(|a| a.app_id.clone()),
+                    Err(_) => Some(arg.to_owned()),
+                };
             }
             "search" => self.search.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "play" => self.play(window, cx),
@@ -128,14 +174,10 @@ impl Picker {
         let Some(chosen) = self.chosen.clone().filter(|_| !self.busy) else { return };
         if link::own_activities(&self.room).iter().any(|o| o.id == chosen) {
             frame::close(window, cx);
-            return link::start_own(&self.state, &self.room, &chosen, cx);
+            return link::start_own(&self.state, &chosen, cx);
         }
-        let Some((app, join)) = self.list.as_ref().and_then(|l| {
-            let app = l.apps.iter().find(|a| a.app_id == chosen)?.clone();
-            Some((app, running(l).filter(|r| r.0 == chosen).map(|r| r.1)))
-        }) else {
-            return;
-        };
+        let Some(app) = self.list.apps.iter().find(|a| a.app_id == chosen).cloned() else { return };
+        let join = self.runs().filter(|r| r.0 == chosen).map(|r| r.1);
         #[cfg(debug_assertions)]
         if super::dev::on() {
             let (st, room) = (self.state.clone(), self.room.clone());
@@ -154,7 +196,7 @@ impl Picker {
         });
     }
 
-    fn line(&self, id: String, p: &Palette, off: bool, picture: AnyElement, name: String, below: String, after: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
+    fn line(&self, id: String, p: &Palette, off: bool, picture: AnyElement, name: String, below: String, whole: bool, after: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
         let on = self.chosen.as_deref() == Some(id.as_str());
         let (hover, me, pick) = (parts::field_border_hover(), cx.entity().downgrade(), id.clone());
         hrow()
@@ -162,7 +204,8 @@ impl Picker {
             .role(gpui::Role::RadioButton)
             .aria_label(name.clone())
             .w_full()
-            .h(px(68.))
+            .when(whole, |d| d.min_h(px(68.)).py(px(10.)))
+            .when(!whole, |d| d.h(px(68.)))
             .px(px(12.))
             .gap(px(12.))
             .items_center()
@@ -185,7 +228,10 @@ impl Picker {
                     .flex_1()
                     .min_w_0()
                     .child(div().w_full().truncate().text_size(px(15.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_primary).child(name_one(name)))
-                    .child(div().w_full().truncate().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_secondary).child(says_one(below))),
+                    .child({
+                        let d = div().w_full().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_secondary);
+                        if whole { d.child(says(below)) } else { d.truncate().child(says_one(below)) }
+                    }),
             )
             .children(after)
             .into_any_element()
@@ -198,15 +244,12 @@ impl Render for Picker {
         let me = cx.entity().downgrade();
         let words = self.search.read(cx).value().to_string();
         let own: Vec<_> = link::own_activities(&self.room);
-        let (apps, run) = match &self.list {
-            Some(l) => (found(l, &words).into_iter().cloned().collect::<Vec<_>>(), running(l)),
-            None => (vec![], None),
-        };
-        let any = !own.is_empty() || self.list.as_ref().is_some_and(|l| !l.apps.is_empty());
+        let (apps, run) = (found(&self.list, &words).into_iter().cloned().collect::<Vec<_>>(), self.runs());
+        let any = !own.is_empty() || !self.list.apps.is_empty();
         let frame = Frame::new("room-apps").title(t("Activities").into_owned()).show_close(false).actions_at_end().error(self.error.clone());
         // on its way, or it could not be read (the frame says why)
-        if self.list.is_none() && own.is_empty() {
-            return frame.action(Action::close()).child(div().w_full().h(px(76.)).when(self.error.is_none(), |d| {
+        if self.waits > 0 || (!any && self.error.is_some()) {
+            return frame.action(Action::close()).child(div().w_full().h(px(76.)).when(self.waits > 0, |d| {
                 d.flex().items_center().justify_center().child(frame::spinner(p.fg_secondary, "room-apps-wait"))
             }));
         }
@@ -215,11 +258,14 @@ impl Render for Picker {
         }
         let mut list = v_flex().w_full().gap(px(8.));
         let shown = own.iter().filter(|o| words.trim().is_empty() || o.name.to_lowercase().contains(&words.trim().to_lowercase()));
+        let mut none = !words.trim().is_empty() && apps.is_empty();
         for o in shown {
+            none = false;
+            let mine = run.as_ref().filter(|r| r.0 == o.id);
+            let below = mine.map_or_else(|| o.line.clone(), |r| t_args("{0} playing now", &[("0", (r.2 as i64).into())]));
             let sign = div().flex_none().w(px(78.)).flex().justify_center().child(crate::ui::kit::icon(o.sign, 24., p.fg_primary)).into_any_element();
-            list = list.child(self.line(o.id.into(), &p, run.is_some(), sign, o.name.clone(), o.line.clone(), None, cx));
+            list = list.child(self.line(o.id.into(), &p, run.is_some() && mine.is_none(), sign, o.name.clone(), below, true, None, cx));
         }
-        let none = apps.is_empty() && !words.trim().is_empty();
         for a in apps {
             let mine = run.as_ref().filter(|r| r.0 == a.app_id);
             let picture = small_cover(self.state.read(cx), a.cover.as_ref(), &a.app_id, &p);
@@ -231,22 +277,26 @@ impl Render for Picker {
             // one at a time in a room
             let off = run.is_some() && mine.is_none();
             let after = a.test.then(|| test_mark(&p));
-            list = list.child(self.line(a.app_id.clone(), &p, off, picture, a.name.clone(), below, after, cx));
+            list = list.child(self.line(a.app_id.clone(), &p, off, picture, a.name.clone(), below, false, after, cx));
         }
         if none {
             list = list.child(event_parts::hint(&p, t("Nothing found").into_owned()));
         }
         let joins = run.is_some_and(|r| self.chosen.as_deref() == Some(r.0.as_str()));
+        // "Play" fits no video
+        let word = if joins { t("Join") } else if own.iter().any(|o| self.chosen.as_deref() == Some(o.id)) { t("Start") } else { super::play() };
+        // two of our own need no search
+        let search = !self.list.apps.is_empty();
         frame
             .action(Action::cancel())
-            .action(Action::new(if joins { t("Join") } else { super::play() }.into_owned()).disabled(self.chosen.is_none()).loading(self.busy).on_click(move |window, cx| {
+            .action(Action::new(word.into_owned()).disabled(self.chosen.is_none()).loading(self.busy).on_click(move |window, cx| {
                 let _ = me.update(cx, |this, cx| this.play(window, cx));
             }))
             .child(
                 v_flex()
                     .w_full()
                     .gap(px(12.))
-                    .child(kit::field("room-apps-search", &self.search).prefix(crate::ui::kit::icon("magnifying-glass", 16., p.fg_muted)).render(window, cx))
+                    .when(search, |d| d.child(kit::field("room-apps-search", &self.search).prefix(crate::ui::kit::icon("magnifying-glass", 16., p.fg_muted)).render(window, cx)))
                     .child(event_parts::own_list("room-apps-list", LIST, list)),
             )
     }

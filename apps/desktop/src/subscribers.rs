@@ -10,6 +10,7 @@ use zrzur_core::types::EventV1;
 
 /// Subscribes every socket follower to `state` (once, at start).
 pub fn subscribe(state: &Entity<AppState>, cx: &mut App) {
+    crate::ui::room_apps::link::connect();
     cx.subscribe(state, |state, event: &StateEvent, cx| {
         let StateEvent::Gateway(e) = event else { return };
         let e: &EventV1 = e;

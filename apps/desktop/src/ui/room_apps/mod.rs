@@ -38,6 +38,7 @@ use zrzur_i18n::{t, t_args, t_ctx};
 
 use crate::state::AppState;
 use crate::theme::Palette;
+use crate::ui::activity::joined;
 use crate::ui::dir_text::says_line;
 use crate::ui::kit::hrow;
 use crate::ui::voice::room::{Tone, control};
@@ -55,27 +56,40 @@ pub fn offered(s: &AppState) -> bool {
     s.config.as_ref().is_some_and(|c| c.feature("room_apps"))
 }
 
-/// A voice room of a server that has them switched on
+/// Something may be opened there, of bots or our own
+fn any_allowed(s: &AppState, channel: &str) -> bool {
+    room_allows(s, channel) || joined::may_run(s, channel)
+}
+
+/// A voice room of a server that has those of bots switched on, on a system
+/// that can show them
 fn room_allows(s: &AppState, channel: &str) -> bool {
     #[cfg(debug_assertions)]
     if dev::on() {
         return true;
     }
     offered(s)
+        && crate::ui::activity::supported()
         && match s.store.channels.get(channel) {
             Some(Channel::TextChannel { server, .. }) => room_app::of_server(server).enabled,
             _ => false,
         }
 }
 
-/// The button in the call's bar (only where something may be opened)
+/// The one button in the call's bar (only where something may be opened):
+/// the box, or out of the activity you are in
 pub fn button(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<AnyElement> {
     let channel = vs.channel.clone()?;
-    if !room_allows(state.read(cx), &channel) {
+    let inside = joined::inside();
+    if !inside && !room_allows(state.read(cx), &channel) && joined::offers(&channel).is_none_or(|own| own.is_empty()) {
         return None;
     }
     let st = state.clone();
-    Some(control("vc-room-apps", SIGN, t("Activities").into_owned(), Tone::Neutral, vs.phase != Phase::Connected, move |cx| {
+    let (label, tone) = if inside { (t("Leave the activity"), Tone::On) } else { (t("Activities"), Tone::Neutral) };
+    Some(control("vc-activities", SIGN, label.into_owned(), tone, vs.phase != Phase::Connected, move |cx| {
+        if inside {
+            return crate::ui::activity::leave(&st, cx);
+        }
         let (st, channel) = (st.clone(), channel.clone());
         if let Some(main) = crate::redraw::main_handle(cx) {
             cx.defer(move |cx| {

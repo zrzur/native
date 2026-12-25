@@ -12,6 +12,7 @@
 //! rooms, joining and leaving, and handing messages on.
 
 mod bridge;
+pub mod joined;
 #[cfg(windows)]
 mod link;
 #[cfg(windows)]
@@ -34,7 +35,7 @@ use zrzur_i18n::t;
 use crate::state::AppState;
 use crate::voice::{self, Phase};
 
-pub use view::{banner, button, stage};
+pub use view::{banner, stage};
 
 /// The page may use this much (MB): the game 600, a video 1000; on a
 /// computer with little memory 400 and 700.
@@ -332,7 +333,6 @@ static ASK_APP: OnceLock<AskApp> = OnceLock::new();
 
 /// The start card with its consent is `ui/room_apps`; it says here once how
 /// it is opened.
-#[allow(dead_code)] // the start card (`ui/room_apps`) comes with its own branch
 pub fn set_start_card(open: AskApp) {
     let _ = ASK_APP.set(open);
 }
@@ -349,7 +349,6 @@ fn join_running(state: &Entity<AppState>, channel: &str, a: &RoomActivity, cx: &
 /// What the start card got for the activity of a bot, once the person
 /// pressed "Start" or "Join" and allowed what they wanted
 /// (`POST /channels/:room/room_apps/:app`, `result: opened`).
-#[allow(dead_code)] // the start card (`ui/room_apps`) comes with its own branch
 pub struct OpenedApp {
     /// `session`
     pub activity: RoomActivity,
@@ -363,7 +362,6 @@ pub struct OpenedApp {
 
 /// Shows the page of a bot's activity in the call's place (for the start
 /// card, `ui/room_apps`).
-#[allow(dead_code)] // the start card (`ui/room_apps`) comes with its own branch
 pub fn open_app(state: &Entity<AppState>, channel: &str, opened: OpenedApp, cx: &mut App) {
     if !supported() || voice::get(cx).is_none_or(|v| v.read(cx).channel.as_deref() != Some(channel)) {
         return;
@@ -787,7 +785,8 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
         "open" => {
             if let Some(main) = crate::redraw::main_handle(cx) {
                 let st = state.clone();
-                let _ = main.update(cx, |_, window, cx| view::open_picker(&st, window, cx));
+                let Some(room) = voice::current_channel(cx) else { return };
+                let _ = main.update(cx, |_, window, cx| crate::ui::room_apps::open_picker(&st, &room, window, cx));
             }
         }
         "say" => ui(|u| {

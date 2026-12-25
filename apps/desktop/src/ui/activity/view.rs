@@ -1,12 +1,12 @@
-//! What is drawn of the activities: the call button and its card, the line
-//! that says one is running, and the place in the call with the page, the
-//! video's controls and its list. Everything around the page is drawn here,
-//! in the app's own look and language; the page only shows the video or the
-//! game.
+//! What is drawn of the activities (the button and the box are in
+//! `ui/room_apps`): the line that says one is running, and the place in the
+//! call with the page, the video's controls and its list. Everything around
+//! the page is drawn here, in the app's own look and language; the page only
+//! shows the video or the game.
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _,
+    AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, Window, canvas, div, px,
 };
 use gpui_component::v_flex;
@@ -14,7 +14,7 @@ use serde_json::json;
 use zrzur_core::room_activity::{RoomActivity, RoomActivityKind as Kind, WatchItem};
 use zrzur_i18n::t;
 
-use super::{Session, join, leave, may_steer, seek, server_now, set_volume, steer, ui, watch};
+use super::{Session, leave, may_steer, seek, server_now, set_volume, steer, ui, watch};
 use crate::state::AppState;
 use crate::theme::Palette;
 use crate::ui::avatar::{avatar, user_avatar};
@@ -23,10 +23,8 @@ use crate::ui::frame::tok;
 use crate::ui::kit::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::kit::hrow;
 use crate::ui::kit::slider::Slider;
-use crate::ui::modals::event_parts;
-use crate::ui::modals::frame::{self, Action, Frame};
-use crate::ui::voice::room::{Tone, control};
-use crate::ui::{colors, people};
+use crate::ui::modals::frame;
+use crate::ui::people;
 use crate::voice::{Phase, VoiceState};
 
 /// The list stands beside the video from this width of the window on.
@@ -60,97 +58,6 @@ fn name(kind: Kind) -> String {
 
 fn sign(kind: Kind, size: f32, color: gpui::Hsla) -> AnyElement {
     crate::ui::kit::icon(match kind { Kind::Watch => "play", Kind::Draw => "paint-brush", Kind::App => "game-controller" }, size, color).into_any_element()
-}
-
-/// The call's button (only where something may run).
-pub fn button(state: &Entity<AppState>, vs: &VoiceState, _cx: &App) -> Option<AnyElement> {
-    let channel = vs.channel.as_deref()?;
-    let (any, inside) = ui(|u| (u.available.get(channel).is_some_and(|a| a.iter().any(|k| *k != Kind::App)), u.session.is_some()));
-    if !any {
-        return None;
-    }
-    let st = state.clone();
-    Some(control(
-        "vc-activities",
-        "game-controller",
-        if inside { t("Leave the activity") } else { t("Activities") }.into_owned(),
-        if inside { Tone::On } else { Tone::Neutral },
-        vs.phase != Phase::Connected,
-        move |cx| {
-            if inside {
-                return leave(&st, cx);
-            }
-            if let Some(main) = crate::redraw::main_handle(cx) {
-                let st = st.clone();
-                cx.defer(move |cx| {
-                    let _ = main.update(cx, |_, window, cx| open_picker(&st, window, cx));
-                });
-            }
-        },
-    ))
-}
-
-// ----------------------------------------------------------- the card
-
-/// "Activities": what to start.
-pub fn open_picker(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
-    let Some(channel) = crate::voice::current_channel(cx) else { return };
-    if let Some(a) = ui(|u| u.rooms.get(&channel).filter(|a| a.kind == Kind::App).cloned()) {
-        return super::join_running(state, &channel, &a, cx);
-    }
-    let Some(first) = ui(|u| u.rooms.get(&channel).map(|a| a.kind).or_else(|| u.available.get(&channel)?.iter().copied().find(|k| *k != Kind::App))) else { return };
-    let view = cx.new(|_| Picker { state: state.clone(), channel, kind: first });
-    frame::open(window, cx, frame::CARD, false, view);
-}
-
-struct Picker {
-    state: Entity<AppState>,
-    channel: String,
-    kind: Kind,
-}
-
-impl Render for Picker {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = colors(cx);
-        let (kinds, running) = ui(|u| (u.available.get(&self.channel).cloned().unwrap_or_default(), u.rooms.get(&self.channel).map(|a| a.kind)));
-        // one at a time in a room
-        let kinds: Vec<Kind> = kinds.into_iter().filter(|k| *k != Kind::App && running.is_none_or(|r| r == *k)).collect();
-        let mut list = v_flex().w_full().gap(px(16.));
-        for kind in kinds {
-            let weak = cx.weak_entity();
-            let (id, line) = match kind {
-                Kind::Watch => ("activity-watch", t("One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted.")),
-                Kind::App => continue,
-                Kind::Draw => ("activity-draw", t("One draws, the others guess, each in their own language.")),
-            };
-            list = list.child(event_parts::choice_of(
-                &p,
-                id,
-                sign(kind, 20., p.fg_primary),
-                name(kind),
-                line.into_owned(),
-                self.kind == kind,
-                false,
-                None,
-                move |_, cx| {
-                    let _ = weak.update(cx, |this, cx| {
-                        this.kind = kind;
-                        cx.notify();
-                    });
-                },
-            ));
-        }
-        let (st, kind) = (self.state.clone(), self.kind);
-        Frame::new("activities")
-            .title(t("Activities").into_owned())
-            .description(t("Do something together in this room. Only those who join take part.").into_owned())
-            .action(Action::cancel())
-            .action(Action::new(if running.is_some() { t("Join") } else { t("Start") }.into_owned()).on_click(move |window, cx| {
-                frame::close(window, cx);
-                join(&st, kind, cx);
-            }))
-            .child(list)
-    }
 }
 
 // ----------------------------------------------------------- the line

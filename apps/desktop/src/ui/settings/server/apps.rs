@@ -76,7 +76,7 @@ pub struct AppsPage {
     server: String,
     bots: Option<Result<Vec<BotRow>, String>>,
     webhooks: Entity<WebhooksPanel>,
-    /// (0067) only where the host offers activities of bots
+    /// (0067) only where the host offers activities
     activities: Option<Entity<crate::ui::room_apps::server::ServerActivities>>,
 }
 
@@ -104,7 +104,7 @@ impl AppsPage {
             }
         })
         .detach();
-        let activities = crate::ui::room_apps::offered(state.read(cx))
+        let activities = crate::ui::room_apps::server::offered(state.read(cx))
             .then(|| cx.new(|cx| crate::ui::room_apps::server::ServerActivities::new(state.clone(), server.clone(), cx)));
         let mut page = Self { state, server, bots: None, webhooks, activities };
         page.load_bots(cx);

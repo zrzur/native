@@ -7,7 +7,7 @@ use std::cell::Cell;
 use gpui::{App, Entity};
 use zrzur_i18n::t;
 
-use super::{SIGN, error_text, offered, open_picker, picker, room_allows, start};
+use super::{SIGN, any_allowed, error_text, offered, open_picker, picker, room_allows, start};
 use crate::state::AppState;
 use crate::ui::kit::snackbar;
 use crate::ui::menus::{Entry, Item};
@@ -21,10 +21,10 @@ fn say(text: impl Into<String>, cx: &mut App) {
     snackbar::notify(text.into(), cx);
 }
 
-/// The voice room the person is in, where activities may be opened; says so
+/// The voice room the person is in, if this may be opened there; says so
 /// when there is none
-fn my_room(state: &Entity<AppState>, cx: &mut App) -> Option<String> {
-    let room = crate::voice::current_channel(cx).filter(|r| room_allows(state.read(cx), r));
+fn my_room(state: &Entity<AppState>, may: fn(&AppState, &str) -> bool, cx: &mut App) -> Option<String> {
+    let room = crate::voice::current_channel(cx).filter(|r| may(state.read(cx), r));
     #[cfg(debug_assertions)]
     let room = room.or_else(|| super::dev::on().then(String::new));
     if room.is_none() {
@@ -42,7 +42,7 @@ pub fn launch(state: &Entity<AppState>, app: &str, cx: &mut App) {
         if !offered(state.read(cx)) || COMING.get() {
             return;
         }
-        let Some(room) = my_room(&state, cx) else { return };
+        let Some(room) = my_room(&state, room_allows, cx) else { return };
         #[cfg(debug_assertions)]
         if let Some(list) = super::dev::list() {
             return show(&state, &room, &app, list, false, cx);
@@ -98,7 +98,7 @@ fn show(state: &Entity<AppState>, room: &str, app: &str, list: zrzur_core::room_
 
 /// "Activities" in the plus menu of a chat, where its server allows them
 pub fn plus_item(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<Entry> {
-    if !room_allows(state.read(cx), channel) {
+    if !any_allowed(state.read(cx), channel) {
         return None;
     }
     let st = state.clone();
@@ -108,7 +108,7 @@ pub fn plus_item(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<En
             .on(move |_, cx| {
                 let st = st.clone();
                 cx.defer(move |cx| {
-                    let Some(room) = my_room(&st, cx) else { return };
+                    let Some(room) = my_room(&st, any_allowed, cx) else { return };
                     if let Some(main) = crate::redraw::main_handle(cx) {
                         let _ = main.update(cx, |_, window, cx| open_picker(&st, &room, window, cx));
                     }

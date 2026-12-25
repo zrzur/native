@@ -1,5 +1,6 @@
-//! Server settings, Apps: whether bots may open their activities in this
-//! server's voice rooms (off until someone says so), and which may not.
+//! Server settings, Apps: whether our own activities and those of bots may
+//! be opened in this server's voice rooms (each off until someone says so),
+//! and which of the bots' may not.
 
 use std::collections::HashMap;
 
@@ -18,6 +19,20 @@ use crate::ui::colors;
 use crate::ui::kit::hrow;
 use crate::ui::people;
 use crate::ui::settings::parts::{self, row};
+
+/// The host has our own activities
+fn has_own(s: &AppState) -> bool {
+    #[cfg(debug_assertions)]
+    if super::dev::on() {
+        return true;
+    }
+    s.config.as_ref().is_some_and(|c| c.feature("room_activities"))
+}
+
+/// There is something to switch
+pub fn offered(s: &AppState) -> bool {
+    has_own(s) || super::offered(s)
+}
 
 pub struct ServerActivities {
     state: Entity<AppState>,
@@ -94,6 +109,32 @@ impl ServerActivities {
         });
     }
 
+    /// The switch of our own
+    fn set_own(&mut self, on: bool, window: &Window, cx: &mut Context<Self>) {
+        #[cfg(debug_assertions)]
+        if super::dev::on() {
+            return;
+        }
+        if std::mem::replace(&mut self.busy, true) {
+            return;
+        }
+        self.error = None;
+        cx.notify();
+        let (server, body) = (self.server.clone(), serde_json::json!({ "activities_enabled": on }));
+        call(
+            &self.state.clone(),
+            window,
+            cx,
+            // the answer is the server: its switch is read from it
+            move |api| async move { api.edit_server_as::<serde_json::Value>(&server, &body).await },
+            |this: &mut Self, r, _, cx| {
+                this.busy = false;
+                this.error = r.err().map(|e| e.0);
+                cx.notify();
+            },
+        );
+    }
+
     fn set(&mut self, enabled: Option<bool>, blocked: Option<Vec<String>>, window: &Window, cx: &mut Context<Self>) {
         #[cfg(debug_assertions)]
         if super::dev::on() {
@@ -141,9 +182,28 @@ impl Render for ServerActivities {
         let me = cx.entity().downgrade();
         let (busy, on) = (self.busy, now.enabled);
         let (a, b) = (me.clone(), me.clone());
-        let mut top = parts::untitled().row(
+        let mut top = parts::untitled();
+        if has_own(self.state.read(cx)) {
+            let own = zrzur_core::room_activity::enabled_in(&self.server);
+            let (a, b) = (me.clone(), me.clone());
+            top = top.row(
+                row("room-activities-on", t("Activities by Zrzur").into_owned())
+                    .icon(L::Gamepad2)
+                    .description(t("Watch videos together and play in voice rooms. A button for them shows in the call.").into_owned())
+                    .disabled(busy)
+                    .on_click(move |window, cx| {
+                        let _ = a.update(cx, |this, cx| this.set_own(!own, window, cx));
+                    })
+                    .control(parts::toggle(&p, "room-activities-on-t", own, move |v, window, cx| {
+                        let _ = b.update(cx, |this, cx| this.set_own(v, window, cx));
+                    })),
+            );
+        }
+        let bots = super::offered(self.state.read(cx));
+        if bots {
+            top = top.row(
             row("room-apps-on", t("Activities of bots").into_owned())
-                .icon(L::Gamepad2)
+                .icon(L::Bot)
                 .description(t("Bots can open games and tools in voice rooms. Everyone is asked before one opens. Off closes what is open.").into_owned())
                 .disabled(busy)
                 .on_click(move |window, cx| {
@@ -152,11 +212,12 @@ impl Render for ServerActivities {
                 .control(parts::toggle(&p, "room-apps-on-t", on, move |v, window, cx| {
                     let _ = b.update(cx, |this, cx| this.set(Some(v), None, window, cx));
                 })),
-        );
+            );
+        }
         if let Some(e) = self.error.clone() {
             top = top.row(row("room-apps-error", e).icon(L::CircleAlert));
         }
-        let list = on.then(|| {
+        let list = (on && bots).then(|| {
             let mut sec = parts::section(t("Allowed here").into_owned());
             let Some(apps) = &self.apps else {
                 return sec.row(row("room-apps-loading", t("Loading…").into_owned())).render(&p);
