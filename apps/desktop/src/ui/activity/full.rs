@@ -289,7 +289,7 @@ pub fn layer(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Opt
             .relative()
             .size_full()
             .bg(gpui::black())
-            .child(view::surface(false, 0.))
+            .child(view::surface(false, 0., gpui::black()))
             .when_some(line, |d, l| d.child(l))
             .into_any_element(),
     )

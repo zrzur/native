@@ -16,7 +16,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
 use windows::System::{DispatcherQueue, DispatcherQueueController};
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
-use windows::UI::Composition::{Compositor, ContainerVisual};
+use windows::UI::Composition::{Compositor, ContainerVisual, ShapeVisual};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Foundation::POINTL;
 use windows::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName, LOCALE_ALLOW_NEUTRAL_NAMES};
@@ -57,6 +57,8 @@ pub struct Pane {
     root: ContainerVisual,
     /// the page alone: this is what is shown to others
     page: ContainerVisual,
+    /// over the page's corners ([`Pane::round`])
+    ring: std::cell::RefCell<Option<ShapeVisual>>,
     compositor: Compositor,
 }
 
@@ -651,7 +653,7 @@ impl Pane {
             RegisterDragDrop(hwnd, &IDropTarget::from(Drops(key, Cell::new(false))))?;
         }
         undo.0 = None;
-        let pane = Pane { hwnd, control, core, env, target, root, page, compositor };
+        let pane = Pane { hwnd, control, core, env, target, root, page, ring: Default::default(), compositor };
         pane.place(start.at);
         unsafe { pane.control.SetIsVisible(true) }?;
         Ok(pane)
@@ -703,21 +705,37 @@ impl Pane {
         self.moved();
     }
 
-    /// Every frame of the app: cheap, says something only when it is so
-    /// Cuts the corners of what is seen here, not of what others are shown
-    /// (`page`). Windows 10 before 2004 has no such clip.
-    pub fn round(&self, radius: i32) -> bool {
-        let cut = || -> windows_core::Result<()> {
-            if radius == 0 {
-                return self.root.SetClip(None);
+    /// Rounds the corners of what is seen here, not of what others are shown
+    /// (`page`): a frame in the colour of the app behind lies over them, its
+    /// inner edge the arc. A clip has steps there, whatever it is asked.
+    pub fn round(&self, radius: i32, ground: (u8, u8, u8)) -> bool {
+        let draw = || -> windows_core::Result<()> {
+            let over = self.root.Children()?;
+            if let Some(old) = self.ring.take() {
+                over.Remove(&old)?;
             }
-            let size = self.root.Size()?;
-            let r = Vector2 { X: radius as f32, Y: radius as f32 };
-            self.root.SetClip(&self.compositor.CreateRectangleClipWithSidesAndRadius(0., 0., size.X, size.Y, r, r, r, r)?)
+            if radius == 0 {
+                return Ok(());
+            }
+            let (size, w) = (self.root.Size()?, radius as f32);
+            let arc = self.compositor.CreateRoundedRectangleGeometry()?;
+            arc.SetOffset(Vector2 { X: -w / 2., Y: -w / 2. })?;
+            arc.SetSize(Vector2 { X: size.X + w, Y: size.Y + w })?;
+            arc.SetCornerRadius(Vector2 { X: w * 1.5, Y: w * 1.5 })?;
+            let line = self.compositor.CreateSpriteShapeWithGeometry(&arc)?;
+            line.SetStrokeThickness(w)?;
+            line.SetStrokeBrush(&self.compositor.CreateColorBrushWithColor(windows::UI::Color { A: 255, R: ground.0, G: ground.1, B: ground.2 })?)?;
+            let ring = self.compositor.CreateShapeVisual()?;
+            ring.SetSize(size)?;
+            ring.Shapes()?.Append(&line)?;
+            over.InsertAtTop(&ring)?;
+            self.ring.replace(Some(ring));
+            Ok(())
         };
-        cut().is_ok()
+        draw().is_ok()
     }
 
+    /// Every frame of the app: cheap, says something only when it is so
     pub fn moved(&self) {
         moved(self.hwnd);
     }

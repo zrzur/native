@@ -170,6 +170,8 @@ struct Seen {
     still: bool,
     /// of its corners
     radius: f32,
+    /// the app's colour behind them
+    ground: gpui::Hsla,
     bounds: Bounds<Pixels>,
     mask: Bounds<Pixels>,
     hitbox: Hitbox,
@@ -257,10 +259,10 @@ impl View {
         }
     }
     /// Corners of this radius, without steps; false: this system cannot
-    fn round(&self, radius: i32) -> bool {
+    fn round(&self, radius: i32, ground: (u8, u8, u8)) -> bool {
         match self {
             View::Window(_) => false,
-            View::Pane(p) => p.round(radius),
+            View::Pane(p) => p.round(radius, ground),
         }
     }
     /// `painted`: the engine goes on drawing (for others also out of sight)
@@ -368,6 +370,7 @@ struct Live {
     loaded: bool,
     rect: (i32, i32, i32, i32),
     region: Vec<((i32, i32, i32, i32), i32)>,
+    ground: [u8; 3],
     over: u8,
     /// the page has the keys, as the engine says
     focused: bool,
@@ -693,7 +696,7 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
     let mut procs = HashMap::new();
     hold(&mut procs, pid);
     unsafe { view.core()?.Navigate(&HSTRING::from(&first)) }.context("page")?;
-    let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, engine: pid, gone: Default::default(), painted: false, covered: false, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], over: 0, focused: false, _lists: super::lists::Watch::new(pid) };
+    let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, engine: pid, gone: Default::default(), painted: false, covered: false, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], ground: [0; 3], over: 0, focused: false, _lists: super::lists::Watch::new(pid) };
     LIVE.with(|l| *l.borrow_mut() = Some(live));
     tidy.0 = None;
     Ok(())
@@ -835,7 +838,7 @@ pub fn post(v: &serde_json::Value) {
 // ------------------------------------------------------------ its place
 
 /// The page's element was drawn: the page goes there after this frame.
-pub fn seen(bounds: Bounds<Pixels>, hitbox: Hitbox, still: bool, radius: f32, window: &mut Window) {
+pub fn seen(bounds: Bounds<Pixels>, hitbox: Hitbox, still: bool, radius: f32, ground: gpui::Hsla, window: &mut Window) {
     // a press in the app's own content takes the keys back from the page
     window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
         if phase == gpui::DispatchPhase::Capture {
@@ -843,7 +846,7 @@ pub fn seen(bounds: Bounds<Pixels>, hitbox: Hitbox, still: bool, radius: f32, wi
         }
     });
     let mask = window.content_mask().bounds;
-    SEEN.with(|s| *s.borrow_mut() = Some(Seen { window: crate::overlay::win::hwnd_of(window), still, radius, bounds, mask, hitbox }));
+    SEEN.with(|s| *s.borrow_mut() = Some(Seen { window: crate::overlay::win::hwnd_of(window), still, radius, ground, bounds, mask, hitbox }));
     schedule(window);
 }
 
@@ -932,7 +935,7 @@ fn place(window: &mut Window, cx: &mut gpui::App) {
         let mut cuts = s.hitbox.covered_in(visible, window);
         cuts.retain(|(b, _)| *b != own);
         let covered: f32 = cuts.iter().map(|(b, _)| area(&b.intersect(&visible))).sum();
-        (area(&visible) >= 1. && covered < area(&visible) * MOSTLY_COVERED).then_some((s.bounds, visible, cuts, s.still, s.radius))
+        (area(&visible) >= 1. && covered < area(&visible) * MOSTLY_COVERED).then_some((s.bounds, visible, cuts, s.still, s.radius, s.ground))
     });
     LIVE.with(|l| {
         let Ok(mut l) = l.try_borrow_mut() else { return };
@@ -950,7 +953,7 @@ fn place(window: &mut Window, cx: &mut gpui::App) {
                 return;
             }
         }
-        let Some((bounds, visible, cuts, still, radius)) = at else {
+        let Some((bounds, visible, cuts, still, radius, ground)) = at else {
             // it goes on (sound, the game) while nobody looks at it
             if l.shown || l.rect.2 == 0 {
                 l.shown = false;
@@ -979,9 +982,14 @@ fn place(window: &mut Window, cx: &mut gpui::App) {
         // the first one: what is seen of the page, and its corners
         let mut region = vec![(local(&visible), r * 2)];
         region.extend(cuts.iter().map(|(b, r)| (local(b), (f32::from(*r) * scale).round() as i32 * 2)));
-        if region != l.region {
+        let ground = {
+            let c = gpui::Rgba::from(ground);
+            [c.r, c.g, c.b].map(|x| (x * 255.).round() as u8)
+        };
+        if region != l.region || ground != l.ground {
+            l.ground = ground;
             // smooth corners where the system can: a window's own shape has steps
-            let d = if l.view.round(r) { 0 } else { r * 2 };
+            let d = if l.view.round(r, ground.into()) { 0 } else { r * 2 };
             unsafe {
                 let shape = if d > 0 { CreateRoundRectRgn(0, 0, rect.2 + 1, rect.3 + 1, d, d) } else { CreateRectRgn(0, 0, rect.2, rect.3) };
                 let (x0, y0, x1, y1) = region[0].0;

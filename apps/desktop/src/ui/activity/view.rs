@@ -250,7 +250,7 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: &[TileData], note
             None => d.child(coming(s, &activity, p)),
         })
         // the page only where there is something to see
-        .when(!failed && !nothing_on, |d| d.child(surface(false, radius)))
+        .when(!failed && !nothing_on, |d| d.child(surface(false, radius, tok::call_bg())))
         .when(!notes.is_empty(), |d| {
             d.child(v_flex().absolute().top(px(12.)).left(px(12.)).right(px(12.)).items_center().gap(px(8.)).children(std::mem::take(notes).into_iter().map(|n| div().max_w_full().rounded(px(12.)).occlude().child(n))))
         });
@@ -336,7 +336,7 @@ pub fn small_page(vs: &VoiceState) -> Option<AnyElement> {
     ui(|u| {
         let s = u.session.as_ref().filter(|s| s.channel == channel && s.loaded && s.failed.is_none())?;
         let a = u.rooms.get(channel)?;
-        (s.kind != Kind::Watch || a.watch.as_ref().is_some_and(|w| w.current.is_some())).then(|| surface(true, SMALL_RADIUS).into_any_element())
+        (s.kind != Kind::Watch || a.watch.as_ref().is_some_and(|w| w.current.is_some())).then(|| surface(true, SMALL_RADIUS, tok::bg_raised()).into_any_element())
     })
 }
 
@@ -384,18 +384,18 @@ fn measure() -> impl IntoElement {
 }
 
 /// The page follows this element (`host.rs`).
-pub(super) fn surface(still: bool, radius: f32) -> impl IntoElement {
+pub(super) fn surface(still: bool, radius: f32, ground: gpui::Hsla) -> impl IntoElement {
     div().absolute().top_0().left_0().size_full().child(
         canvas(
             |bounds, window: &mut Window, _: &mut App| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
             move |bounds, hitbox, window: &mut Window, cx: &mut App| {
                 #[cfg(windows)]
                 {
-                    super::host::seen(bounds, hitbox, still, radius, window);
+                    super::host::seen(bounds, hitbox, still, radius, ground, window);
                     super::drawn(still, cx);
                 }
                 #[cfg(not(windows))]
-                let _ = (bounds, hitbox, still, radius, window, cx);
+                let _ = (bounds, hitbox, still, radius, ground, window, cx);
             },
         )
         .size_full(),
