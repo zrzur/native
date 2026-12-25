@@ -1,0 +1,847 @@
+//! Activities in a voice room (proposal 0067): "Watch together", one video
+//! at the same moment for everybody, and "Draw and guess", a game of our own.
+//!
+//! Three switches, all off at first: the host's, the server's, and the
+//! person's press on "Join". Nothing of this runs or is drawn before; the
+//! system's web view (Windows, `host.rs`) lives only while the person is in
+//! an activity. It is in the call's page (`ui/voice/room.rs`) in the main
+//! window; the voice-only window (`ui/voice_mode.rs`) stays without.
+//!
+//! [`bridge`]: what the game's page may ask. [`watch`]: the shared moment
+//! and the player's page. [`view`]: what is drawn. Here: the state of the
+//! rooms, joining and leaving, and handing messages on.
+
+mod bridge;
+#[cfg(windows)]
+mod link;
+#[cfg(windows)]
+mod host;
+mod view;
+mod watch;
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use gpui::{App, AppContext as _, Entity, Subscription, Window};
+use gpui_component::input::{InputEvent, InputState};
+use serde_json::{Value, json};
+use zrzur_core::room_activity::{RoomActivity, RoomActivityInfo, RoomActivityKind as Kind, WatchState};
+use zrzur_core::types::EventV1;
+use zrzur_i18n::t;
+
+use crate::state::AppState;
+use crate::voice::{self, Phase};
+
+pub use view::{banner, button, stage};
+
+/// The page may use this much (MB): the game 600, a video 1000; on a
+/// computer with little memory 400 and 700.
+#[cfg(windows)]
+fn limit(kind: Kind) -> u64 {
+    let small = host::small_computer();
+    (match kind {
+        Kind::Draw | Kind::App => if small { 400 } else { 600 },
+        Kind::Watch => if small { 700 } else { 1000 },
+    }) << 20
+}
+
+/// You, in an activity.
+struct Session {
+    channel: String,
+    id: String,
+    kind: Kind,
+    bridge: Option<bridge::Bridge>,
+    /// its page is there
+    loaded: bool,
+    /// the video's length (its entry, ms)
+    length: Option<(String, u64)>,
+    /// a video that does not play here
+    failed: Option<String>,
+    volume: f32,
+    /// the list beside the video
+    list: bool,
+    /// where the slider is held, until the server knows
+    seeking: Option<(u64, u64)>,
+    /// MB, for the log
+    memory: u64,
+}
+
+#[derive(Default)]
+struct Ui {
+    /// what the server allows, by room
+    available: HashMap<String, Vec<Kind>>,
+    rooms: HashMap<String, RoomActivity>,
+    fetched: Option<String>,
+    session: Option<Session>,
+    busy: bool,
+    /// said in the room until the next try
+    error: Option<String>,
+    /// server clock less ours, and how sure: the answer's way there and back
+    clock: Option<(i64, u64)>,
+    /// counts the starts: news of an earlier page is not for this one
+    turn: u64,
+    link: Option<(Entity<InputState>, Subscription)>,
+    watching_call: Option<Subscription>,
+}
+
+thread_local! {
+    static UI: RefCell<Ui> = RefCell::new(Ui::default());
+}
+
+fn ui<R>(f: impl FnOnce(&mut Ui) -> R) -> R {
+    UI.with(|u| f(&mut u.borrow_mut()))
+}
+
+fn refresh(cx: &mut App) {
+    if let Some(v) = voice::get(cx) {
+        v.update(cx, |_, cx| cx.notify());
+    }
+}
+
+/// What touches the web view runs outside the app's borrow.
+#[cfg(windows)]
+fn later(cx: &mut App, f: impl FnOnce() + 'static) {
+    cx.spawn(async move |_| f()).detach();
+}
+
+#[cfg(windows)]
+pub use host::sweep_old;
+
+/// Only where the web view is (macOS and Linux later).
+pub fn supported() -> bool {
+    cfg!(windows)
+}
+
+// ------------------------------------------------------------ the clock
+
+/// Milliseconds since the app started: never jumps, unlike the system's clock
+fn local() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64
+}
+
+fn server_now() -> u64 {
+    ui(|u| (local() as i64 + u.clock.map_or(0, |c| c.0)).max(0) as u64)
+}
+
+/// The server said `now`; the answer took `took` ms (None: an event, which
+/// only counts while nothing better is known).
+fn learn_clock(u: &mut Ui, now: u64, took: Option<u64>) {
+    if now == 0 {
+        return;
+    }
+    let sure = took.unwrap_or(1000);
+    // an old measurement counts a little less every time
+    if u.clock.is_none_or(|(_, old)| sure <= old + 20) {
+        u.clock = Some((now as i64 + (took.unwrap_or(0) / 2) as i64 - local() as i64, sure));
+    } else if let Some(c) = &mut u.clock {
+        c.1 += 20;
+    }
+}
+
+// ------------------------------------------------------------ the rooms
+
+/// A room's state: only a newer one of the same activity counts.
+fn newer(old: Option<&RoomActivity>, new: &RoomActivity) -> bool {
+    old.is_none_or(|o| o.id != new.id || new.revision > o.revision)
+}
+
+fn apply(state: &Entity<AppState>, channel: &str, activity: Option<RoomActivity>, cx: &mut App) {
+    let me = state.read(cx).store.me.clone().unwrap_or_default();
+    let (over, mine) = ui(|u| {
+        match activity {
+            Some(a) => {
+                if newer(u.rooms.get(channel), &a) {
+                    u.rooms.insert(channel.to_owned(), a);
+                }
+            }
+            None => {
+                u.rooms.remove(channel);
+            }
+        }
+        let now = u.rooms.get(channel);
+        let mine = u.session.as_ref().is_some_and(|s| s.channel == channel);
+        // over, another one, or you were taken out (your call ended)
+        let over = mine && !now.is_some_and(|a| u.session.as_ref().is_some_and(|s| s.id == a.id) && a.people.contains(&me));
+        if let (Some(s), Some(w)) = (&mut u.session, now.and_then(|a| a.watch.as_ref()))
+            && mine
+            && s.failed.is_some()
+            && s.failed.as_deref() != w.current.as_ref().map(|c| c.id.as_str())
+        {
+            s.failed = None;
+        }
+        (over, mine)
+    });
+    if over {
+        end(None, cx);
+    } else if mine {
+        tell_page(state, cx);
+    }
+    refresh(cx);
+}
+
+fn take(state: &Entity<AppState>, channel: &str, info: RoomActivityInfo, took: u64, cx: &mut App) {
+    ui(|u| {
+        learn_clock(u, info.now, Some(took));
+        u.available.insert(channel.to_owned(), info.available);
+    });
+    apply(state, channel, info.activity, cx);
+}
+
+/// The socket's events (`crate::subscribers`)
+pub fn on_gateway(state: &Entity<AppState>, event: &EventV1, cx: &mut App) {
+    match event {
+        EventV1::RoomActivityUpdate { id, activity, now } => {
+            ui(|u| learn_clock(u, *now, None));
+            // only rooms this app looks at
+            let me = state.read(cx).store.me.clone().unwrap_or_default();
+            // the room hears it without what is watched; people in it get
+            // the whole of it by themselves
+            let partial = activity.as_ref().is_some_and(|a| a.kind == Kind::Watch && a.watch.is_none() && a.people.contains(&me));
+            if !partial && ui(|u| u.available.contains_key(id)) {
+                apply(state, id, activity.clone(), cx);
+            }
+        }
+        // a new connection may have missed something
+        EventV1::Ready { .. } => ui(|u| u.fetched = None),
+        // the server's switch
+        EventV1::ServerUpdate { .. } if supported() => {
+            if let Some(c) = ui(|u| u.fetched.take()) {
+                fetch(state, &c, cx);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// While your call is shown (before it draws): what may run in its room is
+/// asked once; the field for links is made when it is needed.
+pub fn ensure(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
+    if !supported() || !state.read(cx).config.as_ref().is_some_and(|c| c.feature("room_activities")) {
+        return;
+    }
+    let Some(call) = voice::get(cx) else { return };
+    let Some(channel) = call.read(cx).channel.clone() else { return };
+    let in_server = matches!(state.read(cx).store.channels.get(&channel), Some(zrzur_core::models::Channel::TextChannel { .. }));
+    if !in_server || super::voice::stage::is_stage(state.read(cx), &channel) {
+        return;
+    }
+    fetch(state, &channel, cx);
+    if ui(|u| u.link.is_none() && u.session.as_ref().is_some_and(|s| s.kind == Kind::Watch)) {
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("YouTube link, or a video sent in a message").into_owned()));
+        let st = state.clone();
+        let sub = window.subscribe(&input, cx, move |input, ev: &InputEvent, window, cx| {
+            if matches!(ev, InputEvent::PressEnter { .. }) {
+                add_link(&st, &input, window, cx);
+            }
+        });
+        ui(|u| u.link = Some((input, sub)));
+    }
+}
+
+fn fetch(state: &Entity<AppState>, channel: &str, cx: &mut App) {
+    if ui(|u| u.fetched.as_deref() == Some(channel)) {
+        return;
+    }
+    let Some(api) = state.read(cx).api.clone() else { return };
+    ui(|u| u.fetched = Some(channel.to_owned()));
+    let (st, c, ch) = (state.clone(), channel.to_owned(), channel.to_owned());
+    cx.spawn(async move |cx| {
+        let since = Instant::now();
+        let r = crate::runtime::run(async move { api.room_activity(&ch).await }).await;
+        let took = since.elapsed().as_millis() as u64;
+        if let Ok(Ok(info)) = r {
+            let _ = cx.update(|cx| take(&st, &c, info, took, cx));
+        }
+    })
+    .detach();
+}
+
+// ------------------------------------------------------- joining, leaving
+
+fn problem(kind: Option<&str>) -> String {
+    match kind {
+        Some("AlreadyConnected") => t("Another activity is already running in this room"),
+        Some("InvalidProperty" | "NotFound") => t("This link doesn't work here. Use a YouTube link or a video sent in a message you can read."),
+        Some("FeatureDisabled") => t("Activities are off here"),
+        Some("NotPrivileged") => t("Only the host controls what plays"),
+        Some("PayloadTooLarge") => t("The list is full"),
+        Some("FileTypeNotAllowed") => t("This file is not a video"),
+        _ => t("That didn't work. Try again."),
+    }
+    .into_owned()
+}
+
+/// Starts it, or joins the one that runs.
+pub fn join(state: &Entity<AppState>, kind: Kind, cx: &mut App) {
+    let Some(channel) = voice::get(cx).and_then(|v| {
+        let v = v.read(cx);
+        (v.phase == Phase::Connected).then(|| v.channel.clone()).flatten()
+    }) else {
+        return;
+    };
+    let Some(api) = state.read(cx).api.clone() else { return };
+    if ui(|u| std::mem::replace(&mut u.busy, true)) {
+        return;
+    }
+    ui(|u| u.error = None);
+    refresh(cx);
+    let (st, ch) = (state.clone(), channel.clone());
+    cx.spawn(async move |cx| {
+        let since = Instant::now();
+        let r = crate::runtime::run(async move { api.join_room_activity(&ch, kind).await }).await;
+        let took = since.elapsed().as_millis() as u64;
+        let _ = cx.update(|cx| {
+            ui(|u| u.busy = false);
+            match r {
+                // the call may have ended meanwhile
+                Ok(Ok(info)) if voice::get(cx).is_some_and(|v| v.read(cx).channel.as_deref() == Some(&channel)) => joined(&st, &channel, info, took, cx),
+                Ok(Err(e)) => ui(|u| u.error = Some(problem(e.kind().as_deref()))),
+                Err(_) => ui(|u| u.error = Some(problem(None))),
+                _ => {}
+            }
+            refresh(cx);
+        });
+    })
+    .detach();
+}
+
+fn joined(state: &Entity<AppState>, channel: &str, mut info: RoomActivityInfo, took: u64, cx: &mut App) {
+    let Some(activity) = info.activity.clone() else { return };
+    let open = info.open.take();
+    let bridge = (activity.kind == Kind::Draw).then(|| {
+        // our game knows who is there by itself
+        let s = state.read(cx);
+        let server = match s.store.channels.get(channel) {
+            Some(zrzur_core::models::Channel::TextChannel { server, .. }) => Some(server.clone()),
+            _ => None,
+        };
+        let name = crate::ui::people::name_in(&s.store, s.store.me.as_deref().unwrap_or_default(), server.as_deref());
+        bridge::Bridge::new("draw", bridge::Person { id: "0".into(), name }, None, zrzur_i18n::locale().code())
+    });
+    enter(channel, activity, bridge, cx);
+    take(state, channel, info, took, cx);
+    start_page(state, open, cx);
+}
+
+/// Opens the start card of a bot's activity: room, app, session
+type AskApp = fn(&Entity<AppState>, &str, &str, &str, &mut App);
+static ASK_APP: OnceLock<AskApp> = OnceLock::new();
+
+/// The start card with its consent is `ui/room_apps`; it says here once how
+/// it is opened.
+#[allow(dead_code)] // the start card (`ui/room_apps`) comes with its own branch
+pub fn set_start_card(open: AskApp) {
+    let _ = ASK_APP.set(open);
+}
+
+/// "Join" on what runs in the room: ours at once, a bot's by its card.
+fn join_running(state: &Entity<AppState>, channel: &str, a: &RoomActivity, cx: &mut App) {
+    match (&a.app, ASK_APP.get()) {
+        (Some(app), Some(open)) if a.kind == Kind::App => open(state, channel, &app.app_id, &a.id, cx),
+        _ if a.kind == Kind::App => {}
+        _ => join(state, a.kind, cx),
+    }
+}
+
+/// What the start card got for the activity of a bot, once the person
+/// pressed "Start" or "Join" and allowed what they wanted
+/// (`POST /channels/:room/room_apps/:app`, `result: opened`).
+#[allow(dead_code)] // the start card (`ui/room_apps`) comes with its own branch
+pub struct OpenedApp {
+    /// `session`
+    pub activity: RoomActivity,
+    pub open: String,
+    pub launch_token: String,
+    /// the person's number in this activity
+    pub person: String,
+    /// `voice.read` and so on
+    pub allowed: Vec<String>,
+}
+
+/// Shows the page of a bot's activity in the call's place (for the start
+/// card, `ui/room_apps`).
+#[allow(dead_code)] // the start card (`ui/room_apps`) comes with its own branch
+pub fn open_app(state: &Entity<AppState>, channel: &str, opened: OpenedApp, cx: &mut App) {
+    if !supported() || voice::get(cx).is_none_or(|v| v.read(cx).channel.as_deref() != Some(channel)) {
+        return;
+    }
+    let Some(app) = &opened.activity.app else { return };
+    let me = state.read(cx).store.me.clone().unwrap_or_default();
+    let name = app.known_as.get(&me).map(|p| p.name.clone()).unwrap_or_default();
+    let seat = bridge::Seat { launch_token: opened.launch_token, allowed: opened.allowed };
+    let mut bridge = bridge::Bridge::new(&app.app_id, bridge::Person { id: opened.person, name }, Some(seat), zrzur_i18n::locale().code());
+    bridge.set_people(known_people(&opened.activity));
+    enter(channel, opened.activity.clone(), Some(bridge), cx);
+    apply(state, channel, Some(opened.activity), cx);
+    start_page(state, Some(opened.open), cx);
+}
+
+/// The people of a bot's activity as its page may know them, in order
+fn known_people(a: &RoomActivity) -> Vec<bridge::Person> {
+    let known = a.app.as_ref().map(|app| &app.known_as);
+    a.people.iter().filter_map(|id| known?.get(id)).map(|p| bridge::Person { id: p.id.clone(), name: p.name.clone() }).collect()
+}
+
+fn enter(channel: &str, activity: RoomActivity, bridge: Option<bridge::Bridge>, cx: &mut App) {
+    let session = Session {
+        channel: channel.to_owned(),
+        id: activity.id.clone(),
+        kind: activity.kind,
+        bridge,
+        loaded: false,
+        length: None,
+        failed: None,
+        volume: 1.,
+        list: true,
+        seeking: None,
+        memory: 0,
+    };
+    ui(|u| {
+        u.turn += 1;
+        u.session = Some(session);
+    });
+    // the call ending ends it too
+    if ui(|u| u.watching_call.is_none()) {
+        let call = voice::entity(cx);
+        let sub = cx.observe(&call, |call, cx| {
+            let now = call.read(cx).channel.clone();
+            if ui(|u| u.session.as_ref().is_some_and(|s| now.as_deref() != Some(s.channel.as_str()))) {
+                end(None, cx);
+            }
+        });
+        ui(|u| u.watching_call = Some(sub));
+        #[cfg(windows)]
+        cx.on_app_quit(|_| {
+            host::close(true);
+            async {}
+        })
+        .detach();
+    }
+}
+
+/// The person leaves the activity (the call goes on).
+pub fn leave(state: &Entity<AppState>, cx: &mut App) {
+    let Some(channel) = ui(|u| u.session.as_ref().map(|s| s.channel.clone())) else { return };
+    end(None, cx);
+    if let Some(api) = state.read(cx).api.clone() {
+        cx.spawn(async move |_| {
+            let _ = crate::runtime::run(async move { api.leave_room_activity(&channel).await }).await;
+        })
+        .detach();
+    }
+}
+
+/// It is over here; with a reason, the room says it.
+fn end(why: Option<String>, cx: &mut App) {
+    ui(|u| {
+        u.turn += 1;
+        u.session = None;
+        u.link = None;
+        u.error = why;
+    });
+    #[cfg(windows)]
+    later(cx, || host::close(false));
+    refresh(cx);
+}
+
+/// The address as the engine reads it, and its origin.
+/// `https://…` everywhere; development builds also open the service on this
+/// computer.
+fn origin_of(address: &str) -> Option<(String, String)> {
+    let u = url::Url::parse(address).ok()?;
+    let host = u.host_str()?;
+    let here = cfg!(debug_assertions) && u.scheme() == "http" && (host == "localhost" || host.ends_with(".localhost"));
+    ((u.scheme() == "https" || here) && u.path() == "/.zrzur/start" && u.username().is_empty() && u.password().is_none()).then(|| (u.to_string(), u.origin().ascii_serialization()))
+}
+
+#[cfg(windows)]
+fn start_page(state: &Entity<AppState>, open: Option<String>, cx: &mut App) {
+    use futures::StreamExt as _;
+    let Some(kind) = ui(|u| u.session.as_ref().map(|s| s.kind)) else { return };
+    let page = match kind {
+        Kind::Draw | Kind::App => open.and_then(|start| origin_of(&start).map(|(start, origin)| host::Page::Remote { start, origin })),
+        Kind::Watch => {
+            let files = state.read(cx).config.as_ref().and_then(|c| c.files_url());
+            let (html, csp, hosts) = watch::page(files.as_deref());
+            let at = super::web_player::frame_host(&crate::ui::modals::app_origin()).unwrap_or_else(|| "zrzur.localhost".into());
+            Some(host::Page::Own { address: format!("https://{at}/activity"), html, csp, hosts })
+        }
+    };
+    let parent = crate::redraw::main_handle(cx).and_then(|w| w.update(cx, |_, window, _| crate::overlay::win::hwnd_of(window)).ok()).filter(|h| *h != 0);
+    let (Some(page), Some(parent)) = (page, parent) else {
+        leave(state, cx);
+        ui(|u| u.error = Some(t("The activity does not answer").into_owned()));
+        return;
+    };
+    let turn = ui(|u| u.turn);
+    let st = state.clone();
+    cx.spawn(async move |cx| {
+        // the one before is still starting (that takes in other work)
+        while host::is_starting() {
+            cx.background_executor().timer(Duration::from_millis(50)).await;
+        }
+        if ui(|u| u.turn != turn) {
+            return;
+        }
+        let (tx, mut rx) = futures::channel::mpsc::unbounded();
+        if let Err(e) = host::open(parent, page, tx) {
+            log::error!("activity not opened: {e:#}");
+            let why = if e.to_string() == "engine" { t("Windows needs a newer WebView2 for activities") } else { t("The activity stopped by itself") };
+            let _ = cx.update(|cx| stop(&st, turn, why.into_owned(), cx));
+            return;
+        }
+        // left while the engine was starting
+        if ui(|u| u.turn != turn) {
+            host::close(false);
+            return;
+        }
+        while let Some(e) = rx.next().await {
+            if ui(|u| u.turn != turn) {
+                break;
+            }
+            let _ = cx.update(|cx| page_event(&st, turn, e, cx));
+        }
+    })
+    .detach();
+    let most = limit(kind);
+    cx.spawn(async move |cx| {
+        let mut ticks = 0u32;
+        while ui(|u| u.turn == turn) {
+            let wait = if host::is_open() { host::guard(most) } else { Duration::from_millis(300) };
+            cx.background_executor().timer(wait).await;
+            // the time under the video goes on
+            ticks += 1;
+            if kind == Kind::Watch && (wait >= Duration::from_secs(1) || ticks % 4 == 0) && ui(|u| u.turn == turn && playing(u)) {
+                let _ = cx.update(refresh);
+            }
+        }
+    })
+    .detach();
+}
+
+#[cfg(not(windows))]
+fn start_page(_: &Entity<AppState>, _: Option<String>, _: &mut App) {}
+
+fn playing(u: &Ui) -> bool {
+    watch_state(u).is_some_and(|w| w.playing && w.current.is_some())
+}
+
+fn watch_state(u: &Ui) -> Option<&WatchState> {
+    u.rooms.get(&u.session.as_ref()?.channel)?.watch.as_ref()
+}
+
+/// Leaves with a reason (the page is gone or was closed).
+fn stop(state: &Entity<AppState>, turn: u64, why: String, cx: &mut App) {
+    if ui(|u| u.turn == turn) {
+        leave(state, cx);
+        ui(|u| u.error = Some(why));
+        refresh(cx);
+    }
+}
+
+#[cfg(windows)]
+fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
+    match e {
+        host::Ev::Loaded => {
+            ui(|u| u.session.iter_mut().for_each(|s| s.loaded = true));
+            later(cx, host::loaded);
+            refresh(cx);
+        }
+        host::Ev::Memory(b) => ui(|u| {
+            if let Some(s) = &mut u.session {
+                let mb = b >> 20;
+                if mb.abs_diff(s.memory) > 40 {
+                    s.memory = mb;
+                    log::info!("activity: {mb} MB");
+                }
+            }
+        }),
+        host::Ev::Stopped(why) => {
+            let why = match why {
+                "flood" => t("Closed: it sent far too many requests"),
+                "memory" => t("Closed: it used too much memory"),
+                "down" => t("The activity does not answer"),
+                _ => t("The activity stopped by itself"),
+            };
+            stop(state, turn, why.into_owned(), cx);
+        }
+        // only the video player opens windows ("Watch on YouTube"); a page of
+        // an activity has to ask with its own message (`link::ask`)
+        host::Ev::Link(to) => {
+            if ui(|u| u.session.as_ref().is_some_and(|s| s.kind == Kind::Watch)) {
+                open_link(&to, cx);
+            }
+        }
+        host::Ev::Message(m) => match ui(|u| u.session.as_ref().map(|s| s.kind)) {
+            Some(Kind::Draw | Kind::App) => match ui(|u| u.session.as_mut()?.bridge.as_mut()?.hear(&m.text)) {
+                Some(bridge::Do::Send(v)) => later(cx, move || host::post(&v)),
+                Some(bridge::Do::Link { nonce, url }) => {
+                    let answer = link::ask(state, &url, cx);
+                    cx.spawn(async move |cx| {
+                        let opened = answer.await;
+                        let v = ui(|u| (u.turn == turn).then(|| Some(u.session.as_mut()?.bridge.as_mut()?.link_answer(&nonce, opened)))?);
+                        if let Some(v) = v {
+                            let _ = cx.update(|cx| later(cx, move || host::post(&v)));
+                        }
+                    })
+                    .detach();
+                }
+                Some(bridge::Do::Close) => leave(state, cx),
+                None => {}
+            },
+            Some(Kind::Watch) => {
+                if let Some(said) = watch::heard(&m.text) {
+                    page_said(state, said, cx);
+                }
+            }
+            None => {}
+        },
+    }
+}
+
+/// "Watch on YouTube" in its player: the person's browser, YouTube only and
+/// at most every two seconds.
+#[cfg(windows)]
+fn open_link(to: &str, cx: &mut App) {
+    static LAST: parking_lot::Mutex<Option<Instant>> = parking_lot::Mutex::new(None);
+    let hosts = ["*.youtube.com".to_owned(), "youtu.be".to_owned()];
+    if !to.starts_with("https://") || !host::known_host(to, &hosts) {
+        return;
+    }
+    if LAST.lock().replace(Instant::now()).is_some_and(|l| l.elapsed() < Duration::from_secs(2)) {
+        return;
+    }
+    if let Some(main) = crate::redraw::main_handle(cx) {
+        let to = to.to_owned();
+        let _ = main.update(cx, |_, window, cx| crate::ui::link_open::open_user_link(&to, &to, window, cx));
+    }
+}
+
+// ------------------------------------------------------- watch together
+
+/// May you change what plays?
+fn may_steer(u: &Ui, me: &str) -> bool {
+    u.session.as_ref().and_then(|s| u.rooms.get(&s.channel)).is_some_and(|a| a.host == me || a.watch.as_ref().is_some_and(|w| !w.host_only))
+}
+
+/// The page gets the state as it is now.
+fn tell_page(state: &Entity<AppState>, cx: &mut App) {
+    let now = server_now();
+    let s = state.read(cx);
+    let files = s.config.as_ref().and_then(|c| c.files_url());
+    let me = s.store.me.clone().unwrap_or_default();
+    let v = ui(|u| {
+        let channel = u.session.as_ref()?.channel.clone();
+        if let Some(a) = u.rooms.get(&channel).filter(|a| a.kind == Kind::App) {
+            let people = known_people(a);
+            return u.session.as_mut()?.bridge.as_mut()?.set_people(people);
+        }
+        let session = u.session.as_ref().filter(|s| s.kind == Kind::Watch && s.loaded)?;
+        Some(watch::for_page(watch_state(u)?, now, may_steer(u, &me), files.as_deref(), zrzur_i18n::locale().code(), session.volume))
+    });
+    #[cfg(windows)]
+    if let Some(v) = v {
+        later(cx, move || host::post(&v));
+    }
+    #[cfg(not(windows))]
+    let _ = v;
+}
+
+#[cfg(windows)]
+fn page_said(state: &Entity<AppState>, said: watch::Said, cx: &mut App) {
+    use watch::Said;
+    let current = |u: &Ui| watch_state(u).and_then(|w| w.current.as_ref()).map(|c| c.id.clone());
+    match said {
+        Said::Ready => {
+            ui(|u| u.session.iter_mut().for_each(|s| s.loaded = true));
+            tell_page(state, cx);
+        }
+        Said::Length(id, ms) => {
+            ui(|u| u.session.iter_mut().for_each(|s| s.length = Some((id.clone(), ms))));
+            refresh(cx);
+        }
+        Said::Play(ms) => steer(state, json!({"do": "play", "position_ms": ms}), cx),
+        Said::Pause(ms) => steer(state, json!({"do": "pause", "position_ms": ms}), cx),
+        // everybody's app says so; the server moves on once
+        Said::Ended(id) => {
+            let me = state.read(cx).store.me.clone().unwrap_or_default();
+            if ui(|u| current(u).as_deref() == Some(&id) && may_steer(u, &me)) {
+                steer(state, json!({"do": "next", "id": id}), cx);
+            }
+        }
+        Said::Failed(id) => {
+            ui(|u| {
+                if current(u).as_deref() == Some(&id) {
+                    u.session.iter_mut().for_each(|s| s.failed = Some(id.clone()));
+                }
+            });
+            refresh(cx);
+        }
+        Said::Drift(ms) => log::info!("activity: {ms} ms from the others"),
+    }
+}
+
+/// One step for everybody; the answer is the new state.
+fn steer(state: &Entity<AppState>, step: Value, cx: &mut App) {
+    let Some(channel) = ui(|u| u.session.as_ref().map(|s| s.channel.clone())) else { return };
+    let Some(api) = state.read(cx).api.clone() else { return };
+    let (st, ch) = (state.clone(), channel.clone());
+    cx.spawn(async move |cx| {
+        let since = Instant::now();
+        let r = crate::runtime::run(async move { api.steer_watch(&ch, &step).await }).await;
+        let took = since.elapsed().as_millis() as u64;
+        let _ = cx.update(|cx| {
+            ui(|u| u.session.iter_mut().for_each(|s| s.seeking = None));
+            match r {
+                Ok(Ok(info)) => {
+                    ui(|u| u.error = None);
+                    take(&st, &channel, info, took, cx);
+                }
+                Ok(Err(e)) => {
+                    ui(|u| u.error = Some(problem(e.kind().as_deref())));
+                    // the page goes back to what everybody sees
+                    tell_page(&st, cx);
+                }
+                Err(_) => ui(|u| u.error = Some(problem(None))),
+            }
+            refresh(cx);
+        });
+    })
+    .detach();
+}
+
+fn add_link(state: &Entity<AppState>, input: &Entity<InputState>, window: &mut Window, cx: &mut App) {
+    let link = input.read(cx).value().trim().to_owned();
+    if link.is_empty() {
+        return;
+    }
+    input.update(cx, |i, cx| i.set_value("", window, cx));
+    steer(state, json!({"do": "add", "link": link}), cx);
+}
+
+/// The slider moves: everybody jumps once it rests.
+fn seek(state: &Entity<AppState>, to: u64, cx: &mut App) {
+    let mark = ui(|u| {
+        let s = u.session.as_mut()?;
+        let mark = s.seeking.map_or(0, |(_, m)| m) + 1;
+        s.seeking = Some((to, mark));
+        Some(mark)
+    });
+    let Some(mark) = mark else { return };
+    refresh(cx);
+    let st = state.clone();
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(Duration::from_millis(300)).await;
+        if ui(|u| u.session.as_ref().is_some_and(|s| s.seeking == Some((to, mark)))) {
+            let _ = cx.update(|cx| steer(&st, json!({"do": "seek", "position_ms": to}), cx));
+        }
+    })
+    .detach();
+}
+
+fn set_volume(state: &Entity<AppState>, to: f32, cx: &mut App) {
+    ui(|u| u.session.iter_mut().for_each(|s| s.volume = to.clamp(0., 1.)));
+    tell_page(state, cx);
+    refresh(cx);
+}
+
+/// The app's language changed.
+pub fn language_changed(cx: &mut App) {
+    let code = zrzur_i18n::locale().code();
+    let v = ui(|u| u.session.as_mut()?.bridge.as_mut()?.set_language(code));
+    #[cfg(windows)]
+    if let Some(v) = v {
+        later(cx, move || host::post(&v));
+    }
+    #[cfg(not(windows))]
+    let _ = (v, cx);
+}
+
+/// Every frame of the main window: a page not drawn in it hides.
+pub fn after_frame(window: &mut Window) {
+    #[cfg(windows)]
+    host::after_frame(window);
+    #[cfg(not(windows))]
+    let _ = window;
+}
+
+/// Development builds: `activity join draw|watch`, `activity leave`,
+/// `activity add <link>`, `activity do <json>`, `activity open`, `activity
+/// js <script>`, `activity click <x> <y>`, `activity shot <file>`,
+/// `activity say` (the state, to the log).
+#[cfg(debug_assertions)]
+pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
+    let (what, rest) = arg.split_once(' ').unwrap_or((arg, ""));
+    let rest = rest.trim().to_owned();
+    match what {
+        "join" => join(state, if rest == "draw" { Kind::Draw } else { Kind::Watch }, cx),
+        "leave" => leave(state, cx),
+        "add" => steer(state, json!({"do": "add", "link": rest}), cx),
+        "do" => match serde_json::from_str(&rest) {
+            Ok(v) => steer(state, v, cx),
+            Err(e) => log::warn!("activity do: {e}"),
+        },
+        "open" => {
+            if let Some(main) = crate::redraw::main_handle(cx) {
+                let st = state.clone();
+                let _ = main.update(cx, |_, window, cx| view::open_picker(&st, window, cx));
+            }
+        }
+        "say" => ui(|u| {
+            log::info!(
+                "activity state: available {:?}, room {:?}, in {:?}, error {:?}, clock {:?}",
+                u.available,
+                u.rooms,
+                u.session.as_ref().map(|s| (&s.id, s.loaded, &s.length, &s.failed, s.memory)),
+                u.error,
+                u.clock
+            );
+        }),
+        #[cfg(windows)]
+        "js" => later(cx, move || host::dev::run(&rest)),
+        #[cfg(windows)]
+        "shot" => later(cx, move || host::dev::capture(&rest)),
+        #[cfg(windows)]
+        "click" => later(cx, move || {
+            if let Some((x, y)) = rest.split_once(' ') {
+                host::dev::click(x, y)
+            }
+        }),
+        _ => log::warn!("activity: {what}?"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_older_state_changes_nothing() {
+        let a = |id: &str, revision| RoomActivity { id: id.into(), kind: Kind::Watch, host: "u".into(), people: vec![], revision, watch: None, app: None };
+        assert!(newer(None, &a("x", 0)) && newer(Some(&a("x", 3)), &a("x", 4)) && newer(Some(&a("x", 9)), &a("y", 0)));
+        assert!(!newer(Some(&a("x", 3)), &a("x", 3)) && !newer(Some(&a("x", 3)), &a("x", 2)));
+    }
+
+    #[test]
+    fn the_clock_believes_the_quicker_answer() {
+        let mut u = Ui::default();
+        learn_clock(&mut u, 1_000_000, None);
+        learn_clock(&mut u, 2_000_000, Some(40));
+        let good = u.clock.unwrap().0;
+        learn_clock(&mut u, 5_000_000, Some(900));
+        learn_clock(&mut u, 5_000_000, None);
+        assert_eq!(u.clock.unwrap().0, good);
+        assert!((good - 2_000_020).abs() < 1000);
+    }
+
+    #[test]
+    fn only_the_services_address() {
+        assert_eq!(origin_of("https://Draw.a.example/.zrzur/start?ticket=x"), Some(("https://draw.a.example/.zrzur/start?ticket=x".into(), "https://draw.a.example".into())));
+        for bad in ["http://draw.a.example/.zrzur/start?ticket=x", "https://a.example/x", "https://u:p@a.example/.zrzur/start", "file:///.zrzur/start", "x"] {
+            assert_eq!(origin_of(bad), None, "{bad}");
+        }
+    }
+}

@@ -351,6 +351,7 @@ impl Api {
         zrzur_types::role_name_style::note_bytes(&bytes);
         // activities of bots (proposal 0067): the server's switch
         zrzur_types::room_app::note_bytes(&bytes);
+        zrzur_types::room_activity::note_bytes(&bytes);
         let slice: &[u8] = if bytes.is_empty() { b"null" } else { &bytes };
         serde_json::from_slice(slice).map_err(|e| {
             ApiError::Decode(format!("{path}: {e}; body: {}", body_preview(slice)))

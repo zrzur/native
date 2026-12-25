@@ -312,6 +312,7 @@ impl FeaturesPage {
         };
         match which {
             "events" => sv.events_enabled,
+            "activities" => zrzur_core::room_activity::enabled_in(&self.server),
             "lobby" => sv.lobby.as_ref().is_some_and(|l| l.enabled),
             "tickets" => sv.tickets.as_ref().is_some_and(|x| x.enabled),
             "applications" => sv.applications.as_ref().is_some_and(|x| x.enabled),
@@ -331,6 +332,7 @@ impl FeaturesPage {
         };
         Some(match which {
             "events" => json!({ "events_enabled": on }),
+            "activities" => json!({ "activities_enabled": on }),
             "lobby" => {
                 json!({ "lobby": whole(sv.lobby.as_ref().and_then(|l| serde_json::to_value(l).ok())) })
             }
@@ -676,6 +678,14 @@ impl Render for FeaturesPage {
                 L::Calendar,
                 t_ctx("scheduled events", "Events").into_owned(),
                 t("Plan game nights and meetups; an Events row shows for everyone.").into_owned(),
+            ));
+        }
+        if feature("room_activities") {
+            switches = switches.row(switch_row(
+                "activities",
+                L::Gamepad2,
+                t("Activities").into_owned(),
+                t("Watch videos together and play in voice rooms. A button for them shows in the call.").into_owned(),
             ));
         }
         if feature("tournaments") {

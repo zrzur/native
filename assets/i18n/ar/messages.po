@@ -54072,3 +54072,123 @@ msgstr "لشخص واحد"
 msgctxt "activity"
 msgid "People at most"
 msgstr "أقصى عدد للأشخاص"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Watch together"
+msgstr "مشاهدة معًا"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Draw and guess"
+msgstr "ارسم وخمّن"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Leave the activity"
+msgstr "مغادرة النشاط"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "One video at the same moment for everyone in it."
+msgstr "فيديو واحد في اللحظة نفسها لكل المشاركين."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "One draws, the others guess, each in their own language."
+msgstr "واحد يرسم والبقية يخمّنون، كلٌّ بلغته."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Do something together in this room. Only those who join take part."
+msgstr "افعلوا شيئًا معًا في هذه الغرفة. لا يشارك إلا من ينضم."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "This video can't be played here. The others may still see it."
+msgstr "لا يمكن تشغيل هذا الفيديو هنا. قد يظل ظاهرًا للآخرين."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Nothing is on. Add a video."
+msgstr "لا شيء يُعرض الآن. أضف فيديو."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Nothing is on. The host adds a video."
+msgstr "لا شيء يُعرض الآن. يضيف المضيف فيديو."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Pause for everyone"
+msgstr "إيقاف مؤقت للجميع"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Play for everyone"
+msgstr "تشغيل للجميع"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Sound on"
+msgstr "تشغيل الصوت"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Sound off"
+msgstr "كتم الصوت"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Hide the list"
+msgstr "إخفاء القائمة"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Play now"
+msgstr "تشغيل الآن"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Only the host controls what plays"
+msgstr "المضيف وحده يتحكم بما يُعرض"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "YouTube link, or a video sent in a message"
+msgstr "رابط يوتيوب، أو رابط فيديو أُرسل في رسالة"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Another activity is already running in this room"
+msgstr "هناك نشاط آخر قيد التشغيل في هذه الغرفة"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "This link doesn't work here. Use a YouTube link or a video sent in a message you can read."
+msgstr "هذا الرابط لا يصلح هنا. استخدم رابط يوتيوب أو فيديو أُرسل في رسالة يمكنك قراءتها."
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "The list is full"
+msgstr "القائمة ممتلئة"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "This file is not a video"
+msgstr "هذا الملف ليس فيديو"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "The activity does not answer"
+msgstr "النشاط لا يستجيب"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Windows needs a newer WebView2 for activities"
+msgstr "يحتاج ويندوز إلى إصدار أحدث من WebView2 للأنشطة"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "The activity stopped by itself"
+msgstr "توقف النشاط من تلقاء نفسه"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Closed: it used too much memory"
+msgstr "أُغلق: استهلك ذاكرة أكثر من اللازم"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Closed: it sent far too many requests"
+msgstr "أُغلق: أرسل طلبات كثيرة جدًا"
+
+#: apps/desktop/src/ui/settings/server/features.rs
+msgid "Watch videos together and play in voice rooms. A button for them shows in the call."
+msgstr "شاهدوا الفيديو معًا والعبوا في الغرف الصوتية. يظهر زر لها في المكالمة."
+
+#: apps/desktop/src/ui/activity/link.rs
+msgid "Open this address in your browser?"
+msgstr "فتح هذا العنوان في متصفحك؟"
+
+#: apps/desktop/src/ui/activity/link.rs
+msgid "The activity asks for this, not Zrzur."
+msgstr "النشاط هو من يطلب ذلك، وليس Zrzur."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
+msgstr "فيديو واحد في اللحظة نفسها لكل المشاركين. يرى YouTube عنوانك على الإنترنت كما في موقعه. غير مشفّر من طرف إلى طرف."

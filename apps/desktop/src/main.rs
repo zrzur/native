@@ -122,6 +122,8 @@ fn main() {
             parity::init(cx);
             #[cfg(target_os = "macos")]
             desktop::mac::init(cx);
+            #[cfg(windows)]
+            ui::activity::sweep_old();
             startup::mark("notify, logic, parity init");
             let locale = ui::system_locale();
             zrzur_i18n::set_locale(locale);
