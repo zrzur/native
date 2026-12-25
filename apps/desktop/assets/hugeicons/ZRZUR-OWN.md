@@ -19,3 +19,4 @@ These files in this folder are Zrzur's own drawings, not from Hugeicons, and fal
 - `file-clock.svg`: a page with a folded corner and a clock, for "My applications" and where each one stands.
 - `file-user.svg`: a page with a folded corner and a person on it (file-text's page), for applications: the settings page, the review page and the server menu entry; `clipboard-check` stays the rules channel's. It replaces `file-check` (a page with a check), which Maher found did not read as applications.
 - `sticker.svg`: a rounded square with its lower corner peeling up and a small smile, for stickers (the composer button, the picker, My stickers); the picture icon read as "upload a photo".
+- `activities.svg`: a game controller with a round stick and two buttons, for activities in a voice room; `game-controller` has a cross as its direction pad, and we draw no crosses.

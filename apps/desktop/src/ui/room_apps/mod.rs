@@ -20,15 +20,17 @@ pub mod dev;
 mod editor;
 pub mod face;
 mod launch;
+pub mod launcher;
 pub mod link;
 mod picker;
 mod proof;
 mod rules;
 pub mod server;
+mod sign_in;
 mod start;
 pub mod tab;
 
-pub use launch::{launch, plus_item};
+pub use launch::launch;
 pub use picker::open_picker;
 
 use gpui::prelude::FluentBuilder as _;
@@ -47,7 +49,7 @@ use crate::ui::voice::room::{Tone, control};
 use crate::voice::{Phase, VoiceState};
 
 /// The line icon of activities, the same everywhere
-pub const SIGN: &str = "game-controller";
+pub const SIGN: &str = "activities";
 
 /// The host offers activities of bots
 pub fn offered(s: &AppState) -> bool {
@@ -81,14 +83,31 @@ fn room_allows(s: &AppState, channel: &str) -> bool {
 /// The one button in the call's bar (only where something may be opened):
 /// the box, or out of the activity you are in
 pub fn button(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<AnyElement> {
+    let (inside, press) = press(state, vs, cx)?;
+    let (label, tone) = if inside { (t("Leave the activity"), Tone::On) } else { (t("Activities"), Tone::Neutral) };
+    Some(control("vc-activities", SIGN, label.into_owned(), tone, vs.phase != Phase::Connected, press))
+}
+
+/// The same button in the row of the voice panel under the channels: its
+/// words, whether the person is in one, and what it does
+pub fn panel_button(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<(String, bool, impl Fn(&mut App) + 'static)> {
+    let (inside, press) = press(state, vs, cx)?;
+    let label = if inside { t("Leave the activity") } else { t("Start an activity") };
+    Some((label.into_owned(), inside, press))
+}
+
+/// Whether the person is in an activity, and the press: the box, or out of it
+fn press(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<(bool, impl Fn(&mut App) + 'static)> {
     let channel = vs.channel.clone()?;
     let inside = joined::inside();
-    if !inside && !room_allows(state.read(cx), &channel) && joined::offers(&channel).is_none_or(|own| own.is_empty()) {
+    let s = state.read(cx);
+    // the panel shows before the room's list was asked for
+    let own = joined::offers(&channel).map_or_else(|| joined::may_run(s, &channel), |own| !own.is_empty());
+    if !inside && !room_allows(s, &channel) && !own {
         return None;
     }
     let st = state.clone();
-    let (label, tone) = if inside { (t("Leave the activity"), Tone::On) } else { (t("Activities"), Tone::Neutral) };
-    Some(control("vc-activities", SIGN, label.into_owned(), tone, vs.phase != Phase::Connected, move |cx| {
+    Some((inside, move |cx: &mut App| {
         if inside {
             return crate::ui::activity::leave(&st, cx);
         }
@@ -183,6 +202,13 @@ fn cover(s: &AppState, file: Option<&Value>, app: &str, w: f32, h: f32) -> gpui:
     })
 }
 
+/// The picture of one of our own: drawn like those of bots without a cover
+fn own_cover(kind: zrzur_core::room_activity::RoomActivityKind, w: f32, h: f32) -> gpui::Div {
+    let r = crate::ui::kit::shape::field();
+    let shape = if kind == zrzur_core::room_activity::RoomActivityKind::Draw { "art" } else { "entertainment" };
+    div().relative().flex_none().w(px(w)).h(px(h)).rounded(px(r)).overflow_hidden().child(crate::ui::discover_art::listing_art(true, Some(shape), kind.path(), 0, 0, r, r))
+}
+
 /// In a row: its cover, or the bot's own picture (the drawn one is too fine
 /// for this size)
 fn small_cover(s: &AppState, file: Option<&Value>, app: &str, p: &Palette) -> AnyElement {
@@ -199,12 +225,53 @@ fn error_text(e: &zrzur_core::ApiError) -> String {
     if let Some(p) = zrzur_core::routes_room_apps::what_failed(e).and_then(|w| rules::told(&w)) {
         return p.text;
     }
-    match e.kind().as_deref() {
-        Some("NotFriends") => t("Testers have to be your friends on Zrzur.").into_owned(),
-        Some("FeatureDisabled") => t("Activities are off here").into_owned(),
-        Some("AgeRestricted") => t("This activity is for older people.").into_owned(),
-        Some("NotFound") => t("This activity can't be opened here any more.").into_owned(),
-        _ => crate::errors::error_text(e),
+    match e.kind().as_deref().and_then(words) {
+        Some(w) => t(w).into_owned(),
+        None => crate::errors::error_text(e),
+    }
+}
+
+fn words(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "NotFriends" => "Testers have to be your friends on Zrzur.",
+        "FeatureDisabled" => "Activities are off here",
+        "AgeRestricted" => "You are not old enough for this activity.",
+        "NotFound" => "This activity can't be opened here any more.",
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod word_tests {
+    use super::*;
+
+    /// Each place reads its own folder: a name missing there leaves an empty button
+    #[test]
+    fn the_sign_is_drawn_everywhere_and_without_a_cross() {
+        for folder in ["hugeicons", "chat", "frame/icons"] {
+            let svg = std::fs::read_to_string(format!("{}/assets/{folder}/{SIGN}.svg", env!("CARGO_MANIFEST_DIR"))).expect(folder);
+            assert!(gpui::AssetSource::load(&crate::assets::Assets, &format!("frame/icons/{SIGN}.svg")).unwrap().is_some());
+            assert!(svg.contains("<circle") && !svg.contains("M6 10.5H10"), "{folder}");
+        }
+    }
+
+    /// The server tells only the person why it does not open
+    #[test]
+    fn every_language_says_why_and_what_is_asked() {
+        let mut all: Vec<&str> = ["NotFriends", "FeatureDisabled", "AgeRestricted", "NotFound"].map(|k| words(k).expect(k)).into();
+        assert_eq!(words("InternalError"), None);
+        all.extend(["identify", "servers.read"].map(|s| sign_in::gets(s).expect(s)));
+        all.extend([
+            "Sign in to {0}", "You sign in as", "It gets", "It never gets", "Your password, your e-mail address or your messages",
+            "You can take this back at any time in Settings, Connected apps.", "Signed in with your Zrzur account", "The list of your servers",
+            "Activities and apps", "Search activities and apps", "Search apps", "Commands: {0}", "Choose a voice room", "Nothing to start here yet",
+            "One video for everyone", "Start an activity",
+        ]);
+        for l in zrzur_i18n::available() {
+            for w in &all {
+                assert!(zrzur_i18n::I18n::get(*l).is_translated(None, w), "{l:?}: {w}");
+            }
+        }
     }
 }
 

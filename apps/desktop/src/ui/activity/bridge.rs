@@ -20,6 +20,8 @@ const ASK_AGAIN: Duration = Duration::from_secs(3);
 const TOKEN_AGAIN: Duration = Duration::from_secs(5);
 /// What an activity may ask a person for
 const PERMISSIONS: [&str; 3] = ["voice.read", "place.read", "presence.write"];
+/// Signing in, and showing a token, at most this often
+const SIGN_AGAIN: Duration = Duration::from_secs(1);
 /// This many too many in one session: the page is closed.
 const FLOOD: u32 = 2000;
 
@@ -36,8 +38,35 @@ pub enum Do {
     /// the app opens its own invite box; `answer` goes back at once, and
     /// [`Bridge::closed`] is told how it ended
     Invite { answer: Value },
+    /// the page wants to know who the person is: the app asks the server, and
+    /// the person where they did not allow it yet ([`Bridge::sign_in_answer`])
+    SignIn { nonce: String, scopes: Vec<String>, challenge: Option<String> },
+    /// whom this access token stands for ([`Bridge::token_checked`])
+    Check { nonce: String, token: Hidden },
     /// the page wants to end
     Close,
+}
+
+/// A secret of the page: no log ever shows it
+#[derive(PartialEq)]
+pub struct Hidden(pub String);
+
+impl std::fmt::Debug for Hidden {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("(hidden)")
+    }
+}
+
+/// Whom an access token stands for, as the server says it
+pub struct Known {
+    pub token: Hidden,
+    /// with `identify` only
+    pub user: Option<Value>,
+    pub scopes: Vec<String>,
+    /// milliseconds since 1970
+    pub until: i64,
+    /// the activity's own name
+    pub name: String,
 }
 
 /// A box of the app that a page may ask for
@@ -46,7 +75,11 @@ pub enum Box_ {
     Link,
     Permissions,
     Invite,
+    SignIn,
 }
+
+/// How often each kind of [`Box_`] was refused
+pub type Refused = [u8; 4];
 
 /// So many times "no" to one kind of box, and it does not come again
 const REFUSALS: u8 = 2;
@@ -172,8 +205,12 @@ pub struct Bridge {
     /// each message ([`super::host::may_ask`]), the page has no say in it
     pub front: bool,
     /// how often each kind of box was refused in this session
-    pub refused: [u8; 3],
+    pub refused: Refused,
     token: Token,
+    /// signing in, and checking a token: one on its way each, and when the
+    /// last one was
+    signing: (bool, Option<Instant>),
+    checking: (bool, Option<Instant>),
     /// numbers of those who speak now and may be told
     speaking: BTreeSet<String>,
     /// shown in the small view, and what the page was told of that
@@ -195,13 +232,48 @@ fn link(url: &str) -> Option<String> {
     (url.len() <= 2048 && !host.is_empty() && !host.contains(['@', '\\', ' ', '%']) && url.chars().all(|c| c.is_ascii_graphic())).then(|| url.to_owned())
 }
 
+/// What an activity may learn by signing in, from the names of Discord's
+/// library; none: something else was asked for.
+fn scopes(asked: &Value) -> Option<Vec<String>> {
+    let mut out = BTreeSet::new();
+    for s in asked.as_array().filter(|a| a.len() <= 32)? {
+        match s.as_str()? {
+            "identify" => _ = out.insert("identify"),
+            "guilds" | "servers.read" => _ = out.insert("servers.read"),
+            // allowed on the start card and by `ZRZUR_ASK_PERMISSIONS`
+            "rpc.voice.read" | "rpc.activities.write" => {}
+            // means nothing for somebody who is in the activity already
+            "applications.commands" => {}
+            _ => return None,
+        }
+    }
+    if out.is_empty() {
+        out.insert("identify");
+    }
+    Some(out.into_iter().map(str::to_owned).collect())
+}
+
+/// 32 bytes as base64url
+fn is_challenge(c: &str) -> bool {
+    c.len() == 43 && c.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+}
+
+/// One at a time, and not faster than [`SIGN_AGAIN`]
+fn begin(way: &mut (bool, Option<Instant>)) -> bool {
+    if way.0 || way.1.is_some_and(|l| l.elapsed() < SIGN_AGAIN) {
+        return false;
+    }
+    *way = (true, Some(Instant::now()));
+    true
+}
+
 fn frame(cmd: &str, evt: Value, data: Value, nonce: Value) -> Value {
     json!([1, {"cmd": cmd, "evt": evt, "data": data, "nonce": nonce}])
 }
 
 impl Bridge {
     pub fn new(app: &str, me: Person, seat: Option<Seat>, language: &str) -> Self {
-        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, front: false, refused: [0; 3], token: Token::default(), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new() }
+        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, front: false, refused: Refused::default(), token: Token::default(), signing: (false, None), checking: (false, None), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new() }
     }
 
     fn participants(&self) -> Value {
@@ -219,7 +291,7 @@ impl Bridge {
     }
 
     /// May this box come up now? From here on it counts as open.
-    fn ask(&mut self, what: Box_) -> Result<(), &'static str> {
+    pub fn ask(&mut self, what: Box_) -> Result<(), &'static str> {
         if self.asking || self.asked.is_some_and(|a| a.elapsed() < ASK_AGAIN) {
             return Err("Another question is open");
         }
@@ -329,6 +401,43 @@ impl Bridge {
         out
     }
 
+    /// The code for the page's server, or why there is none
+    pub fn sign_in_answer(&mut self, nonce: &str, code: Result<String, &str>) -> Option<Value> {
+        self.signing.0 = false;
+        // the page that asked has gone
+        self.hello.then(|| match code {
+            Ok(code) => frame("AUTHORIZE", Value::Null, json!({"code": code}), nonce.into()),
+            Err(why) => frame("AUTHORIZE", "ERROR".into(), json!({"code": 4000, "message": why}), nonce.into()),
+        })
+    }
+
+    /// Whom the page's access token stands for; none: for nobody here
+    pub fn token_checked(&mut self, nonce: &str, known: Option<Known>) -> Option<Value> {
+        self.checking.0 = false;
+        if !self.hello {
+            return None;
+        }
+        let Some(k) = known else {
+            return Some(frame("AUTHENTICATE", "ERROR".into(), json!({"code": 4009, "message": "Invalid token"}), nonce.into()));
+        };
+        let who = match k.user {
+            Some(u) => json!({
+                "id": u["_id"], "username": u["username"], "global_name": u["display_name"], "discriminator": u["discriminator"],
+                "avatar": u["avatar"]["_id"], "flags": 0, "public_flags": 0, "bot": false,
+            }),
+            // it did not ask who it is: as in the list of people
+            None => user(&self.me),
+        };
+        // the name the page's library knows as well
+        let scopes: Vec<&str> = k.scopes.iter().flat_map(|s| if s == "servers.read" { vec!["servers.read", "guilds"] } else { vec![s.as_str()] }).collect();
+        let until = chrono::DateTime::from_timestamp_millis(k.until).unwrap_or_default().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let data = json!({
+            "access_token": k.token.0, "user": who, "scopes": scopes, "expires": until,
+            "application": {"id": self.app, "name": k.name, "description": "", "icon": null, "rpc_origins": []},
+        });
+        Some(frame("AUTHENTICATE", Value::Null, data, nonce.into()))
+    }
+
     pub fn may(&self, permission: &str) -> bool {
         self.seat.as_ref().is_some_and(|s| s.allowed.iter().any(|a| a == permission))
     }
@@ -423,6 +532,32 @@ impl Bridge {
                     Err(why) => error(4000, why),
                     Ok(()) => Some(Do::Ask { nonce: nonce.into(), permissions: new }),
                 }
+            }
+            ("AUTHORIZE", _) if self.seat.is_some() => {
+                let args = d.get("args").unwrap_or(&Value::Null);
+                if args["client_id"].as_str().is_some_and(|id| id != self.app) {
+                    return error(4007, "Invalid client id");
+                }
+                let asked = if args["scope"].is_null() { &json!([]) } else { &args["scope"] };
+                let Some(scopes) = scopes(asked) else { return error(4002, "Invalid scope") };
+                let challenge = match (&args["code_challenge"], &args["code_challenge_method"]) {
+                    (Value::Null, _) => None,
+                    (Value::String(c), Value::Null) if is_challenge(c) => Some(c.clone()),
+                    (Value::String(c), Value::String(m)) if m == "S256" && is_challenge(c) => Some(c.clone()),
+                    _ => return error(4000, "code_challenge must be one of S256"),
+                };
+                if !begin(&mut self.signing) {
+                    return error(4000, "Too soon");
+                }
+                Some(Do::SignIn { nonce: nonce.into(), scopes, challenge })
+            }
+            ("AUTHENTICATE", _) if self.seat.is_some() => {
+                let token = d.get("args").and_then(|a| a["access_token"].as_str()).filter(|t| !t.is_empty() && t.len() <= 512 && t.chars().all(|c| c.is_ascii_graphic()));
+                let Some(token) = token else { return error(4009, "Invalid token") };
+                if !begin(&mut self.checking) {
+                    return error(4000, "Too soon");
+                }
+                Some(Do::Check { nonce: nonce.into(), token: Hidden(token.to_owned()) })
             }
             ("GET_CHANNEL", _) if self.seat.is_some() => {
                 let place = self.seat.as_ref().map(|s| &s.place).filter(|_| self.may("place.read"));
@@ -552,9 +687,73 @@ mod tests {
         // our own game has none of it
         let mut own = Bridge::new("draw", lina(), None, "ar");
         own.hear(HELLO);
-        for c in ["ZRZUR_LAUNCH_TOKEN", "ZRZUR_ASK_PERMISSIONS", "GET_CHANNEL", "OPEN_INVITE_DIALOG"] {
+        for c in ["ZRZUR_LAUNCH_TOKEN", "ZRZUR_ASK_PERMISSIONS", "GET_CHANNEL", "OPEN_INVITE_DIALOG", "AUTHORIZE", "AUTHENTICATE"] {
             assert!(is_error(own.hear(&with(c, None, room.clone())), 4002), "{c}");
         }
+    }
+
+    #[test]
+    fn signing_in_goes_through_the_app() {
+        let new = || {
+            let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), ..Default::default() }), "en");
+            b.hear(HELLO);
+            b
+        };
+        let good = "a".repeat(43);
+        let sign = |args: Value| new().hear(&with("AUTHORIZE", None, args));
+        let asked = |scope: Value| match sign(json!({"client_id": "draw", "response_type": "code", "scope": scope, "prompt": "none"})) {
+            Some(Do::SignIn { scopes, challenge: None, .. }) => scopes,
+            _ => vec![],
+        };
+        assert_eq!(asked(json!(["identify"])), ["identify"]);
+        assert_eq!(asked(json!(["identify", "guilds", "applications.commands", "rpc.voice.read", "rpc.activities.write"])), ["identify", "servers.read"]);
+        assert_eq!(asked(json!(["rpc.voice.read"])), ["identify"], "nothing left: who they are");
+        assert_eq!(asked(json!([])), ["identify"]);
+        for s in [json!(["email"]), json!(["identify", "messages.read"]), json!("identify"), json!([5]), json!({}), json!(vec!["identify"; 40])] {
+            assert!(is_error(sign(json!({"scope": s})), 4002), "{s}");
+        }
+        assert!(is_error(sign(json!({"client_id": "other"})), 4007));
+        assert!(matches!(sign(json!({"code_challenge": good, "code_challenge_method": "S256"})), Some(Do::SignIn { challenge: Some(_), .. })));
+        for (c, m) in [(json!("short"), json!("S256")), (json!(good), json!("plain")), (json!(5), Value::Null), (json!(format!("{}=", "a".repeat(42))), json!("S256"))] {
+            assert!(is_error(sign(json!({"code_challenge": c, "code_challenge_method": m})), 4000), "{c} {m}");
+        }
+        // one at a time, not faster than it should; the answer is for the page that asked
+        let mut b = new();
+        let ask = with("AUTHORIZE", None, json!({"scope": ["identify"]}));
+        assert!(matches!(b.hear(&ask), Some(Do::SignIn { .. })));
+        b.signing.1 = None;
+        assert!(is_error(b.hear(&ask), 4000), "one is on its way");
+        let no = b.sign_in_answer("n", Err("The person said no")).unwrap();
+        assert_eq!((&no[1]["cmd"], &no[1]["evt"], &no[1]["data"]["code"]), (&json!("AUTHORIZE"), &json!("ERROR"), &json!(4000)));
+        assert!(matches!(b.hear(&ask), Some(Do::SignIn { .. })));
+        assert_eq!(b.sign_in_answer("n", Ok("C".into())).unwrap()[1]["data"], json!({"code": "C"}));
+        assert!(is_error(b.hear(&ask), 4000), "too soon");
+        b.hello = false;
+        assert_eq!(b.sign_in_answer("n", Ok("C".into())), None);
+    }
+
+    #[test]
+    fn a_token_stands_for_one_person() {
+        let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), ..Default::default() }), "en");
+        b.hear(HELLO);
+        for t in [Value::Null, json!(""), json!("a b"), json!("x".repeat(600)), json!(7)] {
+            assert!(is_error(b.hear(&with("AUTHENTICATE", None, json!({"access_token": t}))), 4009), "{t}");
+        }
+        let check = with("AUTHENTICATE", None, json!({"access_token": "zat_1"}));
+        let asked = b.hear(&check);
+        assert!(!format!("{asked:?}").contains("zat_1"), "never in a log");
+        assert!(matches!(asked, Some(Do::Check { token, .. }) if token.0 == "zat_1"));
+        assert!(is_error(b.hear(&check), 4000), "one at a time");
+        assert_eq!(b.token_checked("n", None).unwrap()[1]["data"]["code"], 4009);
+        let known = |user: Option<Value>, scopes: &[&str]| Known { token: Hidden("zat_1".into()), user, scopes: scopes.iter().map(|s| s.to_string()).collect(), until: 1_798_200_000_000, name: "Sketch".into() };
+        let real = json!({"_id": "01L", "username": "lina", "discriminator": "0001", "display_name": "Lina B", "avatar": {"_id": "pic"}});
+        let v = b.token_checked("n", Some(known(Some(real), &["identify", "servers.read"]))).unwrap();
+        let d = &v[1]["data"];
+        assert_eq!((&d["user"]["id"], &d["user"]["global_name"], &d["user"]["avatar"]), (&json!("01L"), &json!("Lina B"), &json!("pic")));
+        assert_eq!((&d["scopes"], &d["access_token"], &d["application"]["id"]), (&json!(["identify", "servers.read", "guilds"]), &json!("zat_1"), &json!("draw")));
+        assert_eq!(d["expires"], "2026-12-25T12:00:00.000Z");
+        let v = b.token_checked("n", Some(known(None, &["servers.read"]))).unwrap();
+        assert_eq!(v[1]["data"]["user"]["id"], "1", "not asked for: only its number here");
     }
 
     #[test]

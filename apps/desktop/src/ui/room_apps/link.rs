@@ -14,6 +14,7 @@ use crate::ui::activity::{self, joined};
 pub fn connect() {
     activity::set_start_card(|state, _room, app, _session, cx| super::launch(state, app, cx));
     activity::set_permission_box(super::ask::ask);
+    activity::set_sign_in_box(super::sign_in::ask);
 }
 
 /// The person is in: open the page in this voice room. Called only from the
@@ -39,10 +40,13 @@ fn handed_over(o: RoomAppOpened) -> Option<activity::OpenedApp> {
 
 /// An activity of our own (watch together, draw and guess) in the same box
 pub struct Own {
+    pub kind: Kind,
     pub id: &'static str,
     pub sign: &'static str,
     pub name: String,
     pub line: String,
+    /// for a card with room for one line
+    pub short: String,
 }
 
 /// What "Watch together" is, and who sees the person's address
@@ -56,19 +60,23 @@ pub fn own_activities(room: &str) -> Vec<Own> {
     let made_up = super::dev::on().then(|| if super::dev::list().is_some_and(|l| !l.apps.is_empty()) { vec![Kind::Watch, Kind::Draw] } else { vec![] });
     #[cfg(not(debug_assertions))]
     let made_up = None;
-    let own = |kind: Kind| {
-        let (sign, name, line) = match kind {
-            Kind::Watch => (
-                "play",
-                t("Watch together"),
-                watch_line().into(),
-            ),
-            Kind::Draw => ("paint-brush", t("Draw and guess"), t("One draws, the others guess, each in their own language.")),
+    own_of(&made_up.or_else(|| joined::offers(room)).unwrap_or_default())
+}
+
+/// What there is to say about them
+pub fn own_of(kinds: &[Kind]) -> Vec<Own> {
+    let own = |kind: &Kind| {
+        let (sign, name, line, short) = match kind {
+            Kind::Watch => ("play", t("Watch together"), watch_line(), t("One video for everyone")),
+            Kind::Draw => {
+                let line = t("One draws, the others guess, each in their own language.");
+                ("paint-brush", t("Draw and guess"), line.clone().into_owned(), line)
+            }
             Kind::App => return None,
         };
-        Some(Own { id: kind.path(), sign, name: name.into_owned(), line: line.into_owned() })
+        Some(Own { kind: *kind, id: kind.path(), sign, name: name.into_owned(), line, short: short.into_owned() })
     };
-    made_up.or_else(|| joined::offers(room)).unwrap_or_default().into_iter().filter_map(own).collect()
+    kinds.iter().filter_map(own).collect()
 }
 
 /// Joins or starts one of our own, in the voice room the person is in

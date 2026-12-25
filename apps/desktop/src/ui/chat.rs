@@ -196,6 +196,7 @@ pub mod icons {
         drawing!("magnifying-glass"),
         drawing!("plus"),
         drawing!("poll"),
+        drawing!("activities"),
         drawing!("gif"),
         drawing!("sticker"),
         drawing!("smiley"),
@@ -3375,7 +3376,6 @@ impl ChatView {
                                     .on(move |_, cx| crate::ui::messages::recorder::open(&ch10, cx))
                                     .into(),
                             );
-                            entries.extend(crate::ui::room_apps::plus_item(&st6, &ch6, cx));
                             let mut menu = crate::ui::menus::Menu::new(entries);
                             // `top-start`: above the button, on its start side (toward the text)
                             menu.anchor = if rtl { gpui::Anchor::BottomRight } else { gpui::Anchor::BottomLeft };
@@ -3415,7 +3415,6 @@ impl ChatView {
                                     .into(),
                             );
                         }
-                        entries.extend(crate::ui::room_apps::plus_item(&st2, &ch2, cx));
                         // `canSchedule`: not a bot, not Saved Notes
                         let s = st2.read(cx);
                         let me_bot = s.store.me.as_deref().and_then(|me| s.store.users.get(me)).is_some_and(|u| u.bot.is_some());
@@ -3499,6 +3498,15 @@ impl ChatView {
             } else {
                 emoji.tooltip(t("Open emoji picker").into_owned())
             };
+            // everything that can be started here: activities and apps
+            let launcher = crate::ui::room_apps::launcher::offers(self.state.read(cx), &channel).then(|| {
+                let open = crate::ui::room_apps::launcher::is_open(&channel, cx);
+                let words = crate::ui::room_apps::launcher::label(self.state.read(cx), &channel);
+                let button = IconBtn::new("composer-launcher", crate::ui::room_apps::SIGN, 40., 22.).feel(crate::ui::kit::alive::Feel::lift());
+                let button = if open { button.aria_label(words).colors(tokens::icon_active(), tokens::icon_active()) } else { button.tooltip(words) };
+                let (st, ch, back) = (self.state.clone(), channel.clone(), self.composer.read(cx).focus_handle(cx));
+                button.build().on_click(move |_, window, cx| crate::ui::room_apps::launcher::toggle(&st, &ch, back.clone(), window, cx))
+            });
             // SilentMark: `@silent` typed; pressing it takes the word out
             let text = self.composer.read(cx).value().to_string();
             let composer = self.composer.downgrade();
@@ -3549,6 +3557,7 @@ impl ChatView {
                 .child(emoji.build().on_click(move |_, window, cx| {
                     w.update(cx, |this, cx| this.toggle_picker(PickerTarget::Composer, window, cx)).ok();
                 }))
+                .children(launcher)
                 .when(!compact || !can_upload, |d| d.child(IconBtn::new("composer-mic", "microphone", 40., 22.).tooltip(t("Record a voice message").into_owned()).build().on_click({
                     // VoiceRecorder (messages/recorder.rs)
                     let ch = channel.clone();
@@ -3886,6 +3895,7 @@ impl ChatView {
             )
             .children(picker)
             .children(crate::ui::messages::media_picker::overlay(&channel, cx))
+            .children(crate::ui::room_apps::launcher::overlay(&channel, cx))
             .into_any_element()
     }
 }

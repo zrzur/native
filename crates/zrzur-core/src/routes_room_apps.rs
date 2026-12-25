@@ -2,7 +2,7 @@
 
 use reqwest::Method;
 use serde_json::{Value, json};
-use zrzur_types::room_app::{DataRoomApp, DataStartRoomApp, RoomAppAllowed, RoomAppList, RoomAppOwned, RoomAppProof, RoomAppStarted, ServerRoomApps};
+use zrzur_types::room_app::{DataRoomApp, DataRoomAppAuthorize, DataStartRoomApp, RoomAppAllowed, RoomAppAuthenticated, RoomAppAuthorized, RoomAppList, RoomAppOwned, RoomAppProof, RoomAppStarted, ServerRoomApps};
 
 use zrzur_types::models::ServerCommands;
 use zrzur_types::room_app;
@@ -61,6 +61,16 @@ impl Api {
     /// Start an activity in the room you are in, or join the one that runs
     pub async fn start_room_app(&self, room: &str, app: &str, data: &DataStartRoomApp) -> Result<RoomAppStarted> {
         self.post(&format!("/channels/{}/room_apps/{}", seg(room), seg(app)), data).await
+    }
+
+    /// The open activity asks who the person is; a code is for its server
+    pub async fn authorize_room_app(&self, room: &str, app: &str, data: &DataRoomAppAuthorize) -> Result<RoomAppAuthorized> {
+        self.post(&format!("/channels/{}/room_apps/{}/authorize", seg(room), seg(app)), data).await
+    }
+
+    /// Whom the access token stands for that the page got from its server
+    pub async fn authenticate_room_app(&self, room: &str, app: &str, session: &str, token: &str) -> Result<RoomAppAuthenticated> {
+        self.post(&format!("/channels/{}/room_apps/{}/authenticate", seg(room), seg(app)), &json!({ "session": session, "access_token": token })).await
     }
 
     /// The activities this person opened before

@@ -1,17 +1,16 @@
-//! The other ways to an activity: its entry command in "/", the plus menu of
-//! a chat, its bot's profile, and a bot's answer to a button the person
-//! pressed. Each ends at the start card; nothing opens before Play there.
+//! The other ways to an activity: the launcher, its bot's profile, and a bot's
+//! answer to something the person pressed. Each ends at the start card;
+//! nothing opens before Play there.
 
 use std::cell::Cell;
 
 use gpui::{App, Entity};
-use zrzur_core::room_app::{RoomAppAllowed, RoomAppCard, RoomAppPermission};
+use zrzur_core::room_app::{DataStartRoomApp, RoomAppAllowed, RoomAppCard, RoomAppPermission, RoomAppStarted};
 use zrzur_i18n::t;
 
-use super::{SIGN, any_allowed, error_text, offered, open_picker, picker, room_allows, start};
+use super::{error_text, offered, picker, room_allows, start};
 use crate::state::AppState;
 use crate::ui::kit::snackbar;
-use crate::ui::menus::{Entry, Item};
 
 thread_local! {
     /// A card is on its way: a second press does not bring a second one
@@ -24,8 +23,8 @@ fn say(text: impl Into<String>, cx: &mut App) {
 
 /// The voice room the person is in, if this may be opened there; says so
 /// when there is none
-fn my_room(state: &Entity<AppState>, may: fn(&AppState, &str) -> bool, cx: &mut App) -> Option<String> {
-    let room = crate::voice::current_channel(cx).filter(|r| may(state.read(cx), r));
+fn my_room(state: &Entity<AppState>, cx: &mut App) -> Option<String> {
+    let room = crate::voice::current_channel(cx).filter(|r| room_allows(state.read(cx), r));
     #[cfg(debug_assertions)]
     let room = room.or_else(|| super::dev::on().then(String::new));
     if room.is_none() {
@@ -43,19 +42,22 @@ pub fn launch(state: &Entity<AppState>, app: &str, cx: &mut App) {
         if !offered(state.read(cx)) || COMING.get() {
             return;
         }
-        let Some(room) = my_room(&state, room_allows, cx) else { return };
+        let Some(room) = my_room(&state, cx) else { return };
         #[cfg(debug_assertions)]
         if let Some(list) = super::dev::list() {
             return show(&state, &room, &app, list, None, cx);
         }
         let Some(api) = state.read(cx).api.clone() else { return };
         COMING.set(true);
-        let asked_for = room.clone();
+        let (asked_for, wanted) = (room.clone(), app.clone());
         cx.spawn(async move |cx: &mut gpui::AsyncApp| {
             let got = crate::runtime::run(async move {
                 let list = api.room_apps(&asked_for).await?;
                 // not known: it asks, which is never wrong
                 let known = api.allowed_room_apps().await.unwrap_or_default();
+                if !list.apps.iter().any(|a| a.app_id == wanted) {
+                    why_not(&api, &asked_for, &wanted).await?;
+                }
                 Ok::<_, zrzur_core::ApiError>((list, known))
             })
             .await;
@@ -77,6 +79,16 @@ pub fn launch(state: &Entity<AppState>, app: &str, cx: &mut App) {
         })
         .detach();
     });
+}
+
+/// Not in the list: too young for it, no tester, blocked here. Only the
+/// server knows; asked without an answer to its card it starts nothing.
+async fn why_not(api: &zrzur_core::Api, room: &str, app: &str) -> Result<(), zrzur_core::ApiError> {
+    if let RoomAppStarted::Opened(_) = api.start_room_app(room, app, &DataStartRoomApp::default()).await? {
+        // allowed since the list was made: the card comes with the next press
+        api.leave_room_activity(room).await?;
+    }
+    Ok(())
 }
 
 /// What was answered before, as the card takes it. Another developer asks
@@ -105,28 +117,6 @@ fn show(state: &Entity<AppState>, room: &str, app: &str, list: zrzur_core::room_
     if let Some(main) = crate::redraw::main_handle(cx) {
         let _ = main.update(cx, |_, window, cx| start::open_card(&state, &room, card, answered.as_deref(), &allowed, join, window, cx));
     }
-}
-
-/// "Activities" in the plus menu of a chat, where its server allows them
-pub fn plus_item(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<Entry> {
-    if !any_allowed(state.read(cx), channel) {
-        return None;
-    }
-    let st = state.clone();
-    Some(
-        Item::new("composer-activities", t("Activities").into_owned())
-            .icon(SIGN)
-            .on(move |_, cx| {
-                let st = st.clone();
-                cx.defer(move |cx| {
-                    let Some(room) = my_room(&st, any_allowed, cx) else { return };
-                    if let Some(main) = crate::redraw::main_handle(cx) {
-                        let _ = main.update(cx, |_, window, cx| open_picker(&st, &room, window, cx));
-                    }
-                });
-            })
-            .into(),
-    )
 }
 
 #[cfg(test)]

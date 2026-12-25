@@ -51937,8 +51937,8 @@ msgid "Activities are off here"
 msgstr "Les activités sont désactivées ici"
 
 #: apps/desktop/src/ui/room_apps
-msgid "This activity is for older people."
-msgstr "Cette activité est réservée aux plus âgés."
+msgid "You are not old enough for this activity."
+msgstr "Tu n'as pas l'âge requis pour cette activité."
 
 #: apps/desktop/src/ui/room_apps
 msgid "This activity can't be opened here any more."
@@ -52356,10 +52356,6 @@ msgid "Your name and picture"
 msgstr "Ton nom et ta photo"
 
 #: apps/desktop/src/ui/room_apps
-msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
-msgstr "Si tu le retires, l'activité se ferme là où elle est ouverte chez toi. On te redemandera la prochaine fois."
-
-#: apps/desktop/src/ui/room_apps
 msgid "Activities by Zrzur"
 msgstr "Activités de Zrzur"
 
@@ -52393,3 +52389,79 @@ msgstr "Autre chose est ouvert là-bas"
 #: apps/desktop/src/ui/activity/invite.rs
 msgid "This activity is not open any more."
 msgstr "Cette activité n'est plus ouverte."
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Sign in to {0}"
+msgstr "Se connecter à {0}"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "You sign in as"
+msgstr "Tu te connectes en tant que"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "It gets"
+msgstr "Elle reçoit"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "It never gets"
+msgstr "Elle ne reçoit jamais"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Your name, username and picture, and the number of your account"
+msgstr "Ton nom, ton nom d'utilisateur, ta photo et le numéro de ton compte"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "The list of your servers, and which of them you own or manage"
+msgstr "La liste de tes serveurs, et ceux que tu possèdes ou gères"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Your password, your e-mail address or your messages"
+msgstr "Ton mot de passe, ton adresse e-mail ou tes messages"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "You can take this back at any time in Settings, Connected apps."
+msgstr "Tu peux revenir là-dessus à tout moment dans les paramètres, « Applis connectées »."
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "Signed in with your Zrzur account"
+msgstr "Connexion avec ton compte Zrzur"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "The list of your servers"
+msgstr "La liste de tes serveurs"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "Taking it back closes the activity where you have it open and signs you out of it. You are asked again the next time."
+msgstr "Le retrait ferme l'activité là où tu l'as ouverte et t'en déconnecte. La prochaine fois, on te redemandera."
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Activities and apps"
+msgstr "Activités et applis"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Search activities and apps"
+msgstr "Rechercher activités et applis"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Search apps"
+msgstr "Rechercher des applis"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Commands: {0}"
+msgstr "Commandes : {0}"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Choose a voice room"
+msgstr "Choisis un salon vocal"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Nothing to start here yet"
+msgstr "Rien à lancer ici pour le moment"
+
+#: apps/desktop/src/ui/room_apps/link.rs
+msgid "One video for everyone"
+msgstr "Une vidéo pour tout le monde"
+
+#: apps/desktop/src/ui/room_apps/mod.rs
+msgid "Start an activity"
+msgstr "Lancer une activité"

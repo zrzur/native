@@ -51937,8 +51937,8 @@ msgid "Activities are off here"
 msgstr "此处已关闭活动"
 
 #: apps/desktop/src/ui/room_apps
-msgid "This activity is for older people."
-msgstr "此活动仅供年龄更大的人使用。"
+msgid "You are not old enough for this activity."
+msgstr "你的年龄还不能参加此活动。"
 
 #: apps/desktop/src/ui/room_apps
 msgid "This activity can't be opened here any more."
@@ -52356,10 +52356,6 @@ msgid "Your name and picture"
 msgstr "你的名字和头像"
 
 #: apps/desktop/src/ui/room_apps
-msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
-msgstr "收回后，你打开的该活动会关闭，下次会再次询问你。"
-
-#: apps/desktop/src/ui/room_apps
 msgid "Activities by Zrzur"
 msgstr "Zrzur 的活动"
 
@@ -52393,3 +52389,79 @@ msgstr "那里开着别的活动"
 #: apps/desktop/src/ui/activity/invite.rs
 msgid "This activity is not open any more."
 msgstr "此活动已不再开启。"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Sign in to {0}"
+msgstr "登录 {0}"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "You sign in as"
+msgstr "你将以此账号登录"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "It gets"
+msgstr "它会得到"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "It never gets"
+msgstr "它绝不会得到"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Your name, username and picture, and the number of your account"
+msgstr "你的名称、用户名、头像和账号编号"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "The list of your servers, and which of them you own or manage"
+msgstr "你的服务器列表，以及其中哪些由你拥有或管理"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Your password, your e-mail address or your messages"
+msgstr "你的密码、邮箱地址或消息"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "You can take this back at any time in Settings, Connected apps."
+msgstr "你可以随时在“设置”的“已连接的应用”中收回。"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "Signed in with your Zrzur account"
+msgstr "已用你的 Zrzur 账号登录"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "The list of your servers"
+msgstr "你的服务器列表"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "Taking it back closes the activity where you have it open and signs you out of it. You are asked again the next time."
+msgstr "收回后，你打开的该活动会关闭并退出登录。下次会再次询问你。"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Activities and apps"
+msgstr "活动和应用"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Search activities and apps"
+msgstr "搜索活动和应用"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Search apps"
+msgstr "搜索应用"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Commands: {0}"
+msgstr "命令：{0}"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Choose a voice room"
+msgstr "选择语音房间"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Nothing to start here yet"
+msgstr "这里暂时没有可启动的内容"
+
+#: apps/desktop/src/ui/room_apps/link.rs
+msgid "One video for everyone"
+msgstr "所有人同看一个视频"
+
+#: apps/desktop/src/ui/room_apps/mod.rs
+msgid "Start an activity"
+msgstr "开始活动"

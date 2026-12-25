@@ -176,6 +176,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                 .child(crate::ui::pages::tournaments::parts::level_lock(state, server.as_ref().map(|(id, _)| id.clone()), 3))
             })
     });
+    let activities = (!super::voice_mode::on()).then(|| super::room_apps::panel_button(state, vs, cx)).flatten();
     let st = state.clone();
     // voiceTarget: 4 px 6 px inside, pulled 6 px to the start
     let target = |id: &'static str| {
@@ -327,6 +328,14 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             }
                         }),
                     )
+                    // Zrzur Voice is only for talking: no activities there
+                    .children(activities.map(|(label, inside, press)| {
+                        action("voice-activities", super::room_apps::SIGN, label, not_ready, inside).on_click(move |_, _, cx| {
+                            if !not_ready {
+                                press(cx)
+                            }
+                        })
+                    }))
                     .children(share_quality)
                     // Zrzur Voice is only for talking: no soundboard there
                     .when(in_server && !super::voice_mode::on(), |d| {

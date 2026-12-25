@@ -16,7 +16,7 @@ use zrzur_core::models as v0;
 use zrzur_core::room_activity::{RoomActivity, RoomActivityKind as Kind};
 use zrzur_i18n::t;
 
-use super::{join_running, supported, ui};
+use super::{ASK_APP, join_running, supported, ui};
 use crate::state::{AppState, Route};
 use crate::theme::Palette;
 use crate::ui::dir_text::{auto_one, says_line};
@@ -34,6 +34,8 @@ pub struct Invited {
     kind: Kind,
     app: Option<String>,
     since: Instant,
+    /// nothing runs there: start it (else the invite is over)
+    start: bool,
 }
 
 /// What runs in a room, as far as it was heard
@@ -209,17 +211,28 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
                         .label(t("Join").into_owned())
                         .variant(ButtonVariant::Filled)
                         .size(ButtonSize::Sm)
-                        .on_click(move |_, _, cx| go(&st, &server, &to, (kind, app.clone()), cx)),
+                        .on_click(move |_, _, cx| go(&st, &server, &to, (kind, app.clone()), false, cx)),
                 )
             })
             .into_any_element(),
     )
 }
 
+/// To the room, into its call, and into this activity: the one that runs, else
+/// a new one. Only called from something the person pressed.
+pub fn start(state: &Entity<AppState>, server: &str, room: &str, kind: Kind, app: Option<String>, cx: &mut App) {
+    if !ui(|u| u.session.as_ref().is_some_and(|s| s.channel == room)) {
+        return go(state, server, room, (kind, app), true, cx);
+    }
+    // in one already: only to its page
+    let route = Route::Channel { server: server.to_owned(), channel: room.to_owned() };
+    state.update(cx, |s, cx| s.navigate(route, cx));
+}
+
 /// To the room, into its call, and into what runs there.
-fn go(state: &Entity<AppState>, server: &str, room: &str, what: (Kind, Option<String>), cx: &mut App) {
+fn go(state: &Entity<AppState>, server: &str, room: &str, what: (Kind, Option<String>), start: bool, cx: &mut App) {
     ui(|u| {
-        u.invited = Some(Invited { room: room.to_owned(), kind: what.0, app: what.1, since: Instant::now() });
+        u.invited = Some(Invited { room: room.to_owned(), kind: what.0, app: what.1, since: Instant::now(), start });
         u.told = None;
         // what runs may have changed since it was last asked
         u.fetched = None;
@@ -228,6 +241,25 @@ fn go(state: &Entity<AppState>, server: &str, room: &str, what: (Kind, Option<St
     state.update(cx, |s, cx| s.navigate(route, cx));
     if crate::voice::current_channel(cx).as_deref() != Some(room) {
         crate::voice::join(state, room, cx);
+    }
+}
+
+/// What follows once the call stands. An invite never opens anything new;
+/// nothing is closed for what somebody wants to start.
+#[derive(Debug, PartialEq)]
+enum Then {
+    Join,
+    Start,
+    Taken,
+    Over,
+}
+
+fn then(now: &State, start: bool) -> Then {
+    match now {
+        State::Runs => Then::Join,
+        State::Other => Then::Taken,
+        State::Nothing if start => Then::Start,
+        _ => Then::Over,
     }
 }
 
@@ -245,14 +277,24 @@ pub(super) fn arrived(state: &Entity<AppState>, room: &str, cx: &mut App) {
         }
         let i = u.invited.take()?;
         let a = u.rooms.get(room).cloned();
-        u.session.is_none().then(|| (compare(i.kind, i.app.as_deref(), Some(&a.as_ref().map(which))), a))
+        u.session.is_none().then(|| (compare(i.kind, i.app.as_deref(), Some(&a.as_ref().map(which))), a, i))
     });
-    let Some((now, a)) = arrived else { return };
+    let Some((now, a, asked)) = arrived else { return };
+    let then = then(&now, asked.start);
     let (st, room) = (state.clone(), room.to_owned());
     cx.defer(move |cx| {
-        let why = match (now, a) {
-            (State::Runs, Some(a)) => return join_running(&st, &room, &a, cx),
-            (State::Other, _) => t("Another activity is open in your room."),
+        let why = match (then, a) {
+            (Then::Join, Some(a)) => return join_running(&st, &room, &a, cx),
+            (Then::Start, _) => {
+                return match (asked.kind, asked.app, ASK_APP.get()) {
+                    (Kind::App, Some(app), Some(open)) => open(&st, &room, &app, "", cx),
+                    (Kind::App, ..) => {}
+                    // who sees the address is said first
+                    (Kind::Watch, ..) => watch_note(&st, &room, true, cx),
+                    (kind, ..) => super::join(&st, kind, cx),
+                };
+            }
+            (Then::Taken, _) => t("Another activity is open in your room."),
             _ => t("This activity is not open any more."),
         };
         crate::ui::kit::snackbar::notify(why.into_owned(), cx);
@@ -261,17 +303,17 @@ pub(super) fn arrived(state: &Entity<AppState>, room: &str, cx: &mut App) {
 
 /// Before the first connection to a video site: what it is and who sees the
 /// address. The same words stand in the box "Activities".
-pub(super) fn watch_note(state: &Entity<AppState>, room: &str, cx: &mut App) {
+pub(super) fn watch_note(state: &Entity<AppState>, room: &str, new: bool, cx: &mut App) {
     let (state, room) = (state.clone(), room.to_owned());
     // the banner's own press still holds the window
     cx.defer(move |cx| {
         let Some(at) = crate::parity::popout::window_of_call(cx) else { return };
-        let _ = at.update(cx, |_, window, cx| open_watch_note(state, room, window, cx));
+        let _ = at.update(cx, |_, window, cx| open_watch_note(state, room, new, window, cx));
     });
 }
 
-fn open_watch_note(state: Entity<AppState>, room: String, window: &mut Window, cx: &mut App) {
-    let view = cx.new(|_| WatchNote { state, room });
+fn open_watch_note(state: Entity<AppState>, room: String, new: bool, window: &mut Window, cx: &mut App) {
+    let view = cx.new(|_| WatchNote { state, room, new });
     frame::open(window, cx, frame::CARD, false, view.clone());
     crate::ui::modals::dev_view(cx, &view, |this, cmd, _, window, cx| {
         if cmd == "join" {
@@ -283,6 +325,7 @@ fn open_watch_note(state: Entity<AppState>, room: String, window: &mut Window, c
 struct WatchNote {
     state: Entity<AppState>,
     room: String,
+    new: bool,
 }
 
 impl WatchNote {
@@ -304,7 +347,7 @@ impl gpui::Render for WatchNote {
             .description(crate::ui::room_apps::link::watch_line())
             .actions_at_end()
             .action(Action::cancel())
-            .action(Action::new(t("Join").into_owned()).on_click(move |window, cx| {
+            .action(Action::new(if self.new { t("Start") } else { t("Join") }.into_owned()).on_click(move |window, cx| {
                 let _ = me.update(cx, |this, cx| this.join(window, cx));
             }))
     }
@@ -313,6 +356,16 @@ impl gpui::Render for WatchNote {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_launcher_opens_something_new() {
+        for start in [false, true] {
+            assert_eq!(then(&State::Runs, start), Then::Join);
+            assert_eq!(then(&State::Other, start), Then::Taken);
+        }
+        assert_eq!(then(&State::Nothing, false), Then::Over);
+        assert_eq!(then(&State::Nothing, true), Then::Start);
+    }
 
     #[test]
     fn an_invite_is_one_link_of_ours_and_nothing_else() {

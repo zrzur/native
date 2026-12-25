@@ -31,6 +31,7 @@ use std::time::{Duration, Instant};
 use gpui::{App, AppContext as _, Entity, Subscription, Window};
 use gpui_component::input::{InputEvent, InputState};
 use serde_json::{Value, json};
+use zrzur_core::room_app::{DataRoomAppAuthorize, RoomAppAuthorized};
 use zrzur_core::room_activity::{RoomActivity, RoomActivityInfo, RoomActivityKind as Kind, WatchState};
 use zrzur_core::types::EventV1;
 use zrzur_i18n::t;
@@ -38,7 +39,7 @@ use zrzur_i18n::t;
 use crate::state::AppState;
 use crate::voice::{self, Phase};
 
-pub use invite::{card as invite_card, open as open_invite};
+pub use invite::{card as invite_card, open as open_invite, start};
 pub use view::{banner, small_page, stage};
 
 /// The page may use this much (MB): the game 600, a video 1000; on a
@@ -97,7 +98,7 @@ struct Ui {
     /// the room whose state the server told last
     told: Option<String>,
     /// how often boxes of a page were refused, in this session
-    refused: Option<(String, [u8; 3])>,
+    refused: Option<(String, bridge::Refused)>,
     watching_call: Option<Subscription>,
 }
 
@@ -480,13 +481,83 @@ pub fn set_permission_box(open: AskMore) {
     let _ = ASK_MORE.set(open);
 }
 
+/// What an open activity wants to know about the person who signs in
+#[derive(Clone)]
+pub struct SignIn {
+    pub room: String,
+    pub app: String,
+    pub session: String,
+    /// `identify`, `servers.read`
+    pub scopes: Vec<String>,
+    /// PKCE, for the page's own server
+    pub challenge: Option<String>,
+}
+
+/// The answer is the code
+type AskWho = fn(&Entity<AppState>, SignIn, Reply<String>, &mut App);
+static ASK_WHO: OnceLock<AskWho> = OnceLock::new();
+
+/// The only way to sign in to an activity: our own box in `ui/room_apps`
+pub fn set_sign_in_box(open: AskWho) {
+    let _ = ASK_WHO.set(open);
+}
+
+/// Who allowed it before gets a code at once, everybody else our box
+#[cfg(windows)]
+fn sign_in(state: &Entity<AppState>, turn: u64, nonce: String, scopes: Vec<String>, challenge: Option<String>, cx: &mut App) {
+    let (Some(api), Some((room, app, session))) = (state.read(cx).api.clone(), running_app()) else { return };
+    let wants = SignIn { room, app, session, scopes, challenge };
+    let state = state.clone();
+    cx.spawn(async move |cx| {
+        let first = wants.clone();
+        let r = crate::runtime::run(async move {
+            let data = DataRoomAppAuthorize { session: first.session, scopes: first.scopes, code_challenge: first.challenge, approve: false };
+            api.authorize_room_app(&first.room, &first.app, &data).await
+        })
+        .await;
+        let code = match r {
+            Ok(Ok(RoomAppAuthorized::Code { code })) => Ok(code),
+            Ok(Ok(RoomAppAuthorized::ConsentNeeded { .. })) => {
+                let front = host::may_ask();
+                let may = ui(|u| {
+                    let b = u.session.as_mut().filter(|_| u.turn == turn)?.bridge.as_mut()?;
+                    b.front = front;
+                    Some(b.ask(bridge::Box_::SignIn))
+                });
+                match may {
+                    None => return,
+                    Some(Err(why)) => Err(why),
+                    Some(Ok(())) => {
+                        let (reply, answer) = Reply::new();
+                        cx.update(|cx| {
+                            if let Some(ask) = ASK_WHO.get() {
+                                ask(&state, wants, reply, cx);
+                            }
+                        });
+                        let Some(code) = ended(turn, bridge::Box_::SignIn, answer).await else { return };
+                        code.ok_or("The person did not sign in")
+                    }
+                }
+            }
+            // a page that asks without PKCE, and has no client secret
+            Ok(Err(e)) if e.status() == Some(400) => Err("A code_challenge is required"),
+            _ => Err("Something went wrong"),
+        };
+        let v = ui(|u| u.session.as_mut().filter(|_| u.turn == turn)?.bridge.as_mut()?.sign_in_answer(&nonce, code));
+        if let Some(v) = v {
+            let _ = cx.update(|cx| later(cx, move || host::post(&v)));
+        }
+    })
+    .detach();
+}
+
 /// "Join" on what runs in the room: ours at once, a bot's by its card.
 fn join_running(state: &Entity<AppState>, channel: &str, a: &RoomActivity, cx: &mut App) {
     match (&a.app, ASK_APP.get()) {
         (Some(app), Some(open)) if a.kind == Kind::App => open(state, channel, &app.app_id, &a.id, cx),
         _ if a.kind == Kind::App => {}
         // the page of a video site sees the person's address: said first
-        _ if a.kind == Kind::Watch => invite::watch_note(state, channel, cx),
+        _ if a.kind == Kind::Watch => invite::watch_note(state, channel, false, cx),
         _ => join(state, a.kind, cx),
     }
 }
@@ -831,6 +902,25 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
                         let out = ui(|u| Some(u.session.as_mut()?.bridge.as_mut()?.ask_answer(&nonce, allowed)));
                         if let Some(out) = out {
                             let _ = cx.update(|cx| later(cx, move || out.iter().for_each(host::post)));
+                        }
+                    })
+                    .detach();
+                }
+                Some(bridge::Do::SignIn { nonce, scopes, challenge }) => sign_in(state, turn, nonce, scopes, challenge, cx),
+                Some(bridge::Do::Check { nonce, token }) => {
+                    let Some(api) = state.read(cx).api.clone() else { return };
+                    let Some((room, app, session)) = running_app() else { return };
+                    cx.spawn(async move |cx| {
+                        let shown = token.0.clone();
+                        let r = crate::runtime::run(async move { api.authenticate_room_app(&room, &app, &session, &shown).await }).await;
+                        let v = ui(|u| {
+                            let s = u.session.as_mut().filter(|_| u.turn == turn)?;
+                            let name = u.rooms.get(&s.channel).and_then(|a| a.app.as_ref()).map(|a| a.name.clone()).unwrap_or_default();
+                            let known = r.ok().and_then(Result::ok).map(|k| bridge::Known { token, user: k.user, scopes: k.scopes, until: k.expires_at, name });
+                            s.bridge.as_mut()?.token_checked(&nonce, known)
+                        });
+                        if let Some(v) = v {
+                            let _ = cx.update(|cx| later(cx, move || host::post(&v)));
                         }
                     })
                     .detach();

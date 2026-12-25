@@ -73,6 +73,13 @@ impl AllowedActivities {
 /// What it may know, in one line
 fn knows(a: &RoomAppAllowed) -> String {
     let mut all = vec![t("Your name and picture").into_owned()];
+    // who they are on Zrzur, for its own server
+    if a.signed_in.iter().any(|s| s == "identify") {
+        all.push(t("Signed in with your Zrzur account").into_owned());
+    }
+    if a.signed_in.iter().any(|s| s == "servers.read") {
+        all.push(t("The list of your servers").into_owned());
+    }
     all.extend(a.allowed.iter().map(|p| permission_name(*p)));
     all.join(" · ")
 }
@@ -89,7 +96,7 @@ impl Render for AllowedActivities {
             return page;
         }
         let mut sec = parts::section(t("Activities").into_owned())
-            .description(t("Taking it back closes the activity where you have it open. You are asked again the next time."));
+            .description(t("Taking it back closes the activity where you have it open and signs you out of it. You are asked again the next time."));
         if let Some(e) = &self.error {
             sec = sec.row(row("room-apps-allowed-error", e.clone()));
         }

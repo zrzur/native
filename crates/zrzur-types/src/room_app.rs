@@ -288,6 +288,44 @@ pub struct RoomAppAllowed {
     /// say it
     #[serde(default, deserialize_with = "known_if_said")]
     pub asked: Option<Vec<RoomAppPermission>>,
+    /// Who the person is, if they told it (OAuth2 scopes)
+    #[serde(default)]
+    pub signed_in: Vec<String>,
+}
+
+/// An activity wants to know who the person is (OAuth2)
+#[derive(Serialize, Clone)]
+pub struct DataRoomAppAuthorize {
+    pub session: String,
+    pub scopes: Vec<String>,
+    /// PKCE, S256
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code_challenge: Option<String>,
+    /// The person was shown the scopes and said yes
+    pub approve: bool,
+}
+
+/// Without `Debug`: a code never reaches a log
+#[derive(Deserialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum RoomAppAuthorized {
+    /// Ask the person first, then send `approve`
+    ConsentNeeded { scopes: Vec<String> },
+    /// For the page: its server exchanges it within a minute, once
+    Code { code: String },
+}
+
+/// Whom an access token stands for
+#[derive(Deserialize)]
+pub struct RoomAppAuthenticated {
+    /// With `identify` only: `_id`, `username`, `discriminator`, …
+    #[serde(default)]
+    pub user: Option<Value>,
+    #[serde(default)]
+    pub scopes: Vec<String>,
+    /// Milliseconds since 1970
+    #[serde(default)]
+    pub expires_at: i64,
 }
 
 /// Commands that open their bot's activity (`EntryPoint`), by id. The pinned

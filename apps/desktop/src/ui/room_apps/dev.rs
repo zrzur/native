@@ -74,7 +74,7 @@ pub(super) fn owned() -> Option<Option<RoomAppOwned>> {
 /// Two activities this person allowed something
 pub fn allowed() -> Vec<zrzur_core::room_app::RoomAppAllowed> {
     serde_json::from_value(json!([
-        {"app_id": "01KD0000000000000000000001", "name": "Draw & Guess", "developer": "Bird Games", "allowed": ["voice.read", "presence.write"], "at": 1},
+        {"app_id": "01KD0000000000000000000001", "name": "Draw & Guess", "developer": "Bird Games", "allowed": ["voice.read", "presence.write"], "signed_in": ["identify"], "at": 1},
         {"app_id": "01KD0000000000000000000002", "name": "شطرنج", "developer": "Sam", "allowed": [], "at": 1},
     ]))
     .unwrap_or_default()

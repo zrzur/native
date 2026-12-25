@@ -51937,8 +51937,8 @@ msgid "Activities are off here"
 msgstr "Активности здесь выключены"
 
 #: apps/desktop/src/ui/room_apps
-msgid "This activity is for older people."
-msgstr "Эта активность для людей постарше."
+msgid "You are not old enough for this activity."
+msgstr "Твой возраст пока не подходит для этой активности."
 
 #: apps/desktop/src/ui/room_apps
 msgid "This activity can't be opened here any more."
@@ -52356,10 +52356,6 @@ msgid "Your name and picture"
 msgstr "Ваше имя и фото"
 
 #: apps/desktop/src/ui/room_apps
-msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
-msgstr "Если отозвать доступ, активность закроется там, где она у вас открыта. В следующий раз вас спросят снова."
-
-#: apps/desktop/src/ui/room_apps
 msgid "Activities by Zrzur"
 msgstr "Активности Zrzur"
 
@@ -52393,3 +52389,79 @@ msgstr "Там открыто другое"
 #: apps/desktop/src/ui/activity/invite.rs
 msgid "This activity is not open any more."
 msgstr "Эта активность больше не открыта."
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Sign in to {0}"
+msgstr "Вход в {0}"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "You sign in as"
+msgstr "Вы входите как"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "It gets"
+msgstr "Она получит"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "It never gets"
+msgstr "Она никогда не получит"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Your name, username and picture, and the number of your account"
+msgstr "Ваше имя, имя пользователя, изображение и номер аккаунта"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "The list of your servers, and which of them you own or manage"
+msgstr "Список ваших серверов и какие из них принадлежат вам или управляются вами"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Your password, your e-mail address or your messages"
+msgstr "Ваш пароль, адрес электронной почты или ваши сообщения"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "You can take this back at any time in Settings, Connected apps."
+msgstr "Вы можете отозвать это в любое время в настройках, раздел «Приложения»."
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "Signed in with your Zrzur account"
+msgstr "Выполнен вход с вашим аккаунтом Zrzur"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "The list of your servers"
+msgstr "Список ваших серверов"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "Taking it back closes the activity where you have it open and signs you out of it. You are asked again the next time."
+msgstr "Отзыв закрывает активность там, где она у вас открыта, и завершает вход в неё. В следующий раз вас спросят снова."
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Activities and apps"
+msgstr "Активности и приложения"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Search activities and apps"
+msgstr "Поиск активностей и приложений"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Search apps"
+msgstr "Поиск приложений"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Commands: {0}"
+msgstr "Команды: {0}"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Choose a voice room"
+msgstr "Выберите голосовую комнату"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Nothing to start here yet"
+msgstr "Здесь пока нечего запускать"
+
+#: apps/desktop/src/ui/room_apps/link.rs
+msgid "One video for everyone"
+msgstr "Одно видео для всех"
+
+#: apps/desktop/src/ui/room_apps/mod.rs
+msgid "Start an activity"
+msgstr "Начать активность"

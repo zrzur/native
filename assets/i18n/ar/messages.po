@@ -53779,8 +53779,8 @@ msgid "Activities are off here"
 msgstr "الأنشطة متوقفة هنا"
 
 #: apps/desktop/src/ui/room_apps
-msgid "This activity is for older people."
-msgstr "هذا النشاط لأعمار أكبر."
+msgid "You are not old enough for this activity."
+msgstr "عمرك أقل من العمر المسموح لهذا النشاط."
 
 #: apps/desktop/src/ui/room_apps
 msgid "This activity can't be opened here any more."
@@ -54198,10 +54198,6 @@ msgid "Your name and picture"
 msgstr "اسمك وصورتك"
 
 #: apps/desktop/src/ui/room_apps
-msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
-msgstr "سحب الإذن يغلق النشاط حيث هو مفتوح عندك، وستُسأل مجددًا في المرة القادمة."
-
-#: apps/desktop/src/ui/room_apps
 msgid "Activities by Zrzur"
 msgstr "أنشطة زرزور"
 
@@ -54235,3 +54231,79 @@ msgstr "هناك نشاط آخر مفتوح"
 #: apps/desktop/src/ui/activity/invite.rs
 msgid "This activity is not open any more."
 msgstr "لم يعد هذا النشاط مفتوحًا."
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Sign in to {0}"
+msgstr "تسجيل الدخول إلى {0}"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "You sign in as"
+msgstr "تسجّل الدخول باسم"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "It gets"
+msgstr "سيحصل على"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "It never gets"
+msgstr "لن يحصل أبدًا على"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Your name, username and picture, and the number of your account"
+msgstr "اسمك واسم المستخدم وصورتك ورقم حسابك"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "The list of your servers, and which of them you own or manage"
+msgstr "قائمة سيرفراتك، وأيّها تملكه أو تديره"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Your password, your e-mail address or your messages"
+msgstr "كلمة المرور أو بريدك الإلكتروني أو رسائلك"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "You can take this back at any time in Settings, Connected apps."
+msgstr "يمكنك سحب ذلك في أي وقت من الإعدادات، «التطبيقات المرتبطة»."
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "Signed in with your Zrzur account"
+msgstr "مسجّل الدخول بحسابك في زرزور"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "The list of your servers"
+msgstr "قائمة سيرفراتك"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "Taking it back closes the activity where you have it open and signs you out of it. You are asked again the next time."
+msgstr "السحب يغلق النشاط حيث هو مفتوح لديك ويسجّل خروجك منه. ستُسأل من جديد في المرة القادمة."
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Activities and apps"
+msgstr "الأنشطة والتطبيقات"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Search activities and apps"
+msgstr "ابحث في الأنشطة والتطبيقات"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Search apps"
+msgstr "ابحث في التطبيقات"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Commands: {0}"
+msgstr "الأوامر: {0}"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Choose a voice room"
+msgstr "اختر غرفة صوتية"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Nothing to start here yet"
+msgstr "لا شيء لبدئه هنا بعد"
+
+#: apps/desktop/src/ui/room_apps/link.rs
+msgid "One video for everyone"
+msgstr "فيديو واحد للجميع"
+
+#: apps/desktop/src/ui/room_apps/mod.rs
+msgid "Start an activity"
+msgstr "ابدأ نشاطًا"

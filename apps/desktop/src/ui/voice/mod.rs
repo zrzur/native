@@ -35,6 +35,7 @@ use gpui::{Hsla, Image, ImageFormat, Img, Rgba, Styled, img, px};
 /// The web's own icons (`components/ui/icons/hugeicons`), the ones the
 /// call views use
 const DRAWINGS: &[(&str, &str)] = &[
+    ("activities", include_str!("../../../assets/hugeicons/activities.svg")),
     ("arrow-left", include_str!("../../../assets/hugeicons/arrow-left.svg")),
     ("arrow-right", include_str!("../../../assets/hugeicons/arrow-right.svg")),
     ("arrows-in", include_str!("../../../assets/hugeicons/arrows-in.svg")),

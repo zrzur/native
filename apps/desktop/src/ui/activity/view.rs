@@ -116,7 +116,7 @@ pub(super) fn name(kind: Kind) -> String {
 }
 
 pub(super) fn sign(kind: Kind, size: f32, color: gpui::Hsla) -> AnyElement {
-    crate::ui::kit::icon(match kind { Kind::Watch => "play", Kind::Draw => "paint-brush", Kind::App => "game-controller" }, size, color).into_any_element()
+    crate::ui::kit::icon(match kind { Kind::Watch => "play", Kind::Draw => "paint-brush", Kind::App => crate::ui::room_apps::SIGN }, size, color).into_any_element()
 }
 
 // ----------------------------------------------------------- the line

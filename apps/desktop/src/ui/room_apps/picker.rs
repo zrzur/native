@@ -59,7 +59,7 @@ pub(super) fn running(list: &RoomAppList) -> Option<(String, String, usize)> {
 
 /// Those with the words in their name, developer or line; the one that runs
 /// comes first, else the server's order stays
-fn found<'a>(list: &'a RoomAppList, words: &str) -> Vec<&'a RoomAppCard> {
+pub(super) fn found<'a>(list: &'a RoomAppList, words: &str) -> Vec<&'a RoomAppCard> {
     let words = words.trim().to_lowercase();
     let run = running(list).map(|r| r.0);
     let mut out: Vec<_> = list
