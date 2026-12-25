@@ -63,6 +63,17 @@ impl Api {
         self.post(&format!("/channels/{}/room_apps/{}", seg(room), seg(app)), data).await
     }
 
+    /// A fresh launch token for a page that loaded itself anew: one is good
+    /// only once. Only for somebody who is in this session. Never in a log.
+    pub async fn fresh_launch_token(&self, room: &str, app: &str, session: &str) -> Result<String> {
+        #[derive(serde::Deserialize)]
+        struct Fresh {
+            launch_token: String,
+        }
+        let fresh: Fresh = self.post(&format!("/channels/{}/room_apps/{}/launch_token", seg(room), seg(app)), &serde_json::json!({ "session": session })).await?;
+        Ok(fresh.launch_token)
+    }
+
     /// The activities this person opened before
     pub async fn allowed_room_apps(&self) -> Result<Vec<RoomAppAllowed>> {
         self.get("/users/@me/room_apps").await
