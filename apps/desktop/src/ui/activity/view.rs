@@ -20,7 +20,7 @@ use crate::theme::Palette;
 use crate::ui::avatar::{avatar, user_avatar};
 use crate::ui::dir_text::{auto_one, says_line};
 use crate::ui::frame::tok;
-use crate::ui::kit::button::{Button, ButtonSize, ButtonVariant};
+use crate::ui::kit::button::{Button, ButtonVariant};
 use crate::ui::kit::hrow;
 use crate::ui::kit::slider::Slider;
 use crate::ui::menus::hooks::{self, Dialog};
