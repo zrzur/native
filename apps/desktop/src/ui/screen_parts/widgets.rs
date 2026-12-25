@@ -52,7 +52,7 @@ pub fn keep(parts: &[Part]) {
         CLOCK.with(|c| c.borrow_mut().take());
     }
     if !has("events") {
-        COMING.with(|c| *c.borrow_mut() = Coming::default());
+        forget_coming();
     }
 }
 
@@ -699,6 +699,11 @@ thread_local! {
     static COMING: RefCell<Coming> = RefCell::new(Coming::default());
 }
 
+/// The list belongs to the account being left, and so does an answer still on its way
+pub fn forget_coming() {
+    COMING.with(|c| *c.borrow_mut() = Coming::default());
+}
+
 /// What is on now or ahead, the nearest first
 pub fn ahead(list: &[Value], now: i64) -> Vec<Value> {
     let mut out: Vec<Value> = list
@@ -720,11 +725,16 @@ fn ask_coming(state: &Entity<AppState>, cx: &mut App) {
         return;
     }
     let Some(api) = state.read(cx).api.clone() else { return };
-    COMING.with(|c| c.borrow_mut().asked = Some(Instant::now()));
+    let asked = Some(Instant::now());
+    COMING.with(|c| c.borrow_mut().asked = asked);
     cx.spawn(async move |cx| {
         let answer = crate::runtime::run(async move { api.my_upcoming_events(40).await }).await;
         COMING.with(|c| {
             let mut c = c.borrow_mut();
+            // forgotten since (another account signed in): not this list's answer
+            if c.asked != asked {
+                return;
+            }
             c.done = true;
             match answer {
                 Ok(Ok(v)) => {
@@ -808,6 +818,16 @@ mod tests {
         for bad in ["", "../x.png", "a/b.png", "C:\\x.png", ".hidden", "a b.png"] {
             assert!(!own_file(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn another_account_starts_without_events() {
+        COMING.with(|c| *c.borrow_mut() = Coming { list: vec![serde_json::json!({ "_id": "theirs" })], asked: Some(Instant::now()), done: true, failed: false });
+        crate::accounts::forget_ui();
+        COMING.with(|c| {
+            let c = c.borrow();
+            assert!(c.list.is_empty() && c.asked.is_none() && !c.done);
+        });
     }
 
     #[test]

@@ -388,8 +388,9 @@ pub fn keep_on_screen(window: AnyWindowHandle, cx: &mut App) {
                 futures::future::Either::Right((None, _)) => break,
                 futures::future::Either::Left(_) => {}
             }
-            let Ok(hwnd) = window.update(cx, |_, w, _| crate::overlay::win::hwnd_of(w)) else { break };
-            if !rescue(hwnd) && !super::dev_sized() {
+            let Ok((hwnd, whole)) = window.update(cx, |_, w, _| (crate::overlay::win::hwnd_of(w), w.is_fullscreen())) else { break };
+            // over the whole screen it is larger than the work area on purpose
+            if !rescue(hwnd) && !whole && !super::dev_sized() {
                 fit(hwnd);
             }
         }

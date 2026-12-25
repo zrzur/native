@@ -27,6 +27,7 @@ pub fn forget_ui() {
     crate::ui::pages::developers::commands::forget_cache();
     crate::ui::pages::designs::studio::forget_studio();
     crate::ui::settings::server::layout::clear_view_as();
+    crate::ui::screen_parts::widgets::forget_coming();
 }
 
 /// The open menu and every open dialog (in every window) belong to the
