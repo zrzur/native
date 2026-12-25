@@ -381,6 +381,10 @@ impl ActivityTab {
         if note.is_none() && o.app.returned_for.is_empty() {
             return None;
         }
+        // the old name is back: nothing is left to put right
+        if o.app.state == RoomAppState::Published && !o.look_changed && o.app.new_look.is_none() {
+            return None;
+        }
         let mut sec = section(t("From the Zrzur team").into_owned());
         for (i, point) in o.app.returned_for.iter().enumerate() {
             let (word, step) = match point.as_str() {
