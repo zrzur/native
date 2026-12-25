@@ -107,7 +107,7 @@ fn open_with(state: &Entity<AppState>, preview: bool, window: &mut Window, cx: &
         window.open_dialog(cx, move |dialog, window, cx| {
             let dialog = dialog.entrance(motion_entrance).w(px(crate::ui::screens::dialog_width(WIDTH, window)));
             crate::ui::modals::frame::shell(dialog, cx).close_button(false).child(shown.clone())
-        })
+        });
     };
     #[cfg(windows)]
     crate::ui::activity::full::then(window, cx, put);

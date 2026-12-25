@@ -215,6 +215,7 @@ impl ActivityTab {
             terms_of_service_url: self.bot.terms.clone(),
             privacy_policy_url: self.bot.privacy.clone(),
             test: a.state != RoomAppState::Published,
+            can_test: a.state == RoomAppState::Published && a.test_target.is_some(),
             installed: true,
         };
         start::open_card(&self.state.clone(), &room, card, None, &[], None, window, cx);
