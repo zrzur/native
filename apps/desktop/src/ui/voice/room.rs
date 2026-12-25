@@ -800,9 +800,9 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
                 crate::ui::kit::pop::forget("vc-tiles", k);
             }
             // (0067) the activity you are in takes the large place, in the
-            // main window only
+            // call's own window while there is one
             let small = || list.iter().map(|d| tile::render(d, 128., 72., p)).collect();
-            (!own_window).then(|| crate::ui::activity::stage(state, vs, small, p, window, cx)).flatten().unwrap_or_else(|| participants(&list, &gone, vs, p, window))
+            (own_window == crate::parity::popout::is_open()).then(|| crate::ui::activity::stage(state, vs, small, p, window, cx)).flatten().unwrap_or_else(|| participants(&list, &gone, vs, p, window))
         })
         .when(vs.soundboard_open && (fullscreen || screen_focus) && server_call, |v| {
             v.children(channel.as_ref().map(|c| super::soundboard::render(&st, c, cx)))

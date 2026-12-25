@@ -51887,3 +51887,15 @@ msgstr "Об этом просит активность, а не Zrzur."
 #: apps/desktop/src/ui/activity/view.rs
 msgid "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
 msgstr "Одно видео в один и тот же момент для всех участников. YouTube видит ваш интернет-адрес, как и на своём сайте. Без сквозного шифрования."
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Sent to {0}"
+msgstr "Отправлено: {0}"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Invite to the activity"
+msgstr "Пригласить в активность"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "They get a card with the room. Only who may enter the room can join."
+msgstr "Придёт карточка с комнатой. Присоединиться могут только те, у кого есть доступ к комнате."

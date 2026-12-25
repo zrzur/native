@@ -16,6 +16,10 @@ const BURST: f32 = 150.;
 const PER_SECOND: f32 = 50.;
 /// After an answer, the next question of a page waits this long
 const ASK_AGAIN: Duration = Duration::from_secs(3);
+/// A fresh launch token at most this often
+const TOKEN_AGAIN: Duration = Duration::from_secs(5);
+/// What an activity may ask a person for
+const PERMISSIONS: [&str; 3] = ["voice.read", "place.read", "presence.write"];
 /// This many too many in one session: the page is closed.
 const FLOOD: u32 = 2000;
 
@@ -24,6 +28,11 @@ pub enum Do {
     Send(Value),
     /// the person decides, in the app's own box
     Link { nonce: String, url: String },
+    /// a fresh launch token, not before `wait` is over; the answer goes to
+    /// [`Bridge::token_answer`]
+    Token { nonce: Option<String>, wait: Duration },
+    /// the person decides, in the app's own box ([`Bridge::ask_answer`])
+    Ask { nonce: String, permissions: Vec<String> },
     /// the page wants to end
     Close,
 }
@@ -113,6 +122,26 @@ pub struct Person {
 pub struct Seat {
     pub launch_token: String,
     pub allowed: Vec<String>,
+    pub place: Place,
+}
+
+/// The room, told only to a page that may know it
+#[derive(Clone, Default)]
+pub struct Place {
+    pub channel: String,
+    pub server: String,
+    pub name: String,
+}
+
+/// The launch token and what is asked about it
+#[derive(Default)]
+struct Token {
+    /// a page has it: another start needs a fresh one
+    used: bool,
+    last: Option<Instant>,
+    fetching: bool,
+    /// a page that started anew waits for it
+    hello: bool,
 }
 
 pub struct Bridge {
@@ -125,6 +154,9 @@ pub struct Bridge {
     /// starts again does not reset it
     asking: bool,
     asked: Option<Instant>,
+    token: Token,
+    /// numbers of those who speak now and may be told
+    speaking: BTreeSet<String>,
     language: String,
     hello: bool,
     events: BTreeSet<String>,
@@ -147,7 +179,7 @@ fn frame(cmd: &str, evt: Value, data: Value, nonce: Value) -> Value {
 
 impl Bridge {
     pub fn new(app: &str, me: Person, seat: Option<Seat>, language: &str) -> Self {
-        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, language: language.into(), hello: false, events: BTreeSet::new() }
+        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, token: Token::default(), speaking: BTreeSet::new(), language: language.into(), hello: false, events: BTreeSet::new() }
     }
 
     fn participants(&self) -> Value {
@@ -185,33 +217,109 @@ impl Bridge {
         let Ok(Value::Array(m)) = serde_json::from_str::<Value>(raw) else { return None };
         let (Some(op), Some(Value::Object(d))) = (m.first().and_then(Value::as_u64), m.get(1)) else { return None };
         match op {
-            0 => Some(self.handshake(d)),
+            0 => self.handshake(d),
             1 if self.hello => self.command(d),
             2 => Some(Do::Close),
             _ => None,
         }
     }
 
-    fn handshake(&mut self, d: &Map<String, Value>) -> Do {
+    fn handshake(&mut self, d: &Map<String, Value>) -> Option<Do> {
         // a page that loaded itself anew starts from nothing
         self.hello = false;
         self.events.clear();
+        self.speaking.clear();
         let text = |k: &str| d.get(k).and_then(Value::as_str);
         if d.get("v").and_then(Value::as_u64) != Some(1) || text("encoding") != Some("json") || text("client_id") != Some(self.app.as_str()) {
-            return Do::Send(json!([2, {"code": 4001, "message": "Invalid client id"}]));
+            return Some(Do::Send(json!([2, {"code": 4001, "message": "Invalid client id"}])));
         }
+        if self.seat.is_some() && self.token.used {
+            self.token.hello = true;
+            return self.fetch(None);
+        }
+        Some(Do::Send(self.ready()))
+    }
+
+    /// Asks the app for a fresh token, one at a time
+    fn fetch(&mut self, nonce: Option<String>) -> Option<Do> {
+        if std::mem::replace(&mut self.token.fetching, true) {
+            return None;
+        }
+        let wait = self.token.last.map_or(Duration::ZERO, |l| TOKEN_AGAIN.saturating_sub(l.elapsed()));
+        Some(Do::Token { nonce, wait })
+    }
+
+    /// The fresh token, or none: the person is not in the session any more
+    pub fn token_answer(&mut self, nonce: Option<&str>, token: Option<String>) -> Option<Value> {
+        self.token.fetching = false;
+        self.token.last = Some(Instant::now());
+        let waits = std::mem::take(&mut self.token.hello);
+        if waits {
+            let Some(token) = token else { return Some(json!([2, {"code": 1000, "message": "The session is over"}])) };
+            self.seat.as_mut()?.launch_token = token;
+            return Some(self.ready());
+        }
+        // the page that asked has gone
+        let nonce = nonce.filter(|_| self.hello)?;
+        Some(match token {
+            Some(t) => frame("ZRZUR_LAUNCH_TOKEN", Value::Null, json!({"launch_token": t}), nonce.into()),
+            None => frame("ZRZUR_LAUNCH_TOKEN", "ERROR".into(), json!({"code": 4000, "message": "The session is over"}), nonce.into()),
+        })
+    }
+
+    /// The person answered: `allowed` is all they allow now, none: no change
+    pub fn ask_answer(&mut self, nonce: &str, allowed: Option<Vec<String>>) -> Vec<Value> {
+        self.asking = false;
+        self.asked = Some(Instant::now());
+        let Some(seat) = &mut self.seat else { return vec![] };
+        let new = allowed.filter(|a| *a != seat.allowed);
+        let changed = new.is_some();
+        if let Some(new) = new {
+            seat.allowed = new;
+        }
+        let data = json!({"permissions": seat.allowed});
+        if !self.hello {
+            return vec![];
+        }
+        let mut out = vec![frame("ZRZUR_ASK_PERMISSIONS", Value::Null, data.clone(), nonce.into())];
+        if changed && self.events.contains("ZRZUR_PERMISSIONS_UPDATE") {
+            out.push(frame("DISPATCH", "ZRZUR_PERMISSIONS_UPDATE".into(), data, Value::Null));
+        }
+        out
+    }
+
+    pub fn may(&self, permission: &str) -> bool {
+        self.seat.as_ref().is_some_and(|s| s.allowed.iter().any(|a| a == permission))
+    }
+
+    /// Who speaks now, by number, only those who may be told of
+    pub fn set_speaking(&mut self, now: BTreeSet<String>) -> Vec<Value> {
+        let now = if self.hello && self.may("voice.read") { now } else { BTreeSet::new() };
+        let room = self.seat.as_ref().map(|s| s.place.channel.clone()).unwrap_or_default();
+        let mut out = vec![];
+        for (evt, who) in [("SPEAKING_START", now.difference(&self.speaking)), ("SPEAKING_STOP", self.speaking.difference(&now))] {
+            if self.events.contains(evt) {
+                out.extend(who.map(|id| frame("DISPATCH", evt.into(), json!({"channel_id": room, "user_id": id}), Value::Null)));
+            }
+        }
+        self.speaking = now;
+        out
+    }
+
+    fn ready(&mut self) -> Value {
         self.hello = true;
+        self.token.used = true;
         let mut ours = json!({"language": self.language, "participants": self.participants()});
         if let Some(seat) = &self.seat {
             ours["launch_token"] = seat.launch_token.as_str().into();
             ours["permissions"] = json!(seat.allowed);
         }
-        Do::Send(frame(
+        frame(
             "DISPATCH",
             "READY".into(),
             json!({"v": 1, "config": {}, "user": {"id": self.me.id, "username": self.me.name, "discriminator": "0"}, "zrzur": ours}),
             Value::Null,
-        ))
+        )
     }
 
     fn command(&mut self, d: &Map<String, Value>) -> Option<Do> {
@@ -235,7 +343,43 @@ impl Bridge {
                     Some(Do::Link { nonce: nonce.into(), url })
                 }
             },
-            ("SUBSCRIBE" | "UNSUBSCRIBE", Some(evt @ ("ZRZUR_LANGUAGE_UPDATE" | "ACTIVITY_LAYOUT_MODE_UPDATE" | "ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE"))) => {
+            ("ZRZUR_LAUNCH_TOKEN", _) if self.seat.is_some() => {
+                if self.token.fetching || self.token.last.is_some_and(|l| l.elapsed() < TOKEN_AGAIN) {
+                    return error(4000, "Too soon");
+                }
+                self.fetch(Some(nonce.into()))
+            }
+            ("ZRZUR_ASK_PERMISSIONS", _) if self.seat.is_some() => {
+                let asked = d.get("args").and_then(|a| a["permissions"].as_array()).filter(|a| a.len() <= PERMISSIONS.len());
+                let Some(asked) = asked.and_then(|a| a.iter().map(|p| p.as_str().filter(|p| PERMISSIONS.contains(p))).collect::<Option<BTreeSet<_>>>()) else {
+                    return error(4000, "Invalid permissions");
+                };
+                let new: Vec<String> = asked.into_iter().filter(|p| !self.may(p)).map(str::to_owned).collect();
+                if new.is_empty() {
+                    return ok(json!({"permissions": self.seat.as_ref().map(|s| &s.allowed)}));
+                }
+                if self.asking || self.asked.is_some_and(|a| a.elapsed() < ASK_AGAIN) {
+                    return error(4000, "Another question is open");
+                }
+                self.asking = true;
+                Some(Do::Ask { nonce: nonce.into(), permissions: new })
+            }
+            ("GET_CHANNEL", _) if self.seat.is_some() => {
+                let place = self.seat.as_ref().map(|s| &s.place).filter(|_| self.may("place.read"));
+                match place {
+                    None => error(4006, "Not allowed by the person"),
+                    // no other room is told of, not even that it exists
+                    Some(p) if d.get("args").and_then(|a| a["channel_id"].as_str()) != Some(&p.channel) => error(4005, "Invalid channel"),
+                    Some(p) => ok(json!({"id": p.channel, "guild_id": p.server, "name": p.name, "type": 2, "voice_states": [], "messages": []})),
+                }
+            }
+            ("SUBSCRIBE", Some("SPEAKING_START" | "SPEAKING_STOP")) if !self.may("voice.read") => error(4006, "Not allowed by the person"),
+            ("SUBSCRIBE", Some("SPEAKING_START" | "SPEAKING_STOP"))
+                if d.get("args").and_then(|a| a["channel_id"].as_str()) != self.seat.as_ref().map(|s| s.place.channel.as_str()) =>
+            {
+                error(4005, "Invalid channel")
+            }
+            ("SUBSCRIBE" | "UNSUBSCRIBE", Some(evt @ ("SPEAKING_START" | "SPEAKING_STOP" | "ZRZUR_PERMISSIONS_UPDATE" | "ZRZUR_LANGUAGE_UPDATE" | "ACTIVITY_LAYOUT_MODE_UPDATE" | "ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE"))) => {
                 if cmd == "SUBSCRIBE" {
                     self.events.insert(evt.to_owned());
                 } else {
@@ -265,7 +409,7 @@ mod tests {
 
     #[test]
     fn a_page_of_a_bot() {
-        let seat = Seat { launch_token: "T".into(), allowed: vec!["voice.read".into()] };
+        let seat = Seat { launch_token: "T".into(), allowed: vec!["voice.read".into()], ..Default::default() };
         let mut b = Bridge::new("draw", lina(), Some(seat), "ar");
         assert_eq!(b.set_people(vec![lina()]), None);
         let Some(Do::Send(v)) = b.hear(HELLO) else { panic!() };
@@ -276,7 +420,15 @@ mod tests {
         let mut open = |url: &str| b.hear(&json!([1, {"cmd": "OPEN_EXTERNAL_LINK", "args": {"url": url}, "nonce": "n"}]).to_string());
         assert!(matches!(open("https://a.example/x"), Some(Do::Link { .. })));
         assert!(matches!(open("https://b.example"), Some(Do::Send(v)) if v[1]["evt"] == "ERROR"), "one question at a time");
-        assert!(b.hear(HELLO).is_some());
+        // started anew: its first token is used up, so it gets another
+        assert_eq!(b.hear(HELLO), Some(Do::Token { nonce: None, wait: Duration::ZERO }));
+        assert_eq!(b.hear(HELLO), None, "one is on its way");
+        assert_eq!(b.token_answer(None, Some("U".into())).unwrap()[1]["data"]["zrzur"]["launch_token"], "U");
+        assert!(matches!(b.hear(HELLO), Some(Do::Token { wait, .. }) if wait > Duration::from_secs(3)), "not as often as it likes");
+        assert_eq!(b.token_answer(None, None).unwrap()[0], 2, "not in it any more");
+        b.token.last = None;
+        assert!(matches!(b.hear(HELLO), Some(Do::Token { .. })));
+        b.token_answer(None, Some("V".into()));
         let again = |b: &mut Bridge| b.hear(&json!([1, {"cmd": "OPEN_EXTERNAL_LINK", "args": {"url": "https://c.example"}, "nonce": "n"}]).to_string());
         assert!(matches!(again(&mut b), Some(Do::Send(v)) if v[1]["evt"] == "ERROR"), "a new start does not reset it");
         assert_eq!(b.link_answer("n", false)[1]["data"]["opened"], false);
@@ -285,6 +437,55 @@ mod tests {
         assert!(matches!(again(&mut b), Some(Do::Link { .. })));
         for l in ["javascript:alert(1)", "file:///c:/", "zrzur://invite", "https://", "https://zrzur.com@evil.example", "https://a\\b", "HTTPS://x"] {
             assert!(link(l).is_none(), "{l}");
+        }
+    }
+
+    fn with(cmd: &str, evt: Option<&str>, args: Value) -> String {
+        json!([1, {"cmd": cmd, "args": args, "evt": evt, "nonce": "n"}]).to_string()
+    }
+
+    fn is_error(d: Option<Do>, code: u32) -> bool {
+        matches!(d, Some(Do::Send(v)) if v[1]["evt"] == "ERROR" && v[1]["data"]["code"] == code)
+    }
+
+    #[test]
+    fn only_what_the_person_allows() {
+        let place = Place { channel: "R".into(), server: "S".into(), name: "Nest".into() };
+        let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), allowed: vec![], place }), "ar");
+        b.hear(HELLO);
+        let room = json!({"channel_id": "R"});
+        assert!(is_error(b.hear(&with("GET_CHANNEL", None, room.clone())), 4006));
+        assert!(is_error(b.hear(&with("SUBSCRIBE", Some("SPEAKING_START"), room.clone())), 4006));
+        assert!(is_error(b.hear(&with("ZRZUR_ASK_PERMISSIONS", None, json!({"permissions": ["everything"]}))), 4000));
+        assert!(is_error(b.hear(&with("ZRZUR_ASK_PERMISSIONS", None, json!({}))), 4000));
+        b.hear(&with("SUBSCRIBE", Some("ZRZUR_PERMISSIONS_UPDATE"), json!({})));
+        let ask = with("ZRZUR_ASK_PERMISSIONS", None, json!({"permissions": ["voice.read", "place.read"]}));
+        assert!(matches!(b.hear(&ask), Some(Do::Ask { permissions, .. }) if permissions.len() == 2));
+        assert!(is_error(b.hear(&ask), 4000), "one box at a time");
+        // a no is an answer, and nothing changed
+        let v = b.ask_answer("n", None);
+        assert_eq!((v.len(), &v[0][1]["data"]["permissions"]), (1, &json!([])));
+        b.asked = None;
+        assert!(b.hear(&ask).is_some());
+        assert_eq!(b.ask_answer("n", Some(vec!["voice.read".into(), "place.read".into()])).len(), 2, "the answer and the event");
+        assert!(matches!(b.hear(&ask), Some(Do::Send(v)) if v[1]["evt"].is_null()), "nothing left to ask");
+        assert!(matches!(b.hear(&with("GET_CHANNEL", None, room.clone())), Some(Do::Send(v)) if v[1]["data"]["name"] == "Nest"));
+        assert!(is_error(b.hear(&with("GET_CHANNEL", None, json!({"channel_id": "other"}))), 4005));
+        assert!(is_error(b.hear(&with("SUBSCRIBE", Some("SPEAKING_START"), json!({"channel_id": "other"}))), 4005));
+        for e in ["SPEAKING_START", "SPEAKING_STOP"] {
+            b.hear(&with("SUBSCRIBE", Some(e), room.clone()));
+        }
+        assert_eq!(b.set_speaking(["1".to_owned()].into())[0][1]["data"], json!({"channel_id": "R", "user_id": "1"}));
+        assert!(b.set_speaking(["1".to_owned()].into()).is_empty(), "said once");
+        assert_eq!(b.set_speaking(["2".to_owned()].into()).len(), 2);
+        assert!(matches!(b.hear(&with("ZRZUR_LAUNCH_TOKEN", None, json!({}))), Some(Do::Token { nonce: Some(_), .. })));
+        assert_eq!(b.token_answer(Some("n"), Some("W".into())).unwrap()[1]["data"]["launch_token"], "W");
+        assert!(is_error(b.hear(&with("ZRZUR_LAUNCH_TOKEN", None, json!({}))), 4000), "at most every 5 seconds");
+        // our own game has none of it
+        let mut own = Bridge::new("draw", lina(), None, "ar");
+        own.hear(HELLO);
+        for c in ["ZRZUR_LAUNCH_TOKEN", "ZRZUR_ASK_PERMISSIONS", "GET_CHANNEL"] {
+            assert!(is_error(own.hear(&with(c, None, room.clone())), 4002), "{c}");
         }
     }
 

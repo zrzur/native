@@ -13,6 +13,7 @@
 
 mod bridge;
 #[cfg(windows)]
+mod invite;
 mod link;
 #[cfg(windows)]
 mod host;
@@ -34,7 +35,8 @@ use zrzur_i18n::t;
 use crate::state::AppState;
 use crate::voice::{self, Phase};
 
-pub use view::{banner, button, stage};
+pub use invite::{card as invite_card, open as open_invite};
+pub use view::{banner, button, small_page, stage};
 
 /// The page may use this much (MB): the game 600, a video 1000; on a
 /// computer with little memory 400 and 700.
@@ -61,7 +63,8 @@ struct Session {
     failed: Option<String>,
     volume: f32,
     /// the list beside the video
-    list: bool,
+    /// said by the person; else it stands where there is room beside the video
+    list: Option<bool>,
     /// where the slider is held, until the server knows
     seeking: Option<(u64, u64)>,
     /// MB, for the log
@@ -84,7 +87,10 @@ struct Ui {
     width: f32,
     /// counts the starts: news of an earlier page is not for this one
     turn: u64,
-    link: Option<(Entity<InputState>, Subscription)>,
+    /// with the window it belongs to
+    link: Option<(Entity<InputState>, Subscription, gpui::WindowId)>,
+    /// an invite was pressed: the room to join what runs in, and when
+    invited: Option<(String, Instant)>,
     watching_call: Option<Subscription>,
 }
 
@@ -109,7 +115,9 @@ fn later(cx: &mut App, f: impl FnOnce() + 'static) {
 }
 
 #[cfg(windows)]
-pub use host::sweep_old;
+pub use host::{go_home, sweep_old};
+#[cfg(not(windows))]
+pub fn go_home() {}
 
 /// Only where the web view is (macOS and Linux later).
 pub fn supported() -> bool {
@@ -145,17 +153,26 @@ fn learn_clock(u: &mut Ui, now: u64, took: Option<u64>) {
 
 // ------------------------------------------------------------ the rooms
 
-/// A room's state: only a newer one of the same activity counts.
+/// A room's state: only a newer one of the same activity counts. A bot's
+/// comes twice: to everybody without the numbers of the people, then to those
+/// in it with them.
 fn newer(old: Option<&RoomActivity>, new: &RoomActivity) -> bool {
-    old.is_none_or(|o| o.id != new.id || new.revision > o.revision)
+    let numbers = |a: &RoomActivity| a.app.as_ref().is_some_and(|app| !app.known_as.is_empty());
+    old.is_none_or(|o| o.id != new.id || new.revision > o.revision || (new.revision == o.revision && numbers(new) && !numbers(o)))
 }
 
 fn apply(state: &Entity<AppState>, channel: &str, activity: Option<RoomActivity>, cx: &mut App) {
     let me = state.read(cx).store.me.clone().unwrap_or_default();
     let (over, mine) = ui(|u| {
         match activity {
-            Some(a) => {
+            Some(mut a) => {
                 if newer(u.rooms.get(channel), &a) {
+                    // until the numbers come: those known already
+                    if let (Some(new), Some(old)) = (&mut a.app, u.rooms.get(channel).filter(|o| o.id == a.id).and_then(|o| o.app.as_ref()))
+                        && new.known_as.is_empty()
+                    {
+                        new.known_as = old.known_as.clone();
+                    }
                     u.rooms.insert(channel.to_owned(), a);
                 }
             }
@@ -220,7 +237,7 @@ pub fn on_gateway(state: &Entity<AppState>, event: &EventV1, cx: &mut App) {
 
 /// While your call is shown (before it draws): what may run in its room is
 /// asked once; the field for links is made when it is needed.
-pub fn ensure(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
+pub fn ensure(state: &Entity<AppState>, own_window: bool, window: &mut Window, cx: &mut App) {
     if !supported() || !state.read(cx).config.as_ref().is_some_and(|c| c.feature("room_activities")) {
         return;
     }
@@ -231,7 +248,15 @@ pub fn ensure(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
         return;
     }
     fetch(state, &channel, cx);
-    if ui(|u| u.link.is_none() && u.session.as_ref().is_some_and(|s| s.kind == Kind::Watch)) {
+    if call.read(cx).phase == Phase::Connected {
+        invite::arrived(state, &channel, cx);
+    }
+    // the field belongs to the window that shows it
+    if own_window != crate::parity::popout::is_open() {
+        return;
+    }
+    let here = window.window_handle().window_id();
+    if ui(|u| u.link.as_ref().is_none_or(|l| l.2 != here) && u.session.as_ref().is_some_and(|s| s.kind == Kind::Watch)) {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("YouTube link, or a video sent in a message").into_owned()));
         let st = state.clone();
         let sub = window.subscribe(&input, cx, move |input, ev: &InputEvent, window, cx| {
@@ -239,7 +264,7 @@ pub fn ensure(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
                 add_link(&st, &input, window, cx);
             }
         });
-        ui(|u| u.link = Some((input, sub)));
+        ui(|u| u.link = Some((input, sub, here)));
     }
 }
 
@@ -292,9 +317,19 @@ pub fn join(state: &Entity<AppState>, kind: Kind, cx: &mut App) {
     refresh(cx);
     let (st, ch) = (state.clone(), channel.clone());
     cx.spawn(async move |cx| {
-        let since = Instant::now();
-        let r = crate::runtime::run(async move { api.join_room_activity(&ch, kind).await }).await;
-        let took = since.elapsed().as_millis() as u64;
+        let mut tries = 0;
+        let (r, took) = loop {
+            let since = Instant::now();
+            let (api, ch) = (api.clone(), ch.clone());
+            let r = crate::runtime::run(async move { api.join_room_activity(&ch, kind).await }).await;
+            // the server hears of a new call a moment after we do
+            let early = matches!(&r, Ok(Err(e)) if e.kind().as_deref() == Some("NotConnected"));
+            if !early || tries == 5 {
+                break (r, since.elapsed().as_millis() as u64);
+            }
+            tries += 1;
+            cx.background_executor().timer(Duration::from_millis(600)).await;
+        };
         let _ = cx.update(|cx| {
             ui(|u| u.busy = false);
             match r {
@@ -339,6 +374,18 @@ pub fn set_start_card(open: AskApp) {
     let _ = ASK_APP.set(open);
 }
 
+/// Asks the person for more: room, app, session and what is asked; the answer
+/// is all they allow now, dropped or none: no change
+type AskMore = fn(&Entity<AppState>, &str, &str, &str, Vec<String>, futures::channel::oneshot::Sender<Vec<String>>, &mut App);
+static ASK_MORE: OnceLock<AskMore> = OnceLock::new();
+
+/// The box for it belongs to `ui/room_apps` as well (it knows what the
+/// activity registered, with its reasons, and keeps the answer).
+#[allow(dead_code)] // comes with its own branch
+pub fn set_permission_box(open: AskMore) {
+    let _ = ASK_MORE.set(open);
+}
+
 /// "Join" on what runs in the room: ours at once, a bot's by its card.
 fn join_running(state: &Entity<AppState>, channel: &str, a: &RoomActivity, cx: &mut App) {
     match (&a.app, ASK_APP.get()) {
@@ -373,7 +420,11 @@ pub fn open_app(state: &Entity<AppState>, channel: &str, opened: OpenedApp, cx: 
     let Some(app) = &opened.activity.app else { return };
     let me = state.read(cx).store.me.clone().unwrap_or_default();
     let name = app.known_as.get(&me).map(|p| p.name.clone()).unwrap_or_default();
-    let seat = bridge::Seat { launch_token: opened.launch_token, allowed: opened.allowed };
+    let place = match state.read(cx).store.channels.get(channel) {
+        Some(zrzur_core::models::Channel::TextChannel { name, server, .. }) => bridge::Place { channel: channel.to_owned(), server: server.clone(), name: name.clone() },
+        _ => bridge::Place::default(),
+    };
+    let seat = bridge::Seat { launch_token: opened.launch_token, allowed: opened.allowed, place };
     let mut bridge = bridge::Bridge::new(&app.app_id, bridge::Person { id: opened.person, name }, Some(seat), zrzur_i18n::locale().code());
     bridge.set_people(known_people(&opened.activity));
     enter(channel, opened.activity.clone(), Some(bridge), cx);
@@ -397,7 +448,7 @@ fn enter(channel: &str, activity: RoomActivity, bridge: Option<bridge::Bridge>, 
         length: None,
         failed: None,
         volume: 1.,
-        list: true,
+        list: None,
         seeking: None,
         memory: 0,
     };
@@ -414,6 +465,8 @@ fn enter(channel: &str, activity: RoomActivity, bridge: Option<bridge::Bridge>, 
             let now = v.channel.clone().filter(|_| !matches!(v.phase, Phase::Idle | Phase::Disconnected));
             if ui(|u| u.session.as_ref().is_some_and(|s| now.as_deref() != Some(s.channel.as_str()))) {
                 end(None, cx);
+            } else {
+                tell_speaking(&call, cx);
             }
         });
         ui(|u| u.watching_call = Some(sub));
@@ -436,6 +489,26 @@ pub fn leave(state: &Entity<AppState>, cx: &mut App) {
         })
         .detach();
     }
+}
+
+/// A bot's page hears who speaks: the person themself if they allowed it, and
+/// others in the activity who did.
+fn tell_speaking(call: &Entity<crate::voice::VoiceState>, cx: &mut App) {
+    let v = call.read(cx);
+    let out = ui(|u| {
+        let s = u.session.as_mut().filter(|s| s.kind == Kind::App)?;
+        let bridge = s.bridge.as_mut().filter(|b| b.may("voice.read"))?;
+        let known = &u.rooms.get(&s.channel)?.app.as_ref()?.known_as;
+        let me = v.me.as_deref();
+        let now = known.iter().filter(|(id, p)| (p.voice || Some(id.as_str()) == me) && v.is_speaking(id)).map(|(_, p)| p.id.clone()).collect();
+        Some(bridge.set_speaking(now))
+    });
+    #[cfg(windows)]
+    if let Some(out) = out.filter(|o| !o.is_empty()) {
+        later(cx, move || out.iter().for_each(host::post));
+    }
+    #[cfg(not(windows))]
+    let _ = (out, cx);
 }
 
 /// It is over here; with a reason, the room says it.
@@ -546,6 +619,15 @@ fn stop(state: &Entity<AppState>, turn: u64, why: String, cx: &mut App) {
     }
 }
 
+/// Room, app and session of the bot's activity you are in
+#[cfg(windows)]
+fn running_app() -> Option<(String, String, String)> {
+    ui(|u| {
+        let s = u.session.as_ref().filter(|s| s.kind == Kind::App)?;
+        Some((s.channel.clone(), u.rooms.get(&s.channel)?.app.as_ref()?.app_id.clone(), s.id.clone()))
+    })
+}
+
 #[cfg(windows)]
 fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
     match e {
@@ -589,6 +671,36 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
                         let v = ui(|u| (u.turn == turn).then(|| Some(u.session.as_mut()?.bridge.as_mut()?.link_answer(&nonce, opened)))?);
                         if let Some(v) = v {
                             let _ = cx.update(|cx| later(cx, move || host::post(&v)));
+                        }
+                    })
+                    .detach();
+                }
+                Some(bridge::Do::Token { nonce, wait }) => {
+                    let Some(api) = state.read(cx).api.clone() else { return };
+                    let Some((room, app, session)) = running_app() else { return };
+                    cx.spawn(async move |cx| {
+                        cx.background_executor().timer(wait).await;
+                        let path = format!("/channels/{room}/room_apps/{app}/launch_token");
+                        let r = crate::runtime::run(async move { api.post::<Value>(&path, &json!({"session": session})).await }).await;
+                        let token = r.ok().and_then(Result::ok).and_then(|v| v["launch_token"].as_str().map(str::to_owned));
+                        let v = ui(|u| (u.turn == turn).then(|| u.session.as_mut()?.bridge.as_mut()?.token_answer(nonce.as_deref(), token))?);
+                        if let Some(v) = v {
+                            let _ = cx.update(|cx| later(cx, move || host::post(&v)));
+                        }
+                    })
+                    .detach();
+                }
+                Some(bridge::Do::Ask { nonce, permissions }) => {
+                    let (tell, answer) = futures::channel::oneshot::channel();
+                    // without the box nothing is allowed
+                    if let (Some(ask), Some((room, app, session))) = (ASK_MORE.get(), running_app()) {
+                        ask(state, &room, &app, &session, permissions, tell, cx);
+                    }
+                    cx.spawn(async move |cx| {
+                        let allowed = answer.await.ok();
+                        let out = ui(|u| (u.turn == turn).then(|| Some(u.session.as_mut()?.bridge.as_mut()?.ask_answer(&nonce, allowed)))?);
+                        if let Some(out) = out {
+                            let _ = cx.update(|cx| later(cx, move || out.iter().for_each(host::post)));
                         }
                     })
                     .detach();
@@ -783,6 +895,13 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
     match what {
         "join" => join(state, if rest == "draw" { Kind::Draw } else { Kind::Watch }, cx),
         "leave" => leave(state, cx),
+        "invite" => {
+            if let (Some(room), Some(main)) = (voice::current_channel(cx), crate::redraw::main_handle(cx)) {
+                let server = view::server_of(state.read(cx), &room);
+                let st = state.clone();
+                let _ = main.update(cx, |_, window, cx| open_invite(&st, server.as_deref(), &room, window, cx));
+            }
+        }
         "add" => steer(state, json!({"do": "add", "link": rest}), cx),
         "do" => match serde_json::from_str(&rest) {
             Ok(v) => steer(state, v, cx),

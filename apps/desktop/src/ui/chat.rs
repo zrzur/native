@@ -2576,7 +2576,7 @@ impl ChatView {
         // other lanes' parts of a message: bot components, a game invite,
         // the thread started here, a bot answer's header, selection
         let components = crate::ui::interactions::message_components(&self.state, m, msg_rtl, cx);
-        let invite = crate::ui::message_extras::game_invite_card(&self.state, m, p, cx);
+        let invite = crate::ui::message_extras::game_invite_card(&self.state, m, p, cx).or_else(|| crate::ui::activity::invite_card(&self.state, m, p, cx));
         let thread = crate::ui::panels::threads::thread_chip(&self.state, &channel, &m.id, cx);
         let bot_header = crate::ui::interactions::message_header(&self.state, m, server.as_deref(), cx);
         let select = crate::ui::message_extras::select_overlay(&self.state, &channel, &m.id, cx);

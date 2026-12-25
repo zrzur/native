@@ -38,10 +38,13 @@ impl Render for PopOut {
         if !in_call {
             // the call ended: the window goes with it
             OPEN.store(false, Ordering::Relaxed);
+            crate::ui::activity::go_home();
             window.remove_window();
             return div().into_any_element();
         }
         voice::mark_seen(cx);
+        crate::ui::activity::ensure(&self.state, true, window, cx);
+        crate::ui::activity::after_frame(window);
         // streamer mode: a private call's window is private
         let shows = crate::ui::stream_privacy::call(self.state.read(cx), cx);
         crate::ui::stream_privacy::begin(shows.as_slice(), window);
@@ -141,6 +144,7 @@ pub fn open(state: &Entity<AppState>, cx: &mut App) {
         });
         crate::ui::frame::on_close(window, cx, |window, cx| {
             crate::ui::screens::windows::remember("call", window, cx);
+            crate::ui::activity::go_home();
             OPEN.store(false, Ordering::Relaxed);
             cx.refresh_windows();
             true

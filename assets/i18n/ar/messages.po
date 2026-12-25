@@ -53729,3 +53729,15 @@ msgstr "النشاط هو من يطلب ذلك، وليس Zrzur."
 #: apps/desktop/src/ui/activity/view.rs
 msgid "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
 msgstr "فيديو واحد في اللحظة نفسها لكل المشاركين. يرى YouTube عنوانك على الإنترنت كما في موقعه. غير مشفّر من طرف إلى طرف."
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Sent to {0}"
+msgstr "تم الإرسال إلى {0}"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Invite to the activity"
+msgstr "الدعوة إلى النشاط"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "They get a card with the room. Only who may enter the room can join."
+msgstr "تصلهم بطاقة فيها الغرفة، ولا ينضم إلا من يحق له دخولها."

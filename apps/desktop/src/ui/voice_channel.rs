@@ -272,7 +272,7 @@ pub fn render_with(state: &Entity<AppState>, channel: &str, chat: Option<AnyElem
     if in_call {
         voice::mark_seen(cx);
         super::voice::stage::ensure(state, cx);
-        super::activity::ensure(state, window, cx);
+        super::activity::ensure(state, false, window, cx);
     }
     let fullscreen = in_call && voice::get(cx).is_some_and(|v| v.read(cx).fullscreen || v.read(cx).screen_full.is_some());
     let stage = if in_call {
