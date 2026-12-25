@@ -304,6 +304,51 @@ pub enum Tone {
     Danger,
 }
 
+// --------------------------------------------------------------- hold
+
+/// A box asked for by a page, not by the person ([`Frame::held`]): it may come
+/// up under a press or a key meant for the page. For a moment after it is
+/// first drawn, and after the window comes to the front, it takes none. Only
+/// Cancel and Escape work at once.
+#[derive(Clone, Default)]
+pub struct Hold(Rc<std::cell::Cell<Option<std::time::Instant>>>);
+
+impl Hold {
+    const LONG: std::time::Duration = std::time::Duration::from_millis(700);
+
+    /// Drawn: counts from the first time
+    fn drawn(&self, now: std::time::Instant) {
+        if self.0.get().is_none() {
+            self.0.set(Some(now));
+        }
+    }
+
+    /// The window is in front again: counts anew
+    fn again(&self, now: std::time::Instant) {
+        self.0.set(Some(now));
+    }
+
+    /// `front`: the window has the person's attention. The press that brings
+    /// it back may be told before the window is.
+    fn over(&self, now: std::time::Instant, front: bool) -> bool {
+        front && self.0.get().is_some_and(|since| now.saturating_duration_since(since) >= Self::LONG)
+    }
+
+    /// It takes a press now
+    pub fn ready(&self, window: &Window) -> bool {
+        // windows of a driven test run stay behind the others
+        let test = cfg!(debug_assertions) && std::env::var_os("ZRZUR_DEV_COMMANDS").is_some();
+        self.over(std::time::Instant::now(), test || window.is_window_active())
+    }
+}
+
+/// Lives as long as the box is drawn
+struct Held {
+    /// neither a field nor a button has the keys at first
+    focus: gpui::FocusHandle,
+    _front: gpui::Subscription,
+}
+
 // -------------------------------------------------------------- frame
 
 /// The dialog's chrome and layout. Render it from a dialog view.
@@ -327,6 +372,7 @@ pub struct Frame {
     scroll: Option<gpui::ScrollHandle>,
     /// a dialog of steps: their line stays over the scrolling body
     steps: Option<AnyElement>,
+    held: Option<Hold>,
 }
 
 impl Frame {
@@ -363,6 +409,7 @@ impl Frame {
             a11y_title: None,
             scroll: None,
             steps: None,
+            held: None,
         }
     }
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
@@ -430,6 +477,11 @@ impl Frame {
         self.error = e.map(Into::into);
         self
     }
+    /// A page asked for this box: see [`Hold`]
+    pub fn held(mut self, hold: Option<&Hold>) -> Self {
+        self.held = hold.cloned();
+        self
+    }
     /// No padding: the body lays itself out edge to edge.
     pub fn bare(mut self) -> Self {
         self.bare = true;
@@ -476,7 +528,7 @@ pub fn spinner(color: Hsla, id: impl Into<ElementId>) -> impl IntoElement {
     .into_any_element()
 }
 
-fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: bool) -> Vec<AnyElement> {
+fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: bool, held: Option<&Hold>) -> Vec<AnyElement> {
     let n = actions.len();
     actions
         .into_iter()
@@ -518,7 +570,10 @@ fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: b
                 b.opacity(0.5).cursor_default().into_any_element()
             } else {
                 let f = a.on_click.clone();
-                b.on_click(move |_, window, cx| match &f {
+                // the one that only closes works at once
+                let held = held.filter(|_| f.is_some()).cloned();
+                b.when_some(held.clone(), |b, h| b.capture_any_mouse_down(refuse(h))).on_click(move |_, window, cx| match &f {
+                    Some(_) if held.as_ref().is_some_and(|h| !h.ready(window)) => {}
                     Some(f) => f(window, cx),
                     None => window.close_dialog(cx),
                 })
@@ -528,17 +583,43 @@ fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: b
         .collect()
 }
 
+/// A press that comes too early goes nowhere
+fn refuse(hold: Hold) -> impl Fn(&gpui::MouseDownEvent, &mut Window, &mut App) + 'static {
+    move |_, window, cx| {
+        if !hold.ready(window) {
+            log::info!("a box of a page: a press came too early");
+            window.prevent_default();
+            cx.stop_propagation();
+        }
+    }
+}
+
 impl RenderOnce for Frame {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = colors(cx);
         let viewport = f32::from(window.viewport_size().height);
         let max_h = (viewport - 96.).min(self.max_height).max(160.);
+        let held = self.held.clone();
+        let quiet = held.clone().map(|hold| {
+            hold.drawn(std::time::Instant::now());
+            let own = window.use_keyed_state("dialog-held", cx, move |window, cx| {
+                let focus = cx.focus_handle();
+                window.focus(&focus, cx);
+                let _front = cx.observe_window_activation(window, move |_, window, _| {
+                    if window.is_window_active() {
+                        hold.again(std::time::Instant::now());
+                    }
+                });
+                Held { focus, _front }
+            });
+            own.read(cx).focus.clone()
+        });
         let has_title = self.title.is_some();
         let n = self.actions.len();
         // a button that closes the box takes the place of the X
         let leaves = self.actions.iter().any(|a| a.on_click.is_none());
         let cross = self.show_close && has_title && !leaves;
-        let buttons = if n > 0 { action_buttons(&p, self.actions, self.tone, self.disabled) } else { vec![] };
+        let buttons = if n > 0 { action_buttons(&p, self.actions, self.tone, self.disabled, held.as_ref()) } else { vec![] };
         let (end_buttons, bottom_buttons) =
             if n == 0 { (None, None) } else if self.actions_at_end { (Some(buttons), None) } else { (None, Some(buttons)) };
         // the head of every box: a large title and at most a line under it
@@ -589,6 +670,24 @@ impl RenderOnce for Frame {
             // (lane infra) a dialog to screen readers, named by its title
             .role(gpui::Role::Dialog)
             .when_some(self.a11y_title.clone(), |d, l| d.aria_label(l))
+            .when_some(quiet.zip(held.clone()), |d, (f, h)| {
+                let (keys, enter, own) = (h.clone(), h, f.clone());
+                d.track_focus(&f)
+                    .capture_key_down(move |e: &gpui::KeyDownEvent, window, cx| {
+                        if e.keystroke.key != "escape" && !keys.ready(window) {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        }
+                    })
+                    // Enter would answer the box, though nothing in it was chosen yet
+                    .on_action(move |_: &gpui_component::dialog::Confirm, window, cx| {
+                        if own.is_focused(window) || !enter.ready(window) {
+                            cx.stop_propagation();
+                        } else {
+                            cx.propagate();
+                        }
+                    })
+            })
             .relative()
             .w_full()
             .max_h(px(max_h))
@@ -643,6 +742,7 @@ impl RenderOnce for Frame {
                     .flex_shrink(1.)
                     .min_h_0()
                     .overflow_y_scroll()
+                    .when_some(held, |d, h| d.capture_any_mouse_down(refuse(h)))
                     .when_some(body_scroll, |d, h| d.track_scroll(&h))
                     .text_size(px(15.))
                     .line_height(px(24.))
@@ -842,6 +942,22 @@ pub fn select_field(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_box_of_a_page_takes_no_early_press() {
+        use std::time::{Duration, Instant};
+        let (hold, start) = (Hold::default(), Instant::now());
+        let at = |ms| start + Duration::from_millis(ms);
+        assert!(!hold.over(at(5000), true), "not drawn yet");
+        hold.drawn(start);
+        hold.drawn(at(600));
+        assert!(!hold.over(at(699), true));
+        assert!(hold.over(at(700), true), "later frames do not start it anew");
+        assert!(!hold.over(at(5000), false), "the press that brings the window back");
+        hold.again(at(6000));
+        assert!(!hold.over(at(6699), true));
+        assert!(hold.over(at(6700), true));
+    }
 
     /// A step's content and what is around it are never taller than the card.
     #[test]

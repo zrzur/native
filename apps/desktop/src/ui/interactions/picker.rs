@@ -913,7 +913,11 @@ fn command_text(name: String, line: Option<String>) -> gpui::Div {
         .flex_1()
         .min_w_0()
         .text_color(z::fg_primary())
-        .child(div().font_weight(FontWeight::BOLD).text_size(px(14.)).child(format!("\u{2068}{name}\u{2069}")))
+        .child(div().font_weight(FontWeight::BOLD).text_size(px(14.)).child(match name.chars().find(|c| c.is_alphabetic()) {
+            // the slash stands before an Arabic name, not after it
+            Some('\u{590}'..='\u{8FF}') => format!("\u{200F}{name}\u{200F}"),
+            _ => format!("\u{2068}{name}\u{2069}"),
+        }))
         .children(line.filter(|l| !l.is_empty()).map(|l| {
             panels::start_text(div()).text_size(px(13.)).text_color(z::fg_muted()).truncate().child(l)
         }))

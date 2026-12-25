@@ -8,8 +8,9 @@ use gpui_component::v_flex;
 use zrzur_core::room_app::{DataStartRoomApp, RoomAppCard, RoomAppPermission, RoomAppPlatform, RoomAppStarted};
 use zrzur_i18n::t;
 
-use super::{call, cover, link, made_by, permission_name, rules, test_mark};
+use super::{call_or, cover, link, made_by, permission_name, rules, test_mark};
 use crate::state::AppState;
+use crate::ui::activity::joined;
 use crate::ui::colors;
 use crate::ui::dir_text::{name_one, has_rtl, says, says_line};
 use crate::ui::kit::hrow;
@@ -64,7 +65,8 @@ pub(super) fn play<V: 'static>(
 ) {
     let (st, room2, app2, join) = (state.clone(), room.to_owned(), app.clone(), data.join.clone());
     let (room, id) = (room.to_owned(), app.app_id.clone());
-    call(
+    let (state2, room3) = (state.clone(), room.clone());
+    call_or(
         state,
         window,
         cx,
@@ -82,6 +84,12 @@ pub(super) fn play<V: 'static>(
                 cx.defer_in(window, move |_, window, cx| open_card(&st, &room2, *app, None, &allowed, join, window, cx));
             }
             Err((e, _)) => failed(v, e, cx),
+        },
+        // closed before the answer: nobody stays in without a page
+        move |r, cx| {
+            if matches!(r, RoomAppStarted::Opened(_)) && joined::here(&state2, cx).is_none_or(|h| h.room != room3) && let Some(api) = state2.read(cx).api.clone() {
+                cx.spawn(async move |_| drop(crate::runtime::run(async move { api.leave_room_activity(&room3).await }).await)).detach();
+            }
         },
     );
 }

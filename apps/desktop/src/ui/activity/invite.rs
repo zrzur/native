@@ -2,15 +2,18 @@
 //! room's link (so it is encrypted where the chat is, and a plain link in an
 //! older app), drawn here as a card. The card knows nothing by itself: who
 //! may see the room, call and join is asked of the server when it is
-//! pressed.
+//! pressed. What it is for is joined only if just that runs there; the
+//! message's word is never shown as if it ran.
 
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div, px};
+use gpui::{AnyElement, App, AppContext as _, Entity, IntoElement, ParentElement as _, SharedString, Styled as _, Window, div, px};
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
-use zrzur_core::room_activity::RoomActivityKind as Kind;
+use zrzur_core::room_activity::{RoomActivity, RoomActivityKind as Kind};
 use zrzur_i18n::t;
 
 use super::{join_running, supported, ui};
@@ -20,8 +23,85 @@ use crate::ui::dir_text::{auto_one, says_line};
 use crate::ui::frame::tok;
 use crate::ui::kit::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::kit::hrow;
+use crate::ui::modals::frame::{self, Action, Frame};
 use crate::ui::modals::message::open_send_text;
 use crate::ui::own_links::{self, OwnLink};
+
+/// A press on "Join" of a card: what it was for
+#[derive(Debug, Clone, PartialEq)]
+pub struct Invited {
+    room: String,
+    kind: Kind,
+    app: Option<String>,
+    since: Instant,
+}
+
+/// What runs in a room, as far as it was heard
+type Running = Option<(Kind, Option<String>)>;
+
+#[derive(Default)]
+struct Heard {
+    rooms: HashMap<String, Running>,
+    /// asked for by a card since the connection stands
+    asked: HashSet<String>,
+}
+
+thread_local! {
+    static HEARD: RefCell<Heard> = RefCell::default();
+}
+
+fn which(a: &RoomActivity) -> (Kind, Option<String>) {
+    (a.kind, a.app.as_ref().filter(|_| a.kind == Kind::App).map(|x| x.app_id.clone()))
+}
+
+/// The server said what runs in a room.
+pub(super) fn heard(room: &str, now: Option<&RoomActivity>) {
+    if let Some(app) = now.and_then(|a| a.app.as_ref()) {
+        crate::ui::room_apps::face::learn(app);
+    }
+    HEARD.with(|h| h.borrow_mut().rooms.insert(room.to_owned(), now.map(which)));
+}
+
+/// A new connection (maybe another account)
+pub(super) fn forget() {
+    HEARD.with(|h| *h.borrow_mut() = Heard::default());
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum State {
+    /// not told yet
+    Unknown,
+    /// what the invite is for
+    Runs,
+    Other,
+    Nothing,
+}
+
+fn compare(kind: Kind, app: Option<&str>, now: Option<&Running>) -> State {
+    match now {
+        None => State::Unknown,
+        Some(None) => State::Nothing,
+        Some(Some((k, a))) if *k == kind && (kind != Kind::App || (app.is_some() && a.as_deref() == app)) => State::Runs,
+        Some(Some(_)) => State::Other,
+    }
+}
+
+/// Asked once for a card that nobody told anything
+fn ask(state: &Entity<AppState>, room: &str, cx: &App) {
+    let Some(api) = state.read(cx).api.clone() else { return };
+    if !HEARD.with(|h| h.borrow_mut().asked.insert(room.to_owned())) {
+        return;
+    }
+    let room = room.to_owned();
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        let of = room.clone();
+        if let Ok(Ok(info)) = crate::runtime::run(async move { api.room_activity(&of).await }).await {
+            heard(&room, info.activity.as_ref());
+            let _ = cx.update(|cx| cx.refresh_windows());
+        }
+    })
+    .detach();
+}
 
 /// A press on "Join" counts this long: the call has to come first
 const WAIT: Duration = Duration::from_secs(30);
@@ -51,6 +131,10 @@ fn read(content: &str) -> Option<(String, Kind, Option<String>)> {
         Some(_) => return None,
         None => (url.query()?.strip_prefix("activity=")?, None),
     };
+    // whose activity it is must be said
+    if kind == "app" && app.is_none() {
+        return None;
+    }
     let kind = match kind {
         "watch" => Kind::Watch,
         "draw" => Kind::Draw,
@@ -63,12 +147,12 @@ fn read(content: &str) -> Option<(String, Kind, Option<String>)> {
     }
 }
 
-/// Choose who gets it.
-pub fn open(state: &Entity<AppState>, server: Option<&str>, room: &str, window: &mut Window, cx: &mut App) {
+/// Choose who gets it. `page`: a page asked for this box.
+pub fn open(state: &Entity<AppState>, server: Option<&str>, room: &str, page: Option<super::Reply<()>>, window: &mut Window, cx: &mut App) {
     let (Some(server), Some((kind, app))) = (server, ui(|u| u.rooms.get(room).map(|a| (a.kind, a.app.as_ref().map(|x| x.app_id.clone()))))) else { return };
     let text = link(&crate::ui::modals::app_origin(), server, room, kind, app.as_deref().filter(|_| kind == Kind::App));
     let line = t("They get a card with the room. Only who may enter the room can join.").into_owned();
-    open_send_text(window, cx, state, t("Invite to the activity").into_owned(), line, text);
+    open_send_text(window, cx, state, t("Invite to the activity").into_owned(), line, text, page);
 }
 
 /// Under a message that is such a link and names a room this person sees.
@@ -80,11 +164,18 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
         Some(sv) => format!("{name} · {}", sv.name),
         None => name.clone(),
     };
-    // a link without the bot: what runs there now
-    let app = app.or_else(|| ui(|u| u.rooms.get(&room)?.app.as_ref().map(|a| a.app_id.clone()))).filter(|_| kind == Kind::App);
-    let (what, picture) = app
-        .and_then(|a| crate::ui::room_apps::face::of(state, &room, &a, p, cx))
-        .unwrap_or_else(|| (super::view::name(kind), super::view::sign(kind, 24., p.fg_primary)));
+    let now = HEARD.with(|h| compare(kind, app.as_deref(), h.borrow().rooms.get(&room)));
+    if now == State::Unknown {
+        ask(state, &room, cx);
+    }
+    // its name and picture stand there once it is known how it is
+    let (what, picture) = match (now, &app) {
+        (State::Unknown, _) => (super::view::name(Kind::App), super::view::sign(Kind::App, 24., p.fg_primary)),
+        (_, Some(a)) => crate::ui::room_apps::face::of(state, &room, a, p, cx).unwrap_or_else(|| (super::view::name(kind), super::view::sign(kind, 24., p.fg_primary))),
+        _ => (super::view::name(kind), super::view::sign(kind, 24., p.fg_primary)),
+    };
+    let line = |text: String| div().text_size(px(13.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(text));
+    let calling = crate::voice::current_channel(cx).as_deref() == Some(room.as_str());
     let here = ui(|u| u.session.as_ref().is_some_and(|x| x.channel == room));
     let (st, server, to) = (state.clone(), server.clone(), room.clone());
     Some(
@@ -104,7 +195,13 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
                     .flex_1()
                     .min_w_0()
                     .child(div().truncate().text_size(px(15.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(p.fg_primary).child(says_line(what)))
-                    .child(div().truncate().text_size(px(13.)).text_color(p.fg_secondary).child(auto_one(&place))),
+                    .child(div().truncate().text_size(px(13.)).text_color(p.fg_secondary).child(auto_one(&place)))
+                    .children(match now {
+                        State::Other => Some(line(t("Something else is open there").into_owned())),
+                        State::Nothing => Some(line(t("Not open now").into_owned())),
+                        _ => None,
+                    })
+                    .when(supported() && !here && !calling, |d| d.child(line(t("Joining puts you in the call").into_owned()))),
             )
             .when(supported() && !here, |d| {
                 d.child(
@@ -112,7 +209,7 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
                         .label(t("Join").into_owned())
                         .variant(ButtonVariant::Filled)
                         .size(ButtonSize::Sm)
-                        .on_click(move |_, _, cx| go(&st, &server, &to, cx)),
+                        .on_click(move |_, _, cx| go(&st, &server, &to, (kind, app.clone()), cx)),
                 )
             })
             .into_any_element(),
@@ -120,9 +217,10 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
 }
 
 /// To the room, into its call, and into what runs there.
-fn go(state: &Entity<AppState>, server: &str, room: &str, cx: &mut App) {
+fn go(state: &Entity<AppState>, server: &str, room: &str, what: (Kind, Option<String>), cx: &mut App) {
     ui(|u| {
-        u.invited = Some((room.to_owned(), Instant::now()));
+        u.invited = Some(Invited { room: room.to_owned(), kind: what.0, app: what.1, since: Instant::now() });
+        u.told = None;
         // what runs may have changed since it was last asked
         u.fetched = None;
     });
@@ -135,20 +233,81 @@ fn go(state: &Entity<AppState>, server: &str, room: &str, cx: &mut App) {
 
 /// The call in `room` stands: join what the invite was for, if it still runs.
 pub(super) fn arrived(state: &Entity<AppState>, room: &str, cx: &mut App) {
-    let running = ui(|u| {
-        let (to, since) = u.invited.as_ref()?;
-        if to != room || since.elapsed() > WAIT {
+    let arrived = ui(|u| {
+        let i = u.invited.as_ref()?;
+        if i.room != room || i.since.elapsed() > WAIT {
             u.invited = None;
             return None;
         }
-        // not told yet what runs here
-        let a = u.rooms.get(room)?.clone();
-        u.invited = None;
-        u.session.is_none().then_some(a)
+        // not told yet what runs here now
+        if u.told.as_deref() != Some(room) {
+            return None;
+        }
+        let i = u.invited.take()?;
+        let a = u.rooms.get(room).cloned();
+        u.session.is_none().then(|| (compare(i.kind, i.app.as_deref(), Some(&a.as_ref().map(which))), a))
     });
-    let Some(a) = running else { return };
+    let Some((now, a)) = arrived else { return };
     let (st, room) = (state.clone(), room.to_owned());
-    cx.defer(move |cx| join_running(&st, &room, &a, cx));
+    cx.defer(move |cx| {
+        let why = match (now, a) {
+            (State::Runs, Some(a)) => return join_running(&st, &room, &a, cx),
+            (State::Other, _) => t("Another activity is open in your room."),
+            _ => t("This activity is not open any more."),
+        };
+        crate::ui::kit::snackbar::notify(why.into_owned(), cx);
+    });
+}
+
+/// Before the first connection to a video site: what it is and who sees the
+/// address. The same words stand in the box "Activities".
+pub(super) fn watch_note(state: &Entity<AppState>, room: &str, cx: &mut App) {
+    let (state, room) = (state.clone(), room.to_owned());
+    // the banner's own press still holds the window
+    cx.defer(move |cx| {
+        let Some(at) = crate::parity::popout::window_of_call(cx) else { return };
+        let _ = at.update(cx, |_, window, cx| open_watch_note(state, room, window, cx));
+    });
+}
+
+fn open_watch_note(state: Entity<AppState>, room: String, window: &mut Window, cx: &mut App) {
+    let view = cx.new(|_| WatchNote { state, room });
+    frame::open(window, cx, frame::CARD, false, view.clone());
+    crate::ui::modals::dev_view(cx, &view, |this, cmd, _, window, cx| {
+        if cmd == "join" {
+            this.join(window, cx)
+        }
+    });
+}
+
+struct WatchNote {
+    state: Entity<AppState>,
+    room: String,
+}
+
+impl WatchNote {
+    fn join(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) {
+        frame::close(window, cx);
+        // hung up, or in another room meanwhile
+        if crate::voice::current_channel(cx).as_deref() == Some(self.room.as_str()) {
+            let st = self.state.clone();
+            cx.defer(move |cx| super::join(&st, Kind::Watch, cx));
+        }
+    }
+}
+
+impl gpui::Render for WatchNote {
+    fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let me = cx.weak_entity();
+        Frame::new("activity-watch-note")
+            .title(super::view::name(Kind::Watch))
+            .description(crate::ui::room_apps::link::watch_line())
+            .actions_at_end()
+            .action(Action::cancel())
+            .action(Action::new(t("Join").into_owned()).on_click(move |window, cx| {
+                let _ = me.update(cx, |this, cx| this.join(window, cx));
+            }))
+    }
 }
 
 #[cfg(test)]
@@ -161,12 +320,12 @@ mod tests {
         let l = link("https://zrzur.com/", s, r, Kind::Draw, None);
         assert_eq!(l, format!("https://zrzur.com/server/{s}/channel/{r}?activity=draw"));
         assert_eq!(read(&l), Some((r.to_owned(), Kind::Draw, None)));
-        // a bot's activity says which bot, and an older link without it stays good
+        // a bot's activity says which bot; without it the link is only a link
         let bot = "01MAN9992AZB5XM6R5S9NTBYEW";
         let b = link("https://zrzur.com", s, r, Kind::App, Some(bot));
         assert_eq!(b, format!("https://zrzur.com/server/{s}/channel/{r}?activity=app&app={bot}"));
         assert_eq!(read(&b), Some((r.to_owned(), Kind::App, Some(bot.to_owned()))));
-        assert_eq!(read(&link("https://zrzur.com", s, r, Kind::App, None)), Some((r.to_owned(), Kind::App, None)));
+        assert_eq!(read(&link("https://zrzur.com", s, r, Kind::App, None)), None);
         for no in [
             format!("look {l}"),
             l.replace("=draw", "=nothing"),
@@ -180,5 +339,20 @@ mod tests {
         ] {
             assert_eq!(read(&no), None, "{no}");
         }
+    }
+
+    /// Joined is only what the invite was for.
+    #[test]
+    fn an_invite_leads_to_nothing_else() {
+        let run = |k, a: Option<&str>| Some((k, a.map(str::to_owned)));
+        assert_eq!(compare(Kind::App, Some("B"), Some(&run(Kind::App, Some("B")))), State::Runs);
+        assert_eq!(compare(Kind::Watch, None, Some(&run(Kind::Watch, None))), State::Runs);
+        for now in [run(Kind::App, Some("C")), run(Kind::App, None), run(Kind::Watch, None), run(Kind::Draw, None)] {
+            assert_eq!(compare(Kind::App, Some("B"), Some(&now)), State::Other, "{now:?}");
+        }
+        assert_eq!(compare(Kind::App, None, Some(&run(Kind::App, None))), State::Other, "no bot named: nothing to join");
+        assert_eq!(compare(Kind::Draw, None, Some(&run(Kind::Watch, None))), State::Other);
+        assert_eq!(compare(Kind::Draw, None, Some(&None)), State::Nothing);
+        assert_eq!(compare(Kind::Draw, None, None), State::Unknown, "not told is not the same as not there");
     }
 }

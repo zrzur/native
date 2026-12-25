@@ -52377,3 +52377,19 @@ msgstr "Invitar a la actividad"
 #: apps/desktop/src/ui/activity/invite.rs
 msgid "They get a card with the room. Only who may enter the room can join."
 msgstr "Reciben una tarjeta con la sala. Solo puede unirse quien puede entrar en ella."
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Joining puts you in the call"
+msgstr "Al unirte entras en la llamada"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Not open now"
+msgstr "No está abierta ahora"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Something else is open there"
+msgstr "Allí hay otra cosa abierta"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "This activity is not open any more."
+msgstr "Esta actividad ya no está abierta."

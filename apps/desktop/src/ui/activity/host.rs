@@ -27,7 +27,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus, SetFocus};
 use windows::Win32::UI::Shell::SHCreateMemStream;
-use windows::Win32::UI::WindowsAndMessaging::{HWND_TOP, IsChild, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos};
+use windows::Win32::UI::WindowsAndMessaging::{HWND_TOP, IsChild, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, GetForegroundWindow, GetWindowRect, SetWindowPos};
 use windows_core::{BOOL, HSTRING, Interface as _, PWSTR};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows as _, WebViewExtWindows as _, dpi};
 
@@ -161,6 +161,10 @@ struct Live {
     rect: (i32, i32, i32, i32),
     region: Vec<((i32, i32, i32, i32), i32)>,
     over: u8,
+    /// the page has the keys, as the engine says
+    focused: bool,
+    /// lists and hints of the page stay in its place
+    _lists: super::lists::Watch,
 }
 
 thread_local! {
@@ -381,6 +385,26 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
             })),
             &mut token,
         )?;
+        // a driven test run plays nothing aloud, videos too
+        #[cfg(debug_assertions)]
+        if crate::voice::test_start() {
+            core.cast::<ICoreWebView2_8>()?.SetIsMuted(true)?;
+        }
+        let control = view.controller();
+        control.add_GotFocus(
+            &FocusChangedEventHandler::create(Box::new(|_, _| {
+                note_focus(true);
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        control.add_LostFocus(
+            &FocusChangedEventHandler::create(Box::new(|_, _| {
+                note_focus(false);
+                Ok(())
+            })),
+            &mut token,
+        )?;
         let t = tell.clone();
         core.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(move |_, _| {
@@ -451,10 +475,80 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
     let mut procs = HashMap::new();
     hold(&mut procs, pid);
     view.load_url(&first).context("page")?;
-    let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], over: 0 };
+    let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], over: 0, focused: false, _lists: super::lists::Watch::new(pid) };
     LIVE.with(|l| *l.borrow_mut() = Some(live));
     tidy.0 = None;
     Ok(())
+}
+
+thread_local! {
+    /// said while the page is made or moved, when it cannot be written down
+    static FOCUS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+fn note_focus(on: bool) {
+    FOCUS.set(Some(on));
+    LIVE.with(|l| {
+        if let Ok(mut l) = l.try_borrow_mut()
+            && let Some(l) = l.as_mut()
+        {
+            l.focused = on;
+            FOCUS.set(None);
+        }
+    });
+}
+
+/// How the page stands before the person
+#[derive(Clone, Copy, Debug)]
+struct Look {
+    loaded: bool,
+    shown: bool,
+    /// drawn small, only to look at
+    still: bool,
+    /// its window is the one in front
+    front: bool,
+    /// and the keys go to the page
+    focused: bool,
+}
+
+/// A box of the app may come up for the page only while the person is in it.
+fn allows(l: Look) -> bool {
+    l.loaded && l.shown && !l.still && l.front && l.focused
+}
+
+fn look() -> Option<Look> {
+    LIVE.with(|l| {
+        let mut l = l.try_borrow_mut().ok()?;
+        let l = l.as_mut()?;
+        if let Some(on) = FOCUS.take() {
+            l.focused = on;
+        }
+        let front = unsafe { GetForegroundWindow() }.0 as isize == l.parent;
+        Some(Look { loaded: l.loaded, shown: l.shown, still: l.still, front, focused: l.focused })
+    })
+}
+
+/// Decided from the window and the engine, never by what the page says.
+pub fn may_ask() -> bool {
+    #[allow(unused_mut)]
+    let Some(mut l) = look() else { return false };
+    #[cfg(debug_assertions)]
+    if let Some(on) = dev::FRONT.get() {
+        (l.front, l.focused) = (on, on);
+    }
+    allows(l)
+}
+
+/// Where the page is on the screen, while it may be used
+pub(super) fn place_on_screen() -> Option<(i32, i32, i32, i32)> {
+    LIVE.with(|l| {
+        let l = l.try_borrow().ok()?;
+        let l = l.as_ref().filter(|l| l.shown && !l.still)?;
+        let (x0, y0, x1, y1) = l.region.first()?.0;
+        let mut r = windows::Win32::Foundation::RECT::default();
+        unsafe { GetWindowRect(l.view.hwnd(), &mut r) }.ok()?;
+        Some((r.left + x0, r.top + y0, r.left + x1, r.top + y1))
+    })
 }
 
 pub fn loaded() {
@@ -581,6 +675,7 @@ fn place(window: &mut Window, _: &mut gpui::App) {
                 l.shown = false;
                 l.rect = (0, 0, 1, 0);
                 let _ = l.view.set_visible(false);
+                l._lists.hide();
                 focus_back(l.parent);
             }
             return;
@@ -755,6 +850,24 @@ pub fn close(wait: bool) {
 pub mod dev {
     use super::*;
 
+    thread_local! {
+        pub static FRONT: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// `on`, `off`: said to be so; nothing: the page gets the keys and what
+    /// the app sees goes to the log
+    pub fn front(what: &str) {
+        FRONT.set(match what {
+            "on" => Some(true),
+            "off" => Some(false),
+            _ => None,
+        });
+        if what.is_empty() {
+            LIVE.with(|l| l.borrow().as_ref().map(|l| l.view.focus()));
+        }
+        log::info!("activity front: {:?} {:?}", look(), place_on_screen());
+    }
+
     pub fn run(js: &str) {
         LIVE.with(|l| {
             if let Some(l) = l.borrow().as_ref() {
@@ -795,6 +908,21 @@ pub mod dev {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_box_only_for_a_page_the_person_is_in() {
+        let all = Look { loaded: true, shown: true, still: false, front: true, focused: true };
+        assert!(allows(all));
+        for no in [
+            Look { loaded: false, ..all },
+            Look { shown: false, ..all },
+            Look { still: true, ..all },
+            Look { front: false, ..all },
+            Look { focused: false, ..all },
+        ] {
+            assert!(!allows(no), "{no:?}");
+        }
+    }
 
     #[test]
     fn hosts() {

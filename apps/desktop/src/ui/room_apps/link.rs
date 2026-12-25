@@ -45,6 +45,11 @@ pub struct Own {
     pub line: String,
 }
 
+/// What "Watch together" is, and who sees the person's address
+pub fn watch_line() -> String {
+    t("One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted.").into_owned()
+}
+
 /// Our own that this room offers
 pub fn own_activities(room: &str) -> Vec<Own> {
     #[cfg(debug_assertions)]
@@ -56,7 +61,7 @@ pub fn own_activities(room: &str) -> Vec<Own> {
             Kind::Watch => (
                 "play",
                 t("Watch together"),
-                t("One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."),
+                watch_line().into(),
             ),
             Kind::Draw => ("paint-brush", t("Draw and guess"), t("One draws, the others guess, each in their own language.")),
             Kind::App => return None,

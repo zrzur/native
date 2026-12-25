@@ -3,15 +3,15 @@
 //! ever done by such a link (no invite, sign-in, gift or bot), saved sites
 //! count for nothing, and our own sites are not opened at all.
 
-use futures::channel::oneshot;
 use gpui::{App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px};
 use gpui_component::v_flex;
 use url::{Host, Url};
 use zrzur_i18n::t;
 
 use zrzur_logic::common::link_safety as safety;
+use super::Reply;
 use crate::state::AppState;
-use crate::ui::modals::frame::{self, Action, ActionVariant, Frame, Size};
+use crate::ui::modals::frame::{self, Action, ActionVariant, Frame, Hold, Size};
 use crate::ui::{chat::tokens, frame::tok};
 
 /// What the box may show, or nothing. `ours`: the addresses this app uses.
@@ -28,25 +28,26 @@ fn allowed(url: &str, ours: &[String]) -> Option<Url> {
     (!own).then_some(url)
 }
 
-/// Asks the person; true once they pressed "Continue".
-pub fn ask(state: &Entity<AppState>, url: &str, cx: &mut App) -> impl Future<Output = bool> + use<> {
-    let (tell, answer) = oneshot::channel();
+/// Asks the person; yes once they pressed "Continue".
+pub fn ask(state: &Entity<AppState>, url: &str, mut reply: Reply<()>, cx: &mut App) {
     let config = state.read(cx).config.clone();
     let mut ours = vec![crate::ui::modals::app_origin()];
     ours.extend(config.as_ref().and_then(|c| c.files_url()).map(|u| u.to_string()));
     if let (Some(url), Some(main)) = (allowed(url, &ours), crate::parity::popout::window_of_call(cx)) {
         // closed in any other way: the view goes, and `tell` with it
         let _ = main.update(cx, |_, window, cx| {
-            let view = cx.new(|_| Ask { url, tell: Some(tell) });
+            reply.shown();
+            let view = cx.new(|cx| Ask { url, reply, hold: Hold::default(), _over: super::close_when_over(window, cx) });
             frame::open(window, cx, Size::Md, false, view);
         });
     }
-    async move { answer.await.unwrap_or(false) }
 }
 
 struct Ask {
     url: Url,
-    tell: Option<oneshot::Sender<bool>>,
+    reply: Reply<()>,
+    hold: Hold,
+    _over: Option<gpui::Subscription>,
 }
 
 impl Render for Ask {
@@ -63,14 +64,13 @@ impl Render for Ask {
             .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(self.url.host_str().unwrap_or_default().to_owned()))
             .child(div().text_size(px(13.)).text_color(tok::fg_muted()).child(self.url.to_string()));
         Frame::new("activity-link")
+            .held(Some(&self.hold))
             .title(t("Open this address in your browser?").into_owned())
             .action(Action::cancel())
             .action(Action::new(t("Continue").into_owned()).variant(ActionVariant::Primary).on_click(move |window, cx| {
                 let _ = me.update(cx, |this, cx| {
-                    if let Some(tell) = this.tell.take() {
-                        cx.open_url(this.url.as_str());
-                        let _ = tell.send(true);
-                    }
+                    cx.open_url(this.url.as_str());
+                    this.reply.yes(());
                 });
                 frame::close(window, cx);
             }))

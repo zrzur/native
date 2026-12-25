@@ -33,11 +33,23 @@ pub enum Do {
     Token { nonce: Option<String>, wait: Duration },
     /// the person decides, in the app's own box ([`Bridge::ask_answer`])
     Ask { nonce: String, permissions: Vec<String> },
-    /// the app opens its own invite box; `answer` goes back at once
+    /// the app opens its own invite box; `answer` goes back at once, and
+    /// [`Bridge::closed`] is told how it ended
     Invite { answer: Value },
     /// the page wants to end
     Close,
 }
+
+/// A box of the app that a page may ask for
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Box_ {
+    Link,
+    Permissions,
+    Invite,
+}
+
+/// So many times "no" to one kind of box, and it does not come again
+const REFUSALS: u8 = 2;
 
 /// Counts messages: so many at once, so many a second.
 struct Pace {
@@ -156,6 +168,11 @@ pub struct Bridge {
     /// starts again does not reset it
     asking: bool,
     asked: Option<Instant>,
+    /// the page is shown large and the person is in it; the app looks before
+    /// each message ([`super::host::may_ask`]), the page has no say in it
+    pub front: bool,
+    /// how often each kind of box was refused in this session
+    pub refused: [u8; 3],
     token: Token,
     /// numbers of those who speak now and may be told
     speaking: BTreeSet<String>,
@@ -184,7 +201,7 @@ fn frame(cmd: &str, evt: Value, data: Value, nonce: Value) -> Value {
 
 impl Bridge {
     pub fn new(app: &str, me: Person, seat: Option<Seat>, language: &str) -> Self {
-        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, token: Token::default(), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new() }
+        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, front: false, refused: [0; 3], token: Token::default(), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new() }
     }
 
     fn participants(&self) -> Value {
@@ -201,10 +218,30 @@ impl Bridge {
         (self.hello && self.events.contains(EVENT)).then(|| frame("DISPATCH", EVENT.into(), json!({"participants": self.participants()}), Value::Null))
     }
 
-    /// The person opened the link, or not
-    pub fn link_answer(&mut self, nonce: &str, opened: bool) -> Value {
+    /// May this box come up now? From here on it counts as open.
+    fn ask(&mut self, what: Box_) -> Result<(), &'static str> {
+        if self.asking || self.asked.is_some_and(|a| a.elapsed() < ASK_AGAIN) {
+            return Err("Another question is open");
+        }
+        if self.refused[what as usize] >= REFUSALS {
+            return Err("The person said no");
+        }
+        if !self.front {
+            return Err("The activity is not in front");
+        }
+        self.asking = true;
+        Ok(())
+    }
+
+    /// The box is gone. `refused`: the person saw it and said no.
+    pub fn closed(&mut self, what: Box_, refused: bool) {
         self.asking = false;
         self.asked = Some(Instant::now());
+        self.refused[what as usize] += u8::from(refused);
+    }
+
+    /// The person opened the link, or not
+    pub fn link_answer(&mut self, nonce: &str, opened: bool) -> Value {
         frame("OPEN_EXTERNAL_LINK", Value::Null, json!({"opened": opened}), nonce.into())
     }
 
@@ -275,8 +312,6 @@ impl Bridge {
 
     /// The person answered: `allowed` is all they allow now, none: no change
     pub fn ask_answer(&mut self, nonce: &str, allowed: Option<Vec<String>>) -> Vec<Value> {
-        self.asking = false;
-        self.asked = Some(Instant::now());
         let Some(seat) = &mut self.seat else { return vec![] };
         let new = allowed.filter(|a| *a != seat.allowed);
         let changed = new.is_some();
@@ -359,20 +394,16 @@ impl Bridge {
             ("SET_CONFIG", _) => ok(json!({"use_interactive_pip": false})),
             ("OPEN_EXTERNAL_LINK", _) if self.seat.is_some() => match d.get("args").and_then(|a| a["url"].as_str()).and_then(link) {
                 None => error(4000, "Invalid address"),
-                Some(_) if self.asking || self.asked.is_some_and(|a| a.elapsed() < ASK_AGAIN) => error(4000, "Another question is open"),
-                Some(url) => {
-                    self.asking = true;
-                    Some(Do::Link { nonce: nonce.into(), url })
-                }
+                Some(url) => match self.ask(Box_::Link) {
+                    Err(why) => error(4000, why),
+                    Ok(()) => Some(Do::Link { nonce: nonce.into(), url }),
+                },
             },
             // who gets it is the person's choice and never told
-            ("OPEN_INVITE_DIALOG", _) if self.seat.is_some() => {
-                if self.asking || self.asked.is_some_and(|a| a.elapsed() < ASK_AGAIN) {
-                    return error(4000, "Another question is open");
-                }
-                self.asked = Some(Instant::now());
-                Some(Do::Invite { answer: frame(cmd, Value::Null, Value::Null, nonce.into()) })
-            }
+            ("OPEN_INVITE_DIALOG", _) if self.seat.is_some() => match self.ask(Box_::Invite) {
+                Err(why) => error(4000, why),
+                Ok(()) => Some(Do::Invite { answer: frame(cmd, Value::Null, Value::Null, nonce.into()) }),
+            },
             ("ZRZUR_LAUNCH_TOKEN", _) if self.seat.is_some() => {
                 if self.token.fetching || self.token.last.is_some_and(|l| l.elapsed() < TOKEN_AGAIN) {
                     return error(4000, "Too soon");
@@ -388,11 +419,10 @@ impl Bridge {
                 if new.is_empty() {
                     return ok(json!({"permissions": self.seat.as_ref().map(|s| &s.allowed)}));
                 }
-                if self.asking || self.asked.is_some_and(|a| a.elapsed() < ASK_AGAIN) {
-                    return error(4000, "Another question is open");
+                match self.ask(Box_::Permissions) {
+                    Err(why) => error(4000, why),
+                    Ok(()) => Some(Do::Ask { nonce: nonce.into(), permissions: new }),
                 }
-                self.asking = true;
-                Some(Do::Ask { nonce: nonce.into(), permissions: new })
             }
             ("GET_CHANNEL", _) if self.seat.is_some() => {
                 let place = self.seat.as_ref().map(|s| &s.place).filter(|_| self.may("place.read"));
@@ -441,6 +471,7 @@ mod tests {
     fn a_page_of_a_bot() {
         let seat = Seat { launch_token: "T".into(), allowed: vec!["voice.read".into()], ..Default::default() };
         let mut b = Bridge::new("draw", lina(), Some(seat), "ar");
+        b.front = true;
         assert_eq!(b.set_people(vec![lina()]), None);
         let Some(Do::Send(v)) = b.hear(HELLO) else { panic!() };
         assert_eq!((&v[1]["data"]["zrzur"]["launch_token"], &v[1]["data"]["zrzur"]["permissions"][0]), (&json!("T"), &json!("voice.read")));
@@ -462,6 +493,7 @@ mod tests {
         let again = |b: &mut Bridge| b.hear(&json!([1, {"cmd": "OPEN_EXTERNAL_LINK", "args": {"url": "https://c.example"}, "nonce": "n"}]).to_string());
         assert!(matches!(again(&mut b), Some(Do::Send(v)) if v[1]["evt"] == "ERROR"), "a new start does not reset it");
         assert_eq!(b.link_answer("n", false)[1]["data"]["opened"], false);
+        b.closed(Box_::Link, true);
         assert!(matches!(again(&mut b), Some(Do::Send(v)) if v[1]["evt"] == "ERROR"), "not at once after the answer");
         b.asked = None;
         assert!(matches!(again(&mut b), Some(Do::Link { .. })));
@@ -482,6 +514,7 @@ mod tests {
     fn only_what_the_person_allows() {
         let place = Place { channel: "R".into(), server: "S".into(), name: "Nest".into() };
         let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), allowed: vec![], place }), "ar");
+        b.front = true;
         b.hear(HELLO);
         let room = json!({"channel_id": "R"});
         assert!(is_error(b.hear(&with("GET_CHANNEL", None, room.clone())), 4006));
@@ -493,10 +526,12 @@ mod tests {
         assert!(matches!(b.hear(&ask), Some(Do::Ask { permissions, .. }) if permissions.len() == 2));
         assert!(is_error(b.hear(&ask), 4000), "one box at a time");
         // a no is an answer, and nothing changed
+        b.closed(Box_::Permissions, true);
         let v = b.ask_answer("n", None);
         assert_eq!((v.len(), &v[0][1]["data"]["permissions"]), (1, &json!([])));
         b.asked = None;
         assert!(b.hear(&ask).is_some());
+        b.closed(Box_::Permissions, false);
         assert_eq!(b.ask_answer("n", Some(vec!["voice.read".into(), "place.read".into()])).len(), 2, "the answer and the event");
         assert!(matches!(b.hear(&ask), Some(Do::Send(v)) if v[1]["evt"].is_null()), "nothing left to ask");
         assert!(matches!(b.hear(&with("GET_CHANNEL", None, room.clone())), Some(Do::Send(v)) if v[1]["data"]["name"] == "Nest"));
@@ -525,6 +560,7 @@ mod tests {
     #[test]
     fn hello_first() {
         let mut b = Bridge::new("draw", lina(), None, "ar");
+        b.front = true;
         assert_eq!(cmd(&mut b, "SUBSCRIBE", Some("ZRZUR_LANGUAGE_UPDATE")), None);
         assert!(matches!(b.hear(&HELLO.replace("draw", "other")), Some(Do::Send(v)) if v[0] == 2));
         assert!(matches!(b.hear(HELLO), Some(Do::Send(v)) if v[1]["data"]["user"]["username"] == "Lina"));
@@ -536,6 +572,7 @@ mod tests {
     #[test]
     fn the_page_hears_when_it_is_small() {
         let mut b = Bridge::new("draw", lina(), None, "en");
+        b.front = true;
         assert_eq!(b.set_small(true), None, "no page yet");
         b.hear(HELLO);
         assert_eq!(b.layout_news(), None, "it did not ask");
@@ -555,6 +592,7 @@ mod tests {
     #[test]
     fn rubbish_and_what_is_not_offered() {
         let mut b = Bridge::new("draw", lina(), None, "ar");
+        b.front = true;
         b.hear(HELLO);
         for r in ["", "null", "[]", "[1]", "[1,2]", "[1,{}]", "{\"a\":1}", "[9,{}]", "[1,{\"cmd\":5,\"nonce\":\"n\"}]", "[-1,{}]"] {
             assert_eq!(b.hear(r), None, "{r}");
@@ -593,6 +631,45 @@ mod tests {
         for _ in 0..2 * WAITING {
             g.pace = Pace::default();
             assert!(g.pass(2, || "[]".into()).is_ok());
+        }
+    }
+
+    /// One box at a time until it closes, only in front, and a no counts.
+    #[test]
+    fn a_page_cannot_pile_up_boxes() {
+        let new = || {
+            let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), ..Default::default() }), "en");
+            b.hear(HELLO);
+            b
+        };
+        let asks = [
+            (Box_::Link, with("OPEN_EXTERNAL_LINK", None, json!({"url": "https://a.example"}))),
+            (Box_::Permissions, with("ZRZUR_ASK_PERMISSIONS", None, json!({"permissions": ["voice.read"]}))),
+            (Box_::Invite, with("OPEN_INVITE_DIALOG", None, json!({}))),
+        ];
+        let shown = |d: Option<Do>| matches!(d, Some(Do::Link { .. } | Do::Ask { .. } | Do::Invite { .. }));
+        for (what, m) in &asks {
+            let mut b = new();
+            assert!(is_error(b.hear(m), 4000), "{what:?}: small, or the person is elsewhere");
+            b.front = true;
+            assert!(shown(b.hear(m)), "{what:?}");
+            for (other, m) in &asks {
+                assert!(is_error(b.hear(m), 4000), "{other:?} while {what:?} is open");
+            }
+            // however long it stays open, and a page that starts again
+            b.asked = Instant::now().checked_sub(ASK_AGAIN * 9);
+            b.hear(HELLO);
+            b.token_answer(None, Some("U".into()));
+            assert!(is_error(b.hear(m), 4000), "{what:?} is still open");
+            b.closed(*what, true);
+            assert!(is_error(b.hear(m), 4000), "{what:?}: not at once");
+            b.asked = None;
+            assert!(shown(b.hear(m)));
+            b.closed(*what, true);
+            b.asked = None;
+            assert!(is_error(b.hear(m), 4000), "{what:?}: refused twice");
+            let (_, other) = asks.iter().find(|(o, _)| o != what).unwrap();
+            assert!(shown(b.hear(other)), "another kind still may");
         }
     }
 }

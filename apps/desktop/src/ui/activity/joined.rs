@@ -29,6 +29,39 @@ pub fn running(channel: &str) -> Option<(String, String, usize)> {
     })
 }
 
+/// The activity the person is in, and as whom; another start of the same one
+/// is not the same
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Here {
+    turn: u64,
+    me: String,
+    pub room: String,
+    pub session: String,
+}
+
+pub fn here(state: &Entity<AppState>, cx: &App) -> Option<Here> {
+    let me = state.read(cx).store.me.clone()?;
+    ui(|u| u.session.as_ref().map(|s| Here { turn: u.turn, me, room: s.channel.clone(), session: s.id.clone() }))
+}
+
+/// The server took the person into an activity again (it does with every
+/// answer to a question). `Leave`: there is no page for it here any more.
+#[derive(Debug, PartialEq, Eq)]
+pub enum After {
+    Same,
+    /// in one of that room once more: that one stays
+    Again,
+    Leave,
+}
+
+pub fn after(was: &Here, now: Option<&Here>) -> After {
+    match now {
+        Some(n) if n == was => After::Same,
+        Some(n) if n.room == was.room && n.me == was.me => After::Again,
+        _ => After::Leave,
+    }
+}
+
 /// You are in an activity
 pub fn inside() -> bool {
     ui(|u| u.session.is_some())
@@ -37,4 +70,19 @@ pub fn inside() -> bool {
 /// An answer the box asked for itself
 pub fn learn(state: &Entity<AppState>, channel: &str, info: RoomActivityInfo, took: u64, cx: &mut App) {
     take(state, channel, info, took, cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nobody_stays_in_without_a_page() {
+        let was = Here { turn: 3, me: "lina".into(), room: "R".into(), session: "S".into() };
+        assert_eq!(after(&was, Some(&was)), After::Same);
+        assert_eq!(after(&was, None), After::Leave, "left or closed meanwhile");
+        assert_eq!(after(&was, Some(&Here { turn: 4, ..was.clone() })), After::Again, "left and came back");
+        assert_eq!(after(&was, Some(&Here { turn: 4, room: "R2".into(), ..was.clone() })), After::Leave);
+        assert_eq!(after(&was, Some(&Here { turn: 4, me: "omar".into(), ..was.clone() })), After::Leave, "another account");
+    }
 }

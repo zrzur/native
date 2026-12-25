@@ -741,17 +741,37 @@ pub fn open_forward_message(
 
 /// The same box for a text of ours (an invite to an activity): an ordinary
 /// message to the place chosen. `title`, `line`: over the box.
-pub fn open_send_text(window: &mut Window, cx: &mut App, state: &Entity<AppState>, title: String, line: String, text: String) {
+/// `page`: a page asked for it and hears how it ended; the field then waits
+/// for a press of the person.
+pub fn open_send_text(window: &mut Window, cx: &mut App, state: &Entity<AppState>, title: String, line: String, text: String, page: Option<crate::ui::activity::Reply<()>>) {
+    let asked = page.is_some();
     let view = cx.new(|cx| {
         let mut v = ForwardMessage::new(state.clone(), String::new(), String::new(), window, cx);
         v.text = Some((title, line, text));
+        if let Some(mut reply) = page {
+            v._subs.extend(crate::ui::activity::close_when_over(window, cx));
+            reply.shown();
+            v.page = Some((frame::Hold::default(), reply));
+        }
         v
     });
     frame::open(window, cx, Size::Md, false, view.clone());
-    view.read(cx).query.clone().update(cx, |s, cx| s.focus(window, cx));
+    super::dev_view(cx, &view, ForwardMessage::dev);
+    if !asked {
+        view.read(cx).query.clone().update(cx, |s, cx| s.focus(window, cx));
+    }
+}
+
+/// Where Enter or the button sends. A text of ours goes only where the person
+/// said; a forwarded message goes to the first one found on Enter, as in
+/// quick search.
+fn goes_to<'a>(text: bool, enter: bool, selected: Option<&str>, targets: &'a [Target]) -> Option<&'a Target> {
+    targets.iter().find(|t| Some(t.id.as_str()) == selected).or_else(|| targets.first().filter(|_| enter && !text))
 }
 
 pub struct ForwardMessage {
+    /// a page asked for the box
+    page: Option<(frame::Hold, crate::ui::activity::Reply<()>)>,
     text: Option<(String, String, String)>,
     state: Entity<AppState>,
     channel: String,
@@ -783,6 +803,7 @@ impl ForwardMessage {
             cx.observe(&note, |_, _, cx| cx.notify()),
         ];
         let mut this = Self {
+            page: None,
             text: None,
             state,
             channel,
@@ -818,12 +839,8 @@ impl ForwardMessage {
         cx.notify();
     }
 
-    fn chosen(&self, first_if_none: bool) -> Option<Target> {
-        self.targets
-            .iter()
-            .find(|t| Some(&t.id) == self.selected.as_ref())
-            .or(if first_if_none { self.targets.first() } else { None })
-            .cloned()
+    fn chosen(&self, enter: bool) -> Option<Target> {
+        goes_to(self.text.is_some(), enter, self.selected.as_deref(), &self.targets).cloned()
     }
 
     fn send_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -836,7 +853,7 @@ impl ForwardMessage {
 
     fn send_to(&mut self, first_if_none: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.chosen(first_if_none) else { return };
-        if self.sending {
+        if self.sending || self.page.as_ref().is_some_and(|(hold, _)| !hold.ready(window)) {
             return;
         }
         self.selected = Some(target.id.clone());
@@ -844,6 +861,9 @@ impl ForwardMessage {
         if let Some((_, _, text)) = &self.text {
             let text = text.clone();
             self.state.update(cx, |s, cx| s.send_message(&target.id, &text, vec![], cx));
+            if let Some((_, reply)) = &mut self.page {
+                reply.yes(());
+            }
             window.close_dialog(cx);
             let done = crate::ui::kit::snackbar::SnackbarItem::new(tf("Sent to {0}", &[arg(label)]));
             crate::ui::kit::snackbar::Snackbars::show(done, cx);
@@ -922,7 +942,7 @@ impl Render for ForwardMessage {
         crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
         let me = cx.entity();
         let p = colors(cx);
-        let (hover, accent) = (p.hover, p.accent);
+        let (hover, accent, ours) = (p.hover, p.accent, self.text.is_some());
         let mut list = v_flex()
             .id("forward-targets")
             .w_full()
@@ -979,7 +999,7 @@ impl Render for ForwardMessage {
                             .child(div().text_size(px(12.)).text_color(p.fg_muted).truncate().child(target.place.clone())),
                     )
                     .on_click(move |ev, window, cx| {
-                        let double = ev.click_count() >= 2;
+                        let double = ev.click_count() >= 2 && !ours;
                         let id = id.clone();
                         let _ = w.update(cx, |v, cx| {
                             v.selected = Some(id);
@@ -1006,6 +1026,7 @@ impl Render for ForwardMessage {
             .when(self.text.is_none(), |d| d.child(frame::text_field(window, cx, Some(SharedString::from(t("Add a note (optional)").into_owned())), &self.note, Some(NOTE_MAX))))
             .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(14.)).text_color(p.error).child(e)));
         Frame::new("forward-message")
+            .held(self.page.as_ref().map(|p| &p.0))
             .title(self.text.as_ref().map_or_else(|| t("Forward message").into_owned(), |x| x.0.clone()))
             .description(self.text.as_ref().map_or_else(|| t("A copy goes to the place you choose. Nobody it mentions is notified.").into_owned(), |x| x.1.clone()))
             .disabled(self.sending)
@@ -1054,4 +1075,23 @@ pub fn dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App,
         _ => return false,
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_of_ours_goes_only_where_the_person_said() {
+        let place = |id: &str| Target { id: id.into(), kind: "TextChannel", name: id.into(), place: String::new(), image: None, updated: 0 };
+        let all = [place("a"), place("b")];
+        let to = |text, enter, chosen| goes_to(text, enter, chosen, &all).map(|t| t.id.clone());
+        assert_eq!(to(true, true, None), None, "Enter with nothing chosen");
+        assert_eq!(to(true, true, Some("gone")), None, "not in the list any more");
+        assert_eq!(to(true, true, Some("b")).as_deref(), Some("b"));
+        assert_eq!(to(true, false, Some("b")).as_deref(), Some("b"));
+        // forwarding stays as it was
+        assert_eq!(to(false, true, None).as_deref(), Some("a"));
+        assert_eq!(to(false, false, None), None);
+    }
 }

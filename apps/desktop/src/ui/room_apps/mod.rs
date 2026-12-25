@@ -220,6 +220,22 @@ fn call<V, T, Fut>(
     T: Send + 'static,
     Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
 {
+    call_or(state, window, cx, call, done, |_, _| {})
+}
+
+/// [`call`], and `missed` gets what was done when the box is gone by then
+fn call_or<V, T, Fut>(
+    state: &Entity<AppState>,
+    window: &gpui::Window,
+    cx: &mut gpui::Context<V>,
+    call: impl FnOnce(zrzur_core::Api) -> Fut,
+    done: impl FnOnce(&mut V, Result<T, (String, Option<String>)>, &mut gpui::Window, &mut gpui::Context<V>) + 'static,
+    missed: impl FnOnce(T, &mut App) + 'static,
+) where
+    V: 'static,
+    T: Send + 'static,
+    Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
+{
     let Some(api) = state.read(cx).api.clone() else { return };
     let fut = call(api);
     cx.spawn_in(window, async move |this, cx| {
@@ -228,7 +244,12 @@ fn call<V, T, Fut>(
             Ok(Err(e)) => Err((error_text(&e), zrzur_core::routes_room_apps::what_failed(&e))),
             Err(e) => Err((e.to_string(), None)),
         };
-        let _ = this.update_in(cx, |v, window, cx| done(v, r, window, cx));
+        let mut r = Some(r);
+        if this.update_in(cx, |v, window, cx| done(v, r.take().expect("once"), window, cx)).is_err()
+            && let Some(Ok(v)) = r
+        {
+            let _ = cx.update(|_, cx| missed(v, cx));
+        }
     })
     .detach();
 }

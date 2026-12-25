@@ -54219,3 +54219,19 @@ msgstr "الدعوة إلى النشاط"
 #: apps/desktop/src/ui/activity/invite.rs
 msgid "They get a card with the room. Only who may enter the room can join."
 msgstr "تصلهم بطاقة فيها الغرفة، ولا ينضم إلا من يحق له دخولها."
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Joining puts you in the call"
+msgstr "الانضمام يُدخلك المكالمة"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Not open now"
+msgstr "غير مفتوح الآن"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Something else is open there"
+msgstr "هناك نشاط آخر مفتوح"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "This activity is not open any more."
+msgstr "لم يعد هذا النشاط مفتوحًا."

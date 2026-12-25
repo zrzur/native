@@ -18,6 +18,8 @@ mod invite;
 mod link;
 #[cfg(windows)]
 mod host;
+#[cfg(windows)]
+mod lists;
 mod view;
 mod watch;
 
@@ -91,7 +93,11 @@ struct Ui {
     /// with the window it belongs to
     link: Option<(Entity<InputState>, Subscription, gpui::WindowId)>,
     /// an invite was pressed: the room to join what runs in, and when
-    invited: Option<(String, Instant)>,
+    invited: Option<invite::Invited>,
+    /// the room whose state the server told last
+    told: Option<String>,
+    /// how often boxes of a page were refused, in this session
+    refused: Option<(String, [u8; 3])>,
     watching_call: Option<Subscription>,
 }
 
@@ -213,9 +219,8 @@ fn take(state: &Entity<AppState>, channel: &str, info: RoomActivityInfo, took: u
         learn_clock(u, info.now, Some(took));
         u.available.insert(channel.to_owned(), info.available);
     });
-    if let Some(app) = info.activity.as_ref().and_then(|a| a.app.as_ref()) {
-        crate::ui::room_apps::face::learn(app);
-    }
+    invite::heard(channel, info.activity.as_ref());
+    ui(|u| u.told = Some(channel.to_owned()));
     let me = state.read(cx).store.me.clone().unwrap_or_default();
     if !info.activity.as_ref().is_some_and(|a| partial(a, &me)) {
         apply(state, channel, info.activity, cx);
@@ -227,9 +232,7 @@ pub fn on_gateway(state: &Entity<AppState>, event: &EventV1, cx: &mut App) {
     match event {
         EventV1::RoomActivityUpdate { id, activity, now } => {
             ui(|u| learn_clock(u, *now, None));
-            if let Some(app) = activity.as_ref().and_then(|a| a.app.as_ref()) {
-                crate::ui::room_apps::face::learn(app);
-            }
+            invite::heard(id, activity.as_ref());
             // only rooms this app looks at
             let me = state.read(cx).store.me.clone().unwrap_or_default();
             // the room hears it without what is watched; people in it get
@@ -241,6 +244,7 @@ pub fn on_gateway(state: &Entity<AppState>, event: &EventV1, cx: &mut App) {
         }
         // nothing runs in a room that is gone, whichever message comes first
         EventV1::ChannelDelete { id } => {
+            invite::heard(id, None);
             if ui(|u| u.available.remove(id).is_some()) {
                 apply(state, id, None, cx);
             }
@@ -248,6 +252,7 @@ pub fn on_gateway(state: &Entity<AppState>, event: &EventV1, cx: &mut App) {
         // a new connection may have missed something
         EventV1::Ready { .. } => {
             crate::ui::room_apps::face::forget();
+            invite::forget();
             ui(|u| u.fetched = None)
         }
         // the server's switch
@@ -398,9 +403,75 @@ pub fn set_start_card(open: AskApp) {
     let _ = ASK_APP.set(open);
 }
 
+/// How a box ended that a page asked for: yes with something, or no (closed
+/// in any other way). Gone before it was shown it is neither.
+pub struct Reply<T> {
+    tell: Option<futures::channel::oneshot::Sender<Option<T>>>,
+    seen: bool,
+}
+
+impl<T> Reply<T> {
+    fn new() -> (Self, futures::channel::oneshot::Receiver<Option<T>>) {
+        let (tell, answer) = futures::channel::oneshot::channel();
+        (Self { tell: Some(tell), seen: false }, answer)
+    }
+
+    pub fn shown(&mut self) {
+        self.seen = true;
+    }
+
+    pub fn yes(&mut self, what: T) {
+        if let Some(tell) = self.tell.take() {
+            let _ = tell.send(Some(what));
+        }
+    }
+}
+
+impl<T> Drop for Reply<T> {
+    fn drop(&mut self) {
+        if let Some(tell) = self.tell.take().filter(|_| self.seen) {
+            let _ = tell.send(None);
+        }
+    }
+}
+
+/// A box that a page asked for goes with the activity: keep what this gives.
+pub fn close_when_over<V: 'static>(window: &mut Window, cx: &mut gpui::Context<V>) -> Option<Subscription> {
+    let (turn, call) = (ui(|u| u.turn), voice::get(cx)?);
+    let closed = std::cell::Cell::new(false);
+    Some(cx.observe_in(&call, window, move |_, _, window, cx| {
+        if ui(|u| u.turn) != turn && !closed.replace(true) {
+            crate::ui::modals::frame::close(window, cx);
+        }
+    }))
+}
+
+/// The page may bring up a box now (see [`host::may_ask`])
+pub fn page_in_front() -> bool {
+    #[cfg(windows)]
+    return host::may_ask();
+    #[cfg(not(windows))]
+    false
+}
+
+/// Waits for the box and tells the page's bridge; `None`: the activity it
+/// was for is over.
+#[cfg(windows)]
+async fn ended<T>(turn: u64, what: bridge::Box_, answer: futures::channel::oneshot::Receiver<Option<T>>) -> Option<Option<T>> {
+    let answer = answer.await;
+    ui(|u| {
+        let s = u.session.as_mut().filter(|_| u.turn == turn)?;
+        let b = s.bridge.as_mut()?;
+        b.closed(what, matches!(answer, Ok(None)));
+        // coming back into the same activity does not start the count again
+        u.refused = Some((s.id.clone(), b.refused));
+        Some(answer.ok().flatten())
+    })
+}
+
 /// Asks the person for more: room, app, session and what is asked; the answer
-/// is all they allow now, dropped or none: no change
-type AskMore = fn(&Entity<AppState>, &str, &str, &str, Vec<String>, futures::channel::oneshot::Sender<Vec<String>>, &mut App);
+/// is all they allow now, no: no change
+type AskMore = fn(&Entity<AppState>, &str, &str, &str, Vec<String>, Reply<Vec<String>>, &mut App);
 static ASK_MORE: OnceLock<AskMore> = OnceLock::new();
 
 /// The box for it belongs to `ui/room_apps` as well (it knows what the
@@ -414,6 +485,8 @@ fn join_running(state: &Entity<AppState>, channel: &str, a: &RoomActivity, cx: &
     match (&a.app, ASK_APP.get()) {
         (Some(app), Some(open)) if a.kind == Kind::App => open(state, channel, &app.app_id, &a.id, cx),
         _ if a.kind == Kind::App => {}
+        // the page of a video site sees the person's address: said first
+        _ if a.kind == Kind::Watch => invite::watch_note(state, channel, cx),
         _ => join(state, a.kind, cx),
     }
 }
@@ -459,7 +532,11 @@ fn known_people(a: &RoomActivity) -> Vec<bridge::Person> {
     a.people.iter().filter_map(|id| known?.get(id)).map(|p| bridge::Person { id: p.id.clone(), name: p.name.clone() }).collect()
 }
 
-fn enter(channel: &str, activity: RoomActivity, bridge: Option<bridge::Bridge>, cx: &mut App) {
+fn enter(channel: &str, activity: RoomActivity, mut bridge: Option<bridge::Bridge>, cx: &mut App) {
+    if let (Some(b), Some((_, refused))) = (&mut bridge, ui(|u| u.refused.take()).filter(|(id, _)| *id == activity.id)) {
+        b.refused = refused;
+        ui(|u| u.refused = Some((activity.id.clone(), refused)));
+    }
     let session = Session {
         channel: channel.to_owned(),
         id: activity.id.clone(),
@@ -540,14 +617,15 @@ fn drawn(small: bool, cx: &mut App) {
     }
 }
 
-/// The invite box for the room you are in, in the window with the page
-fn invite_here(state: &Entity<AppState>, cx: &mut App) {
+/// The invite box for the room you are in, in the window with the page.
+/// `page`: it was the page that asked
+fn invite_here(state: &Entity<AppState>, page: Option<Reply<()>>, cx: &mut App) {
     if let (Some(room), Some(main)) = (voice::current_channel(cx), crate::parity::popout::window_of_call(cx)) {
         let server = view::server_of(state.read(cx), &room);
         let st = state.clone();
         // after this event: the window may be busy with it
         cx.defer(move |cx| {
-            let _ = main.update(cx, |_, window, cx| open_invite(&st, server.as_deref(), &room, window, cx));
+            let _ = main.update(cx, |_, window, cx| open_invite(&st, server.as_deref(), &room, page, window, cx));
         });
     }
 }
@@ -703,16 +781,24 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
             }
         }
         host::Ev::Message(m) => match ui(|u| u.session.as_ref().map(|s| s.kind)) {
-            Some(Kind::Draw | Kind::App) => match ui(|u| u.session.as_mut()?.bridge.as_mut()?.hear(&m.text)) {
+            Some(Kind::Draw | Kind::App) => match {
+                let front = host::may_ask();
+                ui(|u| {
+                    let b = u.session.as_mut()?.bridge.as_mut()?;
+                    b.front = front;
+                    b.hear(&m.text)
+                })
+            } {
                 Some(bridge::Do::Send(v)) => {
                     let news = ui(|u| u.session.as_mut()?.bridge.as_mut()?.layout_news());
                     later(cx, move || [Some(v), news].iter().flatten().for_each(host::post));
                 }
                 Some(bridge::Do::Link { nonce, url }) => {
-                    let answer = link::ask(state, &url, cx);
+                    let (reply, answer) = Reply::new();
+                    link::ask(state, &url, reply, cx);
                     cx.spawn(async move |cx| {
-                        let opened = answer.await;
-                        let v = ui(|u| (u.turn == turn).then(|| Some(u.session.as_mut()?.bridge.as_mut()?.link_answer(&nonce, opened)))?);
+                        let Some(opened) = ended(turn, bridge::Box_::Link, answer).await else { return };
+                        let v = ui(|u| Some(u.session.as_mut()?.bridge.as_mut()?.link_answer(&nonce, opened.is_some())));
                         if let Some(v) = v {
                             let _ = cx.update(|cx| later(cx, move || host::post(&v)));
                         }
@@ -735,14 +821,14 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
                     .detach();
                 }
                 Some(bridge::Do::Ask { nonce, permissions }) => {
-                    let (tell, answer) = futures::channel::oneshot::channel();
+                    let (tell, answer) = Reply::new();
                     // without the box nothing is allowed
                     if let (Some(ask), Some((room, app, session))) = (ASK_MORE.get(), running_app()) {
                         ask(state, &room, &app, &session, permissions, tell, cx);
                     }
                     cx.spawn(async move |cx| {
-                        let allowed = answer.await.ok();
-                        let out = ui(|u| (u.turn == turn).then(|| Some(u.session.as_mut()?.bridge.as_mut()?.ask_answer(&nonce, allowed)))?);
+                        let Some(allowed) = ended(turn, bridge::Box_::Permissions, answer).await else { return };
+                        let out = ui(|u| Some(u.session.as_mut()?.bridge.as_mut()?.ask_answer(&nonce, allowed)));
                         if let Some(out) = out {
                             let _ = cx.update(|cx| later(cx, move || out.iter().for_each(host::post)));
                         }
@@ -750,7 +836,9 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
                     .detach();
                 }
                 Some(bridge::Do::Invite { answer }) => {
-                    invite_here(state, cx);
+                    let (reply, closed) = Reply::new();
+                    invite_here(state, Some(reply), cx);
+                    cx.spawn(async move |_| drop(ended(turn, bridge::Box_::Invite, closed).await)).detach();
                     later(cx, move || host::post(&answer));
                 }
                 Some(bridge::Do::Close) => leave(state, cx),
@@ -943,7 +1031,7 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
     match what {
         "join" => join(state, if rest == "draw" { Kind::Draw } else { Kind::Watch }, cx),
         "leave" => leave(state, cx),
-        "invite" => invite_here(state, cx),
+        "invite" => invite_here(state, None, cx),
         "add" => steer(state, json!({"do": "add", "link": rest}), cx),
         "do" => match serde_json::from_str(&rest) {
             Ok(v) => steer(state, v, cx),
@@ -976,6 +1064,10 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
                 host::dev::click(x, y)
             }
         }),
+        // `front on|off`: as if the person were in the page; `front`: what is
+        // so, after the page got the keys
+        #[cfg(windows)]
+        "front" => later(cx, move || host::dev::front(&rest)),
         _ => log::warn!("activity: {what}?"),
     }
 }

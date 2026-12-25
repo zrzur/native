@@ -285,7 +285,7 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: impl FnOnce() -> 
         .child(div().flex_1())
         .child(small("activity-invite", "user-plus", t("Invite to the activity").into_owned(), false, {
             let (st, room, server) = (state.clone(), channel.to_owned(), server.clone());
-            move |window, cx| super::open_invite(&st, server.as_deref(), &room, window, cx)
+            move |window, cx| super::open_invite(&st, server.as_deref(), &room, None, window, cx)
         }))
         .children(blamed(&activity, &me).map(|who| {
             let st = state.clone();

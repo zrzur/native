@@ -769,7 +769,7 @@ enum How {
 
 /// A development build that is driven by a file of commands
 #[cfg(debug_assertions)]
-fn test_start() -> bool {
+pub fn test_start() -> bool {
     std::env::var_os("ZRZUR_DEV_COMMANDS").is_some()
 }
 
