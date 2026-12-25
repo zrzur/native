@@ -5020,8 +5020,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/bridge.rs",
-      "sha256": "55bf6ff7bbc1e25dd84920cf5d1cd9011b0120e9719fbba3897ccfe1d2816de8",
-      "bytes": 25352,
+      "sha256": "3d286270fcdae58f62d2801c33a0c31189b6096c719e79148971bcfaf40c8c07",
+      "bytes": 26241,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5044,8 +5044,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/mod.rs",
-      "sha256": "40dce0a271ab7a7235ce6f95693e0c66d7a855ea607e1e513185f33b2ce7dbdf",
-      "bytes": 39382,
+      "sha256": "5d2e7b753a4720dc79341f95e6c1c899d3612b46a43aed09498aba3a53ebe47b",
+      "bytes": 39761,
       "category": "product-source-or-build-manifest"
     },
     {
