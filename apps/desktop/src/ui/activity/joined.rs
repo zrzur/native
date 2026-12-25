@@ -8,8 +8,10 @@ pub fn may_run(s: &AppState, channel: &str) -> bool {
     supported()
         && s.config.as_ref().is_some_and(|c| c.feature("room_activities"))
         && match s.store.channels.get(channel) {
-            Some(zrzur_core::models::Channel::TextChannel { server, .. }) => zrzur_core::room_activity::enabled_in(server),
-            _ => false,
+            Some(zrzur_core::models::Channel::TextChannel { server, voice, .. }) => {
+                zrzur_core::room_activity::enabled_in(server) && (voice.is_some() || chat::may_be_here(s, channel))
+            }
+            _ => chat::may_be_here(s, channel),
         }
         && !crate::ui::voice::stage::is_stage(s, channel)
 }
@@ -62,9 +64,10 @@ pub fn after(was: &Here, now: Option<&Here>) -> After {
     }
 }
 
-/// You are in an activity
+/// You are in an activity of the call; one of a chat is nothing to its
+/// buttons
 pub fn inside() -> bool {
-    ui(|u| u.session.is_some())
+    ui(|u| u.session.as_ref().is_some_and(|s| !s.chat))
 }
 
 #[cfg(test)]

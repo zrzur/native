@@ -52983,3 +52983,39 @@ msgstr "Archivos de las actividades"
 #: apps/desktop/src/ui/settings/native.rs
 msgid "Large activities keep files on this computer, so that they open faster the next time."
 msgstr "Las actividades grandes guardan archivos en este ordenador para abrirse más rápido la próxima vez."
+
+#: apps/desktop/src/ui/activity
+msgid "You are not allowed to play here."
+msgstr "No tienes permiso para jugar aquí."
+
+#: apps/desktop/src/ui/activity
+msgid "Too many tries. Try again in a minute."
+msgstr "Demasiados intentos. Vuelve a intentarlo en un minuto."
+
+#: apps/desktop/src/ui/activity
+msgid "Another activity is open here."
+msgstr "Aquí hay otra actividad abierta."
+
+#: apps/desktop/src/ui/activity
+msgid "Nobody is in it now"
+msgstr "Ahora no hay nadie dentro"
+
+#: apps/desktop/src/ui/activity
+msgid "They get a card with the channel. Only who can write there can join."
+msgstr "Reciben una tarjeta con el canal. Solo puede unirse quien puede escribir en él."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened here."
+msgstr "Esta actividad no se puede abrir aquí."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open a chat or join a voice room where activities are switched on."
+msgstr "Abre un chat o únete a una sala de voz donde las actividades estén activadas."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It does not learn which chat it runs in, only a number made for it."
+msgstr "No sabe en qué chat se ejecuta, solo recibe un número creado para ella."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity is not part of the encryption."
+msgstr "La actividad no está incluida en el cifrado."

@@ -48,15 +48,18 @@ struct Shown {
 }
 impl gpui::Global for Shown {}
 
-/// Something could be started there. A person's chat has no apps, and a
-/// server always may.
+/// Something could be started there: commands of apps, or an activity in the
+/// chat itself
 pub fn offers(s: &AppState, channel: &str) -> bool {
-    interactions::commands_key(s, channel).is_some()
+    interactions::commands_key(s, channel).is_some() || activity::chat::may_start(s, channel)
 }
 
 /// The words on the button
 pub fn label(s: &AppState, channel: &str) -> String {
-    if server_of(s, channel).is_some_and(|sv| !rooms(s, &sv).is_empty()) { t("Activities and apps") } else { t("Apps") }.into_owned()
+    if interactions::commands_key(s, channel).is_none() {
+        return t("Activities").into_owned();
+    }
+    if activity::chat::may_start(s, channel) || server_of(s, channel).is_some_and(|sv| !rooms(s, &sv).is_empty()) { t("Activities and apps") } else { t("Apps") }.into_owned()
 }
 
 pub fn is_open(channel: &str, cx: &App) -> bool {
@@ -96,7 +99,7 @@ fn show_box(state: &Entity<AppState>, room: &str, window: &mut Window, cx: &mut 
 /// A link to one of them: its card, for the server that is open or the call
 pub fn open_link(state: &Entity<AppState>, app: &str, window: &mut Window, cx: &mut App) {
     let here = match &state.read(cx).route {
-        crate::state::Route::Channel { channel, .. } => Some(channel.clone()),
+        Route::Channel { channel, .. } | Route::Conversation(channel) => Some(channel.clone()),
         _ => None,
     };
     let room = here.or_else(|| crate::voice::get(cx).and_then(|v| v.read(cx).channel.clone())).filter(|c| offers(state.read(cx), c));
@@ -170,6 +173,28 @@ fn rooms(s: &AppState, server: &str) -> Vec<String> {
     sv.channels.iter().filter(may).cloned().collect()
 }
 
+/// What the chat offers, and after it what only a voice room can open: the
+/// ids of those
+fn with_voice(mut chat: RoomAppShelf, voice: RoomAppShelf) -> (RoomAppShelf, Vec<String>) {
+    let mut only = vec![];
+    for own in voice.ours {
+        if !chat.ours.contains(&own) {
+            only.push(own.clone());
+            chat.ours.push(own);
+        }
+    }
+    let has = |chat: &RoomAppShelf, id: &str| chat.apps.iter().chain(&chat.testing).any(|a| a.app_id == id);
+    for (list, test) in [(voice.apps, false), (voice.testing, true)] {
+        for app in list {
+            if !has(&chat, &app.app_id) {
+                only.push(app.app_id.clone());
+                if test { &mut chat.testing } else { &mut chat.apps }.push(app);
+            }
+        }
+    }
+    (chat, only)
+}
+
 /// What is asked for in which room: the one of the call, else one where it
 /// runs, else the only one; `None`: the person chooses
 fn room_for(rooms: &[String], call: Option<&str>, runs: &[String]) -> Option<String> {
@@ -227,6 +252,8 @@ pub struct Shelf {
     pub(super) at_place: Where,
     pub(super) stock: RoomAppShelf,
     own: Vec<Kind>,
+    /// opened from a chat: those that only a voice room can open
+    voice_only: Vec<String>,
     pub(super) local: Local,
     /// kinds shown whole
     whole: Vec<String>,
@@ -262,6 +289,7 @@ impl Shelf {
     fn new(state: Entity<AppState>, at_place: Where, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let words = match &at_place {
             Where::Box { .. } => t("Search activities"),
+            Where::Panel { channel, .. } if interactions::commands_key(state.read(cx), channel).is_none() => t("Search activities"),
             Where::Panel { .. } => t("Search apps and commands"),
         };
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(words.into_owned()));
@@ -289,6 +317,7 @@ impl Shelf {
             at_place,
             stock: RoomAppShelf::default(),
             own: vec![],
+            voice_only: vec![],
             whole: vec![],
             waits: 0,
             failed: false,
@@ -337,6 +366,16 @@ impl Shelf {
         }
     }
 
+    /// It is started in the chat this was opened from
+    fn in_chat(&self, cx: &App) -> bool {
+        activity::chat::may_start(self.state.read(cx), self.channel())
+    }
+
+    /// Where this one can be started
+    fn places(&self, id: &str, cx: &App) -> Vec<String> {
+        if self.in_chat(cx) && !self.voice_only.iter().any(|v| v == id) { vec![self.channel().to_owned()] } else { self.rooms(cx) }
+    }
+
     /// The call's room, if it is one of this server
     fn call(&self, rooms: &[String], cx: &App) -> Option<String> {
         crate::voice::current_channel(cx).filter(|c| rooms.contains(c))
@@ -356,7 +395,10 @@ impl Shelf {
             return self.watch_ads(window, cx);
         }
         let rooms = self.rooms(cx);
-        let Some(room) = self.call(&rooms, cx).or_else(|| rooms.first().cloned()) else { return };
+        let voice = self.call(&rooms, cx).or_else(|| rooms.first().cloned());
+        let chat = self.in_chat(cx).then(|| self.channel().to_owned());
+        // the chat before its server's voice rooms
+        let (Some(room), other) = (if chat.is_some() { (chat, voice) } else { (voice, None) }) else { return };
         let (bots, own) = {
             let s = self.state.read(cx);
             (room_allows(s, &room), joined::may_run(s, &room))
@@ -368,7 +410,7 @@ impl Shelf {
         let lang = zrzur_i18n::locale().code().to_owned();
         let state = self.state.clone();
         let ask = move |api: zrzur_core::Api| async move {
-            match api.room_shelf(&room, &lang).await {
+            let shelf = match api.room_shelf(&room, &lang).await {
                 // a server without the shelf: its two older answers
                 Err(e) if e.status() == Some(404) => {
                     let mut shelf = if bots { plan::from_list(api.room_apps(&room).await?) } else { RoomAppShelf::default() };
@@ -376,15 +418,21 @@ impl Shelf {
                         let there = api.room_activity(&room).await?.available;
                         shelf.ours = there.into_iter().filter(|k| *k != Kind::App).map(|k| k.path().to_owned()).collect();
                     }
-                    Ok(shelf)
+                    shelf
                 }
-                r => r,
-            }
+                r => r?,
+            };
+            Ok(match other {
+                // without its answer there is less to choose from, no more
+                Some(voice) => with_voice(shelf, api.room_shelf(&voice, &lang).await.unwrap_or_default()),
+                None => (shelf, vec![]),
+            })
         };
         call(&state, window, cx, ask, |this: &mut Self, r, window, cx| {
             this.waits = 0;
             match r {
-                Ok(l) => {
+                Ok((l, voice_only)) => {
+                    this.voice_only = voice_only;
                     this.own = l.ours.iter().filter_map(|k| own_kind(k)).collect();
                     this.stock = l;
                     this.watch_ads(window, cx);
@@ -449,7 +497,11 @@ impl Shelf {
 
     /// The server says no only for the call one is in: from elsewhere it
     /// cannot know yet
-    pub(super) fn may_start(&self, cx: &App) -> bool {
+    pub(super) fn may_start(&self, id: &str, cx: &App) -> bool {
+        if self.in_chat(cx) {
+            // the answer was for the chat; for a voice room the server speaks up
+            return self.stock.can_start || self.voice_only.iter().any(|v| v == id);
+        }
         self.stock.can_start || !self.rooms(cx).iter().any(|r| crate::voice::current_channel(cx).as_deref() == Some(r))
     }
 
@@ -464,7 +516,7 @@ impl Shelf {
 
     /// How many play it now, where this shelf could take one
     pub(super) fn players(&self, id: &str, cx: &App) -> usize {
-        let told: usize = self.runs(id, &self.rooms(cx)).iter().map(|r| r.1).sum();
+        let told: usize = self.runs(id, &self.places(id, cx)).iter().map(|r| r.1).sum();
         // the answer itself, before anything else said it
         if told > 0 { told } else { plan::runs_in(self.stock.activity.as_ref()).filter(|r| r.0 == id).map_or(0, |r| r.2) }
     }
@@ -625,7 +677,7 @@ impl Shelf {
             self.away(window, cx);
             return super::launch(&self.state, &what, cx);
         }
-        let rooms = self.rooms(cx);
+        let rooms = self.places(&what, cx);
         let runs: Vec<_> = self.runs(&what, &rooms).into_iter().map(|r| r.0).collect();
         match room_for(&rooms, self.call(&rooms, cx).as_deref(), &runs) {
             Some(room) => self.go(&room, &what, window, cx),
@@ -637,22 +689,23 @@ impl Shelf {
         }
     }
 
-    /// Everything about it stood on its card: in its call it opens at once,
+    /// Everything about it stood on its card: in its call or chat it opens at once,
     /// or asks what its server still wants to know. Elsewhere: to that room,
     /// into its call, and on from there.
     fn go(&mut self, room: &str, what: &str, window: &mut Window, cx: &mut Context<Self>) {
         let own = own_kind(what);
-        let here = crate::voice::current_channel(cx).as_deref() == Some(room);
+        let chat = self.in_chat(cx) && room == self.channel();
+        let here = chat || crate::voice::current_channel(cx).as_deref() == Some(room);
         // another one runs here: said now, not after the box is gone
         let other = joined::running(room).filter(|r| r.0 != what);
         if here && other.is_some() {
-            self.error = Some(t("Another activity is open in your room.").into_owned());
+            self.error = Some(if chat { t("Another activity is open here.") } else { t("Another activity is open in your room.") }.into_owned());
             return cx.notify();
         }
         if here && let Some(kind) = own {
-            let state = self.state.clone();
+            let (state, room) = (self.state.clone(), room.to_owned());
             self.away(window, cx);
-            return cx.defer(move |cx| activity::join(&state, kind, cx));
+            return cx.defer(move |cx| activity::join(&state, &room, kind, cx));
         }
         if here && let Some(app) = self.card_of(what) {
             self.busy = true;
@@ -1226,6 +1279,19 @@ mod tests {
         assert_eq!(room_for(&all, None, &[]), None);
         assert_eq!(room_for(&r(&["a"]), None, &[]).as_deref(), Some("a"));
         assert_eq!(room_for(&[], Some("a"), &[]), None);
+    }
+
+    /// A chat shows what a voice room alone can open as well, after its own
+    #[test]
+    fn a_chat_offers_what_needs_a_voice_room_apart() {
+        let app = |id: &str| serde_json::from_value::<RoomAppCard>(serde_json::json!({"app_id": id, "name": id})).unwrap();
+        let chat = RoomAppShelf { can_start: false, ours: vec!["draw".into()], apps: vec![app("A")], testing: vec![app("T")], ..Default::default() };
+        let voice = RoomAppShelf { can_start: true, ours: vec!["watch".into(), "draw".into()], apps: vec![app("A"), app("B")], testing: vec![app("T"), app("U")], ..Default::default() };
+        let (all, only) = with_voice(chat.clone(), voice);
+        assert_eq!((all.ours, only), (vec!["draw".to_owned(), "watch".into()], vec!["watch".to_owned(), "B".into(), "U".into()]));
+        assert_eq!(all.apps.iter().chain(&all.testing).map(|a| a.app_id.as_str()).collect::<Vec<_>>(), ["A", "B", "T", "U"]);
+        assert!(!all.can_start, "the right to start in the chat is the chat's");
+        assert_eq!(with_voice(chat.clone(), RoomAppShelf::default()), (chat, vec![]));
     }
 
     #[test]

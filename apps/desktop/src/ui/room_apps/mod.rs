@@ -69,8 +69,8 @@ fn any_allowed(s: &AppState, channel: &str) -> bool {
     room_allows(s, channel) || joined::may_run(s, channel)
 }
 
-/// A voice room of a server that has those of bots switched on, on a system
-/// that can show them
+/// A voice room or a chat that has those of bots switched on, on a system that
+/// can show them
 fn room_allows(s: &AppState, channel: &str) -> bool {
     #[cfg(debug_assertions)]
     if dev::on() {
@@ -79,8 +79,10 @@ fn room_allows(s: &AppState, channel: &str) -> bool {
     offered(s)
         && crate::ui::activity::supported()
         && match s.store.channels.get(channel) {
-            Some(Channel::TextChannel { server, .. }) => room_app::of_server(server).enabled,
-            _ => false,
+            Some(Channel::TextChannel { server, voice, .. }) => {
+                room_app::of_server(server).enabled && (voice.is_some() || crate::ui::activity::chat::may_be_here(s, channel))
+            }
+            _ => crate::ui::activity::chat::may_be_here(s, channel),
         }
 }
 

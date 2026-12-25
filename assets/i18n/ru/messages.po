@@ -52983,3 +52983,39 @@ msgstr "Файлы активностей"
 #: apps/desktop/src/ui/settings/native.rs
 msgid "Large activities keep files on this computer, so that they open faster the next time."
 msgstr "Большие активности хранят файлы на этом компьютере, чтобы в следующий раз открываться быстрее."
+
+#: apps/desktop/src/ui/activity
+msgid "You are not allowed to play here."
+msgstr "Вам нельзя играть здесь."
+
+#: apps/desktop/src/ui/activity
+msgid "Too many tries. Try again in a minute."
+msgstr "Слишком много попыток. Повторите через минуту."
+
+#: apps/desktop/src/ui/activity
+msgid "Another activity is open here."
+msgstr "Здесь уже открыта другая активность."
+
+#: apps/desktop/src/ui/activity
+msgid "Nobody is in it now"
+msgstr "Сейчас в ней никого нет"
+
+#: apps/desktop/src/ui/activity
+msgid "They get a card with the channel. Only who can write there can join."
+msgstr "Они получат карточку с каналом. Присоединиться может только тот, кто может там писать."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened here."
+msgstr "Эту активность нельзя открыть здесь."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open a chat or join a voice room where activities are switched on."
+msgstr "Откройте чат или войдите в голосовую комнату, где включены активности."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It does not learn which chat it runs in, only a number made for it."
+msgstr "Она не узнаёт, в каком чате работает, а получает только созданный для неё номер."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity is not part of the encryption."
+msgstr "Шифрование не распространяется на активность."

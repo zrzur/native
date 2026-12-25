@@ -24,8 +24,12 @@ pub fn is_open() -> bool {
     OPEN.load(Ordering::Relaxed)
 }
 
-/// The window the call is shown in: its own while open, else the main one
+/// The window the call and its activity are shown in: its own while open,
+/// else the main one. An activity of a chat stands in the main window.
 pub fn window_of_call(cx: &App) -> Option<gpui::AnyWindowHandle> {
+    if crate::ui::activity::in_chat() {
+        return crate::redraw::main_handle(cx);
+    }
     let own = HANDLE.with(|h| *h.borrow()).filter(|h| is_open() && cx.windows().iter().any(|w| w.window_id() == h.window_id()));
     own.or_else(|| crate::redraw::main_handle(cx))
 }

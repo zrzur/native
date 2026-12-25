@@ -35,18 +35,23 @@ const WAIT: Duration = Duration::from_secs(10);
 fn facts(state: &Entity<AppState>, cx: &App) -> Option<Facts> {
     let s = state.read(cx);
     let me = s.store.me.as_deref()?;
-    let call = crate::voice::get(cx);
     ui(|u| {
         let session = u.session.as_ref().filter(|s| s.kind == Kind::App)?;
         let room = &session.channel;
-        let running = u.rooms.get(room)?;
+        let running = super::mine(u)?;
+        // nothing of a call elsewhere for the page of a chat
+        let call = crate::voice::get(cx).filter(|_| !session.chat);
         let known = &running.app.as_ref()?.known_as;
-        let Some(Channel::TextChannel { server, description, .. }) = s.store.channels.get(room) else { return None };
+        // of a private chat the page learns nothing: neither name nor topic
+        let (server, topic) = match s.store.channels.get(room)? {
+            Channel::TextChannel { server, description, .. } => (Some(server.as_str()), description.clone()),
+            _ => (None, None),
+        };
         let account = s.store.user(me);
-        let states = s.store.voice.get(room);
+        let states = s.store.voice.get(room).filter(|_| !session.chat);
         let voice: BTreeMap<String, Voice> = known
             .iter()
-            .filter(|(id, p)| p.voice || *id == me)
+            .filter(|(id, p)| !session.chat && (p.voice || *id == me))
             .filter_map(|(id, p)| {
                 let own = call.as_ref().filter(|_| id == me).map(|c| c.read(cx));
                 let v = match own {
@@ -58,16 +63,16 @@ fn facts(state: &Entity<AppState>, cx: &App) -> Option<Facts> {
             .collect();
         let of = |keep: &dyn Fn(&str) -> bool| known.iter().filter(|(id, _)| keep(id)).map(|(_, p)| p.id.clone()).collect();
         Some(Facts {
-            nick: s.store.member(server, me).and_then(|m| m.nickname.clone()),
-            colour: crate::ui::panels::role_colour(s, server, me).map(|c| {
+            nick: server.and_then(|server| s.store.member(server, me)).and_then(|m| m.nickname.clone()),
+            colour: server.and_then(|server| crate::ui::panels::role_colour(s, server, me)).map(|c| {
                 let c = gpui::Rgba::from(c);
                 let n = |x: f32| (x.clamp(0., 1.) * 255.).round() as u8;
                 format!("#{:02x}{:02x}{:02x}", n(c.r), n(c.g), n(c.b))
             }),
             account: account.map(|a| Account { username: a.username.clone(), name: a.display_name.clone(), avatar: a.avatar.as_ref().map(|f| f.id.clone()) }),
             rights: super::known::rights(zrzur_core::permissions::channel_permissions(&s.store, room)),
-            server_name: s.store.servers.get(server).map(|s| s.name.clone()).unwrap_or_default(),
-            topic: description.clone(),
+            server_name: server.and_then(|server| s.store.servers.get(server)).map(|s| s.name.clone()).unwrap_or_default(),
+            topic,
             voice,
             faces: of(&|id| s.store.user(id).is_some_and(|u| u.avatar.is_some())),
         })
@@ -111,7 +116,7 @@ pub fn fulfil(state: &Entity<AppState>, turn: u64, nonce: String, wish: Wish, cx
         }
         Wish::Profile { person } => {
             let user = ui(|u| {
-                let known = &u.rooms.get(&u.session.as_ref()?.channel)?.app.as_ref()?.known_as;
+                let known = &super::mine(u)?.app.as_ref()?.known_as;
                 known.iter().find(|(_, p)| p.id == person).map(|(id, _)| id.clone())
             });
             let opened = user.is_some();
@@ -207,7 +212,7 @@ fn answer(turn: u64, cmd: &'static str, nonce: &str, said: Result<Value, &str>, 
 /// The bot of the activity and its name
 fn running() -> Option<(String, String)> {
     ui(|u| {
-        let app = u.rooms.get(&u.session.as_ref()?.channel)?.app.as_ref()?;
+        let app = super::mine(u)?.app.as_ref()?;
         Some((app.app_id.clone(), app.name.clone()))
     })
 }

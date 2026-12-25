@@ -296,7 +296,7 @@ impl Shelf {
             }
             _ => {
                 let word = if playing > 0 { t("Join") } else { t("Start") };
-                let off = !self.may_start(cx);
+                let off = !self.may_start(&id, cx);
                 big_button("shelf-start", word.into_owned(), true)
                     .w_full()
                     .when(self.busy || off, |d| d.opacity(0.6))

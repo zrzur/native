@@ -4450,7 +4450,11 @@ impl Render for ChatView {
             self.state.read(cx).store.channels.get(&channel),
             Some(v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. })
         );
-        let call = if dm_like { crate::ui::voice::dm_call::render(&self.state, &channel, window, cx) } else { None };
+        // (0072) an activity of this chat has the same fixed place, under the
+        // call where there is one: the stage of the one you are in, else the line
+        let playing = if self.bare { None } else { crate::ui::activity::chat::above(&self.state, &channel, cx.entity_id(), window, cx) };
+        let (activity, low) = playing.map_or((None, false), |(el, stage)| (Some(el), stage));
+        let call = if dm_like { crate::ui::voice::dm_call::render(&self.state, &channel, low, window, cx) } else { None };
         // JumpToBottom / NewMessages (messages/bars.rs)
         let (jump_bar, new_bar) = if is_forum || loading {
             (None, None)
@@ -4569,6 +4573,7 @@ impl Render for ChatView {
                             .min_w_0()
                             .h_full()
                             .children(call)
+                            .children(activity)
                             .children(new_bar)
                             .child(if let Some(forum) = forum {
                                 div().flex_1().min_h_0().w_full().child(forum).into_any_element()

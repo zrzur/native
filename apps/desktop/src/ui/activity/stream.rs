@@ -23,8 +23,9 @@ pub fn ready() -> Option<String> {
     return None;
     #[allow(unreachable_code)]
     ui(|u| {
-        let s = u.session.as_ref()?;
-        u.rooms.get(&s.channel).filter(|a| a.id == s.id).map(shown::name)
+        // one of a chat has no call to be streamed into
+        u.session.as_ref().filter(|s| !s.chat)?;
+        mine(u).map(shown::name)
     })
 }
 

@@ -1,4 +1,4 @@
-//! Activities in voice rooms (proposal 0067), as `revolt_models::v0::
+//! Activities in voice rooms and chats (proposals 0067, 0072), as `revolt_models::v0::
 //! room_activities` on the server. The pinned backend models do not know
 //! them yet: the types are here, and a server's own switch
 //! (`activities_enabled`) is read from the raw JSON and kept by server, like
@@ -9,6 +9,8 @@ use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::room_app::RoomAppPlace;
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
@@ -74,6 +76,14 @@ pub struct RoomActivity {
     #[serde(rename = "_id")]
     pub id: String,
     pub kind: RoomActivityKind,
+    /// `Chat` or `Private`; none in a voice room
+    #[serde(default, deserialize_with = "known_place")]
+    pub place: Option<RoomAppPlace>,
+    /// Nobody is in it: it ends then (the server's clock, ms) unless somebody
+    /// joins. Only in chats
+    #[serde(default)]
+    pub ends_at: Option<u64>,
+    #[serde(default)]
     pub host: String,
     #[serde(default)]
     pub people: Vec<String>,
@@ -109,6 +119,10 @@ pub struct RoomActivityApp {
     /// tried by its owner and testers, not reviewed
     #[serde(default)]
     pub test: bool,
+    /// The number a private chat is known by to the developer, never its id;
+    /// only for the people in it
+    #[serde(default)]
+    pub room: Option<String>,
     /// by user id: the number and the name the page knows somebody by
     #[serde(default)]
     pub known_as: BTreeMap<String, RoomAppPerson>,
@@ -136,6 +150,23 @@ pub struct RoomActivityInfo {
     pub open: Option<String>,
     #[serde(default)]
     pub now: u64,
+}
+
+/// `GET /servers/:id/activities`, `GET /users/@me/activities`: what runs, by
+/// channel, as somebody sees it who is not in it. One this app does not know
+/// is left out.
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct RoomActivities {
+    #[serde(default, deserialize_with = "known_by_channel")]
+    pub activities: BTreeMap<String, RoomActivity>,
+}
+
+fn known_by_channel<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, RoomActivity>, D::Error> {
+    Ok(BTreeMap::<String, Value>::deserialize(d)?.into_iter().filter_map(|(id, v)| Some((id, serde_json::from_value(v).ok()?))).collect())
+}
+
+fn known_place<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<RoomAppPlace>, D::Error> {
+    Ok(serde_json::from_value(Value::deserialize(d)?).ok())
 }
 
 fn known<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<RoomActivityKind>, D::Error> {
@@ -218,5 +249,22 @@ mod tests {
         let app = a.app.unwrap();
         assert_eq!((app.known_as["u"].id.as_str(), app.max_people), ("7", 4));
         assert!(serde_json::from_value::<RoomActivity>(json!({"_id": "x", "kind": "chess", "host": "u"})).is_err());
+    }
+
+    #[test]
+    fn where_it_runs() {
+        let read = |more: Value| {
+            let mut v = json!({"_id": "x", "kind": "watch", "host": "u"});
+            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            serde_json::from_value::<RoomActivity>(v).unwrap()
+        };
+        assert_eq!((read(json!({})).place, read(json!({})).ends_at), (None, None), "a voice room says nothing");
+        let empty = read(json!({"place": "private", "ends_at": 1766666666000u64, "people": []}));
+        assert_eq!((empty.place, empty.ends_at), (Some(RoomAppPlace::Private), Some(1766666666000)));
+        assert_eq!(read(json!({"place": "moon"})).place, None, "a newer word does not lose the activity");
+        let all: RoomActivities = serde_json::from_value(json!({"activities": {
+            "A": {"_id": "x", "kind": "watch", "host": "u", "place": "chat"}, "B": {"_id": "y", "kind": "chess", "host": "u"}}}))
+        .unwrap();
+        assert_eq!(all.activities.keys().collect::<Vec<_>>(), ["A"]);
     }
 }

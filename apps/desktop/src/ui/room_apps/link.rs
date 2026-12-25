@@ -12,12 +12,12 @@ use crate::ui::activity;
 /// Once at the start: "Join" on a bot's activity that runs in the room
 /// brings its start card
 pub fn connect() {
-    activity::set_start_card(|state, _room, app, _session, cx| super::launch(state, app, cx));
+    activity::set_start_card(|state, room, app, _session, cx| super::launch::launch_in(state, room, app, cx));
     activity::set_permission_box(super::ask::ask);
     activity::set_sign_in_box(super::sign_in::ask);
 }
 
-/// The person is in: open the page in this voice room. Called only from the
+/// The person is in: open the page in this room or chat. Called only from the
 /// person's own press on Play or Join. `opened.open` is good once and for
 /// half a minute; neither it nor the token goes into a log.
 pub fn open_room_app(state: &Entity<AppState>, room: &str, app: &RoomAppCard, opened: RoomAppOpened, _window: &mut Window, cx: &mut App) {
