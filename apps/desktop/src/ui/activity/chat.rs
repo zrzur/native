@@ -137,7 +137,7 @@ fn learn(all: impl IntoIterator<Item = (String, RoomActivity)>, cx: &mut App) {
 }
 
 fn takes(u: &Ui, channel: &str, a: &RoomActivity) -> bool {
-    !u.since.contains(channel) && u.session.as_ref().is_none_or(|s| s.channel != channel) && newer(u.rooms.get(channel), a)
+    !u.since.contains(channel) && !trial::sits(u, channel, None) && newer(u.rooms.get(channel), a)
 }
 
 // ----------------------------------------------------------- staying in it
@@ -214,16 +214,17 @@ fn back(state: &Entity<AppState>, cx: &mut App) {
         let app = mine(u).and_then(|a| a.app.as_ref()).map(|a| a.app_id.clone());
         let s = u.session.as_mut().filter(|s| s.chat)?;
         s.back = true;
-        Some((turn, s.channel.clone(), s.id.clone(), s.kind, app))
+        Some((turn, s.channel.clone(), s.id.clone(), s.kind, app, s.test.is_some()))
     });
-    let (Some((turn, channel, session, kind, app)), Some(api)) = (here, state.read(cx).api.clone()) else { return };
+    let (Some((turn, channel, session, kind, app, test)), Some(api)) = (here, state.read(cx).api.clone()) else { return };
     let (state, me) = (state.clone(), state.read(cx).store.me.clone().unwrap_or_default());
     cx.spawn(async move |cx| {
         let room = channel.clone();
         let since = Instant::now();
         let again = crate::runtime::run(async move {
             let info = api.room_activity(&room).await?;
-            Ok::<_, zrzur_core::ApiError>(match (seat(info.activity.as_ref(), &session, &me), kind) {
+            let now = if test { info.tests.iter().find(|a| a.id == session) } else { info.activity.as_ref() };
+            Ok::<_, zrzur_core::ApiError>(match (seat(now, &session, &me), kind) {
                 (Seat::Kept, _) => Some(info),
                 (Seat::Gone, _) => None,
                 (Seat::Lost, Kind::App) => {
@@ -232,10 +233,20 @@ fn back(state: &Entity<AppState>, cx: &mut App) {
                         join: Some(session),
                         platform: Some(RoomAppPlatform::Desktop),
                         lang: Some(zrzur_i18n::locale().code().to_owned()),
+                        test,
                         ..Default::default()
                     };
                     match api.start_room_app(&room, &app, &data).await? {
-                        RoomAppStarted::Opened(o) => Some(RoomActivityInfo { activity: serde_json::from_value(o.session).ok(), ..info }),
+                        RoomAppStarted::Opened(o) => {
+                            let (mut info, seat) = (info, serde_json::from_value::<RoomActivity>(o.session).ok());
+                            if test {
+                                info.tests.retain(|a| seat.as_ref().is_none_or(|s| s.id != a.id));
+                                info.tests.extend(seat);
+                            } else {
+                                info.activity = seat;
+                            }
+                            Some(info)
+                        }
                         // something new to ask: by the start card, not from here
                         RoomAppStarted::ConsentNeeded { .. } => None,
                     }
@@ -260,7 +271,11 @@ fn back(state: &Entity<AppState>, cx: &mut App) {
                 return;
             }
             match again {
-                Ok(Ok(Some(info))) => super::take(&state, &channel, info, took, cx),
+                Ok(Ok(Some(mut info))) => {
+                    let tests = std::mem::take(&mut info.tests);
+                    super::take(&state, &channel, info, took, cx);
+                    trial::take(&state, &channel, tests, cx);
+                }
                 // away again, or a fault: the next connection asks once more,
                 // and an event says when it is over
                 Ok(Err(e)) if e.status().is_none_or(|s| s >= 500 || s == 429) => {}

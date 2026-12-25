@@ -78,12 +78,13 @@ pub(super) fn play_from<V: 'static>(
     state: &Entity<AppState>,
     room: &str,
     app: &RoomAppCard,
-    data: DataStartRoomApp,
+    mut data: DataStartRoomApp,
     closes: Option<Closes>,
     window: &Window,
     cx: &mut Context<V>,
     failed: impl FnOnce(&mut V, String, &mut Context<V>) + 'static,
 ) {
+    data.test = app.beside();
     let (st, room2, app2, join) = (state.clone(), room.to_owned(), app.clone(), data.join.clone());
     let (room, id) = (room.to_owned(), app.app_id.clone());
     let (state2, room3) = (state.clone(), room.clone());
@@ -107,8 +108,9 @@ pub(super) fn play_from<V: 'static>(
                     link::open_room_app(&st, &room2, &app2, opened, window, cx);
                 }
             }
-            Ok(RoomAppStarted::ConsentNeeded { app, allowed }) => {
+            Ok(RoomAppStarted::ConsentNeeded { mut app, allowed }) => {
                 away(window, cx);
+                app.can_test = app2.can_test;
                 keep_came(&room2, &app2.app_id, from);
                 cx.defer_in(window, move |_, window, cx| open_card(&st, &room2, *app, None, &allowed, join, window, cx));
             }

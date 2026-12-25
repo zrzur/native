@@ -52969,12 +52969,12 @@ msgid "You can't have more bots of your own. Delete one you no longer need, then
 msgstr "Больше своих ботов создать нельзя. Удалите ненужного и затем создайте этого."
 
 #: apps/desktop/src/ui/room_apps
-msgid "Until you send it to review, you and your testers get this instead of your page. This computer works too."
-msgstr "Пока вы не отправили её на проверку, вы и ваши тестировщики открываете этот адрес вместо вашей страницы. Этот компьютер тоже подходит."
+msgid "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it. This computer works too."
+msgstr "Пока вы не отправили её на проверку, вы и ваши тестировщики открываете этот адрес вместо вашей страницы. После публикации это ваша тестовая версия рядом с ней. Этот компьютер тоже подходит."
 
 #: apps/desktop/src/ui/room_apps
-msgid "Until you send it to review, you and your testers get this instead of your page."
-msgstr "Пока вы не отправили её на проверку, вы и ваши тестировщики открываете этот адрес вместо вашей страницы."
+msgid "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it."
+msgstr "Пока вы не отправили её на проверку, вы и ваши тестировщики открываете этот адрес вместо вашей страницы. После публикации это ваша тестовая версия рядом с ней."
 
 #: apps/desktop/src/ui/settings/native.rs
 msgid "Files of activities"
@@ -53019,3 +53019,23 @@ msgstr "Она не узнаёт, в каком чате работает, а п
 #: apps/desktop/src/ui/room_apps
 msgid "The activity is not part of the encryption."
 msgstr "Шифрование не распространяется на активность."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Start test version"
+msgstr "Запустить тестовую версию"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Join test version"
+msgstr "Войти в тестовую версию"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open test version"
+msgstr "Открыть тестовую версию"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The test version can't be opened now."
+msgstr "Сейчас тестовую версию открыть нельзя."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."
+msgstr "Открыть её может каждый, где это разрешает сервер. Ваша тестовая версия рядом, только для вас и ваших тестировщиков."

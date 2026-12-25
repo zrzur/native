@@ -54811,12 +54811,12 @@ msgid "You can't have more bots of your own. Delete one you no longer need, then
 msgstr "لا يمكنك امتلاك المزيد من البوتات. احذف بوتًا لم تعد بحاجة إليه، ثم أنشئ هذا."
 
 #: apps/desktop/src/ui/room_apps
-msgid "Until you send it to review, you and your testers get this instead of your page. This computer works too."
-msgstr "حتى ترسله للمراجعة، يُفتح لك وللمختبرين هذا العنوان بدل صفحتك. يصلح هذا الحاسوب أيضًا."
+msgid "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it. This computer works too."
+msgstr "حتى ترسله للمراجعة، يُفتح لك وللمختبرين هذا العنوان بدل صفحتك. وبعد نشره يصبح هذا نسختك التجريبية بجانبه. يصلح هذا الحاسوب أيضًا."
 
 #: apps/desktop/src/ui/room_apps
-msgid "Until you send it to review, you and your testers get this instead of your page."
-msgstr "حتى ترسله للمراجعة، يُفتح لك وللمختبرين هذا العنوان بدل صفحتك."
+msgid "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it."
+msgstr "حتى ترسله للمراجعة، يُفتح لك وللمختبرين هذا العنوان بدل صفحتك. وبعد نشره يصبح هذا نسختك التجريبية بجانبه."
 
 #: apps/desktop/src/ui/settings/native.rs
 msgid "Files of activities"
@@ -54861,3 +54861,23 @@ msgstr "لا يعرف في أي دردشة يعمل، بل رقمًا خُصّص
 #: apps/desktop/src/ui/room_apps
 msgid "The activity is not part of the encryption."
 msgstr "النشاط ليس مشمولًا بالتشفير."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Start test version"
+msgstr "ابدأ النسخة التجريبية"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Join test version"
+msgstr "انضم إلى النسخة التجريبية"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open test version"
+msgstr "افتح النسخة التجريبية"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The test version can't be opened now."
+msgstr "لا يمكن فتح النسخة التجريبية الآن."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."
+msgstr "يمكن للجميع فتحه حيث يسمح السيرفر بذلك. ونسختك التجريبية بجانبه، لك ولمختبريك فقط."

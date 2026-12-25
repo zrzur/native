@@ -801,7 +801,7 @@ impl Editor {
                     .child(kit::field("room-app-test", &self.test).label(t("Address while testing")).ltr().render(window, cx))
                     .child(event_parts::hint(
                         p,
-                        if self.local(cx) { t("Until you send it to review, you and your testers get this instead of your page. This computer works too.").into_owned() } else { format!("{} {}", t("Until you send it to review, you and your testers get this instead of your page."), rules::needs_public()) },
+                        if self.local(cx) { t("Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it. This computer works too.").into_owned() } else { format!("{} {}", t("Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it."), rules::needs_public()) },
                     )),
             )
             .child(

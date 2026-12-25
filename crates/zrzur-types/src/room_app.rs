@@ -268,6 +268,14 @@ pub struct RoomAppCard {
     pub support_url: Option<String>,
 }
 
+impl RoomAppCard {
+    /// The card of the test version of a published activity: a session of its
+    /// own. One that is not published yet has no other.
+    pub fn beside(&self) -> bool {
+        self.test && self.can_test
+    }
+}
+
 /// Something paid for in the shelf
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 pub struct RoomAppAd {
@@ -600,6 +608,8 @@ mod tests {
             "tests": [{"_id": "T", "kind": "app", "host": "u", "people": ["u"], "app": {"app_id": "A", "test": true}}]}))
         .unwrap();
         assert!(l.apps[0].can_test && !l.apps[0].test && !l.apps[1].can_test && l.activity.is_none());
+        let test = RoomAppCard { test: true, ..l.apps[0].clone() };
+        assert!(test.beside() && !l.apps[0].beside() && !RoomAppCard { test: true, ..l.apps[1].clone() }.beside());
         assert!(l.tests[0].app.as_ref().is_some_and(|a| a.app_id == "A" && a.test));
         assert_eq!(serde_json::to_value(DataStartRoomApp { test: true, ..Default::default() }).unwrap(), json!({"test": true}));
         let e: crate::EventV1 = serde_json::from_value(json!({"type": "RoomTestActivityUpdate", "id": "R", "app_id": "A", "now": 5})).unwrap();

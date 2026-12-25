@@ -20,6 +20,7 @@ use super::{SIGN, call, cover, dot, made_by, people, permission_name, start, sta
 use crate::state::AppState;
 use crate::theme::Palette;
 use crate::ui::colors;
+use crate::ui::activity::joined;
 use crate::ui::dir_text::{name_one, says};
 use crate::ui::home_kit::js;
 use crate::ui::kit::hrow;
@@ -34,6 +35,12 @@ pub struct ActivityTab {
     asked: bool,
     busy: bool,
     error: Option<String>,
+}
+
+/// Published, and its test version can be opened: that address is proved
+fn has_test(o: &RoomAppOwned) -> bool {
+    let host = |url: &str| url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_owned));
+    o.app.state == RoomAppState::Published && !o.app.stopped && o.app.test_target.as_deref().and_then(host).is_some_and(|h| !o.unproved_hosts.contains(&h))
 }
 
 fn bot_of(id: &str, bot: &Value, user: &Value) -> Bot {
@@ -87,7 +94,8 @@ impl ActivityTab {
                             this.prove(&h, window, cx)
                         }
                     }
-                    "try" => this.try_it(window, cx),
+                    "try" => this.try_it(false, window, cx),
+                    "try-test" => this.try_it(true, window, cx),
                     "delete" => this.ask_delete(window, cx),
                     _ => {
                         this.asked = false;
@@ -177,8 +185,9 @@ impl ActivityTab {
         self.change(window, cx, |api, bot| async move { api.save_bot_room_app(&bot, &data).await });
     }
 
-    /// Opens the start card in the voice room the owner is in
-    fn try_it(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the start card in the voice room the owner is in; `test`: of the
+    /// test version beside the published one
+    fn try_it(&mut self, test: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(o) = self.owned.clone().flatten() else { return };
         let room = crate::voice::current_channel(cx).filter(|r| {
             let s = self.state.read(cx);
@@ -214,11 +223,12 @@ impl ActivityTab {
             permissions: a.permissions,
             terms_of_service_url: self.bot.terms.clone(),
             privacy_policy_url: self.bot.privacy.clone(),
-            test: a.state != RoomAppState::Published,
+            test: test || a.state != RoomAppState::Published,
             can_test: a.state == RoomAppState::Published && a.test_target.is_some(),
             installed: true,
         };
-        start::open_card(&self.state.clone(), &room, card, None, &[], None, window, cx);
+        let join = joined::testing(&room, &card.app_id).filter(|_| test).map(|r| r.0);
+        start::open_card(&self.state.clone(), &room, card, None, &[], join, window, cx);
     }
 
     fn ask_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -274,6 +284,7 @@ impl ActivityTab {
             RoomAppState::Draft => t("Nobody can open it yet."),
             RoomAppState::Testing => t("You and your testers can open it."),
             RoomAppState::Review => t("The Zrzur team looks at it. You and your testers can still open it."),
+            RoomAppState::Published if has_test(o) => t("Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."),
             RoomAppState::Published => t("Everyone can open it where a server allows it."),
             RoomAppState::Paused => t("Nobody can open it until you go on."),
         };
@@ -300,7 +311,10 @@ impl ActivityTab {
                         parts::button(p, "room-app-pause", t("Pause").into_owned(), Variant::Tonal)
                             .on_click(cx.listener(|this, _, window, cx| this.change(window, cx, |api, bot| async move { api.pause_bot_room_app(&bot, true).await }))),
                     )
-                    .child(parts::button(p, "room-app-try", t("Open in my room").into_owned(), Variant::Filled).on_click(cx.listener(|this, _, window, cx| this.try_it(window, cx))));
+                    .when(has_test(o), |d| {
+                        d.child(parts::button(p, "room-app-try-test", t("Open test version").into_owned(), Variant::Tonal).on_click(cx.listener(|this, _, window, cx| this.try_it(true, window, cx))))
+                    })
+                    .child(parts::button(p, "room-app-try", t("Open in my room").into_owned(), Variant::Filled).on_click(cx.listener(|this, _, window, cx| this.try_it(false, window, cx))));
             }
         }
         let narrow = crate::ui::screens::phone();

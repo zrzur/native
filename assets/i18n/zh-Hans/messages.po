@@ -52969,12 +52969,12 @@ msgid "You can't have more bots of your own. Delete one you no longer need, then
 msgstr "你不能再拥有更多自己的机器人。请先删除一个不再需要的，然后再创建这个。"
 
 #: apps/desktop/src/ui/room_apps
-msgid "Until you send it to review, you and your testers get this instead of your page. This computer works too."
-msgstr "在你提交审核之前，你和测试者打开的是这个地址，而不是你的页面。也可以使用这台电脑。"
+msgid "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it. This computer works too."
+msgstr "在你提交审核之前，你和测试者打开的是这个地址，而不是你的页面。发布之后，它就是与正式版并存的测试版。也可以使用这台电脑。"
 
 #: apps/desktop/src/ui/room_apps
-msgid "Until you send it to review, you and your testers get this instead of your page."
-msgstr "在你提交审核之前，你和测试者打开的是这个地址，而不是你的页面。"
+msgid "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it."
+msgstr "在你提交审核之前，你和测试者打开的是这个地址，而不是你的页面。发布之后，它就是与正式版并存的测试版。"
 
 #: apps/desktop/src/ui/settings/native.rs
 msgid "Files of activities"
@@ -53019,3 +53019,23 @@ msgstr "它不会知道自己在哪个聊天中运行，只会得到一个专用
 #: apps/desktop/src/ui/room_apps
 msgid "The activity is not part of the encryption."
 msgstr "活动不在加密范围内。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Start test version"
+msgstr "启动测试版"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Join test version"
+msgstr "加入测试版"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open test version"
+msgstr "打开测试版"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The test version can't be opened now."
+msgstr "现在无法打开测试版。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."
+msgstr "只要服务器允许，所有人都能打开。你的测试版与它并存，只有你和你的测试者能用。"

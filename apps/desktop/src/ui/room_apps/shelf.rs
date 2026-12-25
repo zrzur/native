@@ -5,6 +5,7 @@
 //! ([`super::card`]). It asks the server when it opens and keeps nothing once
 //! it is closed.
 
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
@@ -223,8 +224,8 @@ pub(super) enum Page {
     Card(Entry),
     /// commands of this bot
     Bot(String),
-    /// the voice room for this activity
-    Room(String),
+    /// the voice room for this activity, or for its test version
+    Room(String, bool),
 }
 
 /// Something that can be chosen
@@ -409,6 +410,7 @@ impl Shelf {
         self.waits = 1;
         let lang = zrzur_i18n::locale().code().to_owned();
         let state = self.state.clone();
+        let asked = room.clone();
         let ask = move |api: zrzur_core::Api| async move {
             let shelf = match api.room_shelf(&room, &lang).await {
                 // a server without the shelf: its two older answers
@@ -428,10 +430,11 @@ impl Shelf {
                 None => (shelf, vec![]),
             })
         };
-        call(&state, window, cx, ask, |this: &mut Self, r, window, cx| {
+        call(&state, window, cx, ask, move |this: &mut Self, r, window, cx| {
             this.waits = 0;
             match r {
-                Ok((l, voice_only)) => {
+                Ok((mut l, voice_only)) => {
+                    joined::learn_testing(&this.state.clone(), &asked, std::mem::take(&mut l.tests), cx);
                     this.voice_only = voice_only;
                     this.own = l.ours.iter().filter_map(|k| own_kind(k)).collect();
                     this.stock = l;
@@ -491,8 +494,14 @@ impl Shelf {
     }
 
     /// Rooms where this activity is open, as far as it was told
-    fn runs(&self, id: &str, rooms: &[String]) -> Vec<(String, usize)> {
-        rooms.iter().filter_map(|r| joined::running(r).filter(|a| a.0 == id).map(|a| (r.clone(), a.2))).collect()
+    fn runs(&self, id: &str, test: bool, rooms: &[String]) -> Vec<(String, usize)> {
+        let there = |r: &String| if test { joined::testing(r, id).map(|a| a.1) } else { joined::running(r).filter(|a| a.0 == id).map(|a| a.2) };
+        rooms.iter().filter_map(|r| there(r).map(|n| (r.clone(), n))).collect()
+    }
+
+    /// Somebody has its test version open where this shelf could take one
+    pub(super) fn test_open(&self, id: &str, cx: &App) -> bool {
+        !self.runs(id, true, &self.places(id, cx)).is_empty()
     }
 
     /// The server says no only for the call one is in: from elsewhere it
@@ -516,7 +525,7 @@ impl Shelf {
 
     /// How many play it now, where this shelf could take one
     pub(super) fn players(&self, id: &str, cx: &App) -> usize {
-        let told: usize = self.runs(id, &self.places(id, cx)).iter().map(|r| r.1).sum();
+        let told: usize = self.runs(id, false, &self.places(id, cx)).iter().map(|r| r.1).sum();
         // the answer itself, before anything else said it
         if told > 0 { told } else { plan::runs_in(self.stock.activity.as_ref()).filter(|r| r.0 == id).map_or(0, |r| r.2) }
     }
@@ -572,13 +581,14 @@ impl Shelf {
                 });
                 vec![lines(title, of.map(|c| Item::Command(Box::new(c))).collect())]
             }
-            Page::Room(what) => {
+            Page::Room(what, test) => {
                 let rooms = self.rooms(cx);
+                let open: HashMap<String, usize> = self.runs(what, *test, &rooms).into_iter().collect();
                 let s = self.state.read(cx);
                 let mut out: Vec<_> = rooms
                     .iter()
                     .filter_map(|r| match s.store.channels.get(r) {
-                        Some(Channel::TextChannel { name, .. }) if has(name) => Some((r.clone(), name.clone(), joined::running(r).filter(|a| a.0 == *what).map(|a| a.2))),
+                        Some(Channel::TextChannel { name, .. }) if has(name) => Some((r.clone(), name.clone(), open.get(r).copied())),
                         _ => None,
                     })
                     .collect();
@@ -648,15 +658,15 @@ impl Shelf {
                 self.away(window, cx);
             }
             Item::Room(room, ..) => {
-                if let Page::Room(what) = self.page.clone() {
-                    self.go(&room, &what, window, cx);
+                if let Page::Room(what, test) = self.page.clone() {
+                    self.go(&room, &what, test, window, cx);
                 }
             }
         }
     }
 
-    /// Start on a card
-    pub(super) fn press(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Start on a card; `test`: its test version
+    pub(super) fn press(&mut self, test: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Page::Card(e) = self.page.clone() else { return };
         if self.busy {
             return;
@@ -678,26 +688,26 @@ impl Shelf {
             return super::launch(&self.state, &what, cx);
         }
         let rooms = self.places(&what, cx);
-        let runs: Vec<_> = self.runs(&what, &rooms).into_iter().map(|r| r.0).collect();
+        let runs: Vec<_> = self.runs(&what, test, &rooms).into_iter().map(|r| r.0).collect();
         match room_for(&rooms, self.call(&rooms, cx).as_deref(), &runs) {
-            Some(room) => self.go(&room, &what, window, cx),
+            Some(room) => self.go(&room, &what, test, window, cx),
             None if rooms.is_empty() => {
                 self.error = Some(t("There is no voice room here where you can start it.").into_owned());
                 cx.notify();
             }
-            None => self.turn_to(Page::Room(what), window, cx),
+            None => self.turn_to(Page::Room(what, test), window, cx),
         }
     }
 
     /// Everything about it stood on its card: in its call or chat it opens at once,
     /// or asks what its server still wants to know. Elsewhere: to that room,
     /// into its call, and on from there.
-    fn go(&mut self, room: &str, what: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn go(&mut self, room: &str, what: &str, test: bool, window: &mut Window, cx: &mut Context<Self>) {
         let own = own_kind(what);
         let chat = self.in_chat(cx) && room == self.channel();
         let here = chat || crate::voice::current_channel(cx).as_deref() == Some(room);
         // another one runs here: said now, not after the box is gone
-        let other = joined::running(room).filter(|r| r.0 != what);
+        let other = joined::running(room).filter(|r| !test && r.0 != what);
         if here && other.is_some() {
             self.error = Some(if chat { t("Another activity is open here.") } else { t("Another activity is open in your room.") }.into_owned());
             return cx.notify();
@@ -707,11 +717,12 @@ impl Shelf {
             self.away(window, cx);
             return cx.defer(move |cx| activity::join(&state, &room, kind, cx));
         }
-        if here && let Some(app) = self.card_of(what) {
+        if here && let Some(mut app) = self.card_of(what) {
+            app.test |= test;
             self.busy = true;
             self.error = None;
             cx.notify();
-            let join = joined::running(room).map(|r| r.1);
+            let join = if test { joined::testing(room, what).map(|r| r.0) } else { joined::running(room).map(|r| r.1) };
             let data = DataStartRoomApp { consents: None, join, platform: Some(RoomAppPlatform::Desktop), lang: Some(zrzur_i18n::locale().code().to_owned()), ..Default::default() };
             let panel = !self.in_box();
             return start::play_from(&self.state.clone(), room, &app, data, panel.then_some(Box::new(|cx: &mut App| close(cx)) as start::Closes), window, cx, |this, e, cx| {
@@ -724,7 +735,7 @@ impl Shelf {
         let app = own.is_none().then(|| what.to_owned());
         let (state, room) = (self.state.clone(), room.to_owned());
         self.away(window, cx);
-        cx.defer(move |cx| activity::start(&state, &server, &room, own.unwrap_or(Kind::App), app, cx));
+        cx.defer(move |cx| activity::start(&state, &server, &room, own.unwrap_or(Kind::App), app, test, cx));
     }
 
     fn card_of(&self, id: &str) -> Option<RoomAppCard> {
@@ -742,7 +753,7 @@ impl Shelf {
             ("search", words) => self.search.update(cx, |s, cx| s.set_value(words.to_owned(), window, cx)),
             ("key", "escape") => self.leave(window, cx),
             ("key", key) if key != "enter" => self.move_on(key, cx),
-            ("press", _) => self.press(window, cx),
+            ("press", arg) => self.press(arg == "test", window, cx),
             ("why", _) => self.why = !self.why,
             ("more", _) => self.unfolded = !self.unfolded,
             ("kind", kind) => self.whole.push(kind.to_owned()),
@@ -1227,7 +1238,7 @@ impl Render for Shelf {
                     }
                     "enter" => {
                         cx.stop_propagation();
-                        this.press(window, cx)
+                        this.press(false, window, cx)
                     }
                     _ => {}
                 }))

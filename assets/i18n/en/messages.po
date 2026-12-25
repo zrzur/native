@@ -54648,12 +54648,12 @@ msgid "You can't have more bots of your own. Delete one you no longer need, then
 msgstr "You can't have more bots of your own. Delete one you no longer need, then create this one."
 
 #: apps/desktop/src/ui/room_apps
-msgid "Until you send it to review, you and your testers get this instead of your page. This computer works too."
-msgstr "Until you send it to review, you and your testers get this instead of your page. This computer works too."
+msgid "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it. This computer works too."
+msgstr "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it. This computer works too."
 
 #: apps/desktop/src/ui/room_apps
-msgid "Until you send it to review, you and your testers get this instead of your page."
-msgstr "Until you send it to review, you and your testers get this instead of your page."
+msgid "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it."
+msgstr "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it."
 
 #: apps/desktop/src/ui/settings/native.rs
 msgid "Files of activities"
@@ -54698,3 +54698,23 @@ msgstr "It does not learn which chat it runs in, only a number made for it."
 #: apps/desktop/src/ui/room_apps
 msgid "The activity is not part of the encryption."
 msgstr "The activity is not part of the encryption."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Start test version"
+msgstr "Start test version"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Join test version"
+msgstr "Join test version"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open test version"
+msgstr "Open test version"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The test version can't be opened now."
+msgstr "The test version can't be opened now."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."
+msgstr "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."

@@ -253,10 +253,7 @@ pub fn layer(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Opt
         let gone = f.since.elapsed() > Duration::from_millis(1500) && !window.is_fullscreen();
         Some((f.says > Instant::now(), f.focus.clone(), gone))
     })?;
-    let running = ui(|u| {
-        let s = u.session.as_ref()?;
-        u.rooms.get(&s.channel).filter(|a| a.id == s.id).cloned()
-    });
+    let running = ui(|u| super::mine(u).cloned());
     let (Some(a), false) = (running, gone || window.has_active_dialog(cx)) else {
         cx.defer(leave);
         return None;

@@ -14,7 +14,7 @@ use serde_json::json;
 use zrzur_core::room_activity::{RoomActivity, RoomActivityKind as Kind, WatchItem};
 use zrzur_i18n::t;
 
-use super::{Session, may_steer, seek, server_now, set_volume, steer, ui, watch};
+use super::{Session, may_steer, seek, server_now, set_volume, steer, trial, ui, watch};
 use crate::state::AppState;
 use crate::theme::Palette;
 use crate::ui::avatar::{avatar, user_avatar};
@@ -102,62 +102,69 @@ pub fn banner(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
 
 /// The same line in a room (`vs`: its call) or above a chat
 pub(super) fn banner_in(state: &Entity<AppState>, channel: &str, vs: Option<&VoiceState>, p: &Palette, cx: &App) -> Option<AnyElement> {
-    let (activity, inside, error, busy) = ui(|u| {
+    let (all, error, busy) = ui(|u| {
         let inside = u.session.as_ref().is_some_and(|s| s.channel == channel);
-        (u.rooms.get(channel).cloned(), inside, u.error.clone().filter(|_| u.error_in == channel), u.busy)
+        let all: Vec<_> = if inside { vec![] } else { trial::all(u, channel).cloned().collect() };
+        (all, u.error.clone().filter(|_| u.error_in == channel), u.busy)
     });
-    let activity = activity.filter(|_| !inside);
-    if activity.is_none() && error.is_none() {
+    if all.is_empty() && error.is_none() {
         return None;
     }
+    let row = || {
+        hrow()
+            .flex_none()
+            .self_center()
+            .max_w_full()
+            .min_h(px(48.))
+            .px(px(16.))
+            .py(px(8.))
+            .gap(px(12.))
+            .rounded(px(12.))
+            .bg(tok::bg_raised())
+            .text_size(px(14.))
+            .text_color(p.fg_primary)
+    };
+    let mut said = error.map(|e| div().min_w_0().text_color(tok::danger()).child(says_line(&e)));
+    // what went wrong stands before the first one, or alone
+    if all.is_empty() {
+        let at = channel.to_owned();
+        let close = small("activity-error-ok", "x", t("Close").into_owned(), false, move |_, cx| {
+            ui(|u| u.error = None);
+            super::repaint(&at, cx);
+        });
+        return Some(row().children(said).child(close).into_any_element());
+    }
+    let mut rows: Vec<_> = all.iter().enumerate().map(|(i, a)| running(state, channel, vs, a, i, busy, row().children(said.take()), p, cx)).collect();
+    if rows.len() == 1 {
+        return rows.pop().map(|r| r.into_any_element());
+    }
+    Some(v_flex().flex_none().self_center().max_w_full().gap(px(8.)).children(rows).into_any_element())
+}
+
+/// One that runs there, with who is in it and the way in
+#[allow(clippy::too_many_arguments)]
+fn running(state: &Entity<AppState>, channel: &str, vs: Option<&VoiceState>, a: &RoomActivity, i: usize, busy: bool, row: gpui::Div, p: &Palette, cx: &App) -> gpui::Div {
     let s = state.read(cx);
     let server = server_of(s, channel);
-    let mut row = hrow()
-        .flex_none()
-        .self_center()
-        .max_w_full()
-        .min_h(px(48.))
-        .px(px(16.))
-        .py(px(8.))
-        .gap(px(12.))
-        .rounded(px(12.))
-        .bg(tok::bg_raised())
-        .text_size(px(14.))
-        .text_color(p.fg_primary);
-    if let Some(e) = error {
-        row = row.child(div().min_w_0().text_color(tok::danger()).child(says_line(&e)));
-        if activity.is_none() {
-            let at = channel.to_owned();
-            row = row.child(small("activity-error-ok", "x", t("Close").into_owned(), false, move |_, cx| {
-                ui(|u| u.error = None);
-                super::repaint(&at, cx);
-            }));
-        }
-    }
-    if let Some(a) = activity {
-        let (st, at, running) = (state.clone(), channel.to_owned(), a.clone());
-        let full = super::shown::full(&a);
-        let empty = a.people.is_empty();
-        let may = vs.is_some() || super::chat::may_join(s, channel);
-        row = row
-            .child(sign(a.kind, 20., p.fg_primary))
-            .child(div().min_w_0().truncate().font_weight(gpui::FontWeight::SEMIBOLD).child(says_line(title(&a))))
-            // the last one went out: it waits a moment for somebody
-            .when(empty, |d| d.child(div().min_w_0().truncate().text_color(p.fg_secondary).child(says_line(t("Nobody is in it now")))))
-            .child(faces(s, &a, server.as_deref(), p))
-            .children(vs.filter(|_| full).and_then(|vs| super::shown::on_show(vs, &a)).map(|who| {
-                Button::new("activity-watch").label(t("Watch").into_owned()).on_click(move |_, _, cx| crate::voice::watch(&who, cx))
-            }))
-            .children(may.then(|| {
-                Button::new("activity-join")
-                    .label(if full { t("Full") } else { t("Join") }.into_owned())
-                    .when(full, |b| b.variant(ButtonVariant::Tonal))
-                    .loading(busy)
-                    .disabled(full || vs.is_some_and(|vs| vs.phase != Phase::Connected))
-                    .on_click(move |_, _, cx| super::join_running(&st, &at, &running, cx))
-            }));
-    }
-    Some(row.into_any_element())
+    let (st, at, this) = (state.clone(), channel.to_owned(), a.clone());
+    let full = super::shown::full(a);
+    let may = vs.is_some() || super::chat::may_join(s, channel);
+    row.child(sign(a.kind, 20., p.fg_primary))
+        .child(div().min_w_0().truncate().font_weight(gpui::FontWeight::SEMIBOLD).child(says_line(title(a))))
+        // the last one went out: it waits a moment for somebody
+        .when(a.people.is_empty(), |d| d.child(div().min_w_0().truncate().text_color(p.fg_secondary).child(says_line(t("Nobody is in it now")))))
+        .child(faces(s, a, server.as_deref(), p))
+        .children(vs.filter(|_| full).and_then(|vs| super::shown::on_show(vs, a)).map(|who| {
+            Button::new(("activity-watch", i)).label(t("Watch").into_owned()).on_click(move |_, _, cx| crate::voice::watch(&who, cx))
+        }))
+        .children(may.then(|| {
+            Button::new(("activity-join", i))
+                .label(if full { t("Full") } else { t("Join") }.into_owned())
+                .when(full, |b| b.variant(ButtonVariant::Tonal))
+                .loading(busy)
+                .disabled(full || vs.is_some_and(|vs| vs.phase != Phase::Connected))
+                .on_click(move |_, _, cx| super::join_running(&st, &at, &this, cx))
+        }))
 }
 
 // ----------------------------------------------------------- the place

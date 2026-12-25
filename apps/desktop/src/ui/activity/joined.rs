@@ -31,6 +31,17 @@ pub fn running(channel: &str) -> Option<(String, String, usize)> {
     })
 }
 
+/// The test version of this app that runs in the room: its session, and how
+/// many are in it. Only its owner and testers have it.
+pub fn testing(room: &str, app: &str) -> Option<(String, usize)> {
+    trial::running(room, app)
+}
+
+/// The server's list of those in this room
+pub fn learn_testing(state: &Entity<AppState>, room: &str, list: Vec<RoomActivity>, cx: &mut App) {
+    trial::take(state, room, list, cx);
+}
+
 /// The activity the person is in, and as whom; another start of the same one
 /// is not the same
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,11 +50,13 @@ pub struct Here {
     me: String,
     pub room: String,
     pub session: String,
+    /// it is the test version beside the published one
+    pub test: bool,
 }
 
 pub fn here(state: &Entity<AppState>, cx: &App) -> Option<Here> {
     let me = state.read(cx).store.me.clone()?;
-    ui(|u| u.session.as_ref().map(|s| Here { turn: u.turn, me, room: s.channel.clone(), session: s.id.clone() }))
+    ui(|u| u.session.as_ref().map(|s| Here { turn: u.turn, me, room: s.channel.clone(), session: s.id.clone(), test: s.test.is_some() }))
 }
 
 /// The server took the person into an activity again (it does with every
@@ -76,7 +89,7 @@ mod tests {
 
     #[test]
     fn nobody_stays_in_without_a_page() {
-        let was = Here { turn: 3, me: "lina".into(), room: "R".into(), session: "S".into() };
+        let was = Here { turn: 3, me: "lina".into(), room: "R".into(), session: "S".into(), test: false };
         assert_eq!(after(&was, Some(&was)), After::Same);
         assert_eq!(after(&was, None), After::Leave, "left or closed meanwhile");
         assert_eq!(after(&was, Some(&Here { turn: 4, ..was.clone() })), After::Again, "left and came back");

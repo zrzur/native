@@ -146,6 +146,9 @@ pub struct RoomActivityInfo {
     pub available: Vec<RoomActivityKind>,
     #[serde(default)]
     pub activity: Option<RoomActivity>,
+    /// test versions beside it, for their owner and testers alone
+    #[serde(default)]
+    pub tests: Vec<RoomActivity>,
     #[serde(default)]
     pub open: Option<String>,
     #[serde(default)]

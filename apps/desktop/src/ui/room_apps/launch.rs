@@ -45,29 +45,30 @@ pub fn launch(state: &Entity<AppState>, app: &str, cx: &mut App) {
     cx.defer(move |cx| {
         if offered(state.read(cx)) && !COMING.get() {
             let places = my_places(&state, cx);
-            ask(state, places, app, cx);
+            ask(state, places, app, false, cx);
         }
     });
 }
 
-/// The same for this room or chat alone
-pub fn launch_in(state: &Entity<AppState>, room: &str, app: &str, cx: &mut App) {
+/// The same for this room or chat alone; `test`: the test version beside the
+/// published one
+pub fn launch_in(state: &Entity<AppState>, room: &str, app: &str, test: bool, cx: &mut App) {
     let (state, room, app) = (state.clone(), room.to_owned(), app.to_owned());
     cx.defer(move |cx| {
         if offered(state.read(cx)) && !COMING.get() {
-            ask(state, vec![room], app, cx);
+            ask(state, vec![room], app, test, cx);
         }
     });
 }
 
 /// The first of these places that has it gets the card
-fn ask(state: Entity<AppState>, places: Vec<String>, app: String, cx: &mut App) {
+fn ask(state: Entity<AppState>, places: Vec<String>, app: String, test: bool, cx: &mut App) {
     if places.is_empty() {
         return;
     }
     #[cfg(debug_assertions)]
     if let Some(list) = super::dev::list() {
-        return show(&state, &places[0], &app, list, None, cx);
+        return show(&state, &places[0], &app, test, list, None, cx);
     }
     let Some(api) = state.read(cx).api.clone() else { return };
     COMING.set(true);
@@ -103,7 +104,7 @@ fn ask(state: Entity<AppState>, places: Vec<String>, app: String, cx: &mut App) 
                 Ok(Ok((room, ..))) if !activity::stands_in(&state, &room, cx) => {}
                 Ok(Ok((room, list, known))) => {
                     let known = known.into_iter().find(|k| k.app_id == app);
-                    show(&state, &room, &app, list, known, cx)
+                    show(&state, &room, &app, test, list, known, cx)
                 }
                 Ok(Err(e)) => {
                     // gone, stopped or blocked: nothing of it stays here
@@ -143,16 +144,23 @@ fn answers(card: &RoomAppCard, known: Option<RoomAppAllowed>) -> (Option<Vec<Roo
 }
 
 /// `known`: what the person answered it before
-fn show(state: &Entity<AppState>, room: &str, app: &str, list: zrzur_core::room_app::RoomAppList, known: Option<RoomAppAllowed>, cx: &mut App) {
+fn show(state: &Entity<AppState>, room: &str, app: &str, test: bool, list: zrzur_core::room_app::RoomAppList, known: Option<RoomAppAllowed>, cx: &mut App) {
     let chat = activity::chat::may_be_here(state.read(cx), room);
-    let join = match plan::runs_in(list.activity.as_ref()) {
+    // the test version stands apart from what runs in the room
+    let join = match if test { None } else { plan::runs_in(list.activity.as_ref()) } {
         Some((runs, session, _)) if runs == app => Some(session),
         Some(_) => return say(if chat { t("Another activity is open here.") } else { t("Another activity is open in your room.") }, cx),
+        None if test => list.tests.iter().find(|a| a.app.as_ref().is_some_and(|x| x.app_id == app)).map(|a| a.id.clone()),
         None => None,
     };
-    let Some(card) = list.apps.into_iter().find(|a| a.app_id == app) else {
+    let Some(mut card) = list.apps.into_iter().find(|a| a.app_id == app) else {
         return say(if chat { t("This activity can't be opened here.") } else { t("This activity can't be opened in your voice room.") }, cx);
     };
+    // stopped or changed since the press: the published one is another thing
+    if test && !card.can_test {
+        return say(t("The test version can't be opened now."), cx);
+    }
+    card.test |= test;
     let (answered, allowed) = answers(&card, known);
     let (state, room) = (state.clone(), room.to_owned());
     if let Some(main) = crate::redraw::main_handle(cx) {

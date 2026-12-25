@@ -16,6 +16,7 @@
 mod answers;
 mod bridge;
 pub mod chat;
+pub mod trial;
 mod crowd;
 #[cfg(windows)]
 pub mod full;
@@ -81,6 +82,8 @@ struct Session {
     kind: Kind,
     /// in a text channel, a private chat or a group: no call is below it
     chat: bool,
+    /// the test version of this app, beside the published one
+    test: Option<String>,
     /// the connection is new and you may be out: the server is being asked
     back: bool,
     bridge: Option<bridge::Bridge>,
@@ -105,6 +108,8 @@ struct Ui {
     /// what the server allows, by room
     available: HashMap<String, Vec<Kind>>,
     rooms: HashMap<String, RoomActivity>,
+    /// test versions beside them, only told to those who may join ([`trial`])
+    tests: HashMap<String, Vec<RoomActivity>>,
     /// asked for since the connection stands
     fetched: HashSet<String>,
     /// told by an event since then: a list asked for before is older
@@ -162,7 +167,7 @@ fn repaint(room: &str, cx: &mut App) {
 /// The activity you are in. Whoever asks which one that is asks here.
 fn mine(u: &Ui) -> Option<&RoomActivity> {
     let s = u.session.as_ref()?;
-    u.rooms.get(&s.channel).filter(|a| a.id == s.id)
+    trial::at(u, &s.channel, s.test.as_deref()).filter(|a| a.id == s.id)
 }
 
 /// What went wrong, said in this room or chat
@@ -242,29 +247,20 @@ fn partial(a: &RoomActivity, me: &str) -> bool {
         }
 }
 
-fn apply(state: &Entity<AppState>, channel: &str, activity: Option<RoomActivity>, cx: &mut App) {
+fn apply(state: &Entity<AppState>, channel: &str, slot: trial::Slot, activity: Option<RoomActivity>, cx: &mut App) {
     let me = state.read(cx).store.me.clone().unwrap_or_default();
-    let told = |u: &mut Ui| u.rooms.get(channel).map(|a| (a.id.clone(), a.revision));
+    let told = |u: &mut Ui| trial::at(u, channel, slot).map(|a| (a.id.clone(), a.revision));
     let before = ui(told);
     let (over, mine, what) = ui(|u| {
         // the game of a bot can go away under you: its room says so
-        let what = activity.is_none().then(|| u.rooms.get(channel).filter(|a| a.kind == Kind::App).map(shown::name)).flatten();
-        match activity {
-            Some(a) => {
-                if newer(u.rooms.get(channel), &a) {
-                    u.rooms.insert(channel.to_owned(), a);
-                }
-            }
-            None => {
-                u.rooms.remove(channel);
-            }
-        }
+        let what = activity.is_none().then(|| trial::at(u, channel, slot).filter(|a| a.kind == Kind::App).map(shown::name)).flatten();
+        trial::put(u, channel, slot, activity);
         // being asked for again: only the answer says whether you are out
-        if u.session.as_ref().is_some_and(|s| s.channel == channel && s.back) && mine(u).is_some() {
+        if trial::sits(u, channel, slot) && u.session.as_ref().is_some_and(|s| s.back) && mine(u).is_some() {
             return (false, false, None);
         }
-        let now = u.rooms.get(channel);
-        let mine = u.session.as_ref().is_some_and(|s| s.channel == channel);
+        let mine = trial::sits(u, channel, slot);
+        let now = trial::of(&u.rooms, &u.tests, channel, slot);
         // over, another one, or you were taken out (your call ended)
         let over = mine && u.session.as_ref().is_some_and(|s| is_over(&s.id, now, &me));
         if let (Some(s), Some(w)) = (&mut u.session, now.and_then(|a| a.watch.as_ref()))
@@ -300,8 +296,8 @@ fn ends_with_call(chat: bool, room: &str, call: Option<&str>) -> bool {
 }
 
 /// The short form is of no use to the page that is open there
-fn too_short(a: &RoomActivity, channel: &str, me: &str) -> bool {
-    partial(a, me) && inside(channel)
+fn too_short(a: &RoomActivity, channel: &str, slot: trial::Slot, me: &str) -> bool {
+    partial(a, me) && ui(|u| trial::sits(u, channel, slot))
 }
 
 fn take(state: &Entity<AppState>, channel: &str, info: RoomActivityInfo, took: u64, cx: &mut App) {
@@ -312,8 +308,8 @@ fn take(state: &Entity<AppState>, channel: &str, info: RoomActivityInfo, took: u
     invite::heard(channel, info.activity.as_ref());
     ui(|u| u.told = Some(channel.to_owned()));
     let me = state.read(cx).store.me.clone().unwrap_or_default();
-    if !info.activity.as_ref().is_some_and(|a| too_short(a, channel, &me)) {
-        apply(state, channel, info.activity, cx);
+    if !info.activity.as_ref().is_some_and(|a| too_short(a, channel, None, &me)) {
+        apply(state, channel, None, info.activity, cx);
     }
 }
 
@@ -327,16 +323,25 @@ pub fn on_gateway(state: &Entity<AppState>, event: &EventV1, cx: &mut App) {
             let me = state.read(cx).store.me.clone().unwrap_or_default();
             // the room hears it without what is watched; people in it get
             // the whole of it by themselves
-            if supported() && !activity.as_ref().is_some_and(|a| too_short(a, id, &me)) {
-                apply(state, id, activity.clone(), cx);
+            if supported() && !activity.as_ref().is_some_and(|a| too_short(a, id, None, &me)) {
+                apply(state, id, None, activity.clone(), cx);
+            }
+        }
+        // only the owner and the testers of the app hear this one
+        EventV1::RoomTestActivityUpdate { id, app_id, activity, now } => {
+            ui(|u| learn_clock(u, *now, None));
+            let me = state.read(cx).store.me.clone().unwrap_or_default();
+            if supported() && !activity.as_ref().is_some_and(|a| too_short(a, id, Some(app_id), &me)) {
+                apply(state, id, Some(app_id), activity.clone(), cx);
             }
         }
         // nothing runs in a room that is gone, whichever message comes first
         EventV1::ChannelDelete { id } => {
             invite::heard(id, None);
             if ui(|u| u.available.remove(id).is_some() | u.rooms.contains_key(id)) {
-                apply(state, id, None, cx);
+                apply(state, id, None, None, cx);
             }
+            trial::take(state, id, vec![], cx);
         }
         // a new connection may have missed something
         EventV1::Ready { .. } => {
@@ -348,6 +353,7 @@ pub fn on_gateway(state: &Entity<AppState>, event: &EventV1, cx: &mut App) {
                 // what ended meanwhile is not told any more
                 let here = u.session.as_ref().map(|s| s.channel.clone());
                 u.rooms.retain(|c, _| Some(c) == here.as_ref());
+                u.tests.retain(|c, _| Some(c) == here.as_ref());
             });
             chat::connected(state, cx);
         }
@@ -407,13 +413,21 @@ fn fetch(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     }
     let Some(api) = state.read(cx).api.clone() else { return };
     ui(|u| u.fetched.insert(channel.to_owned()));
+    let turn = ui(|u| u.turn);
     let (st, c, ch) = (state.clone(), channel.to_owned(), channel.to_owned());
     cx.spawn(async move |cx| {
         let since = Instant::now();
         let r = crate::runtime::run(async move { api.room_activity(&ch).await }).await;
         let took = since.elapsed().as_millis() as u64;
-        if let Ok(Ok(info)) = r {
-            let _ = cx.update(|cx| take(&st, &c, info, took, cx));
+        if let Ok(Ok(mut info)) = r {
+            let _ = cx.update(|cx| {
+                let tests = std::mem::take(&mut info.tests);
+                take(&st, &c, info, took, cx);
+                // opened meanwhile: the answer may be older than that
+                if ui(|u| u.turn) == turn {
+                    trial::take(&st, &c, tests, cx);
+                }
+            });
         }
     })
     .detach();
@@ -500,13 +514,14 @@ fn joined(state: &Entity<AppState>, channel: &str, mut info: RoomActivityInfo, t
         bridge::Bridge::new("draw", bridge::Person { id: "0".into(), name }, None, zrzur_i18n::locale().code())
     });
     crate::ui::room_apps::local::used(state, activity.kind.path(), cx);
-    enter(state, channel, activity, bridge, cx);
+    enter(state, channel, activity, None, bridge, cx);
     take(state, channel, info, took, cx);
     start_page(state, open, cx);
 }
 
-/// Opens the start card of a bot's activity: room, app, session
-type AskApp = fn(&Entity<AppState>, &str, &str, &str, &mut App);
+/// Opens the start card of a bot's activity: room, app, and whether it is the
+/// test version beside the published one
+type AskApp = fn(&Entity<AppState>, &str, &str, bool, &mut App);
 static ASK_APP: OnceLock<AskApp> = OnceLock::new();
 
 /// The start card with its consent is `ui/room_apps`; it says here once how
@@ -683,7 +698,7 @@ fn sign_in(state: &Entity<AppState>, turn: u64, nonce: String, scopes: Vec<Strin
 /// "Join" on what runs in the room: ours at once, a bot's by its card.
 fn join_running(state: &Entity<AppState>, channel: &str, a: &RoomActivity, cx: &mut App) {
     match (&a.app, ASK_APP.get()) {
-        (Some(app), Some(open)) if a.kind == Kind::App => open(state, channel, &app.app_id, &a.id, cx),
+        (Some(app), Some(open)) if a.kind == Kind::App => open(state, channel, &app.app_id, ui(|u| trial::slot_of(u, channel, &a.id)).is_some(), cx),
         _ if a.kind == Kind::App => {}
         // the page of a video site sees the person's address: said first
         _ if a.kind == Kind::Watch => invite::watch_note(state, channel, false, cx),
@@ -697,6 +712,8 @@ fn join_running(state: &Entity<AppState>, channel: &str, a: &RoomActivity, cx: &
 pub struct OpenedApp {
     /// `session`
     pub activity: RoomActivity,
+    /// the test version beside the published one
+    pub test: bool,
     pub open: String,
     pub launch_token: String,
     /// the person's number in this activity
@@ -729,8 +746,9 @@ pub fn open_app(state: &Entity<AppState>, channel: &str, opened: OpenedApp, cx: 
     let mut bridge = bridge::Bridge::new(&app.app_id, bridge::Person { id: opened.person, name }, Some(seat), zrzur_i18n::locale().code());
     bridge.set_people(known_people(&opened.activity));
     crate::ui::room_apps::local::used(state, &app.app_id, cx);
-    enter(state, channel, opened.activity.clone(), Some(bridge), cx);
-    apply(state, channel, Some(opened.activity), cx);
+    let test = opened.test.then(|| app.app_id.clone());
+    enter(state, channel, opened.activity.clone(), test.clone(), Some(bridge), cx);
+    apply(state, channel, test.as_deref(), Some(opened.activity), cx);
     start_page(state, Some(opened.open), cx);
 }
 
@@ -740,7 +758,7 @@ fn known_people(a: &RoomActivity) -> Vec<bridge::Person> {
     a.people.iter().filter_map(|id| known?.get(id)).map(|p| bridge::Person { id: p.id.clone(), name: p.name.clone() }).collect()
 }
 
-fn enter(state: &Entity<AppState>, channel: &str, activity: RoomActivity, mut bridge: Option<bridge::Bridge>, cx: &mut App) {
+fn enter(state: &Entity<AppState>, channel: &str, activity: RoomActivity, test: Option<String>, mut bridge: Option<bridge::Bridge>, cx: &mut App) {
     // a person is in one at a time: the server took them out of the other
     if ui(|u| u.session.as_ref().is_some_and(|s| s.channel != channel)) {
         end(None, cx);
@@ -755,6 +773,7 @@ fn enter(state: &Entity<AppState>, channel: &str, activity: RoomActivity, mut br
         id: activity.id.clone(),
         kind: activity.kind,
         chat,
+        test,
         back: false,
         bridge,
         loaded: false,
@@ -822,7 +841,7 @@ fn tell_speaking(call: &Entity<crate::voice::VoiceState>, cx: &mut App) {
     let out = ui(|u| {
         let s = u.session.as_mut().filter(|s| s.kind == Kind::App)?;
         let bridge = s.bridge.as_mut().filter(|b| b.may("voice.read"))?;
-        let known = &u.rooms.get(&s.channel)?.app.as_ref()?.known_as;
+        let known = &trial::of(&u.rooms, &u.tests, &s.channel, s.test.as_deref())?.app.as_ref()?.known_as;
         let me = v.me.as_deref();
         let now = known.iter().filter(|(id, p)| (p.voice || Some(id.as_str()) == me) && v.is_speaking(id)).map(|(_, p)| p.id.clone()).collect();
         Some(bridge.set_speaking(now))
@@ -1135,9 +1154,9 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
                         let shown = token.0.clone();
                         let r = crate::runtime::run(async move { api.authenticate_room_app(&room, &app, &session, &shown).await }).await;
                         let v = ui(|u| {
+                            let name = mine(u).and_then(|a| a.app.as_ref()).map(|a| a.name.clone()).unwrap_or_default();
                             let s = u.session.as_mut().filter(|_| u.turn == turn)?;
-                            let name = u.rooms.get(&s.channel).and_then(|a| a.app.as_ref()).map(|a| a.name.clone()).unwrap_or_default();
-                            let known = r.ok().and_then(Result::ok).map(|k| bridge::Known { token, user: k.user, scopes: k.scopes, until: k.expires_at, name });
+                                            let known = r.ok().and_then(Result::ok).map(|k| bridge::Known { token, user: k.user, scopes: k.scopes, until: k.expires_at, name });
                             s.bridge.as_mut()?.token_checked(&nonce, known)
                         });
                         if let Some(v) = v {
@@ -1368,9 +1387,10 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
         }
         "say" => ui(|u| {
             log::info!(
-                "activity state: available {:?}, room {:?}, in {:?}, error {:?}, clock {:?}",
+                "activity state: available {:?}, room {:?}, tests {:?}, in {:?}, error {:?}, clock {:?}",
                 u.available,
                 u.rooms,
+                u.tests,
                 u.session.as_ref().map(|s| (&s.id, s.loaded, &s.length, &s.failed, s.memory)),
                 u.error,
                 u.clock

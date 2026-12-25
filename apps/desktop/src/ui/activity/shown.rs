@@ -39,7 +39,7 @@ pub fn mine(state: &Entity<AppState>, size: f32, cx: &App) -> Option<(AnyElement
 /// whether it can be joined (a full one says so then)
 pub fn on_tile(room: &str) -> Option<(String, bool)> {
     ui(|u| {
-        let a = u.rooms.get(room)?;
+        let a = trial::near(u, room)?;
         let inside = u.session.as_ref().is_some_and(|s| s.id == a.id);
         Some((name(a), !inside && supported() && !full(a)))
     })
@@ -57,24 +57,24 @@ pub fn on_show(vs: &voice::VoiceState, a: &RoomActivity) -> Option<String> {
 
 /// "Join" beside "Watch" on that tile
 pub fn join_shown(state: &Entity<AppState>, room: &str, cx: &mut App) {
-    if let Some(a) = ui(|u| u.rooms.get(room).cloned()) {
+    if let Some(a) = ui(|u| trial::near(u, room).cloned()) {
         join_running(state, room, &a, cx);
     }
 }
 
 /// The name of what runs in this room
 pub fn runs_in(room: &str) -> Option<String> {
-    ui(|u| u.rooms.get(room).map(name))
+    ui(|u| trial::near(u, room).map(name))
 }
 
 /// This person plays in this room
 pub fn plays(room: &str, user: &str) -> bool {
-    ui(|u| u.rooms.get(room).is_some_and(|a| a.people.iter().any(|p| p == user)))
+    ui(|u| trial::all(u, room).any(|a| a.people.iter().any(|p| p == user)))
 }
 
 /// In the call's head behind the room's name
 pub fn in_head(state: &Entity<AppState>, room: &str, cx: &App) -> Option<AnyElement> {
-    let a = ui(|u| u.rooms.get(room).cloned())?;
+    let a = ui(|u| trial::near(u, room).cloned())?;
     Some(
         hrow()
             .min_w_0()
@@ -203,7 +203,7 @@ pub fn go_to(state: &Entity<AppState>, room: &str, cx: &mut App) {
 /// At the end of a chat's row in the lists while somebody plays there: the
 /// line icon alone, its name when the pointer rests on it
 pub fn in_row(chat: &str) -> Option<AnyElement> {
-    let name = ui(|u| u.rooms.get(chat).filter(|a| chat::is_chat(a) && !a.people.is_empty()).map(name))?;
+    let name = ui(|u| trial::near(u, chat).filter(|a| chat::is_chat(a) && !a.people.is_empty()).map(name))?;
     Some(
         div()
             .id(gpui::SharedString::from(format!("activity-row:{chat}")))

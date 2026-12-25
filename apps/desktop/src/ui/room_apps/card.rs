@@ -281,6 +281,17 @@ impl Shelf {
         });
 
         let playing = self.players(&id, cx);
+        // the second way in, for its owner and testers alone
+        let trial = t_.app.filter(|a| a.can_test && t_.ad.is_none()).map(|_| {
+            let word = if self.test_open(&id, cx) { t("Join test version") } else { t("Start test version") };
+            let off = !self.may_start(&id, cx);
+            big_button("shelf-start-test", word.into_owned(), false)
+                .w_full()
+                .text_color(p.fg_primary)
+                .hover(|d| d.bg(crate::ui::frame::tok::nav_hover()))
+                .when(self.busy || off, |d| d.opacity(0.6))
+                .when(!off, |d| d.on_click(cx.listener(|this, _, window, cx| this.press(true, window, cx))))
+        });
         let button = match t_.ad.map(|a| &a.what) {
             Some(RoomAppAdKind::Outside(o)) => {
                 let (ad, url, name) = (id.trim_start_matches("ad-").to_owned(), o.url.clone(), o.name.clone());
@@ -300,7 +311,7 @@ impl Shelf {
                 big_button("shelf-start", word.into_owned(), true)
                     .w_full()
                     .when(self.busy || off, |d| d.opacity(0.6))
-                    .when(!off, |d| d.on_click(cx.listener(|this, _, window, cx| this.press(window, cx))))
+                    .when(!off, |d| d.on_click(cx.listener(|this, _, window, cx| this.press(false, window, cx))))
             }
         };
 
@@ -348,7 +359,7 @@ impl Shelf {
             .child(chips)
             .children(description)
             .children(self.error.clone().map(|e| div().w_full().text_size(px(14.)).line_height(px(20.)).text_color(crate::ui::frame::tok::danger()).child(says(e))))
-            .child(button)
+            .child(v_flex().w_full().gap(px(8.)).child(button).children(trial))
             .child(below)
             .into_any_element()
     }

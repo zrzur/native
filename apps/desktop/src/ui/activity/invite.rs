@@ -17,7 +17,7 @@ use zrzur_core::room_activity::{RoomActivity, RoomActivityKind as Kind};
 use zrzur_i18n::t;
 
 pub use super::known::Came;
-use super::{ASK_APP, join_running, supported, ui};
+use super::{ASK_APP, join_running, supported, trial, ui};
 use crate::state::{AppState, Route};
 use crate::theme::Palette;
 use crate::ui::dir_text::{auto_one, says_line};
@@ -34,6 +34,8 @@ pub struct Invited {
     room: String,
     kind: Kind,
     app: Option<String>,
+    /// the test version beside the published one
+    test: bool,
     since: Instant,
     /// nothing runs there: start it (else the invite is over)
     start: bool,
@@ -114,12 +116,15 @@ fn ask(state: &Entity<AppState>, room: &str, cx: &App) {
     if !HEARD.with(|h| h.borrow_mut().asked.insert(room.to_owned())) {
         return;
     }
-    let room = room.to_owned();
+    let (state, room) = (state.clone(), room.to_owned());
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         let of = room.clone();
         if let Ok(Ok(info)) = crate::runtime::run(async move { api.room_activity(&of).await }).await {
             heard(&room, info.activity.as_ref());
-            let _ = cx.update(|cx| cx.refresh_windows());
+            let _ = cx.update(|cx| {
+                trial::take(&state, &room, info.tests, cx);
+                cx.refresh_windows()
+            });
         }
     })
     .detach();
@@ -174,7 +179,7 @@ fn read(content: &str) -> Option<(String, Kind, Option<String>, Came)> {
 
 /// Choose who gets it. `page`: a page asked for this box.
 pub fn open(state: &Entity<AppState>, server: Option<&str>, room: &str, page: Option<super::Reply<()>>, window: &mut Window, cx: &mut App) {
-    let (Some(server), Some((kind, app))) = (server, ui(|u| u.rooms.get(room).map(|a| (a.kind, a.app.as_ref().map(|x| x.app_id.clone()))))) else { return };
+    let (Some(server), Some((kind, app))) = (server, ui(|u| trial::near(u, room).map(|a| (a.kind, a.app.as_ref().map(|x| x.app_id.clone()))))) else { return };
     let text = link(&crate::ui::modals::app_origin(), server, room, kind, app.as_deref().filter(|_| kind == Kind::App));
     // whoever is in the room sees it there: its own chat is not offered
     let own = crate::ui::voice_channel::room_chat_of(state.read(cx), room).0;
@@ -213,6 +218,9 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
         None => name.clone(),
     };
     let now = HEARD.with(|h| compare(kind, app.as_deref(), h.borrow().rooms.get(&room)));
+    // its test version, for those who may join it: only they were told
+    let test = matches!(now, State::Nothing | State::Other) && app.as_deref().is_some_and(|app| trial::running(&room, app).is_some());
+    let now = if test { State::Runs } else { now };
     if now == State::Unknown {
         ask(state, &room, cx);
     }
@@ -257,7 +265,7 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
                         .label(t("Join").into_owned())
                         .variant(ButtonVariant::Filled)
                         .size(ButtonSize::Sm)
-                        .on_click(move |_, _, cx| go(&st, &server, &to, (kind, app.clone()), false, came.clone(), cx)),
+                        .on_click(move |_, _, cx| go(&st, &server, &to, (kind, app.clone()), test, false, came.clone(), cx)),
                 )
             })
             .into_any_element(),
@@ -266,9 +274,9 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
 
 /// To the room, into its call, and into this activity: the one that runs, else
 /// a new one. Only called from something the person pressed.
-pub fn start(state: &Entity<AppState>, server: &str, room: &str, kind: Kind, app: Option<String>, cx: &mut App) {
+pub fn start(state: &Entity<AppState>, server: &str, room: &str, kind: Kind, app: Option<String>, test: bool, cx: &mut App) {
     if !ui(|u| u.session.as_ref().is_some_and(|s| s.channel == room)) {
-        return go(state, server, room, (kind, app), true, Came::default(), cx);
+        return go(state, server, room, (kind, app), test, true, Came::default(), cx);
     }
     // in one already: only to its page
     let route = Route::Channel { server: server.to_owned(), channel: room.to_owned() };
@@ -276,9 +284,9 @@ pub fn start(state: &Entity<AppState>, server: &str, room: &str, kind: Kind, app
 }
 
 /// To the room, into its call, and into what runs there.
-fn go(state: &Entity<AppState>, server: &str, room: &str, what: (Kind, Option<String>), start: bool, came: Came, cx: &mut App) {
+fn go(state: &Entity<AppState>, server: &str, room: &str, what: (Kind, Option<String>), test: bool, start: bool, came: Came, cx: &mut App) {
     ui(|u| {
-        u.invited = Some(Invited { room: room.to_owned(), kind: what.0, app: what.1, since: Instant::now(), start, came });
+        u.invited = Some(Invited { room: room.to_owned(), kind: what.0, app: what.1, test, since: Instant::now(), start, came });
         u.told = None;
         // what runs may have changed since it was last asked
         u.fetched.remove(room);
@@ -322,7 +330,7 @@ pub(super) fn arrived(state: &Entity<AppState>, room: &str, cx: &mut App) {
             return None;
         }
         let i = u.invited.take()?;
-        let a = u.rooms.get(room).cloned();
+        let a = trial::at(u, room, i.app.as_deref().filter(|_| i.test)).cloned();
         // one is in one at a time: this one comes after it
         u.session.as_ref().is_none_or(|s| s.channel != room).then(|| (compare(i.kind, i.app.as_deref(), Some(&a.as_ref().map(which))), a, i))
     });
@@ -337,7 +345,7 @@ pub(super) fn arrived(state: &Entity<AppState>, room: &str, cx: &mut App) {
             (Then::Join, Some(a)) => return join_running(&st, &room, &a, cx),
             (Then::Start, _) => {
                 return match (asked.kind, asked.app, ASK_APP.get()) {
-                    (Kind::App, Some(app), Some(open)) => open(&st, &room, &app, "", cx),
+                    (Kind::App, Some(app), Some(open)) => open(&st, &room, &app, asked.test, cx),
                     (Kind::App, ..) => {}
                     // who sees the address is said first
                     (Kind::Watch, ..) => watch_note(&st, &room, true, cx),
