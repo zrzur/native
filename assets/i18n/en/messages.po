@@ -54041,3 +54041,6 @@ msgstr "Taking it back closes the activity where you have it open. You are asked
 #: apps/desktop/src/ui/room_apps
 msgid "Activities by Zrzur"
 msgstr "Activities by Zrzur"
+
+msgid "It always learns which room and server it runs in, as numbers, not names."
+msgstr "It always learns which room and server it runs in, as numbers, not names."

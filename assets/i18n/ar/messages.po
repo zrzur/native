@@ -54204,3 +54204,6 @@ msgstr "سحب الإذن يغلق النشاط حيث هو مفتوح عندك�
 #: apps/desktop/src/ui/room_apps
 msgid "Activities by Zrzur"
 msgstr "أنشطة زرزور"
+
+msgid "It always learns which room and server it runs in, as numbers, not names."
+msgstr "يعرف دائمًا في أي غرفة وسيرفر يعمل، كأرقام لا كأسماء."

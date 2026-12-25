@@ -54043,3 +54043,6 @@ msgstr "Wenn du es zurücknimmst, schließt sich die Aktivität, wo du sie offen
 #: apps/desktop/src/ui/room_apps
 msgid "Activities by Zrzur"
 msgstr "Aktivitäten von Zrzur"
+
+msgid "It always learns which room and server it runs in, as numbers, not names."
+msgstr "Sie erfährt immer, in welchem Raum und Server sie läuft, als Nummern, nicht als Namen."

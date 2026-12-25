@@ -139,7 +139,15 @@ impl Render for StartCard {
             .w_full()
             .gap(px(20.))
             .child(cover(s, a.cover.as_ref(), &a.app_id, event_parts::INNER, if window.viewport_size().height >= px(860.) { event_parts::INNER * 9. / 16. } else { 168. }).w_full())
-            .child(v_flex().w_full().gap(px(8.)).child(label(t("It sees your name and picture").into_owned())).child(sees));
+            .child(v_flex().w_full().gap(px(8.)).child(label(t("It sees your name and picture").into_owned())).child(sees).child(
+                // not a choice: every page gets both ids in its address
+                div()
+                    .w_full()
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .text_color(p.fg_secondary)
+                    .child(says(t("It always learns which room and server it runs in, as numbers, not names."))),
+            ));
         if self.asking && !self.asks.is_empty() {
             let mut list = parts::untitled();
             for (i, (what, on)) in self.asks.iter().enumerate() {

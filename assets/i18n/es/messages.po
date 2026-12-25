@@ -52362,3 +52362,6 @@ msgstr "Si lo retiras, la actividad se cierra donde la tengas abierta. Se te pre
 #: apps/desktop/src/ui/room_apps
 msgid "Activities by Zrzur"
 msgstr "Actividades de Zrzur"
+
+msgid "It always learns which room and server it runs in, as numbers, not names."
+msgstr "Siempre sabe en qué sala y servidor se ejecuta, por números, no por nombres."
