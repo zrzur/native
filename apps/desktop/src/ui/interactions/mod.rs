@@ -327,6 +327,17 @@ fn on_state(id: &str, state: v0::InteractionState, cx: &mut App) {
     }
 }
 
+/// A bot that comes or goes brings or takes its commands; no event says so
+/// (somebody not known yet may be one).
+fn bot_moved(server: &str, user: &str, state: &Entity<AppState>, cx: &mut App) {
+    if state.read(cx).store.users.get(user).is_none_or(|u| u.bot.is_some()) && store(cx).is_some_and(|s| !s.commands.is_empty()) {
+        let s = store_mut(cx);
+        s.commands.retain(|key, _| !key_of_server(key, server));
+        s.generation += 1;
+        changed(cx);
+    }
+}
+
 /// The gateway's interaction events (`onEvent`). Hooked additively in
 /// `state.rs` `on_gateway`, before the store applies the event
 /// (`crate::ui::interactions::on_gateway(&e, cx.entity(), cx);`).
@@ -365,6 +376,8 @@ pub fn on_gateway(e: &EventV1, state: Entity<AppState>, cx: &mut App) {
             s.generation += 1;
             changed(cx);
         }
+        EventV1::ServerMemberJoin { id, member, .. } => bot_moved(id, &member.id.user, &state, cx),
+        EventV1::ServerMemberLeave { id, user, .. } => bot_moved(id, user, &state, cx),
         _ => {}
     }
 }
