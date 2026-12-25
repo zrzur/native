@@ -517,6 +517,18 @@ fn tell_speaking(call: &Entity<crate::voice::VoiceState>, cx: &mut App) {
     let _ = (out, cx);
 }
 
+/// The invite box for the room you are in, in the main window
+fn invite_here(state: &Entity<AppState>, cx: &mut App) {
+    if let (Some(room), Some(main)) = (voice::current_channel(cx), crate::redraw::main_handle(cx)) {
+        let server = view::server_of(state.read(cx), &room);
+        let st = state.clone();
+        // after this event: the window may be busy with it
+        cx.defer(move |cx| {
+            let _ = main.update(cx, |_, window, cx| open_invite(&st, server.as_deref(), &room, window, cx));
+        });
+    }
+}
+
 /// It is over here; with a reason, the room says it.
 fn end(why: Option<String>, cx: &mut App) {
     ui(|u| {
@@ -711,6 +723,10 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
                     })
                     .detach();
                 }
+                Some(bridge::Do::Invite { answer }) => {
+                    invite_here(state, cx);
+                    later(cx, move || host::post(&answer));
+                }
                 Some(bridge::Do::Close) => leave(state, cx),
                 None => {}
             },
@@ -901,13 +917,7 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
     match what {
         "join" => join(state, if rest == "draw" { Kind::Draw } else { Kind::Watch }, cx),
         "leave" => leave(state, cx),
-        "invite" => {
-            if let (Some(room), Some(main)) = (voice::current_channel(cx), crate::redraw::main_handle(cx)) {
-                let server = view::server_of(state.read(cx), &room);
-                let st = state.clone();
-                let _ = main.update(cx, |_, window, cx| open_invite(&st, server.as_deref(), &room, window, cx));
-            }
-        }
+        "invite" => invite_here(state, cx),
         "add" => steer(state, json!({"do": "add", "link": rest}), cx),
         "do" => match serde_json::from_str(&rest) {
             Ok(v) => steer(state, v, cx),

@@ -33,6 +33,8 @@ pub enum Do {
     Token { nonce: Option<String>, wait: Duration },
     /// the person decides, in the app's own box ([`Bridge::ask_answer`])
     Ask { nonce: String, permissions: Vec<String> },
+    /// the app opens its own invite box; `answer` goes back at once
+    Invite { answer: Value },
     /// the page wants to end
     Close,
 }
@@ -343,6 +345,14 @@ impl Bridge {
                     Some(Do::Link { nonce: nonce.into(), url })
                 }
             },
+            // who gets it is the person's choice and never told
+            ("OPEN_INVITE_DIALOG", _) if self.seat.is_some() => {
+                if self.asking || self.asked.is_some_and(|a| a.elapsed() < ASK_AGAIN) {
+                    return error(4000, "Another question is open");
+                }
+                self.asked = Some(Instant::now());
+                Some(Do::Invite { answer: frame(cmd, Value::Null, Value::Null, nonce.into()) })
+            }
             ("ZRZUR_LAUNCH_TOKEN", _) if self.seat.is_some() => {
                 if self.token.fetching || self.token.last.is_some_and(|l| l.elapsed() < TOKEN_AGAIN) {
                     return error(4000, "Too soon");
@@ -481,10 +491,13 @@ mod tests {
         assert!(matches!(b.hear(&with("ZRZUR_LAUNCH_TOKEN", None, json!({}))), Some(Do::Token { nonce: Some(_), .. })));
         assert_eq!(b.token_answer(Some("n"), Some("W".into())).unwrap()[1]["data"]["launch_token"], "W");
         assert!(is_error(b.hear(&with("ZRZUR_LAUNCH_TOKEN", None, json!({}))), 4000), "at most every 5 seconds");
+        b.asked = None;
+        assert!(matches!(b.hear(&with("OPEN_INVITE_DIALOG", None, json!({}))), Some(Do::Invite { answer }) if answer[1]["data"].is_null() && answer[1]["nonce"] == "n"));
+        assert!(is_error(b.hear(&with("OPEN_INVITE_DIALOG", None, json!({}))), 4000), "not box after box");
         // our own game has none of it
         let mut own = Bridge::new("draw", lina(), None, "ar");
         own.hear(HELLO);
-        for c in ["ZRZUR_LAUNCH_TOKEN", "ZRZUR_ASK_PERMISSIONS", "GET_CHANNEL"] {
+        for c in ["ZRZUR_LAUNCH_TOKEN", "ZRZUR_ASK_PERMISSIONS", "GET_CHANNEL", "OPEN_INVITE_DIALOG"] {
             assert!(is_error(own.hear(&with(c, None, room.clone())), 4002), "{c}");
         }
     }
