@@ -47,6 +47,8 @@ pub const RADIUS: f32 = 12.;
 /// sharing, paying, devices, passkeys, the colour picker, a floating window),
 /// no writing to the clipboard (what the page keeps of `execCommand` cannot be
 /// talked round: nothing the page may replace is used in it), and at most 60 pictures a second.
+/// Last: the engine loses the first shape of the pointer after a page hid it
+/// (`cursor:none`), so another one stands in for a moment (`pane.rs` moves on).
 const FIRST: &str = "(()=>{for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceTransport','RTCDtlsTransport','RTCSctpTransport','WebTransport',\
 'showOpenFilePicker','showSaveFilePicker','showDirectoryPicker','print','EyeDropper','documentPictureInPicture','PaymentRequest','PresentationRequest'])try{delete window[k]}catch(e){}\
 for(const k of ['share','canShare','credentials','usb','hid','serial','bluetooth','clipboard','registerProtocolHandler'])try{delete Navigator.prototype[k]}catch(e){}\
@@ -54,7 +56,11 @@ try{delete HTMLVideoElement.prototype.requestPictureInPicture}catch(e){}\
 try{const x=document.execCommand,A=Reflect.apply,ok={__proto__:null,selectAll:1,insertText:1,insertHTML:1,insertParagraph:1,delete:1,bold:1,italic:1,underline:1,undo:1,redo:1};\
 Object.defineProperty(Document.prototype,'execCommand',{value:function(c,_,v){return ok[c=''+c]===1?A(x,this,[c,false,v]):false}})}catch(e){}\
 const r=requestAnimationFrame.bind(window),c=cancelAnimationFrame.bind(window),m=new Map();let id=0,t0=0,q=0;const step=t=>{if(t-t0<15.6){q=r(step);return}t0=t-Math.min((t-t0)%16.6,8);q=0;const a=[...m.values()];m.clear();for(const f of a)try{f(t)}catch(e){reportError(e)}};\
-window.requestAnimationFrame=f=>{m.set(++id,f);if(!q)q=r(step);return id};window.cancelAnimationFrame=i=>{m.delete(i);if(!m.size&&q){c(q);q=0}}})()";
+window.requestAnimationFrame=f=>{m.set(++id,f);if(!q)q=r(step);return id};window.cancelAnimationFrame=i=>{m.delete(i);if(!m.size&&q){c(q);q=0}};\
+const G=getComputedStyle.bind(window),T=setTimeout.bind(window);let hid=false,busy=false;const look=e=>{const n=e.target;if(busy||!(n instanceof Element))return;const s=G(n).cursor,was=hid;hid=s==='none';if(!was||hid)return;\
+busy=true;const d=new CSSStyleSheet(),D=document;d.replaceSync('*{cursor:'+(s==='default'||s==='auto'?'pointer':'default')+'!important}');D.adoptedStyleSheets=[...D.adoptedStyleSheets,d];\
+T(()=>{D.adoptedStyleSheets=D.adoptedStyleSheets.filter(x=>x!==d);busy=false},90)};\
+const o={capture:true,passive:true};addEventListener('pointerover',look,o);addEventListener('pointermove',e=>{if(hid)look(e)},o)})()";
 
 use super::pane::{Pane, Start};
 use super::watch::{host_of, plain_host};

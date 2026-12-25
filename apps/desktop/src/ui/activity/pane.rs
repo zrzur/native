@@ -69,6 +69,8 @@ struct Input {
     env: ICoreWebView2Environment3,
     cursor: Cell<isize>,
     over: Cell<bool>,
+    /// moves said again while the mouse rests
+    rests: Cell<u8>,
     /// buttons held since a press in the page
     held: Cell<u32>,
     /// the last place the mouse was at, with what was held
@@ -113,6 +115,8 @@ fn queue() -> windows_core::Result<()> {
 }
 
 const RESTS: usize = 1;
+/// After the page hid the pointer its next shape takes a moment longer
+const HIDDEN_RESTS: u8 = 5;
 
 /// The mouse's own messages carry the numbers the engine wants
 fn mouse_kind(msg: u32) -> Option<COREWEBVIEW2_MOUSE_EVENT_KIND> {
@@ -188,6 +192,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             // the engine says the pointer's shape one move late: once the
             // mouse rests it is told again where it is
             if msg == WM_MOUSEMOVE && i.last.replace((w.0, l.0)) != (w.0, l.0) {
+                i.rests.set(if i.cursor.get() == 0 { HIDDEN_RESTS } else { 1 });
                 SetTimer(Some(hwnd), RESTS, 40, None);
             }
             // a drag that ended outside
@@ -199,7 +204,11 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         }
         match msg {
             WM_TIMER if w.0 == RESTS => {
-                let _ = KillTimer(Some(hwnd), RESTS);
+                let left = i.rests.get().saturating_sub(1);
+                i.rests.set(left);
+                if left == 0 {
+                    let _ = KillTimer(Some(hwnd), RESTS);
+                }
                 if i.over.get() || i.held.get() > 0 {
                     let (w, l) = i.last.get();
                     let _ = i.comp.SendMouseInput(COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE, COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS((w & 0xffff) as i32), 0, point(LPARAM(l)));
@@ -482,7 +491,7 @@ impl Pane {
         unsafe { comp.SetRootVisualTarget(&page) }?;
         let control: ICoreWebView2Controller = comp.cast()?;
         let core = unsafe { control.CoreWebView2() }?;
-        let this = Input { comp: comp.clone(), env: env.cast()?, cursor: Cell::new(unsafe { LoadCursorW(None, IDC_ARROW) }?.0 as isize), over: Cell::new(false), held: Cell::new(0), last: Cell::default(), at: Cell::default() };
+        let this = Input { comp: comp.clone(), env: env.cast()?, cursor: Cell::new(unsafe { LoadCursorW(None, IDC_ARROW) }?.0 as isize), over: Cell::new(false), held: Cell::new(0), rests: Cell::new(0), last: Cell::default(), at: Cell::default() };
         INPUT.with(|l| l.borrow_mut().push((hwnd.0 as isize, Rc::new(this))));
         let key = hwnd.0 as isize;
         let mut token = 0;
