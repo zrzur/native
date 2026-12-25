@@ -2,7 +2,7 @@
 //! core, step 9 of `native-test/inv/core-plan.md`): the path, the verb and
 //! the body live here, the UI only says which request it means.
 
-use crate::room_activity::{RoomActivityInfo, RoomActivityKind};
+use crate::room_activity::{RoomActivities, RoomActivityInfo, RoomActivityKind};
 use serde_json::{Value, json};
 
 use crate::api::{Api, Result, seg};
@@ -235,7 +235,7 @@ impl Api {
     }
 }
 
-/// Activities in voice rooms (proposal 0067, `/channels/:id/activity`)
+/// Activities in voice rooms and chats (0067, 0072: `/channels/:id/activity`)
 impl Api {
     pub async fn room_activity(&self, channel: &str) -> Result<RoomActivityInfo> {
         self.get(&format!("/channels/{}/activity", seg(channel))).await
@@ -248,6 +248,16 @@ impl Api {
 
     pub async fn leave_room_activity(&self, channel: &str) -> Result<()> {
         self.delete(&format!("/channels/{}/activity", seg(channel))).await
+    }
+
+    /// What runs in a server, by channel
+    pub async fn server_activities(&self, server: &str) -> Result<RoomActivities> {
+        self.get(&format!("/servers/{}/activities", seg(server))).await
+    }
+
+    /// What runs in the person's private chats and groups, by channel
+    pub async fn private_activities(&self) -> Result<RoomActivities> {
+        self.get("/users/@me/activities").await
     }
 
     /// One step of "watch together" (`{ "do": "pause", "position_ms": … }`)

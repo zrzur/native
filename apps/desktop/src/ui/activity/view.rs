@@ -73,7 +73,7 @@ pub(super) fn sign(kind: Kind, size: f32, color: gpui::Hsla) -> AnyElement {
 
 // ----------------------------------------------------------- the line
 
-fn faces(state: &AppState, activity: &RoomActivity, server: Option<&str>, p: &Palette) -> AnyElement {
+pub(super) fn faces(state: &AppState, activity: &RoomActivity, server: Option<&str>, p: &Palette) -> AnyElement {
     let more = activity.people.len().saturating_sub(MOST_FACES);
     hrow()
         .flex_none()
@@ -97,9 +97,15 @@ pub(super) fn server_of(state: &AppState, channel: &str) -> Option<String> {
 
 /// Above the people: an activity you are not in, or why yours ended.
 pub fn banner(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) -> Option<AnyElement> {
-    let channel = vs.channel.as_deref()?;
-    let (activity, inside, error, busy) =
-        ui(|u| (u.rooms.get(channel).cloned(), u.session.is_some(), u.error.clone().filter(|_| u.available.contains_key(channel)), u.busy));
+    banner_in(state, vs.channel.as_deref()?, Some(vs), p, cx)
+}
+
+/// The same line in a room (`vs`: its call) or above a chat
+pub(super) fn banner_in(state: &Entity<AppState>, channel: &str, vs: Option<&VoiceState>, p: &Palette, cx: &App) -> Option<AnyElement> {
+    let (activity, inside, error, busy) = ui(|u| {
+        let inside = u.session.as_ref().is_some_and(|s| s.channel == channel);
+        (u.rooms.get(channel).cloned(), inside, u.error.clone().filter(|_| u.error_in == channel), u.busy)
+    });
     let activity = activity.filter(|_| !inside);
     if activity.is_none() && error.is_none() {
         return None;
@@ -121,30 +127,35 @@ pub fn banner(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
     if let Some(e) = error {
         row = row.child(div().min_w_0().text_color(tok::danger()).child(says_line(&e)));
         if activity.is_none() {
-            row = row.child(small("activity-error-ok", "x", t("Close").into_owned(), false, |_, cx| {
+            let at = channel.to_owned();
+            row = row.child(small("activity-error-ok", "x", t("Close").into_owned(), false, move |_, cx| {
                 ui(|u| u.error = None);
-                super::refresh(cx);
+                super::repaint(&at, cx);
             }));
         }
     }
     if let Some(a) = activity {
         let (st, at, running) = (state.clone(), channel.to_owned(), a.clone());
         let full = super::shown::full(&a);
+        let empty = a.people.is_empty();
+        let may = vs.is_some() || super::chat::may_join(s, channel);
         row = row
             .child(sign(a.kind, 20., p.fg_primary))
             .child(div().min_w_0().truncate().font_weight(gpui::FontWeight::SEMIBOLD).child(says_line(title(&a))))
+            // the last one went out: it waits a moment for somebody
+            .when(empty, |d| d.child(div().min_w_0().truncate().text_color(p.fg_secondary).child(says_line(t("Nobody is in it now")))))
             .child(faces(s, &a, server.as_deref(), p))
-            .children(full.then(|| super::shown::on_show(vs, &a)).flatten().map(|who| {
+            .children(vs.filter(|_| full).and_then(|vs| super::shown::on_show(vs, &a)).map(|who| {
                 Button::new("activity-watch").label(t("Watch").into_owned()).on_click(move |_, _, cx| crate::voice::watch(&who, cx))
             }))
-            .child(
+            .children(may.then(|| {
                 Button::new("activity-join")
                     .label(if full { t("Full") } else { t("Join") }.into_owned())
                     .when(full, |b| b.variant(ButtonVariant::Tonal))
                     .loading(busy)
-                    .disabled(full || vs.phase != Phase::Connected)
-                    .on_click(move |_, _, cx| super::join_running(&st, &at, &running, cx)),
-            );
+                    .disabled(full || vs.is_some_and(|vs| vs.phase != Phase::Connected))
+                    .on_click(move |_, _, cx| super::join_running(&st, &at, &running, cx))
+            }));
     }
     Some(row.into_any_element())
 }
@@ -177,13 +188,18 @@ pub(super) fn small(id: impl Into<gpui::ElementId>, glyph: &'static str, label: 
 /// notices (`notes`) lie over it. `headed`: no head of the room above it (the
 /// call's own window). On the whole screen (`whole`) it goes to the edges.
 #[allow(clippy::too_many_arguments)]
-pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: &[TileData], notes: &mut Vec<AnyElement>, (headed, whole): (bool, bool), p: &Palette, window: &Window, cx: &App) -> Option<AnyElement> {
-    let channel = vs.channel.as_deref()?;
+pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: &[TileData], notes: &mut Vec<AnyElement>, look: (bool, bool), p: &Palette, window: &Window, cx: &App) -> Option<AnyElement> {
+    stage_in(state, vs.channel.as_deref()?, Some(tiles), notes, look, p, window, cx)
+}
+
+/// The same place in a room (`tiles`: the people of its call) or a chat
+#[allow(clippy::too_many_arguments)]
+pub(super) fn stage_in(state: &Entity<AppState>, channel: &str, tiles: Option<&[TileData]>, notes: &mut Vec<AnyElement>, (headed, whole): (bool, bool), p: &Palette, window: &Window, cx: &App) -> Option<AnyElement> {
     let s = state.read(cx);
     let me = s.store.me.clone().unwrap_or_default();
     let (activity, view) = ui(|u| {
         let session = u.session.as_ref().filter(|x| x.channel == channel)?;
-        let a = u.rooms.get(channel).filter(|a| a.id == session.id)?;
+        let a = super::mine(u)?;
         // where the place is narrow the picture has all of it, but an empty
         // list keeps its field for the first video
         let empty = a.watch.as_ref().is_none_or(|w| w.current.is_none());
@@ -197,7 +213,7 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: &[TileData], note
                 list: session.list.unwrap_or(empty || u.width >= WIDE),
                 seeking: session.seeking.map(|(to, _)| to),
                 may: may_steer(u, &me),
-                error: u.error.clone(),
+                error: u.error.clone().filter(|_| u.error_in == channel),
                 link: u.link.as_ref().map(|(i, ..)| i.clone()),
             },
         ))
@@ -275,7 +291,7 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: &[TileData], note
             .children(head)
             .child(middle)
             .when(activity.kind == Kind::Watch, |v| v.child(bar(state, &activity, &view, p)))
-            .when(people, |v| v.child(super::crowd::row(state, channel, tiles, ui(|u| u.width), p, cx)))
+            .children(tiles.filter(|_| people).map(|tiles| super::crowd::row(state, channel, tiles, ui(|u| u.width), p, cx)))
             .into_any_element(),
     )
 }
@@ -306,13 +322,19 @@ pub fn tools(state: &Entity<AppState>, room: &str, cx: &App) -> Vec<AnyElement> 
         return vec![];
     }
     let (st, room, server) = (state.clone(), room.to_owned(), server_of(state.read(cx), room));
-    let invite = small("activity-invite", "user-plus", t("Invite to the activity").into_owned(), false, move |window, cx| super::open_invite(&st, server.as_deref(), &room, None, window, cx));
+    // a private chat has no link: whoever may join is in it
+    let invite = server.map(|server| {
+        small("activity-invite", "user-plus", t("Invite to the activity").into_owned(), false, move |window, cx| super::open_invite(&st, Some(&server), &room, None, window, cx))
+    });
+    // in a call its menu has this
+    let report = if super::in_chat() { to_report(state, cx) } else { None };
+    let report = report.map(|(name, report)| small("activity-report", "flag", zrzur_i18n::t_args("Report {0}", &[("0", name.into())]), false, report));
     let stream = super::stream::button(state, "activity-stream", 36., cx);
     #[cfg(windows)]
     let whole = Some(small("activity-full-screen", "arrows-out", t("Full screen").into_owned(), false, |_, cx| super::full::toggle(cx)));
     #[cfg(not(windows))]
     let whole = None;
-    stream.into_iter().chain([invite]).chain(whole).collect()
+    stream.into_iter().chain(report).chain(invite).chain(whole).collect()
 }
 
 /// What a report about it is about: a game is the bot's activity, which the
@@ -325,8 +347,7 @@ fn report_kind(kind: Kind) -> &'static str {
 pub fn to_report(state: &Entity<AppState>, cx: &App) -> Option<(String, impl Fn(&mut Window, &mut App) + 'static)> {
     let me = state.read(cx).store.me.clone().unwrap_or_default();
     let (name, who, kind) = ui(|u| {
-        let s = u.session.as_ref()?;
-        let a = u.rooms.get(&s.channel).filter(|a| a.id == s.id)?;
+        let a = super::mine(u)?;
         Some((super::shown::name(a), blamed(a, &me)?, a.kind))
     })?;
     let (st, called) = (state.clone(), name.clone());
@@ -338,10 +359,13 @@ pub fn to_report(state: &Entity<AppState>, cx: &App) -> Option<(String, impl Fn(
 
 /// In the call's small card while you look at something else.
 pub fn small_page(vs: &VoiceState) -> Option<AnyElement> {
-    let channel = vs.channel.as_deref()?;
+    small_page_of(vs.channel.as_deref()?)
+}
+
+pub(super) fn small_page_of(channel: &str) -> Option<AnyElement> {
     ui(|u| {
         let s = u.session.as_ref().filter(|s| s.channel == channel && s.loaded && s.failed.is_none())?;
-        let a = u.rooms.get(channel)?;
+        let a = super::mine(u)?;
         (s.kind != Kind::Watch || a.watch.as_ref().is_some_and(|w| w.current.is_some())).then(|| surface(true, SMALL_RADIUS, tok::bg_raised()).into_any_element())
     })
 }

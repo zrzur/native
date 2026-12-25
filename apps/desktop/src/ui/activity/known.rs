@@ -63,6 +63,8 @@ pub fn voice_state(user: Value, name: &str, v: Voice) -> Value {
 }
 
 pub fn member(user: &str, server: &str, nick: Option<&str>) -> Value {
+    // no server in a private chat
+    let server = (!server.is_empty()).then_some(server);
     json!({
         "user_id": user, "guild_id": server, "nick": nick, "avatar": null, "avatar_decoration_data": null, "banner": null, "roles": [],
         "joined_at": null, "premium_since": null, "communication_disabled_until": null, "pending": false, "flags": 0,

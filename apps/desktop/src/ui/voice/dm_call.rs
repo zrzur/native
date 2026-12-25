@@ -46,6 +46,9 @@ pub const STAGE_MAX_SHARE: f32 = 0.7;
 struct Prefs {
     height: f32,
     folded: bool,
+    /// an activity above a chat, once the person chose it
+    #[serde(default)]
+    activity: Option<f32>,
 }
 
 thread_local! {
@@ -64,8 +67,8 @@ fn prefs() -> Prefs {
             std::fs::read(prefs_path())
                 .ok()
                 .and_then(|b| serde_json::from_slice::<Prefs>(&b).ok())
-                .filter(|p| p.height.is_finite())
-                .unwrap_or(Prefs { height: STAGE_DEFAULT, folded: false })
+                .filter(|p| p.height.is_finite() && p.activity.is_none_or(f32::is_finite))
+                .unwrap_or(Prefs { height: STAGE_DEFAULT, folded: false, activity: None })
         })
     })
 }
@@ -93,6 +96,18 @@ pub fn clamp_stage_height(height: f32, view_height: f32) -> f32 {
     height.max(STAGE_MIN).min(stage_max(view_height)).round()
 }
 
+/// Until the person chose: a game wants more room than faces do
+const ACTIVITY_SHARE: f32 = 0.6;
+
+/// How high the activity above a chat is in a window this tall (0072)
+pub fn activity_height(view_height: f32) -> f32 {
+    clamp_stage_height(prefs().activity.unwrap_or(view_height * ACTIVITY_SHARE), view_height)
+}
+
+fn height_of(activity: bool, view_h: f32) -> f32 {
+    if activity { activity_height(view_h) } else { prefs().height }
+}
+
 fn folded_now() -> bool {
     prefs().folded
 }
@@ -104,8 +119,9 @@ fn set_folded(folded: bool, cx: &mut App) {
     }
 }
 
-/// The line under the stage: drag it to change the stage's height
-fn divider(view_h: f32) -> AnyElement {
+/// The line under the stage: drag it to change the stage's height.
+/// `activity`: that of the activity above a chat
+pub fn divider(view_h: f32, activity: bool) -> AnyElement {
     let dragging = DRAG.with(|d| d.get()).is_some();
     div()
         .id("dm-divider")
@@ -134,8 +150,8 @@ fn divider(view_h: f32) -> AnyElement {
                         .group_hover("dm-divider", |d| d.bg(tok::fg_muted())),
                 ),
         )
-        .on_mouse_down(gpui::MouseButton::Left, |ev, window, _| {
-            DRAG.with(|d| d.set(Some((ev.position.y / px(1.), prefs().height))));
+        .on_mouse_down(gpui::MouseButton::Left, move |ev, window, _| {
+            DRAG.with(|d| d.set(Some((ev.position.y / px(1.), height_of(activity, view_h)))));
             window.refresh();
         })
         .child(
@@ -151,8 +167,9 @@ fn divider(view_h: f32) -> AnyElement {
                         }
                         if let Some((y0, h0)) = DRAG.with(|d| d.get()) {
                             let h = clamp_stage_height(h0 + ev.position.y / px(1.) - y0, view_h);
-                            if (h - prefs().height).abs() >= 1. {
-                                set_prefs(Prefs { height: h, ..prefs() }, false);
+                            if (h - height_of(activity, view_h)).abs() >= 1. {
+                                let next = if activity { Prefs { activity: Some(h), ..prefs() } } else { Prefs { height: h, ..prefs() } };
+                                set_prefs(next, false);
                                 window.refresh();
                             }
                         }
@@ -200,12 +217,13 @@ fn conversation_name(state: &AppState, channel: &str) -> String {
     }
 }
 
-/// What the conversation shows of a call, above the messages (`DmCallGate`)
-pub fn render(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+/// What the conversation shows of a call, above the messages (`DmCallGate`).
+/// `low`: an activity has the large place here, so the call is one line
+pub fn render(state: &Entity<AppState>, channel: &str, low: bool, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let here = voice::get(cx).is_some_and(|v| v.read(cx).in_call(channel));
     if here {
         voice::mark_seen(cx);
-        return Some(if folded_now() { folded(state, channel, cx) } else { stage(state, channel, window, cx) });
+        return Some(if low || folded_now() { folded(state, channel, !low, cx) } else { stage(state, channel, window, cx) });
     }
     let s = state.read(cx);
     let me = s.store.me.clone().unwrap_or_default();
@@ -388,11 +406,11 @@ fn stage(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut 
                 })),
         )
         .into_any_element();
-    v_flex().flex_none().w_full().child(stage).child(divider(vh)).into_any_element()
+    v_flex().flex_none().w_full().child(stage).child(divider(vh, false)).into_any_element()
 }
 
 /// The stage folded to one line
-fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
+fn folded(state: &Entity<AppState>, channel: &str, unfolds: bool, cx: &App) -> AnyElement {
     let p = colors(cx);
     let Some(v) = voice::get(cx) else { return div().into_any_element() };
     let vs = v.read(cx);
@@ -469,7 +487,7 @@ fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                     if unmuted { neutral } else { tok::danger_muted() },
                     Box::new(move |cx| voice::toggle_mute(&st, cx)),
                 ))
-                .child(small(
+                .children(unfolds.then(|| small(
                     "dm-unfold",
                     "caret-down",
                     t("Show the call").into_owned(),
@@ -478,7 +496,7 @@ fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                     Box::new(|cx| {
                         set_folded(false, cx);
                     }),
-                ))
+                )))
                 .child(small("dm-leave", "phone-disconnect", t("Disconnect").into_owned(), gpui::white(), tok::danger_strong(), Box::new(|cx| voice::leave(cx)))),
         )
         .into_any_element()
@@ -503,5 +521,8 @@ mod tests {
         assert_eq!(super::clamp_stage_height(50., 1000.), 160.);
         assert_eq!(super::clamp_stage_height(900., 1000.), 700.);
         assert_eq!(super::clamp_stage_height(f32::NAN, 1000.), 320.);
+        // the call's height was kept before there were activities in chats
+        let kept: super::Prefs = serde_json::from_str(r#"{"height":400.0,"folded":true}"#).unwrap();
+        assert!(kept.activity.is_none() && kept.folded && kept.height == 400.);
     }
 }

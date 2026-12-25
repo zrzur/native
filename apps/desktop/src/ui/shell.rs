@@ -530,6 +530,8 @@ impl Render for Shell {
         let on_call_page = matches!(&route_now, Route::Channel { channel, .. } if crate::voice::current_channel(cx).as_deref() == Some(channel.as_str()))
             || crate::ui::voice::float::call_shown_elsewhere(&route_now, cx);
         let float = crate::ui::voice::float::render(&self.state, on_call_page, window, cx);
+        // (0072) the activity of a chat, while another place is open
+        let playing = crate::ui::activity::chat::card(&self.state, &route_now, float.is_some(), window, cx);
         // (lane voicex) Screen layout's parts on a tall window, else split view's side
         crate::ui::screen_parts::set_window(window, cx);
         crate::ui::tabs::set_wide(window.viewport_size().width >= px(crate::ui::tabs::WIDE));
@@ -542,6 +544,7 @@ impl Render for Shell {
             .child(main)
             .child(crate::ui::voice::float::area_probe())
             .children(float)
+            .children(playing)
             .into_any_element();
         let main = if crate::ui::screen_parts::framed(&route_now) {
             crate::ui::screen_parts::render(&self.state, main, window, cx)

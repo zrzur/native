@@ -10,6 +10,7 @@ use zrzur_i18n::t;
 
 use super::{error_text, offered, plan, room_allows, start};
 use crate::state::AppState;
+use crate::ui::activity;
 use crate::ui::kit::snackbar;
 
 thread_local! {
@@ -21,64 +22,95 @@ fn say(text: impl Into<String>, cx: &mut App) {
     snackbar::notify(text.into(), cx);
 }
 
-/// The voice room the person is in, if this may be opened there; says so
-/// when there is none
-fn my_room(state: &Entity<AppState>, cx: &mut App) -> Option<String> {
-    let room = crate::voice::current_channel(cx).filter(|r| room_allows(state.read(cx), r));
+/// Where this may be opened now: the chat on screen, then the voice room the
+/// person is in; says so when there is neither
+fn my_places(state: &Entity<AppState>, cx: &mut App) -> Vec<String> {
+    let s = state.read(cx);
+    let chat = s.current_channel().filter(|c| activity::chat::may_start(s, c));
+    let places: Vec<String> = chat.into_iter().chain(crate::voice::current_channel(cx)).filter(|r| room_allows(s, r)).collect();
     #[cfg(debug_assertions)]
-    let room = room.or_else(|| super::dev::on().then(String::new));
-    if room.is_none() {
-        say(t("Join a voice room first, on a server that has activities switched on."), cx);
+    let places = if places.is_empty() && super::dev::on() { vec![String::new()] } else { places };
+    if places.is_empty() {
+        let chats = s.config.as_ref().is_some_and(|c| c.feature("room_activity_chats"));
+        say(if chats { t("Open a chat or join a voice room where activities are switched on.") } else { t("Join a voice room first, on a server that has activities switched on.") }, cx);
     }
-    room
+    places
 }
 
-/// Shows the start card of this bot's activity for the voice room the person
-/// is in. Only called from something they pressed.
+/// Shows the start card of this bot's activity for the chat on screen, or for
+/// the voice room the person is in. Only called from something they pressed.
 pub fn launch(state: &Entity<AppState>, app: &str, cx: &mut App) {
     let (state, app) = (state.clone(), app.to_owned());
     // callers may be in the middle of drawing or of an event
     cx.defer(move |cx| {
-        if !offered(state.read(cx)) || COMING.get() {
-            return;
+        if offered(state.read(cx)) && !COMING.get() {
+            let places = my_places(&state, cx);
+            ask(state, places, app, cx);
         }
-        let Some(room) = my_room(&state, cx) else { return };
-        #[cfg(debug_assertions)]
-        if let Some(list) = super::dev::list() {
-            return show(&state, &room, &app, list, None, cx);
-        }
-        let Some(api) = state.read(cx).api.clone() else { return };
-        COMING.set(true);
-        let (asked_for, wanted) = (room.clone(), app.clone());
-        cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-            let got = crate::runtime::run(async move {
-                let list = api.room_apps(&asked_for).await?;
-                // not known: it asks, which is never wrong
-                let known = api.allowed_room_apps().await.unwrap_or_default();
-                if !list.apps.iter().any(|a| a.app_id == wanted) {
-                    why_not(&api, &asked_for, &wanted).await?;
-                }
-                Ok::<_, zrzur_core::ApiError>((list, known))
-            })
-            .await;
-            let _ = cx.update(|cx| {
-                COMING.set(false);
-                // hung up, or in another room meanwhile
-                if crate::voice::current_channel(cx).as_deref() != Some(room.as_str()) {
-                    return;
-                }
-                match got {
-                    Ok(Ok((list, known))) => {
-                        let known = known.into_iter().find(|k| k.app_id == app);
-                        show(&state, &room, &app, list, known, cx)
-                    }
-                    Ok(Err(e)) => say(error_text(&e), cx),
-                    Err(_) => say(t("Something went wrong."), cx),
-                }
-            });
-        })
-        .detach();
     });
+}
+
+/// The same for this room or chat alone
+pub fn launch_in(state: &Entity<AppState>, room: &str, app: &str, cx: &mut App) {
+    let (state, room, app) = (state.clone(), room.to_owned(), app.to_owned());
+    cx.defer(move |cx| {
+        if offered(state.read(cx)) && !COMING.get() {
+            ask(state, vec![room], app, cx);
+        }
+    });
+}
+
+/// The first of these places that has it gets the card
+fn ask(state: Entity<AppState>, places: Vec<String>, app: String, cx: &mut App) {
+    if places.is_empty() {
+        return;
+    }
+    #[cfg(debug_assertions)]
+    if let Some(list) = super::dev::list() {
+        return show(&state, &places[0], &app, list, None, cx);
+    }
+    let Some(api) = state.read(cx).api.clone() else { return };
+    COMING.set(true);
+    let wanted = app.clone();
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        let got = crate::runtime::run(async move {
+            let mut found = None;
+            let last = places.len() - 1;
+            for (i, room) in places.into_iter().enumerate() {
+                let list = match api.room_apps(&room).await {
+                    Err(_) if i < last => continue,
+                    r => r?,
+                };
+                let has = list.apps.iter().any(|a| a.app_id == wanted);
+                found = Some((room, list));
+                if has {
+                    break;
+                }
+            }
+            let (room, list) = found.unwrap_or_default();
+            // not known: it asks, which is never wrong
+            let known = api.allowed_room_apps().await.unwrap_or_default();
+            if !list.apps.iter().any(|a| a.app_id == wanted) {
+                why_not(&api, &room, &wanted).await?;
+            }
+            Ok::<_, zrzur_core::ApiError>((room, list, known))
+        })
+        .await;
+        let _ = cx.update(|cx| {
+            COMING.set(false);
+            match got {
+                // hung up, or in another room meanwhile
+                Ok(Ok((room, ..))) if !activity::stands_in(&state, &room, cx) => {}
+                Ok(Ok((room, list, known))) => {
+                    let known = known.into_iter().find(|k| k.app_id == app);
+                    show(&state, &room, &app, list, known, cx)
+                }
+                Ok(Err(e)) => say(error_text(&e), cx),
+                Err(_) => say(t("Something went wrong."), cx),
+            }
+        });
+    })
+    .detach();
 }
 
 /// Not in the list: too young for it, no tester, blocked here. Only the
@@ -104,13 +136,14 @@ fn answers(card: &RoomAppCard, known: Option<RoomAppAllowed>) -> (Option<Vec<Roo
 
 /// `known`: what the person answered it before
 fn show(state: &Entity<AppState>, room: &str, app: &str, list: zrzur_core::room_app::RoomAppList, known: Option<RoomAppAllowed>, cx: &mut App) {
+    let chat = activity::chat::may_be_here(state.read(cx), room);
     let join = match plan::runs_in(list.activity.as_ref()) {
         Some((runs, session, _)) if runs == app => Some(session),
-        Some(_) => return say(t("Another activity is open in your room."), cx),
+        Some(_) => return say(if chat { t("Another activity is open here.") } else { t("Another activity is open in your room.") }, cx),
         None => None,
     };
     let Some(card) = list.apps.into_iter().find(|a| a.app_id == app) else {
-        return say(t("This activity can't be opened in your voice room."), cx);
+        return say(if chat { t("This activity can't be opened here.") } else { t("This activity can't be opened in your voice room.") }, cx);
     };
     let (answered, allowed) = answers(&card, known);
     let (state, room) = (state.clone(), room.to_owned());

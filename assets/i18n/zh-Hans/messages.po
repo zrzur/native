@@ -52975,3 +52975,39 @@ msgstr "在你提交审核之前，你和测试者打开的是这个地址，而
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page."
 msgstr "在你提交审核之前，你和测试者打开的是这个地址，而不是你的页面。"
+
+#: apps/desktop/src/ui/activity
+msgid "You are not allowed to play here."
+msgstr "你没有权限在这里玩。"
+
+#: apps/desktop/src/ui/activity
+msgid "Too many tries. Try again in a minute."
+msgstr "尝试次数过多，请一分钟后再试。"
+
+#: apps/desktop/src/ui/activity
+msgid "Another activity is open here."
+msgstr "这里已打开另一个活动。"
+
+#: apps/desktop/src/ui/activity
+msgid "Nobody is in it now"
+msgstr "现在没有人在里面"
+
+#: apps/desktop/src/ui/activity
+msgid "They get a card with the channel. Only who can write there can join."
+msgstr "对方会收到带有该频道的卡片。只有能在那里发言的人才能加入。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened here."
+msgstr "无法在这里打开此活动。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open a chat or join a voice room where activities are switched on."
+msgstr "请打开已启用活动的聊天，或加入已启用活动的语音房间。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It does not learn which chat it runs in, only a number made for it."
+msgstr "它不会知道自己在哪个聊天中运行，只会得到一个专用编号。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity is not part of the encryption."
+msgstr "活动不在加密范围内。"

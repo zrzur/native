@@ -31,10 +31,7 @@ pub fn face(s: &AppState, a: &RoomActivity, size: f32) -> AnyElement {
 
 /// The activity you are in, for the box that streams it
 pub fn mine(state: &Entity<AppState>, size: f32, cx: &App) -> Option<(AnyElement, String)> {
-    let a = ui(|u| {
-        let s = u.session.as_ref()?;
-        u.rooms.get(&s.channel).filter(|a| a.id == s.id).cloned()
-    })?;
+    let a = ui(|u| super::mine(u).cloned())?;
     Some((face(state.read(cx), &a, size), name(&a)))
 }
 
@@ -143,11 +140,10 @@ fn so_far(id: &str) -> Option<u64> {
 pub fn line(state: &Entity<AppState>, p: &Palette, cx: &App) -> Option<AnyElement> {
     let (room, a) = ui(|u| {
         let s = u.session.as_ref()?;
-        Some((s.channel.clone(), u.rooms.get(&s.channel).filter(|a| a.id == s.id)?.clone()))
+        Some((s.channel.clone(), super::mine(u)?.clone()))
     })?;
     let s = state.read(cx);
     let title = name(&a);
-    let route = view::server_of(s, &room).map(|server| Route::Channel { server, channel: room });
     let (st, st2) = (state.clone(), state.clone());
     let sign_out = t("Leave the activity").into_owned();
     Some(
@@ -166,11 +162,7 @@ pub fn line(state: &Entity<AppState>, p: &Palette, cx: &App) -> Option<AnyElemen
                     .gap(px(8.))
                     .cursor_pointer()
                     .tooltip(crate::ui::kit::tooltip::tooltip(t("Return to the activity").into_owned()))
-                    .on_click(move |_, _, cx| {
-                        if let Some(r) = route.clone() {
-                            st.update(cx, |s, cx| s.navigate(r, cx));
-                        }
-                    })
+                    .on_click(move |_, _, cx| go_to(&st, &room, cx))
                     .child(face(s, &a, 32.))
                     .child(
                         v_flex()
@@ -198,6 +190,27 @@ pub fn line(state: &Entity<AppState>, p: &Palette, cx: &App) -> Option<AnyElemen
                     .tooltip(crate::ui::kit::tooltip::tooltip(sign_out))
                     .on_click(move |_, _, cx| leave(&st2, cx)),
             )
+            .into_any_element(),
+    )
+}
+
+/// To the room or chat of an activity
+pub fn go_to(state: &Entity<AppState>, room: &str, cx: &mut App) {
+    let route: Route = chat::route_of(state.read(cx), room);
+    state.update(cx, |s, cx| s.navigate(route, cx));
+}
+
+/// At the end of a chat's row in the lists while somebody plays there: the
+/// line icon alone, its name when the pointer rests on it
+pub fn in_row(chat: &str) -> Option<AnyElement> {
+    let name = ui(|u| u.rooms.get(chat).filter(|a| chat::is_chat(a) && !a.people.is_empty()).map(name))?;
+    Some(
+        div()
+            .id(gpui::SharedString::from(format!("activity-row:{chat}")))
+            .flex_none()
+            .child(crate::ui::kit::icon(crate::ui::room_apps::SIGN, 16., tok::fg_muted()))
+            .aria_label(name.clone())
+            .tooltip(crate::ui::kit::tooltip::tooltip(name))
             .into_any_element(),
     )
 }

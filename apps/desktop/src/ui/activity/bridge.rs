@@ -227,9 +227,19 @@ pub struct Seat {
 /// The room, told only to a page that may know it
 #[derive(Clone, Default)]
 pub struct Place {
+    /// of a private chat the number its developer knows, not the chat's id
     pub channel: String,
+    /// empty in a private chat: there is none
     pub server: String,
     pub name: String,
+    /// Discord's number: 0 text, 1 private chat, 2 voice, 3 group
+    pub kind: u8,
+}
+
+impl Place {
+    fn guild(&self) -> Value {
+        if self.server.is_empty() { Value::Null } else { self.server.as_str().into() }
+    }
 }
 
 /// The launch token and what is asked about it
@@ -767,7 +777,7 @@ impl Bridge {
                             false => vec![],
                         };
                         ok(json!({
-                            "id": p.channel, "guild_id": p.server, "name": p.name, "type": 2, "topic": self.facts.topic,
+                            "id": p.channel, "guild_id": p.guild(), "name": p.name, "type": p.kind, "topic": self.facts.topic,
                             "voice_states": voice, "messages": [],
                         }))
                     }
@@ -779,11 +789,14 @@ impl Bridge {
                 if cmd != "GET_CHANNEL_PERMISSIONS" && word("guild_id").is_some_and(|g| g != place.server) {
                     return error(4003, "Invalid guild");
                 }
+                if cmd == "GET_GUILD" && place.server.is_empty() {
+                    return error(4003, "Invalid guild");
+                }
                 ok(match cmd {
                     // text: more than a number of the page's language holds
                     "GET_CHANNEL_PERMISSIONS" => json!({"permissions": self.facts.rights.to_string()}),
                     // the room they are in, and no word of the others
-                    "GET_CHANNELS" => json!({"channels": [{"id": place.channel, "name": place.name, "type": 2}]}),
+                    "GET_CHANNELS" => json!({"channels": [{"id": place.channel, "name": place.name, "type": place.kind}]}),
                     "GET_GUILD" => json!({"id": place.server, "name": self.facts.server_name, "icon_url": null, "vanity_url_code": null}),
                     "GET_CURRENT_USER_GUILD_MEMBER" => self.my_member(),
                     _ => match word("user_id") {
@@ -795,7 +808,7 @@ impl Bridge {
             ("GET_CONTEXT", _) if self.seat.is_some() => {
                 let place = self.seat.as_ref().map(|s| &s.place);
                 // both stand in the page's address already
-                ok(json!({"surface": {"type": 2, "channel_id": place.map(|p| &p.channel), "guild_id": place.map(|p| &p.server)}, "launch": {}, "platform": "desktop"}))
+                ok(json!({"surface": {"type": place.map(|p| p.kind), "channel_id": place.map(|p| &p.channel), "guild_id": place.map(Place::guild)}, "launch": {}, "platform": "desktop"}))
             }
             ("GET_CURRENT_USER", _) => ok(self.myself()),
             // only somebody who is in it
@@ -1021,7 +1034,7 @@ mod tests {
 
     #[test]
     fn only_what_the_person_allows() {
-        let place = Place { channel: "R".into(), server: "S".into(), name: "Nest".into() };
+        let place = Place { channel: "R".into(), server: "S".into(), name: "Nest".into(), kind: 2 };
         let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), allowed: vec![], place, referrer: None }), "ar");
         (b.front, b.pressed) = (true, Some(Instant::now()));
         b.hear(HELLO);
@@ -1291,7 +1304,7 @@ mod tests {
     }
 
     fn played(allowed: &[&str]) -> Bridge {
-        let place = Place { channel: "ROOM".into(), server: "SERVER".into(), name: "Games".into() };
+        let place = Place { channel: "ROOM".into(), server: "SERVER".into(), name: "Games".into(), kind: 2 };
         let seat = Seat { launch_token: "T".into(), allowed: allowed.iter().map(|s| s.to_string()).collect(), place, referrer: Some("sealed".into()) };
         let mut b = Bridge::new("draw", lina(), Some(seat), "en");
         (b.front, b.pressed) = (true, Some(Instant::now()));
@@ -1352,6 +1365,22 @@ mod tests {
             assert!(is_error(cmd(&mut b, c, None), 4002), "{c}");
         }
         assert!(is_error(cmd(&mut b, "SUBSCRIBE", Some("MESSAGE_CREATE")), 4004));
+    }
+
+    /// A private chat: a number of its own, no server and no name
+    #[test]
+    fn a_private_chat_stays_private() {
+        let mut b = played(&PERMISSIONS);
+        b.seat.as_mut().unwrap().place = Place { channel: "42".into(), kind: 1, ..Place::default() };
+        b.set_facts(Facts::default());
+        b.hear(HELLO);
+        assert_eq!(data(b.hear(&with("GET_CONTEXT", None, json!({}))))["surface"], json!({"type": 1, "channel_id": "42", "guild_id": null}));
+        let chat = data(b.hear(&with("GET_CHANNEL", None, json!({"channel_id": "42"}))));
+        assert_eq!((&chat["guild_id"], &chat["type"], &chat["name"], &chat["voice_states"]), (&Value::Null, &json!(1), &json!(""), &json!([])));
+        assert_eq!(data(b.hear(&with("GET_CHANNELS", None, json!({}))))["channels"], json!([{"id": "42", "name": "", "type": 1}]));
+        assert!(is_error(b.hear(&with("GET_GUILD", None, json!({}))), 4003), "there is no server");
+        assert_eq!(data(b.hear(&with("GET_CURRENT_USER_GUILD_MEMBER", None, json!({}))))["guild_id"], Value::Null);
+        assert!(is_error(b.hear(&with("GET_CHANNEL", None, json!({"channel_id": "ROOM"}))), 4005));
     }
 
     #[test]

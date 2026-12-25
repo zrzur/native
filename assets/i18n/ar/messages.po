@@ -54817,3 +54817,39 @@ msgstr "حتى ترسله للمراجعة، يُفتح لك وللمختبري�
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page."
 msgstr "حتى ترسله للمراجعة، يُفتح لك وللمختبرين هذا العنوان بدل صفحتك."
+
+#: apps/desktop/src/ui/activity
+msgid "You are not allowed to play here."
+msgstr "غير مسموح لك باللعب هنا."
+
+#: apps/desktop/src/ui/activity
+msgid "Too many tries. Try again in a minute."
+msgstr "محاولات كثيرة. حاول مجددًا بعد دقيقة."
+
+#: apps/desktop/src/ui/activity
+msgid "Another activity is open here."
+msgstr "نشاط آخر مفتوح هنا."
+
+#: apps/desktop/src/ui/activity
+msgid "Nobody is in it now"
+msgstr "لا أحد فيه الآن"
+
+#: apps/desktop/src/ui/activity
+msgid "They get a card with the channel. Only who can write there can join."
+msgstr "تصلهم بطاقة فيها القناة. ينضم فقط من يستطيع الكتابة فيها."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened here."
+msgstr "لا يمكن فتح هذا النشاط هنا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open a chat or join a voice room where activities are switched on."
+msgstr "افتح دردشة أو انضم إلى غرفة صوتية فُعّلت فيها الأنشطة."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It does not learn which chat it runs in, only a number made for it."
+msgstr "لا يعرف في أي دردشة يعمل، بل رقمًا خُصّص له فقط."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity is not part of the encryption."
+msgstr "النشاط ليس مشمولًا بالتشفير."

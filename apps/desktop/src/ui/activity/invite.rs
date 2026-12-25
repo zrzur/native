@@ -178,16 +178,21 @@ pub fn open(state: &Entity<AppState>, server: Option<&str>, room: &str, page: Op
     let text = link(&crate::ui::modals::app_origin(), server, room, kind, app.as_deref().filter(|_| kind == Kind::App));
     // whoever is in the room sees it there: its own chat is not offered
     let own = crate::ui::voice_channel::room_chat_of(state.read(cx), room).0;
-    let line = t("They get a card with the room. Only who may enter the room can join.").into_owned();
+    let line = if crate::ui::voice_channel::is_voice(state.read(cx), room) {
+        t("They get a card with the room. Only who may enter the room can join.")
+    } else {
+        t("They get a card with the channel. Only who can write there can join.")
+    }
+    .into_owned();
     open_send_text(window, cx, state, t("Invite to the activity").into_owned(), line, text, own, page);
 }
 
-/// The link to what runs in the room you are in; `came` is for the page of
-/// whoever opens it
+/// The link to the activity you are in; `came` is for the page of whoever
+/// opens it. A private chat has none.
 pub(super) fn link_here(cx: &App, state: &Entity<AppState>, came: &Came) -> Option<String> {
-    let room = crate::voice::current_channel(cx)?;
+    let room = ui(|u| u.session.as_ref().map(|s| s.channel.clone()))?;
     let server = super::view::server_of(state.read(cx), &room)?;
-    let (kind, app) = ui(|u| u.rooms.get(&room).map(|a| (a.kind, a.app.as_ref().map(|x| x.app_id.clone()))))?;
+    let (kind, app) = ui(|u| super::mine(u).map(|a| (a.kind, a.app.as_ref().map(|x| x.app_id.clone()))))?;
     let app = app.filter(|_| kind == Kind::App);
     let more = app.as_ref().map(|_| came.write()).unwrap_or_default();
     Some(link(&crate::ui::modals::app_origin(), &server, &room, kind, app.as_deref()) + &more)
@@ -197,7 +202,12 @@ pub(super) fn link_here(cx: &App, state: &Entity<AppState>, came: &Came) -> Opti
 pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &App) -> Option<AnyElement> {
     let (room, kind, app, came) = read(message.content.as_deref()?)?;
     let s = state.read(cx);
-    let Some(v0::Channel::TextChannel { name, server, voice: Some(_), .. }) = s.store.channels.get(&room) else { return None };
+    let Some(v0::Channel::TextChannel { name, server, voice, forum: None, .. }) = s.store.channels.get(&room) else { return None };
+    let chat = voice.is_none();
+    if chat && !super::chat::may_be_here(s, &room) {
+        return None;
+    }
+    let may = !chat || super::chat::may_join(s, &room);
     let place = match s.store.servers.get(server) {
         Some(sv) => format!("{name} · {}", sv.name),
         None => name.clone(),
@@ -239,9 +249,9 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
                         State::Nothing => Some(line(t("Not open now").into_owned())),
                         _ => None,
                     })
-                    .when(supported() && !here && !calling, |d| d.child(line(t("Joining puts you in the call").into_owned()))),
+                    .when(supported() && !here && !calling && !chat, |d| d.child(line(t("Joining puts you in the call").into_owned()))),
             )
-            .when(supported() && !here, |d| {
+            .when(supported() && !here && may, |d| {
                 d.child(
                     Button::new(SharedString::from(format!("activity-invite-{}", message.id)))
                         .label(t("Join").into_owned())
@@ -271,11 +281,11 @@ fn go(state: &Entity<AppState>, server: &str, room: &str, what: (Kind, Option<St
         u.invited = Some(Invited { room: room.to_owned(), kind: what.0, app: what.1, since: Instant::now(), start, came });
         u.told = None;
         // what runs may have changed since it was last asked
-        u.fetched = None;
+        u.fetched.remove(room);
     });
     let route = Route::Channel { server: server.to_owned(), channel: room.to_owned() };
     state.update(cx, |s, cx| s.navigate(route, cx));
-    if crate::voice::current_channel(cx).as_deref() != Some(room) {
+    if crate::ui::voice_channel::is_voice(state.read(cx), room) && crate::voice::current_channel(cx).as_deref() != Some(room) {
         crate::voice::join(state, room, cx);
     }
 }
@@ -313,7 +323,8 @@ pub(super) fn arrived(state: &Entity<AppState>, room: &str, cx: &mut App) {
         }
         let i = u.invited.take()?;
         let a = u.rooms.get(room).cloned();
-        u.session.is_none().then(|| (compare(i.kind, i.app.as_deref(), Some(&a.as_ref().map(which))), a, i))
+        // one is in one at a time: this one comes after it
+        u.session.as_ref().is_none_or(|s| s.channel != room).then(|| (compare(i.kind, i.app.as_deref(), Some(&a.as_ref().map(which))), a, i))
     });
     let Some((now, a, asked)) = arrived else { return };
     let then = then(&now, asked.start);
@@ -330,9 +341,10 @@ pub(super) fn arrived(state: &Entity<AppState>, room: &str, cx: &mut App) {
                     (Kind::App, ..) => {}
                     // who sees the address is said first
                     (Kind::Watch, ..) => watch_note(&st, &room, true, cx),
-                    (kind, ..) => super::join(&st, kind, cx),
+                    (kind, ..) => super::join(&st, &room, kind, cx),
                 };
             }
+            (Then::Taken, _) if super::chat::may_be_here(st.read(cx), &room) => t("Another activity is open here."),
             (Then::Taken, _) => t("Another activity is open in your room."),
             _ => t("This activity is not open any more."),
         };
@@ -346,7 +358,9 @@ pub(super) fn watch_note(state: &Entity<AppState>, room: &str, new: bool, cx: &m
     let (state, room) = (state.clone(), room.to_owned());
     // the banner's own press still holds the window
     cx.defer(move |cx| {
-        let Some(at) = crate::parity::popout::window_of_call(cx) else { return };
+        // the note stands where the press was: a chat is in the main window
+        let at = if super::chat::may_be_here(state.read(cx), &room) { crate::redraw::main_handle(cx) } else { crate::parity::popout::window_of_call(cx) };
+        let Some(at) = at else { return };
         let _ = at.update(cx, |_, window, cx| open_watch_note(state, room, new, window, cx));
     });
 }
@@ -370,11 +384,9 @@ struct WatchNote {
 impl WatchNote {
     fn join(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) {
         frame::close(window, cx);
-        // hung up, or in another room meanwhile
-        if crate::voice::current_channel(cx).as_deref() == Some(self.room.as_str()) {
-            let st = self.state.clone();
-            cx.defer(move |cx| super::join(&st, Kind::Watch, cx));
-        }
+        // hung up, or in another room meanwhile: that is asked there
+        let (st, room) = (self.state.clone(), self.room.clone());
+        cx.defer(move |cx| super::join(&st, &room, Kind::Watch, cx));
     }
 }
 

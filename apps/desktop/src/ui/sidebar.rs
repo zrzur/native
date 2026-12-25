@@ -529,6 +529,8 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
                 })
                 .children(activity),
         )
+        // (0072) somebody plays in this chat
+        .children(super::activity::shown::in_row(&id))
         .when(!active && unread, |d| d.child(alert(mentions)))
         // DM: the person's menu for this row; group: the channel's menu
         .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
@@ -1216,6 +1218,10 @@ fn channel_entry(
                 .group_hover(group.clone(), move |d| if tools { d.absolute().opacity(0.) } else { d })
                 .child(pill)
         })
+    }))
+    // (0072) somebody plays in this chat
+    .children((!is_voice && !(tools && active)).then(|| super::activity::shown::in_row(id)).flatten().map(|sign| {
+        div().flex_none().group_hover(group.clone(), move |d| if tools { d.absolute().opacity(0.) } else { d }).child(sign)
     }))
     .when(!active && unread && mentions > 0, |d| d.child(div().group_hover(group.clone(), |d| d.opacity(0.)).child(alert(mentions))))
     .when(!active && unread && mentions == 0, |d| d.child(div().group_hover(group.clone(), |d| d.opacity(0.)).child(alert(0))))

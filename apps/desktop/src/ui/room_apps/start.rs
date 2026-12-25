@@ -5,6 +5,7 @@
 use gpui::{AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Window, div, px};
 use gpui::{App, prelude::FluentBuilder as _};
 use gpui_component::v_flex;
+use zrzur_core::models::Channel;
 use zrzur_core::room_app::{DataStartRoomApp, RoomAppCard, RoomAppPermission, RoomAppPlatform, RoomAppStarted};
 use zrzur_i18n::t;
 
@@ -100,9 +101,9 @@ pub(super) fn play_from<V: 'static>(
             Ok(RoomAppStarted::Opened(opened)) => {
                 away(window, cx);
                 // hung up, or in another room meanwhile
-                if crate::voice::current_channel(cx).as_deref() == Some(room2.as_str()) {
-                    // it stands in the room, wherever it was started
-                    crate::ui::voice::float::back_to_call(&st, cx);
+                if crate::ui::activity::stands_in(&st, &room2, cx) {
+                    // it stands in the room or chat, wherever it was started
+                    crate::ui::activity::shown::go_to(&st, &room2, cx);
                     link::open_room_app(&st, &room2, &app2, opened, window, cx);
                 }
             }
@@ -167,6 +168,8 @@ impl Render for StartCard {
         let s = self.state.read(cx);
         let a = &self.app;
         let my = s.store.me.clone().unwrap_or_default();
+        let private = matches!(s.store.channels.get(&self.room), Some(Channel::DirectMessage { .. } | Channel::Group { .. }));
+        let encrypted = crate::e2ee::is_encrypted(&self.room, cx);
         let label = |text: String| div().w_full().text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_primary).child(says(text));
         // what it sees, as it sees it
         let sees = hrow()
@@ -189,7 +192,7 @@ impl Render for StartCard {
                     .text_size(px(13.))
                     .line_height(px(18.))
                     .text_color(p.fg_secondary)
-                    .child(says(t("It always learns which room and server it runs in, as numbers, not names."))),
+                    .child(says(if private { t("It does not learn which chat it runs in, only a number made for it.") } else { t("It always learns which room and server it runs in, as numbers, not names.") })),
             ));
         if self.asking && !self.asks.is_empty() {
             let mut list = parts::untitled();
@@ -230,6 +233,7 @@ impl Render for StartCard {
                 .line_height(px(18.))
                 .text_color(p.fg_secondary)
                 .child(says(t("It runs on the developer's server and is not part of Zrzur. What you do in it is not end-to-end encrypted.")))
+                .when(encrypted, |d| d.child(div().text_color(p.fg_primary).child(says(t("The activity is not part of the encryption.")))))
                 .child(says(t("Zrzur never asks for your password in an activity.")))
                 .child(
                     hrow()

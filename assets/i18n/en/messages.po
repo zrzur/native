@@ -54654,3 +54654,39 @@ msgstr "Until you send it to review, you and your testers get this instead of yo
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page."
 msgstr "Until you send it to review, you and your testers get this instead of your page."
+
+#: apps/desktop/src/ui/activity
+msgid "You are not allowed to play here."
+msgstr "You are not allowed to play here."
+
+#: apps/desktop/src/ui/activity
+msgid "Too many tries. Try again in a minute."
+msgstr "Too many tries. Try again in a minute."
+
+#: apps/desktop/src/ui/activity
+msgid "Another activity is open here."
+msgstr "Another activity is open here."
+
+#: apps/desktop/src/ui/activity
+msgid "Nobody is in it now"
+msgstr "Nobody is in it now"
+
+#: apps/desktop/src/ui/activity
+msgid "They get a card with the channel. Only who can write there can join."
+msgstr "They get a card with the channel. Only who can write there can join."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened here."
+msgstr "This activity can't be opened here."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open a chat or join a voice room where activities are switched on."
+msgstr "Open a chat or join a voice room where activities are switched on."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It does not learn which chat it runs in, only a number made for it."
+msgstr "It does not learn which chat it runs in, only a number made for it."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity is not part of the encryption."
+msgstr "The activity is not part of the encryption."
