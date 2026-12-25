@@ -16,6 +16,7 @@ use zrzur_core::models as v0;
 use zrzur_core::room_activity::{RoomActivity, RoomActivityKind as Kind};
 use zrzur_i18n::t;
 
+pub use super::known::Came;
 use super::{ASK_APP, join_running, supported, ui};
 use crate::state::{AppState, Route};
 use crate::theme::Palette;
@@ -36,6 +37,25 @@ pub struct Invited {
     since: Instant,
     /// nothing runs there: start it (else the invite is over)
     start: bool,
+    came: Came,
+}
+
+thread_local! {
+    /// On its way to the start card, for this room and this bot
+    static CAME: RefCell<Option<(String, String, Came, Instant)>> = const { RefCell::new(None) };
+}
+
+/// Kept for the start card that comes next
+pub fn keep_came(room: &str, app: &str, came: Came) {
+    CAME.set((came != Came::default()).then(|| (room.to_owned(), app.to_owned(), came, Instant::now())));
+}
+
+/// What the link said that led to this card: once, and only for what it named
+pub fn came(room: &str, app: &str) -> Came {
+    match CAME.take() {
+        Some((r, a, came, since)) if r == room && a == app && since.elapsed() <= WAIT => came,
+        _ => Came::default(),
+    }
 }
 
 /// What runs in a room, as far as it was heard
@@ -122,16 +142,19 @@ fn link(origin: &str, server: &str, room: &str, kind: Kind, app: Option<&str>) -
 
 /// The room, the kind and the bot, if the message is one such link and
 /// nothing else.
-fn read(content: &str) -> Option<(String, Kind, Option<String>)> {
+fn read(content: &str) -> Option<(String, Kind, Option<String>, Came)> {
     let content = content.trim();
-    if content.len() > 300 || content.contains(char::is_whitespace) {
+    if content.len() > 400 || content.contains(char::is_whitespace) {
         return None;
     }
     let url = url::Url::parse(content).ok()?;
-    let (kind, app) = match url.query()?.strip_prefix("activity=")?.split_once("&app=") {
-        Some(("app", id)) if id.len() == 26 && id.bytes().all(|b| b.is_ascii_alphanumeric()) => ("app", Some(id.to_owned())),
+    let (kind, app, came) = match url.query()?.strip_prefix("activity=")?.split_once("&app=") {
+        Some(("app", rest)) => {
+            let id = rest.split('&').next().filter(|id| id.len() == 26 && id.bytes().all(|b| b.is_ascii_alphanumeric()))?;
+            ("app", Some(id.to_owned()), Came::read(rest)?)
+        }
         Some(_) => return None,
-        None => (url.query()?.strip_prefix("activity=")?, None),
+        None => (url.query()?.strip_prefix("activity=")?, None, Came::default()),
     };
     // whose activity it is must be said
     if kind == "app" && app.is_none() {
@@ -144,7 +167,7 @@ fn read(content: &str) -> Option<(String, Kind, Option<String>)> {
         _ => return None,
     };
     match own_links::parse(content)? {
-        OwnLink::Channel { server: Some(_), channel } => Some((channel, kind, app)),
+        OwnLink::Channel { server: Some(_), channel } => Some((channel, kind, app, came)),
         _ => None,
     }
 }
@@ -157,17 +180,20 @@ pub fn open(state: &Entity<AppState>, server: Option<&str>, room: &str, page: Op
     open_send_text(window, cx, state, t("Invite to the activity").into_owned(), line, text, page);
 }
 
-/// The link to what runs in the room you are in
-pub(super) fn link_here(cx: &App, state: &Entity<AppState>) -> Option<String> {
+/// The link to what runs in the room you are in; `came` is for the page of
+/// whoever opens it
+pub(super) fn link_here(cx: &App, state: &Entity<AppState>, came: &Came) -> Option<String> {
     let room = crate::voice::current_channel(cx)?;
     let server = super::view::server_of(state.read(cx), &room)?;
     let (kind, app) = ui(|u| u.rooms.get(&room).map(|a| (a.kind, a.app.as_ref().map(|x| x.app_id.clone()))))?;
-    Some(link(&crate::ui::modals::app_origin(), &server, &room, kind, app.as_deref().filter(|_| kind == Kind::App)))
+    let app = app.filter(|_| kind == Kind::App);
+    let more = app.as_ref().map(|_| came.write()).unwrap_or_default();
+    Some(link(&crate::ui::modals::app_origin(), &server, &room, kind, app.as_deref()) + &more)
 }
 
 /// Under a message that is such a link and names a room this person sees.
 pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &App) -> Option<AnyElement> {
-    let (room, kind, app) = read(message.content.as_deref()?)?;
+    let (room, kind, app, came) = read(message.content.as_deref()?)?;
     let s = state.read(cx);
     let Some(v0::Channel::TextChannel { name, server, voice: Some(_), .. }) = s.store.channels.get(&room) else { return None };
     let place = match s.store.servers.get(server) {
@@ -219,7 +245,7 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
                         .label(t("Join").into_owned())
                         .variant(ButtonVariant::Filled)
                         .size(ButtonSize::Sm)
-                        .on_click(move |_, _, cx| go(&st, &server, &to, (kind, app.clone()), false, cx)),
+                        .on_click(move |_, _, cx| go(&st, &server, &to, (kind, app.clone()), false, came.clone(), cx)),
                 )
             })
             .into_any_element(),
@@ -230,7 +256,7 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
 /// a new one. Only called from something the person pressed.
 pub fn start(state: &Entity<AppState>, server: &str, room: &str, kind: Kind, app: Option<String>, cx: &mut App) {
     if !ui(|u| u.session.as_ref().is_some_and(|s| s.channel == room)) {
-        return go(state, server, room, (kind, app), true, cx);
+        return go(state, server, room, (kind, app), true, Came::default(), cx);
     }
     // in one already: only to its page
     let route = Route::Channel { server: server.to_owned(), channel: room.to_owned() };
@@ -238,9 +264,9 @@ pub fn start(state: &Entity<AppState>, server: &str, room: &str, kind: Kind, app
 }
 
 /// To the room, into its call, and into what runs there.
-fn go(state: &Entity<AppState>, server: &str, room: &str, what: (Kind, Option<String>), start: bool, cx: &mut App) {
+fn go(state: &Entity<AppState>, server: &str, room: &str, what: (Kind, Option<String>), start: bool, came: Came, cx: &mut App) {
     ui(|u| {
-        u.invited = Some(Invited { room: room.to_owned(), kind: what.0, app: what.1, since: Instant::now(), start });
+        u.invited = Some(Invited { room: room.to_owned(), kind: what.0, app: what.1, since: Instant::now(), start, came });
         u.told = None;
         // what runs may have changed since it was last asked
         u.fetched = None;
@@ -289,6 +315,9 @@ pub(super) fn arrived(state: &Entity<AppState>, room: &str, cx: &mut App) {
     });
     let Some((now, a, asked)) = arrived else { return };
     let then = then(&now, asked.start);
+    if let (Kind::App, Some(app), Then::Join | Then::Start) = (asked.kind, &asked.app, &then) {
+        keep_came(room, app, asked.came.clone());
+    }
     let (st, room) = (state.clone(), room.to_owned());
     cx.defer(move |cx| {
         let why = match (then, a) {
@@ -380,12 +409,12 @@ mod tests {
         let (s, r) = ("01MAN99939GX1P6WFMCP4Q9KB1", "01MAN9992AZB5XM6R5S9NTBYEV");
         let l = link("https://zrzur.com/", s, r, Kind::Draw, None);
         assert_eq!(l, format!("https://zrzur.com/server/{s}/channel/{r}?activity=draw"));
-        assert_eq!(read(&l), Some((r.to_owned(), Kind::Draw, None)));
+        assert_eq!(read(&l), Some((r.to_owned(), Kind::Draw, None, Came::default())));
         // a bot's activity says which bot; without it the link is only a link
         let bot = "01MAN9992AZB5XM6R5S9NTBYEW";
         let b = link("https://zrzur.com", s, r, Kind::App, Some(bot));
         assert_eq!(b, format!("https://zrzur.com/server/{s}/channel/{r}?activity=app&app={bot}"));
-        assert_eq!(read(&b), Some((r.to_owned(), Kind::App, Some(bot.to_owned()))));
+        assert_eq!(read(&b), Some((r.to_owned(), Kind::App, Some(bot.to_owned()), Came::default())));
         assert_eq!(read(&link("https://zrzur.com", s, r, Kind::App, None)), None);
         for no in [
             format!("look {l}"),
@@ -400,6 +429,33 @@ mod tests {
         ] {
             assert_eq!(read(&no), None, "{no}");
         }
+    }
+
+    #[test]
+    fn a_shared_link_says_something_to_the_page() {
+        let (s, r, bot) = ("01MAN99939GX1P6WFMCP4Q9KB1", "01MAN9992AZB5XM6R5S9NTBYEV", "01MAN9992AZB5XM6R5S9NTBYEW");
+        let plain = link("https://zrzur.com", s, r, Kind::App, Some(bot));
+        let number = "123456789012345678".to_owned();
+        for came in [
+            Came { custom: Some("level-3.b_~".into()), referrer: Some(number.clone()) },
+            Came { custom: Some("a".repeat(64)), referrer: None },
+            Came { custom: None, referrer: Some(number.clone()) },
+        ] {
+            assert_eq!(read(&(plain.clone() + &came.write())), Some((r.to_owned(), Kind::App, Some(bot.to_owned()), came)));
+        }
+        for more in ["&custom=", "&custom=a%20b", "&custom=a b", "&custom=a&custom=b", "&referrer=1", "&referrer=01MAN9992AZB5XM6R5", "&referrer=123456789012345678&custom=a", "&custom=a&x=1", "&", &format!("&custom={}", "a".repeat(65))] {
+            assert_eq!(read(&format!("{plain}{more}")), None, "{more}");
+        }
+        // our own have no page of a developer to tell
+        assert_eq!(read(&(link("https://zrzur.com", s, r, Kind::Draw, None) + "&custom=a")), None);
+        // once, and only for the card it was meant for
+        let came_by = Came { custom: Some("a".into()), referrer: None };
+        keep_came(r, bot, came_by.clone());
+        assert_eq!(came(r, "another"), Came::default());
+        assert_eq!(came(r, bot), Came::default());
+        keep_came(r, bot, came_by.clone());
+        assert_eq!(came(r, bot), came_by);
+        assert_eq!(came(r, bot), Came::default());
     }
 
     /// Joined is only what the invite was for.

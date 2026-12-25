@@ -17,7 +17,7 @@ use zrzur_core::room_activity::RoomActivityKind as Kind;
 use zrzur_i18n::t;
 
 use super::bridge::{Box_, Wish};
-use super::known::{Account, Facts, Voice};
+use super::known::{Account, Came, Facts, Voice};
 use super::{Reply, ended, host, later, ui};
 use crate::state::AppState;
 use crate::ui::frame::tok;
@@ -154,7 +154,7 @@ pub fn fulfil(state: &Entity<AppState>, turn: u64, nonce: String, wish: Wish, cx
                 let there = picture.is_some();
                 // the page may have gone, or be out of sight, meanwhile
                 if let Some(p) = picture.filter(|_| ui(|u| u.turn == turn) && host::may_ask()) {
-                    let _ = cx.update(|cx| share(&state, t("Share this picture").into_owned(), None, Some(p), reply, cx));
+                    let _ = cx.update(|cx| share(&state, t("Share this picture").into_owned(), None, Ok(p), reply, cx));
                 } else {
                     drop(reply);
                 }
@@ -168,14 +168,23 @@ pub fn fulfil(state: &Entity<AppState>, turn: u64, nonce: String, wish: Wish, cx
             })
             .detach();
         }
-        Wish::Share { words, custom } => {
-            // such an id would have to reach the page that opens there: the
-            // service cannot carry it yet, and a lost one breaks the game
-            if custom {
-                log::info!("activity: a shared link carries no custom_id yet");
-            }
+        Wish::Friends => {
+            let here = ui(|u| u.session.as_ref().map(|s| (s.channel.clone(), s.id.clone())));
+            let (Some(api), Some((room, session)), Some((app, _))) = (state.read(cx).api.clone(), here, running()) else { return };
+            cx.spawn(async move |cx| {
+                let got = crate::runtime::run(async move { api.room_app_friends(&room, &app, &session).await }).await;
+                // those here come from the app itself
+                let others = got.ok().and_then(Result::ok).map(|l| l.friends.into_iter().filter(|f| !f.here).map(|f| super::bridge::Person { id: f.id, name: f.name }).collect());
+                let v = ui(|u| u.session.as_mut().filter(|_| u.turn == turn)?.bridge.as_mut()?.friends_told(&nonce, others));
+                if let Some(v) = v {
+                    let _ = cx.update(|cx| later(cx, move || host::post(&v)));
+                }
+            })
+            .detach();
+        }
+        Wish::Share { words, came } => {
             let (reply, sent) = Reply::new();
-            share(state, t("Invite to the activity").into_owned(), words, None, reply, cx);
+            share(state, t("Invite to the activity").into_owned(), words, Err(came), reply, cx);
             cx.spawn(async move |cx| {
                 let Some(sent) = ended(turn, Box_::Share, sent).await else { return };
                 let did = sent.is_some();
@@ -203,11 +212,11 @@ fn running() -> Option<(String, String)> {
 
 /// The box where the person chooses who gets it: the picture with its words,
 /// or the activity's own link after them.
-fn share(state: &Entity<AppState>, title: String, words: Option<String>, picture: Option<Picture>, reply: Reply<()>, cx: &mut App) {
-    let link = match &picture {
-        Some(_) => None,
-        None => match super::invite::link_here(cx, state) {
-            Some(link) => Some(link),
+fn share(state: &Entity<AppState>, title: String, words: Option<String>, what: Result<Picture, Came>, reply: Reply<()>, cx: &mut App) {
+    let (picture, link) = match what {
+        Ok(p) => (Some(p), None),
+        Err(came) => match super::invite::link_here(cx, state, &came) {
+            Some(link) => (None, Some(link)),
             None => return,
         },
     };

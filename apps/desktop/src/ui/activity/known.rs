@@ -212,6 +212,47 @@ impl Playing {
     }
 }
 
+/// What a shared link says to the page that opens by it. Anybody can write
+/// such a link: the page is told, nothing here goes by it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Came {
+    /// the page's own word, chosen by it when it was shared
+    pub custom: Option<String>,
+    /// who shared it, by their number in the activity
+    pub referrer: Option<String>,
+}
+
+impl Came {
+    pub fn is_custom(c: &str) -> bool {
+        (1..=64).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b))
+    }
+
+    fn is_number(n: &str) -> bool {
+        n.len() == 18 && n.bytes().all(|b| b.is_ascii_digit())
+    }
+
+    /// The rest of a link behind the bot: in this order, each once, or
+    /// nothing at all
+    pub fn read(rest: &str) -> Option<Self> {
+        let mut out = Self::default();
+        let mut parts = rest.split('&').skip(1).peekable();
+        if let Some(c) = parts.next_if(|p| p.starts_with("custom=")) {
+            out.custom = Some(c["custom=".len()..].to_owned()).filter(|c| Self::is_custom(c));
+            out.custom.as_ref()?;
+        }
+        if let Some(r) = parts.next_if(|p| p.starts_with("referrer=")) {
+            out.referrer = Some(r["referrer=".len()..].to_owned()).filter(|r| Self::is_number(r));
+            out.referrer.as_ref()?;
+        }
+        parts.next().is_none().then_some(out)
+    }
+
+    pub fn write(&self) -> String {
+        let part = |name: &str, v: &Option<String>| v.as_ref().map(|v| format!("&{name}={v}")).unwrap_or_default();
+        part("custom", &self.custom) + &part("referrer", &self.referrer.clone().filter(|r| Self::is_number(r)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

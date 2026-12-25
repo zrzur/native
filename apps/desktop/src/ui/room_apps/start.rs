@@ -10,7 +10,7 @@ use zrzur_i18n::t;
 
 use super::{call_or, cover, link, made_by, permission_name, rules, test_mark};
 use crate::state::AppState;
-use crate::ui::activity::joined;
+use crate::ui::activity::{Came, came, joined, keep_came};
 use crate::ui::colors;
 use crate::ui::dir_text::{name_one, has_rtl, says, says_line};
 use crate::ui::kit::hrow;
@@ -28,6 +28,8 @@ pub struct StartCard {
     asking: bool,
     /// the session that runs already
     join: Option<String>,
+    /// what the shared link said that led here
+    came: Came,
     busy: bool,
     error: Option<String>,
 }
@@ -47,7 +49,8 @@ pub fn open_card(
     let wanted: Vec<_> = app.permissions.iter().map(|a| a.id).collect();
     let asking = rules::asks_new(&wanted, answered);
     let asks = wanted.into_iter().map(|p| (p, allowed.contains(&p))).collect();
-    let view = cx.new(|_| StartCard { state: state.clone(), room: room.to_owned(), app, asks, asking, join, busy: false, error: None });
+    let came = came(room, &app.app_id);
+    let view = cx.new(|_| StartCard { state: state.clone(), room: room.to_owned(), app, asks, asking, join, came, busy: false, error: None });
     frame::open(window, cx, frame::CARD, false, view.clone());
     crate::ui::modals::dev_view(cx, &view, StartCard::dev);
 }
@@ -83,6 +86,7 @@ pub(super) fn play_from<V: 'static>(
     let (st, room2, app2, join) = (state.clone(), room.to_owned(), app.clone(), data.join.clone());
     let (room, id) = (room.to_owned(), app.app_id.clone());
     let (state2, room3) = (state.clone(), room.clone());
+    let from = Came { custom: data.custom_id.clone(), referrer: data.referrer_id.clone() };
     let away = move |window: &mut Window, cx: &mut App| match closes {
         Some(close) => close(cx),
         None => frame::close(window, cx),
@@ -102,6 +106,7 @@ pub(super) fn play_from<V: 'static>(
             }
             Ok(RoomAppStarted::ConsentNeeded { app, allowed }) => {
                 away(window, cx);
+                keep_came(&room2, &app2.app_id, from);
                 cx.defer_in(window, move |_, window, cx| open_card(&st, &room2, *app, None, &allowed, join, window, cx));
             }
             Err((e, _)) => failed(v, e, cx),
@@ -137,7 +142,14 @@ impl StartCard {
         self.error = None;
         cx.notify();
         let consents = self.asking.then(|| self.asks.iter().filter(|(_, on)| *on).map(|(p, _)| *p).collect());
-        let data = DataStartRoomApp { consents, join: self.join.clone(), platform: Some(RoomAppPlatform::Desktop), lang: Some(zrzur_i18n::locale().code().to_owned()) };
+        let data = DataStartRoomApp {
+            consents,
+            join: self.join.clone(),
+            platform: Some(RoomAppPlatform::Desktop),
+            lang: Some(zrzur_i18n::locale().code().to_owned()),
+            custom_id: self.came.custom.clone(),
+            referrer_id: self.came.referrer.clone(),
+        };
         play(&self.state.clone(), &self.room, &self.app, data, window, cx, |this, e, cx| {
             this.busy = false;
             this.error = Some(e);

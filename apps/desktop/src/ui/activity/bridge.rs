@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 
-use super::known::{self, Facts, Playing};
+use super::known::{self, Came, Facts, Playing};
 
 const MAX_MESSAGE: usize = 64 << 10;
 const BURST: f32 = 150.;
@@ -24,10 +24,12 @@ const TOKEN_AGAIN: Duration = Duration::from_secs(5);
 const PERMISSIONS: [&str; 4] = ["voice.read", "place.read", "presence.write", "friends.read"];
 /// What the profile shows changes at most this often; one too soon is refused
 const SHOW_AGAIN: Duration = Duration::from_millis(500);
+/// Who plays it too is asked of the service at most this often
+const FRIENDS_AGAIN: Duration = Duration::from_secs(60);
 /// Signing in, and showing a token, at most this often
 const SIGN_AGAIN: Duration = Duration::from_secs(1);
 const NO_PLACE: &str = "Not allowed by the person: ask for place.read with ZRZUR_ASK_PERMISSIONS";
-const NO_FRIENDS: &str = "Not available: friends.read can't be registered on Zrzur yet";
+const NO_FRIENDS: &str = "Not allowed by the person: ask for friends.read with ZRZUR_ASK_PERMISSIONS";
 /// This many too many in one session: the page is closed.
 const FLOOD: u32 = 2000;
 
@@ -64,7 +66,10 @@ pub enum Wish {
     /// the person sends this picture of the page to a chat, or not (box)
     Moment { url: String },
     /// the person sends a link to the activity, with these words (box)
-    Share { words: Option<String>, custom: bool },
+    /// and, for the page of who opens it, the page's word and who shared it
+    Share { words: Option<String>, came: Came },
+    /// the friends who play it too: the service knows them
+    Friends,
     /// the profile of somebody in it (box), by number
     Profile { person: String },
     /// what the person's profile shows; none: nothing any more
@@ -78,6 +83,7 @@ impl Wish {
             Wish::Picture => "INITIATE_IMAGE_UPLOAD",
             Wish::Moment { .. } => "OPEN_SHARE_MOMENT_DIALOG",
             Wish::Share { .. } => "SHARE_LINK",
+            Wish::Friends => "GET_RELATIONSHIPS",
             Wish::Profile { .. } => "OPEN_USER_PROFILE",
             Wish::Show(_) => "SET_ACTIVITY",
         }
@@ -266,6 +272,8 @@ pub struct Bridge {
     /// a page that just subscribed hears how things are
     first: Vec<Value>,
     shown: Option<Instant>,
+    /// friends who play it too but are not here, as the service said it
+    friends: Option<(Instant, Vec<Person>)>,
 }
 
 /// An address a page may ask to open: http(s), a plain host, nothing hidden.
@@ -322,7 +330,28 @@ fn frame(cmd: &str, evt: Value, data: Value, nonce: Value) -> Value {
 
 impl Bridge {
     pub fn new(app: &str, me: Person, seat: Option<Seat>, language: &str) -> Self {
-        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, front: false, refused: Refused::default(), token: Token::default(), signing: (false, None), checking: (false, None), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new(), facts: Facts::default(), who: None, first: vec![], shown: None }
+        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, front: false, refused: Refused::default(), token: Token::default(), signing: (false, None), checking: (false, None), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new(), facts: Facts::default(), who: None, first: vec![], shown: None, friends: None }
+    }
+
+    /// Those here as the app knows them, then the others
+    fn relationships(&self) -> Value {
+        let one = |p: &Person, here: bool| json!({"type": 1, "user": self.user(p), "here": here});
+        let here = self.people.iter().filter(|p| self.facts.friends.contains(&p.id)).map(|p| one(p, true));
+        let others = self.friends.iter().flat_map(|f| &f.1).filter(|o| !self.people.iter().any(|p| p.id == o.id)).map(|p| one(p, false));
+        json!({"relationships": here.chain(others).collect::<Vec<_>>()})
+    }
+
+    /// What the service said; none: it said nothing, and those here are told
+    pub fn friends_told(&mut self, nonce: &str, others: Option<Vec<Person>>) -> Option<Value> {
+        if let Some(others) = others {
+            self.friends = Some((Instant::now(), others));
+        }
+        // taken back while it was asked
+        if !self.may("friends.read") {
+            return self.hello.then(|| frame("GET_RELATIONSHIPS", "ERROR".into(), json!({"code": 4006, "message": NO_FRIENDS}), nonce.into()));
+        }
+        let all = self.relationships();
+        self.answer("GET_RELATIONSHIPS", nonce, Ok(all))
     }
 
     fn user(&self, p: &Person) -> Value {
@@ -770,8 +799,10 @@ impl Bridge {
                 if !self.may("friends.read") {
                     return error(4006, NO_FRIENDS);
                 }
-                let friends: Vec<Value> = self.people.iter().filter(|p| self.facts.friends.contains(&p.id)).map(|p| json!({"type": 1, "user": self.user(p)})).collect();
-                ok(json!({"relationships": friends}))
+                if self.friends.as_ref().is_some_and(|f| f.0.elapsed() < FRIENDS_AGAIN) {
+                    return ok(self.relationships());
+                }
+                app(Wish::Friends)
             }
             // nothing is for sale (K67): a shop of the page is empty and the
             // game goes on
@@ -812,13 +843,14 @@ impl Bridge {
             },
             ("SHARE_LINK", _) if self.seat.is_some() => {
                 let words = word("message").unwrap_or_default();
-                let custom = word("custom_id").or(word("link_id"));
-                if words.chars().count() > 1000 || custom.is_some_and(|c| c.len() > 64) {
-                    return error(4000, "message has at most 1000 letters, custom_id 64");
+                let custom = word("custom_id").or(word("link_id")).filter(|c| !c.is_empty());
+                if words.chars().count() > 1000 || custom.is_some_and(|c| !Came::is_custom(c)) {
+                    return error(4000, "message has at most 1000 letters; custom_id 1 to 64 of A-Z a-z 0-9 . _ ~ -");
                 }
+                let came = Came { custom: custom.map(str::to_owned), referrer: Some(self.me.id.clone()) };
                 match self.ask(Box_::Share) {
                     Err(why) => error(4000, why),
-                    Ok(()) => app(Wish::Share { words: known::plain(words, 1000), custom: custom.is_some() }),
+                    Ok(()) => app(Wish::Share { words: known::plain(words, 1000), came }),
                 }
             }
             ("OPEN_USER_PROFILE", _) if self.seat.is_some() => {
@@ -1286,7 +1318,17 @@ mod tests {
         quiet.hear(HELLO);
         assert_eq!(data(quiet.hear(&with("GET_CHANNEL", None, json!({"channel_id": "ROOM"}))))["voice_states"], json!([]));
         assert_eq!(data(cmd(&mut b, "GET_CHANNEL_PERMISSIONS", None))["permissions"], "2097152");
-        assert_eq!(data(cmd(&mut b, "GET_RELATIONSHIPS", None))["relationships"][0]["user"]["id"], "2");
+        // friends: the service is asked, once a minute; without its answer
+        // those who are here
+        assert!(matches!(cmd(&mut b, "GET_RELATIONSHIPS", None), Some(Do::App { wish: Wish::Friends, .. })));
+        let all = |v: Value| v["relationships"].as_array().unwrap().iter().map(|r| (r["user"]["id"].as_str().unwrap().to_owned(), r["here"] == true)).collect::<Vec<_>>();
+        assert_eq!(all(b.friends_told("n", None).unwrap()[1]["data"].clone()), [("2".to_owned(), true)]);
+        let told = [("2", "Omar"), ("3", "Sami")].map(|(id, name)| Person { id: id.into(), name: name.into() }).to_vec();
+        let both = [("2".to_owned(), true), ("3".to_owned(), false)];
+        assert_eq!(all(b.friends_told("n", Some(told.clone())).unwrap()[1]["data"].clone()), both);
+        assert_eq!(all(data(cmd(&mut b, "GET_RELATIONSHIPS", None))), both, "not asked again so soon");
+        b.seat.as_mut().unwrap().allowed.retain(|p| p != "friends.read");
+        assert_eq!(b.friends_told("n", Some(told)).unwrap()[1]["data"]["code"], 4006, "taken back meanwhile");
         assert_eq!(data(cmd(&mut b, "GET_CURRENT_USER", None))["id"], "1");
     }
 
@@ -1337,7 +1379,10 @@ mod tests {
         // the page's words, plain
         b.asked = None;
         let link = with("SHARE_LINK", None, json!({"message": "Come and play https://evil.example", "custom_id": "x"}));
-        assert!(matches!(b.hear(&link), Some(Do::App { wish: Wish::Share { words: Some(w), custom: true }, .. }) if w == "Come and play"));
+        assert!(matches!(b.hear(&link), Some(Do::App { wish: Wish::Share { words: Some(w), came: Came { custom: Some(c), referrer: Some(me) } }, .. }) if w == "Come and play" && c == "x" && me == "1"));
+        for bad in ["a b", "a&b", "é"] {
+            assert!(is_error(b.hear(&with("SHARE_LINK", None, json!({"custom_id": bad}))), 4000), "{bad}");
+        }
     }
 
     #[test]
@@ -1451,7 +1496,6 @@ mod tests {
             ("GET_GUILD_MEMBER", json!({"guild_id": "SERVER", "user_id": "2"})),
             ("GET_USER", json!({"id": "2"})),
             ("GET_CONTEXT", json!({})),
-            ("GET_RELATIONSHIPS", json!({})),
             ("GET_SKUS_EMBEDDED", json!({})),
             ("GET_ENTITLEMENTS_EMBEDDED", json!({})),
             ("GET_QUEST_ENROLLMENT_STATUS", json!({"quest_id": "7"})),
@@ -1473,6 +1517,7 @@ mod tests {
         ] {
             answers.push(b.answer(c, "n", Ok(said)).unwrap());
         }
+        answers.push(b.friends_told("n", Some(vec![Person { id: "3".into(), name: "Sami".into() }])).unwrap());
         answers.push(b.link_answer("n", true));
         let mut kinds: Vec<&str> = events.iter().map(|v| v[1]["evt"].as_str().unwrap()).collect();
         kinds.sort();
