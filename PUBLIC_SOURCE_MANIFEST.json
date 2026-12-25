@@ -5002,8 +5002,8 @@
     },
     {
       "path": "apps/desktop/src/state.rs",
-      "sha256": "6fcdea5a611ad46c25df07c5fff7878dcdd1be235e45bd195422492db4256cd8",
-      "bytes": 73947,
+      "sha256": "5eebf07b291ea85534da33dec08b5834907b5999c1696814f64f23b231f13357",
+      "bytes": 75250,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5026,8 +5026,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/host.rs",
-      "sha256": "a8383ebc6c442fd28f4bf7b611f2bc78d1ef8b7350298607e12e45165eb0105f",
-      "bytes": 33798,
+      "sha256": "b59064cfc66352ee45282647cf114b73963be6814709adf1349ddf4ac45c6cb1",
+      "bytes": 35247,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5044,8 +5044,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/mod.rs",
-      "sha256": "5d2e7b753a4720dc79341f95e6c1c899d3612b46a43aed09498aba3a53ebe47b",
-      "bytes": 39761,
+      "sha256": "cf7ba661e7237c579083b175d75c8387fe490edd86be1721656f547a3bfbe524",
+      "bytes": 41209,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7330,8 +7330,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice/room.rs",
-      "sha256": "d0993979224f68b2e7af92da361ea902a28dcf8535b32399eb5fe8d4aa2f433f",
-      "bytes": 42768,
+      "sha256": "deb94706275e7305fdbf7a20b410bfda99bec0c3cb0fefd6130d60a41e3b57a9",
+      "bytes": 43095,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -9274,8 +9274,8 @@
     },
     {
       "path": "crates/zrzur-ui-kit/src/skeleton.rs",
-      "sha256": "a995dfa10ea400aea013404f9b44f21fc8381e690aeb9206148faddca85deb07",
-      "bytes": 14434,
+      "sha256": "b06caeaa6024ec5be378a48896d9f5b4a7e575ad8b4bd13f1d86a021fc087d9f",
+      "bytes": 15951,
       "category": "product-source-or-build-manifest"
     },
     {
