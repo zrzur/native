@@ -379,6 +379,10 @@ impl Render for ZrzurApp {
             .filter(|_| !pages::loading_screen::covering())
             .map(|(_, color)| frame::mix(*color, frame::tok::bg_frame(), 0.18))
             .unwrap_or(frame::tok::bg_frame());
+        #[cfg(windows)]
+        let whole_screen = activity::full::here(window);
+        #[cfg(not(windows))]
+        let whole_screen = false;
         let bar = {
             let s = self.state.read(cx);
             frame::title_bar(if signed_in && !pages::loading_screen::covering() { Some(s) } else { None }, Some(&self.state), reconnecting, bar_bg, window, cx)
@@ -393,7 +397,8 @@ impl Render for ZrzurApp {
             .text_color(p.fg_primary)
             .font_family(cx.theme().font_family.clone())
             // (lane overlay) "Zrzur title bar" off: the system draws its own
-            .when(crate::desktop::started().custom_frame, |d| d.child(bar))
+            // over the whole screen an activity stands alone
+            .when(crate::desktop::started().custom_frame && !whole_screen, |d| d.child(bar))
             .when_some(error, |d, e| {
                 let state = self.state.clone();
                 // (lane people) a sentence in the interface's direction (the

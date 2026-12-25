@@ -359,6 +359,12 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // (lane buttons) the soundboard above the voice card hides under a dialog
         crate::ui::voice::soundboard::note_dialog(window.has_active_dialog(cx));
+        // what you play, over the whole screen: only it, and who calls you
+        #[cfg(windows)]
+        if let Some(game) = crate::ui::activity::full::layer(&self.state, window, cx) {
+            let ringing = crate::ui::voice::ringing::render(&self.state, window, cx);
+            return div().relative().size_full().child(game).children(ringing).into_any_element();
+        }
         let route = self.state.read(cx).route.clone();
         let route_now = route.clone();
         // (lane screens) the web's phone / tablet / desktop layouts, read once
@@ -599,6 +605,11 @@ impl Render for Shell {
                     cx.stop_propagation();
                     return;
                 }
+                #[cfg(windows)]
+                if crate::ui::activity::full::on_key(ev, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
                 // (lane tall) Ctrl+Shift+Y: wide to tall or back on this screen
                 if crate::ui::screen_parts::is_toggle_key(&ev.keystroke) {
                     crate::ui::screen_parts::toggle(cx);
@@ -629,5 +640,6 @@ impl Render for Shell {
             )
             // drawn last: on top of everything
             .children(ringing)
+            .into_any_element()
     }
 }

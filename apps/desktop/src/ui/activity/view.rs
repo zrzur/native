@@ -14,7 +14,7 @@ use serde_json::json;
 use zrzur_core::room_activity::{RoomActivity, RoomActivityKind as Kind, WatchItem};
 use zrzur_i18n::t;
 
-use super::{Session, leave, may_steer, seek, server_now, set_volume, steer, ui, watch};
+use super::{Session, may_steer, seek, server_now, set_volume, steer, ui, watch};
 use crate::state::AppState;
 use crate::theme::Palette;
 use crate::ui::avatar::{avatar, user_avatar};
@@ -26,6 +26,7 @@ use crate::ui::kit::slider::Slider;
 use crate::ui::menus::hooks::{self, Dialog};
 use crate::ui::modals::frame;
 use crate::ui::people;
+use crate::ui::voice::tile::TileData;
 use crate::voice::{Phase, VoiceState};
 
 /// The list stands beside the video from this width of the stage on (the chat
@@ -33,64 +34,15 @@ use crate::voice::{Phase, VoiceState};
 const WIDE: f32 = 760.;
 /// Windows lower than this do without the row of people
 const LOW: f32 = 700.;
+/// The corners of its place, and in the call's small card
+const RADIUS: f32 = 12.;
+const SMALL_RADIUS: f32 = 8.;
 
-/// Faces beside the name; the others are a number
+/// Faces beside the name of what others play
 const MOST_FACES: usize = 5;
 
-/// How wide each part of the line over the activity is, its gap included
-struct Widths {
-    /// for all of them
-    room: f32,
-    name: f32,
-    developer: f32,
-    test: f32,
-    faces: f32,
-    leave: f32,
-}
-
-/// What stands beside the name; else the button to leave is only its icon,
-/// and the rest is said when the pointer rests on the name
-#[derive(Debug, PartialEq, Eq)]
-struct Beside {
-    developer: bool,
-    test: bool,
-    faces: bool,
-    leave: bool,
-}
-
-/// The name is whole before anything else has a place.
-fn head_fits(w: &Widths) -> Beside {
-    let mut b = Beside { developer: w.developer > 0., test: w.test > 0., faces: true, leave: true };
-    let mut need = w.name + w.developer + w.test + w.faces + w.leave;
-    // from the least needed on
-    for (part, less) in [
-        (&mut b.developer, w.developer),
-        (&mut b.test, w.test),
-        // its icon keeps a place
-        (&mut b.leave, w.leave - 48.),
-        (&mut b.faces, w.faces),
-    ] {
-        if need > w.room {
-            *part = false;
-            need -= less;
-        }
-    }
-    b
-}
-
-/// Its name alone
-fn short(a: &RoomActivity) -> String {
-    a.app.as_ref().filter(|_| a.kind == Kind::App).map_or_else(|| name(a.kind), |app| app.name.clone())
-}
-
-/// After the name of a bot's: who made it, and that it is being tried
-fn after(a: &RoomActivity) -> (Option<String>, Option<String>) {
-    let app = a.app.as_ref().filter(|_| a.kind == Kind::App);
-    (app.map(|x| x.developer.clone()).filter(|d| !d.is_empty()), app.filter(|x| x.test).map(|_| t("In testing").into_owned()))
-}
-
 /// The activity's name; a bot's has the developer's name after it
-fn title(a: &RoomActivity) -> String {
+pub(super) fn title(a: &RoomActivity) -> String {
     match &a.app {
         Some(app) if a.kind == Kind::App => {
             let mut s = app.name.clone();
@@ -177,15 +129,20 @@ pub fn banner(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
     }
     if let Some(a) = activity {
         let (st, at, running) = (state.clone(), channel.to_owned(), a.clone());
+        let full = super::shown::full(&a);
         row = row
             .child(sign(a.kind, 20., p.fg_primary))
             .child(div().min_w_0().truncate().font_weight(gpui::FontWeight::SEMIBOLD).child(says_line(title(&a))))
             .child(faces(s, &a, server.as_deref(), p))
+            .children(full.then(|| super::shown::on_show(vs, &a)).flatten().map(|who| {
+                Button::new("activity-watch").label(t("Watch").into_owned()).on_click(move |_, _, cx| crate::voice::watch(&who, cx))
+            }))
             .child(
                 Button::new("activity-join")
-                    .label(t("Join").into_owned())
+                    .label(if full { t("Full") } else { t("Join") }.into_owned())
+                    .when(full, |b| b.variant(ButtonVariant::Tonal))
                     .loading(busy)
-                    .disabled(vs.phase != Phase::Connected)
+                    .disabled(full || vs.phase != Phase::Connected)
                     .on_click(move |_, _, cx| super::join_running(&st, &at, &running, cx)),
             );
     }
@@ -195,7 +152,7 @@ pub fn banner(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, cx: &App) 
 // ----------------------------------------------------------- the place
 
 /// A small quiet button: the icon alone, its place lit under the pointer.
-fn small(id: impl Into<gpui::ElementId>, glyph: &'static str, label: String, off: bool, on: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+pub(super) fn small(id: impl Into<gpui::ElementId>, glyph: &'static str, label: String, off: bool, on: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
     div()
         .id(id)
         .flex_none()
@@ -213,8 +170,14 @@ fn small(id: impl Into<gpui::ElementId>, glyph: &'static str, label: String, off
 }
 
 /// In the call, instead of the large tiles: the activity you are in, with
-/// the people small under it. `tiles`: the people, already small.
-pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: impl FnOnce() -> Vec<AnyElement>, p: &Palette, window: &Window, cx: &App) -> Option<AnyElement> {
+/// the people (`list`) small under it.
+///
+/// The place is there from the first moment, with what it is while the page
+/// loads, and nothing around it moves it: the row of people has one height,
+/// notices (`notes`) lie over it. `headed`: no head of the room above it (the
+/// call's own window). On the whole screen (`whole`) it goes to the edges.
+#[allow(clippy::too_many_arguments)]
+pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: &[TileData], notes: &mut Vec<AnyElement>, (headed, whole): (bool, bool), p: &Palette, window: &Window, cx: &App) -> Option<AnyElement> {
     let channel = vs.channel.as_deref()?;
     let s = state.read(cx);
     let me = s.store.me.clone().unwrap_or_default();
@@ -241,96 +204,56 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: impl FnOnce() -> 
     })?;
     let server = server_of(s, channel);
     let wide = ui(|u| u.width) >= WIDE;
-    let st = state.clone();
-    let head_parts = {
-        let words = |s: &str, size: f32, weight| crate::ui::profile::chip_row::text_width(window, s, weight) * size / 12.;
-        let (bold, plain) = (gpui::FontWeight::SEMIBOLD, gpui::FontWeight::NORMAL);
-        let (developer, test) = after(&activity);
-        let pin = if crate::parity::popout::is_open() { 40. } else { 0. };
-        let buttons = 1. + if blamed(&activity, &me).is_some() { 1. } else { 0. } + if super::stream::now(state, cx).is_some() { 1. } else { 0. };
-        head_fits(&Widths {
-            // the sign, the round buttons, and a gap at each
-            room: ui(|u| u.width) - 16. - pin - 32. - buttons * 48. - 16.,
-            name: words(&short(&activity), 16., bold),
-            developer: developer.map_or(0., |d| words(&d, 14., plain) + 12.),
-            test: test.map_or(0., |d| words(&d, 14., plain) + 12.),
-            faces: 12. + activity.people.len().min(MOST_FACES) as f32 * 28. + if activity.people.len() > MOST_FACES { 28. } else { 0. },
-            leave: words(&t("Leave the activity"), 14., gpui::FontWeight::MEDIUM) + 36.,
-        })
-    };
-    let (developer, test) = after(&activity);
-    let quiet = |s: String| div().flex_none().text_size(px(14.)).text_color(p.fg_secondary).child(says_line(s));
-    let head = hrow()
-        .flex_none()
-        .w_full()
-        .min_h(px(36.))
-        .gap(px(12.))
-        // the pin of the call's own window lies there
-        .when(crate::parity::popout::is_open(), |d| if crate::ui::is_rtl() { d.pl(px(40.)) } else { d.pr(px(40.)) })
-        .child(sign(activity.kind, 20., p.fg_primary))
-        .child(
-            div()
-                .id("activity-name")
-                .min_w_0()
-                .truncate()
-                .text_size(px(16.))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(p.fg_primary)
-                .tooltip(crate::ui::kit::tooltip::tooltip(title(&activity)))
-                .child(says_line(short(&activity))),
-        )
-        .children(developer.filter(|_| head_parts.developer).map(quiet))
-        .children(test.filter(|_| head_parts.test).map(quiet))
-        .when(head_parts.faces, |d| d.child(faces(s, &activity, server.as_deref(), p)))
-        .child(div().flex_1())
-        .children(super::stream::button(state, "activity-stream", 36., cx))
-        .child(small("activity-invite", "user-plus", t("Invite to the activity").into_owned(), false, {
-            let (st, room, server) = (state.clone(), channel.to_owned(), server.clone());
-            move |window, cx| super::open_invite(&st, server.as_deref(), &room, None, window, cx)
-        }))
-        .children(blamed(&activity, &me).map(|who| {
-            let st = state.clone();
-            small("activity-report", "flag", t("Report").into_owned(), false, move |window, cx| {
-                let label = Some(people::name_in(&st.read(cx).store, &who, None));
-                hooks::open(Dialog::ReportContent { kind: "User", id: who.clone(), message: None, label }, window, cx, &st)
-            })
-        }))
-        .child(if head_parts.leave {
-            Button::new("activity-leave")
-                .label(t("Leave the activity").into_owned())
-                .variant(ButtonVariant::Tonal)
-                .size(ButtonSize::Sm)
-                .on_click(move |_, _, cx| leave(&st, cx))
-                .into_any_element()
-        } else {
-            small("activity-leave", "sign-out", t("Leave the activity").into_owned(), false, move |_, cx| leave(&st, cx))
-        });
+    let head = headed.then(|| {
+        hrow()
+            .flex_none()
+            .w_full()
+            .h(px(36.))
+            .gap(px(8.))
+            // the pin of the call's own window lies there
+            .when(crate::ui::is_rtl(), |d| d.pl(px(40.)))
+            .when(!crate::ui::is_rtl(), |d| d.pr(px(40.)))
+            .child(super::shown::called(state, &activity, p, cx))
+            .children(tools(state, channel, cx))
+    });
 
     let nothing_on = activity.kind == Kind::Watch && activity.watch.as_ref().is_none_or(|w| w.current.is_none());
     let failed = view.failed.is_some();
-    let words = if failed {
+    let said = if failed {
         Some(t("This video can't be played here. The others may still see it.").into_owned())
     } else if nothing_on {
         Some(if view.may { t("Nothing is on. Add a video.") } else { t("Nothing is on. The host adds a video.") }.into_owned())
-    } else if !view.loaded {
-        Some(t("Loading…").into_owned())
     } else {
         None
     };
+    let there = view.loaded && said.is_none();
+    let radius = if whole { 0. } else { RADIUS };
     let place = div()
         .relative()
         .flex_1()
         .min_w_0()
         .min_h_0()
         .overflow_hidden()
-        .rounded(px(12.))
-        .bg(tok::bg_raised())
         .flex()
         .items_center()
         .justify_center()
+        .rounded(px(radius))
+        // under a page nothing of the ground may reach its smoothed edge: it
+        // ends before it, and is there only for the moment the page appears
+        .child(if there {
+            div().absolute().inset(px(2.)).rounded(px((radius - 2.).max(0.))).bg(tok::bg_raised())
+        } else {
+            div().absolute().inset_0().rounded(px(radius)).bg(tok::bg_raised())
+        })
+        .when(!there, |d| match said {
+            Some(w) => d.child(div().relative().px(px(24.)).text_center().text_size(px(16.)).text_color(p.fg_secondary).child(says_line(&w))),
+            None => d.child(coming(s, &activity, p)),
+        })
         // the page only where there is something to see
-        .when(!failed && !nothing_on, |d| d.child(surface(false)))
-        .children(words.map(|w| div().px(px(24.)).text_center().text_size(px(16.)).text_color(p.fg_secondary).child(says_line(&w))));
+        .when(!failed && !nothing_on, |d| d.child(surface(false, radius, crate::ui::voice::tok::call_bg())))
+        .when(!notes.is_empty(), |d| {
+            d.child(v_flex().absolute().top(px(12.)).left(px(12.)).right(px(12.)).items_center().gap(px(8.)).children(std::mem::take(notes).into_iter().map(|n| div().max_w_full().rounded(px(12.)).occlude().child(n))))
+        });
 
     let mut middle = div().flex().flex_1().min_h_0().w_full().gap(px(12.));
     middle = if wide { middle.when(crate::ui::is_rtl(), |d| d.flex_row_reverse()) } else { middle.flex_col() };
@@ -338,34 +261,73 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: impl FnOnce() -> 
     if activity.kind == Kind::Watch && view.list {
         middle = middle.child(list(state, &activity, &view, wide, server.as_deref(), p, window, cx));
     }
-    // a low window leaves the place to the activity; the faces are above
-    let people = if f32::from(window.viewport_size().height) < LOW { vec![] } else { tiles() };
+    // a low window leaves the place to the activity
+    let people = f32::from(window.viewport_size().height) >= LOW;
     Some(
         v_flex()
             .id("activity-stage")
             .flex_1()
             .min_h_0()
             .w_full()
-            .gap(px(12.))
-            .px(px(8.))
+            .gap(px(8.))
             .relative()
             .child(measure())
-            .child(head)
+            .children(head)
             .child(middle)
             .when(activity.kind == Kind::Watch, |v| v.child(bar(state, &activity, &view, p)))
-            .when(!people.is_empty(), |v| v.child(
-                hrow()
-                    .id("activity-people")
-                    .flex_none()
-                    .w_full()
-                    .justify_center()
-                    .gap(px(8.))
-                    .p(px(4.))
-                    .overflow_x_scroll()
-                    .children(people.into_iter().map(|e| div().flex_none().child(e))),
-            ))
+            .when(people, |v| v.child(super::crowd::row(state, channel, tiles, ui(|u| u.width), p)))
             .into_any_element(),
     )
+}
+
+/// While its page comes: its picture and its name, where the page will be
+fn coming(s: &AppState, a: &RoomActivity, p: &Palette) -> AnyElement {
+    v_flex()
+        .relative()
+        .max_w_full()
+        .px(px(24.))
+        .items_center()
+        .gap(px(16.))
+        .child(crate::ui::room_apps::picture(s, a, 288., 162.))
+        .child(
+            v_flex()
+                .max_w_full()
+                .items_center()
+                .gap(px(4.))
+                .child(div().max_w_full().truncate().text_size(px(18.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(p.fg_primary).child(says_line(super::shown::name(a))))
+                .child(div().text_size(px(14.)).text_color(p.fg_secondary).child(t("Loading…").into_owned())),
+        )
+        .into_any_element()
+}
+
+/// Beside its name in the head of the room: show it to the others, invite
+pub fn tools(state: &Entity<AppState>, room: &str, cx: &App) -> Vec<AnyElement> {
+    if !ui(|u| u.session.as_ref().is_some_and(|s| s.channel == room)) {
+        return vec![];
+    }
+    let (st, room, server) = (state.clone(), room.to_owned(), server_of(state.read(cx), room));
+    let invite = small("activity-invite", "user-plus", t("Invite to the activity").into_owned(), false, move |window, cx| super::open_invite(&st, server.as_deref(), &room, None, window, cx));
+    let stream = super::stream::button(state, "activity-stream", 36., cx);
+    #[cfg(windows)]
+    let whole = Some(small("activity-full-screen", "arrows-out", t("Full screen").into_owned(), false, |_, cx| super::full::toggle(cx)));
+    #[cfg(not(windows))]
+    let whole = None;
+    stream.into_iter().chain([invite]).chain(whole).collect()
+}
+
+/// Reports what runs here, for the call's menu: its name and the press
+pub fn to_report(state: &Entity<AppState>, cx: &App) -> Option<(String, impl Fn(&mut Window, &mut App) + 'static)> {
+    let me = state.read(cx).store.me.clone().unwrap_or_default();
+    let (name, who) = ui(|u| {
+        let s = u.session.as_ref()?;
+        let a = u.rooms.get(&s.channel).filter(|a| a.id == s.id)?;
+        Some((super::shown::name(a), blamed(a, &me)?))
+    })?;
+    let st = state.clone();
+    Some((name, move |window: &mut Window, cx: &mut App| {
+        let label = Some(people::name_in(&st.read(cx).store, &who, None));
+        hooks::open(Dialog::ReportContent { kind: "User", id: who.clone(), message: None, label }, window, cx, &st)
+    }))
 }
 
 /// In the call's small card while you look at something else.
@@ -374,7 +336,7 @@ pub fn small_page(vs: &VoiceState) -> Option<AnyElement> {
     ui(|u| {
         let s = u.session.as_ref().filter(|s| s.channel == channel && s.loaded && s.failed.is_none())?;
         let a = u.rooms.get(channel)?;
-        (s.kind != Kind::Watch || a.watch.as_ref().is_some_and(|w| w.current.is_some())).then(|| surface(true).into_any_element())
+        (s.kind != Kind::Watch || a.watch.as_ref().is_some_and(|w| w.current.is_some())).then(|| surface(true, SMALL_RADIUS, tok::bg_raised()).into_any_element())
     })
 }
 
@@ -422,18 +384,18 @@ fn measure() -> impl IntoElement {
 }
 
 /// The page follows this element (`host.rs`).
-fn surface(still: bool) -> impl IntoElement {
+pub(super) fn surface(still: bool, radius: f32, ground: gpui::Hsla) -> impl IntoElement {
     div().absolute().top_0().left_0().size_full().child(
         canvas(
             |bounds, window: &mut Window, _: &mut App| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
             move |bounds, hitbox, window: &mut Window, cx: &mut App| {
                 #[cfg(windows)]
                 {
-                    super::host::seen(bounds, hitbox, still, window);
+                    super::host::seen(bounds, hitbox, still, radius, ground, window);
                     super::drawn(still, cx);
                 }
                 #[cfg(not(windows))]
-                let _ = (bounds, hitbox, still, window, cx);
+                let _ = (bounds, hitbox, still, radius, ground, window, cx);
             },
         )
         .size_full(),
@@ -564,22 +526,4 @@ fn list(state: &Entity<AppState>, activity: &RoomActivity, v: &Shown, wide: bool
             )
         })
         .into_any_element()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_name_comes_before_all_beside_it() {
-        let at = |room| head_fits(&Widths { room, name: 200., developer: 100., test: 80., faces: 40., leave: 160. });
-        let b = |developer, test, leave, faces| Beside { developer, test, faces, leave };
-        assert_eq!(at(580.), b(true, true, true, true));
-        assert_eq!(at(579.), b(false, true, true, true));
-        assert_eq!(at(479.), b(false, false, true, true));
-        assert_eq!(at(399.), b(false, false, false, true));
-        assert_eq!(at(287.), b(false, false, false, false));
-        // one of our own has neither
-        assert_eq!(head_fits(&Widths { room: 900., name: 200., developer: 0., test: 0., faces: 40., leave: 160. }), b(false, false, true, true));
-    }
 }

@@ -101,6 +101,8 @@ pub(super) fn play_from<V: 'static>(
                 away(window, cx);
                 // hung up, or in another room meanwhile
                 if crate::voice::current_channel(cx).as_deref() == Some(room2.as_str()) {
+                    // it stands in the room, wherever it was started
+                    crate::ui::voice::float::back_to_call(&st, cx);
                     link::open_room_app(&st, &room2, &app2, opened, window, cx);
                 }
             }
@@ -228,6 +230,7 @@ impl Render for StartCard {
                 .line_height(px(18.))
                 .text_color(p.fg_secondary)
                 .child(says(t("It runs on the developer's server and is not part of Zrzur. What you do in it is not end-to-end encrypted.")))
+                .child(says(t("Zrzur never asks for your password in an activity.")))
                 .child(
                     hrow()
                         .w_full()

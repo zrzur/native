@@ -127,6 +127,7 @@ fn permission_name(p: RoomAppPermission) -> String {
         RoomAppPermission::VoiceRead => t("When you are speaking"),
         RoomAppPermission::PlaceRead => t("The names of this room and server"),
         RoomAppPermission::PresenceWrite => t("Show on your profile that you are playing"),
+        RoomAppPermission::FriendsRead => t("Which of your friends play it too"),
     }
     .into_owned()
 }
@@ -210,6 +211,14 @@ fn own_cover(kind: zrzur_core::room_activity::RoomActivityKind, w: f32, h: f32) 
     div().relative().flex_none().w(px(w)).h(px(h)).rounded(px(r)).overflow_hidden().child(crate::ui::discover_art::listing_art(true, Some(shape), kind.path(), 0, 0, r, r))
 }
 
+/// The picture of what runs in a room
+pub fn picture(s: &AppState, a: &zrzur_core::room_activity::RoomActivity, w: f32, h: f32) -> gpui::Div {
+    match a.app.as_ref().filter(|_| a.kind == zrzur_core::room_activity::RoomActivityKind::App) {
+        Some(app) => cover(s, app.cover.as_ref(), &app.app_id, w, h),
+        None => own_cover(a.kind, w, h),
+    }
+}
+
 /// In a row: its cover, or the bot's own picture (the drawn one is too fine
 /// for this size)
 fn small_cover(s: &AppState, file: Option<&Value>, app: &str, p: &Palette) -> AnyElement {
@@ -234,6 +243,7 @@ fn error_text(e: &zrzur_core::ApiError) -> String {
 
 fn words(kind: &str) -> Option<&'static str> {
     Some(match kind {
+        "GroupTooLarge" => "This activity is full.",
         "NotFriends" => "Testers have to be your friends on Zrzur.",
         "FeatureDisabled" => "Activities are off here",
         "AgeRestricted" => "You are not old enough for this activity.",
@@ -259,7 +269,7 @@ mod word_tests {
     /// The server tells only the person why it does not open
     #[test]
     fn every_language_says_why_and_what_is_asked() {
-        let mut all: Vec<&str> = ["NotFriends", "FeatureDisabled", "AgeRestricted", "NotFound"].map(|k| words(k).expect(k)).into();
+        let mut all: Vec<&str> = ["GroupTooLarge", "NotFriends", "FeatureDisabled", "AgeRestricted", "NotFound"].map(|k| words(k).expect(k)).into();
         assert_eq!(words("InternalError"), None);
         all.extend(["identify", "servers.read"].map(|s| sign_in::gets(s).expect(s)));
         all.extend([

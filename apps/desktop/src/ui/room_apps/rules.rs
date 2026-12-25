@@ -13,7 +13,7 @@ pub const MAX_DEVELOPER: usize = 64;
 pub const MAX_DESCRIPTION: usize = 200;
 pub const MAX_REASON: usize = 120;
 
-pub const PERMISSIONS: [RoomAppPermission; 3] = [RoomAppPermission::VoiceRead, RoomAppPermission::PlaceRead, RoomAppPermission::PresenceWrite];
+pub const PERMISSIONS: [RoomAppPermission; 4] = [RoomAppPermission::VoiceRead, RoomAppPermission::PlaceRead, RoomAppPermission::PresenceWrite, RoomAppPermission::FriendsRead];
 
 fn plain_path(path: &str) -> bool {
     path.split('/').skip(1).all(|part| {
@@ -110,13 +110,50 @@ pub fn told(what: &str) -> Option<Problem> {
         "permissions" | "reason" => at(Step::Asks, t("Say in one line why your activity asks for this.").into_owned()),
         "testers" => at(Step::Try, t_args("At most {0} testers.", &[("0", (MAX_TESTERS as i64).into())])),
         "unproved_hosts" => at(Step::Try, t("Prove first that the addresses are yours.").into_owned()),
+        "cover_size" => at(Step::Looks, t("The cover has to be a picture of at least 1280 × 720.").into_owned()),
+        "cover_gone" | "preview_gone" | "icon_gone" => at(Step::Looks, t("The upload is no longer there. Choose the picture again.").into_owned()),
+        "changed_meanwhile" => at(Step::About, t("It was changed somewhere else at the same moment. Open it again and repeat your change.").into_owned()),
+        "host" => at(Step::Try, t("This address is not one of your activity. Save it there first.").into_owned()),
+        "terms_of_service_url" | "privacy_policy_url" | "support_url" => at(Step::About, t("Add the pages with your terms, about privacy and for support.").into_owned()),
+        "bot_off" => at(Step::About, t("This bot is switched off or suspended. The message from Zrzur says why.").into_owned()),
+        "nothing_new" | "new_look" => at(Step::About, t("There is nothing new to look at. Change something first, or the bot's name or picture.").into_owned()),
+        "state" => at(Step::About, t("Let testers in first.").into_owned()),
         "proof_not_found" => at(Step::Try, t("The proof was not found there yet. A new DNS record can take a while.").into_owned()),
         _ => return None,
     })
 }
 
+/// Where Zrzur does not run on this computer it cannot reach a page here
+pub fn needs_public() -> std::borrow::Cow<'static, str> {
+    t("Needs a public https address. To try it on your own computer first, use the test room from the SDK.")
+}
+
 pub fn bad_address() -> String {
     t("Use an https address of a folder, for example https://draw.example.com.").into_owned()
+}
+
+/// What is wrong with an address [`host_of`] does not take, and what to
+/// write instead
+pub fn why_bad(raw: &str, local: bool) -> String {
+    let raw = raw.trim();
+    let (scheme, rest) = raw.split_once("://").unwrap_or(("https", raw));
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let (name, port) = host.split_once(':').unwrap_or((host, ""));
+    let name = name.to_ascii_lowercase();
+    let here = is_local(&name) || name.ends_with(".localhost");
+    if here && !local {
+        needs_public().into_owned()
+    } else if !here && scheme.eq_ignore_ascii_case("http") {
+        t("This address starts with http://. Your server needs https.").into_owned()
+    } else if !here && (host.starts_with('[') || !name.is_empty() && name.bytes().all(|b| b.is_ascii_digit() || b == b'.')) {
+        t("This is an IP address. Use a name with a certificate, like draw.example.com.").into_owned()
+    } else if !here && !port.is_empty() && port != "443" {
+        t("Leave out the port. Zrzur reaches your server only at the usual one of https, 443.").into_owned()
+    } else if path.trim_end_matches('/').rsplit('/').next().is_some_and(|last| last.contains('.') && !last.contains(['?', '#'])) {
+        t("Leave out the file at the end. The folder it is in is enough.").into_owned()
+    } else {
+        bad_address()
+    }
 }
 
 /// `#rrggbb`, as the server takes it
@@ -207,8 +244,8 @@ impl Draft {
                 if page.trim().is_empty() {
                     return told("no_root_mapping");
                 }
-                if d.mappings.iter().any(|m| host_of(&m.target, local).is_none()) {
-                    return told("target");
+                if let Some(bad) = d.mappings.iter().find(|m| host_of(&m.target, local).is_none()) {
+                    return Some(at(step, why_bad(&bad.target, local)));
                 }
                 let mut seen = vec![];
                 for m in &d.mappings {
@@ -228,8 +265,8 @@ impl Draft {
                 .flatten(),
             Step::Sort => None,
             Step::Looks => d.colour.as_ref().is_some_and(|c| colour_of(c).is_none()).then(|| told("colour")).flatten(),
-            Step::Try => d.test_target.as_ref().is_some_and(|x| host_of(x, true).is_none()).then(|| {
-                at(step, t("Use an https address, or http://localhost with its port.").into_owned())
+            Step::Try => d.test_target.as_ref().is_some_and(|x| host_of(x, local).is_none()).then(|| {
+                at(step, if local { t("Use an https address, or http://localhost with its port.") } else { needs_public() }.into_owned())
             }),
         }
     }
@@ -290,11 +327,12 @@ pub enum Need {
     Kind,
     Terms,
     Privacy,
+    Support,
     Cover,
     Description,
 }
 
-pub fn needs(app: &RoomApp, unproved: &[String], terms: &str, privacy: &str) -> Vec<(Need, bool)> {
+pub fn needs(app: &RoomApp, unproved: &[String], terms: &str, privacy: &str, support: &str) -> Vec<(Need, bool)> {
     vec![
         (Need::Proof, unproved.is_empty()),
         (Need::Description, !app.description.trim().is_empty()),
@@ -302,6 +340,7 @@ pub fn needs(app: &RoomApp, unproved: &[String], terms: &str, privacy: &str) -> 
         (Need::Cover, app.cover.is_some()),
         (Need::Terms, !terms.trim().is_empty()),
         (Need::Privacy, !privacy.trim().is_empty()),
+        (Need::Support, !support.trim().is_empty()),
     ]
 }
 
@@ -334,6 +373,25 @@ mod tests {
         assert_eq!(host_of("http://draw.example.com", true), None);
     }
 
+    /// The words of the server's own table (`help`, `room_apps/model.rs`)
+    #[test]
+    fn every_refusal_says_what_to_do() {
+        for word in [
+            "too_many_mappings", "prefix", "no_root_mapping", "target", "max_people", "min_people", "testers", "platforms", "places", "permissions", "reason", "developer", "description", "colour", "tags", "kind",
+            "cover_size", "cover_gone", "preview", "preview_gone", "icon_gone", "changed_meanwhile", "unproved_hosts", "host", "proof_not_found", "terms_of_service_url", "privacy_policy_url", "support_url", "bot_off",
+            "nothing_new", "new_look", "state",
+        ] {
+            assert!(told(word).is_some(), "{word}");
+        }
+    }
+
+    #[test]
+    fn every_bad_address_says_why() {
+        let said: Vec<_> = ["http://localhost:4180", "http://draw.example.com", "https://10.0.0.1", "https://draw.example.com:8443", "https://draw.example.com/index.html", "draw"].map(|raw| why_bad(raw, false)).into();
+        assert_eq!(said.iter().collect::<std::collections::BTreeSet<_>>().len(), 6, "{said:?}");
+        assert_eq!((&said[0], &said[5]), (&needs_public().into_owned(), &bad_address()));
+    }
+
     #[test]
     fn paths() {
         assert_eq!(prefix_of("api/").as_deref(), Some("/api"));
@@ -350,7 +408,7 @@ mod tests {
         assert_eq!(d.wrong_until(Step::Try, false), None);
         // a page on this computer only while the app talks to a Zrzur on this computer
         let here = draft("http://127.0.0.1:4180");
-        assert_eq!((here.wrong_until(Step::Try, true), here.wrong(Step::Address, false)), (None, told("target")));
+        assert_eq!((here.wrong_until(Step::Try, true), here.wrong(Step::Address, false)), (None, Some(at(Step::Address, needs_public().into_owned()))));
         d.data.mappings.push(RoomAppMapping { prefix: "/".into(), target: "https://api.example.com".into() });
         assert_eq!(d.wrong(Step::Address, false), told("prefix"));
         d.data.mappings[1].prefix = "api".into();

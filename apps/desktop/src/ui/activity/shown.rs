@@ -44,8 +44,18 @@ pub fn on_tile(room: &str) -> Option<(String, bool)> {
     ui(|u| {
         let a = u.rooms.get(room)?;
         let inside = u.session.as_ref().is_some_and(|s| s.id == a.id);
-        Some((name(a), !inside && supported()))
+        Some((name(a), !inside && supported() && !full(a)))
     })
+}
+
+/// Nobody else has a place in it
+pub fn full(a: &RoomActivity) -> bool {
+    a.app.as_ref().is_some_and(|app| a.kind == Kind::App && app.max_people > 0 && a.people.len() >= app.max_people as usize)
+}
+
+/// Somebody who shows it to the room
+pub fn on_show(vs: &voice::VoiceState, a: &RoomActivity) -> Option<String> {
+    a.people.iter().find(|id| vs.unwatched(id)).cloned()
 }
 
 /// "Join" beside "Watch" on that tile
@@ -72,11 +82,33 @@ pub fn in_head(state: &Entity<AppState>, room: &str, cx: &App) -> Option<AnyElem
         hrow()
             .min_w_0()
             .gap(px(8.))
+            .flex_1()
             .child(div().flex_none().text_color(tok::fg_muted()).child("·"))
-            .child(face(state.read(cx), &a, 22.))
-            .child(div().min_w_0().truncate().child(name_one(name(&a))))
+            .child(called(state, &a, &crate::ui::colors(cx), cx))
             .into_any_element(),
     )
+}
+
+/// Its picture and name; the developer's name only where there is room for all
+/// of it, and in any case when the pointer rests on it
+pub fn called(state: &Entity<AppState>, a: &RoomActivity, p: &Palette, cx: &App) -> AnyElement {
+    let app = a.app.as_ref().filter(|_| a.kind == Kind::App);
+    let quiet = |s: String| div().flex_none().text_size(px(13.)).font_weight(FontWeight::NORMAL).text_color(p.fg_secondary).child(name_one(s));
+    hrow()
+        .id("activity-name")
+        .flex_1()
+        .min_w_0()
+        .gap(px(8.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .tooltip(crate::ui::kit::tooltip::tooltip(view::title(a)))
+        .child(face(state.read(cx), a, 24.))
+        .child(div().min_w_0().truncate().text_color(p.fg_primary).child(name_one(name(a))))
+        .children(app.filter(|x| x.test).map(|_| quiet(t("In testing").into_owned())))
+        .children(app.map(|x| x.developer.clone()).filter(|d| !d.is_empty()).map(|d| {
+            // a line that is too long goes to the next one, which is not seen
+            div().flex().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).flex_wrap().flex_1().min_w_0().h(px(20.)).overflow_hidden().child(div().w(px(0.)).h(px(20.))).child(quiet(d).line_height(px(20.)).whitespace_nowrap())
+        }))
+        .into_any_element()
 }
 
 /// When this one began, from its id

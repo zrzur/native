@@ -34,7 +34,7 @@ fn cards() -> Value {
          "platforms": ["desktop", "phone"], "orientation": "any", "age": "all", "installed": true, "test": true,
          "kind": "drawing", "tags": ["drawing", "party", "quick"], "min_people": 2, "colour": "#dc6b07", "purchases": true,
          "permissions": [{"id": "voice.read", "reason": "The bird above your head sings while you speak."}, {"id": "presence.write", "reason": "Friends see that they can join you."}],
-         "terms_of_service_url": "https://draw.example.com/terms", "privacy_policy_url": "https://draw.example.com/privacy"},
+         "terms_of_service_url": "https://draw.example.com/terms", "privacy_policy_url": "https://draw.example.com/privacy", "support_url": "https://draw.example.com/help"},
         {"app_id": "01KD0000000000000000000002", "name": "شطرنج", "developer": "ورشة سما", "description": "مباراة سريعة بين اثنين والبقية يشاهدون.", "max_people": 25,
          "platforms": ["desktop"], "orientation": "any", "age": "all", "installed": true, "kind": "board", "tags": ["board", "strategy", "versus"], "colour": "#7ea4ac", "permissions": []},
         {"app_id": "01KD0000000000000000000003", "name": "A Quiz with a Rather Long Name That Does Not Fit in One Line", "developer": "Studio with a long name", "description": "Forty questions about maps, birds and rivers, new ones every day.", "max_people": 99,

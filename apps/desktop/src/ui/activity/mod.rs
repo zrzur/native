@@ -14,6 +14,9 @@
 #[cfg(windows)]
 mod answers;
 mod bridge;
+mod crowd;
+#[cfg(windows)]
+pub mod full;
 mod known;
 pub mod joined;
 #[cfg(windows)]
@@ -51,7 +54,7 @@ use crate::voice::{self, Phase};
 pub use invite::{Came, came, card as invite_card, keep_came, open as open_invite, start};
 #[cfg(windows)]
 pub use answers::preview as picture_preview;
-pub use view::{banner, small_page, stage};
+pub use view::{banner, small_page, stage, to_report, tools};
 
 /// The page may use this much (MB): the game 600, a video 1000; on a
 /// computer with little memory 400 and 700.
@@ -336,6 +339,7 @@ fn problem(kind: Option<&str>) -> String {
         Some("InvalidProperty" | "NotFound") => t("This link doesn't work here. Use a YouTube link or a video sent in a message you can read."),
         Some("FeatureDisabled") => t("Activities are off here"),
         Some("NotPrivileged") => t("Only the host controls what plays"),
+        Some("GroupTooLarge") => t("This activity is full."),
         Some("PayloadTooLarge") => t("The list is full"),
         Some("FileTypeNotAllowed") => t("This file is not a video"),
         _ => t("That didn't work. Try again."),
@@ -728,8 +732,34 @@ fn invite_here(state: &Entity<AppState>, page: Option<Reply<()>>, cx: &mut App) 
     }
 }
 
+/// The red button of the call leaves the activity first, then the call: so
+/// long after the one it does not do the other
+const SETTLES: Duration = Duration::from_millis(1200);
+
+thread_local! {
+    static LEFT: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// You left an activity a moment ago, or it ended
+pub fn just_left() -> bool {
+    LEFT.get().is_some_and(|at| at.elapsed() < SETTLES)
+}
+
+/// You are in what runs in this room
+pub fn inside(room: &str) -> bool {
+    ui(|u| u.session.as_ref().is_some_and(|s| s.channel == room))
+}
+
 /// It is over here; with a reason, the room says it.
 fn end(why: Option<String>, cx: &mut App) {
+    #[cfg(windows)]
+    full::leave(cx);
+    LEFT.set(Some(Instant::now()));
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(SETTLES).await;
+        let _ = cx.update(refresh);
+    })
+    .detach();
     ui(|u| {
         u.turn += 1;
         u.session = None;
@@ -888,6 +918,21 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
                 open_link(&to, cx);
             }
         }
+        host::Ev::Full => full::toggle(cx),
+        host::Ev::Leave => full::leave(cx),
+        host::Ev::Edge => full::edge(cx),
+        // the engine does it at once; if not, the page loses the keys, and
+        // with them the pointer
+        host::Ev::Freed => cx
+            .spawn(async move |cx| {
+                cx.background_executor().timer(Duration::from_millis(80)).await;
+                if host::free_mouse() {
+                    log::warn!("activity: the pointer was taken back");
+                    host::focus_page();
+                }
+            })
+            .detach(),
+        host::Ev::Message(m) if full::wish(&m.text).is_some() => full::wished(full::wish(&m.text) == Some(true), cx),
         host::Ev::Message(m) => match ui(|u| u.session.as_ref().map(|s| s.kind)) {
             Some(Kind::Draw | Kind::App) => match {
                 let front = host::may_ask();
@@ -1165,6 +1210,12 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
             Ok(v) => steer(state, v, cx),
             Err(e) => log::warn!("activity do: {e}"),
         },
+        "crowd" => crowd::dev(state, &rest, cx),
+        #[cfg(windows)]
+        "full" => full::toggle(cx),
+        // `turn <x> <y>`: as if the mouse had gone so far (ZRZUR_GAME_MOUSE=own)
+        #[cfg(windows)]
+        "turn" => later(cx, move || host::dev::turn(&rest)),
         "open" => {
             if let Some(main) = crate::redraw::main_handle(cx) {
                 let st = state.clone();

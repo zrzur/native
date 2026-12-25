@@ -51,6 +51,10 @@ impl Render for PopOut {
         voice::mark_seen(cx);
         crate::ui::activity::ensure(&self.state, true, window, cx);
         crate::ui::activity::after_frame(window);
+        #[cfg(windows)]
+        if let Some(game) = crate::ui::activity::full::layer(&self.state, window, cx) {
+            return game;
+        }
         // streamer mode: a private call's window is private
         let shows = crate::ui::stream_privacy::call(self.state.read(cx), cx);
         crate::ui::stream_privacy::begin(shows.as_slice(), window);

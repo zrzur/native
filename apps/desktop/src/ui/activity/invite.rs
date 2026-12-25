@@ -176,8 +176,10 @@ fn read(content: &str) -> Option<(String, Kind, Option<String>, Came)> {
 pub fn open(state: &Entity<AppState>, server: Option<&str>, room: &str, page: Option<super::Reply<()>>, window: &mut Window, cx: &mut App) {
     let (Some(server), Some((kind, app))) = (server, ui(|u| u.rooms.get(room).map(|a| (a.kind, a.app.as_ref().map(|x| x.app_id.clone()))))) else { return };
     let text = link(&crate::ui::modals::app_origin(), server, room, kind, app.as_deref().filter(|_| kind == Kind::App));
+    // whoever is in the room sees it there: its own chat is not offered
+    let own = crate::ui::voice_channel::room_chat_of(state.read(cx), room).0;
     let line = t("They get a card with the room. Only who may enter the room can join.").into_owned();
-    open_send_text(window, cx, state, t("Invite to the activity").into_owned(), line, text, page);
+    open_send_text(window, cx, state, t("Invite to the activity").into_owned(), line, text, own, page);
 }
 
 /// The link to what runs in the room you are in; `came` is for the page of

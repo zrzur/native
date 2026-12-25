@@ -52772,6 +52772,38 @@ msgstr "预览尺寸不合适：图片至少 1280 × 720，视频宽 640 到 192
 msgid "This video can't be used. Try an MP4 or WebM file."
 msgstr "无法使用此视频。请尝试 MP4 或 WebM 文件。"
 
+#: apps/desktop/src/ui/room_apps
+msgid "Show everyone"
+msgstr "显示所有人"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity is full."
+msgstr "此活动已满。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Report {0}"
+msgstr "举报 {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} is in full screen. Press Escape to leave."
+msgstr "{0} 正在全屏显示。按 Esc 键退出。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Zrzur never asks for your password in an activity."
+msgstr "Zrzur 绝不会在活动中询问你的密码。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Needs a public https address. To try it on your own computer first, use the test room from the SDK."
+msgstr "需要公开的 https 地址。想先在自己的电脑上试用，请使用 SDK 里的测试房间。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Used instead of your page for you and your testers."
+msgstr "供你和测试人员代替正式网页使用。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Guide: first game in five minutes"
+msgstr "指南：五分钟做出第一个游戏"
+
 #: apps/desktop/src/ui/activity/answers.rs
 msgid "Choose a picture for {0}?"
 msgstr "为 {0} 选择一张图片？"
@@ -52791,3 +52823,119 @@ msgstr "分享这张图片"
 #: apps/desktop/src/ui/modals/message.rs
 msgid "Only the place you choose gets it. The activity doesn't learn who."
 msgstr "只有你选择的地方会收到。活动不会知道是谁。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Terms, Privacy and Support each need a link that starts with https://."
+msgstr "条款、隐私和支持各需要一个以 https:// 开头的链接。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address starts with http://. Your server needs https."
+msgstr "此地址以 http:// 开头。你的服务器需要 https。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This is an IP address. Use a name with a certificate, like draw.example.com."
+msgstr "这是 IP 地址。请使用带证书的名称，例如 draw.example.com。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the port. Zrzur reaches your server only at the usual one of https, 443."
+msgstr "请去掉端口。Zrzur 只通过 https 的常用端口 443 连接你的服务器。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the file at the end. The folder it is in is enough."
+msgstr "请去掉末尾的文件名，只需填写它所在的文件夹。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This file is too large. {0} MB at most."
+msgstr "此文件太大，最多 {0} MB。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your testers were let in"
+msgstr "已允许你的测试人员进入"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It can also open a game or a tool in voice rooms."
+msgstr "它还可以在语音房间中打开游戏或工具。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Three pages of yours. They are needed before everyone can open it, not for testing."
+msgstr "你的三个页面。向所有人开放前需要，测试时不需要。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The cover has to be a picture of at least 1280 × 720."
+msgstr "封面图片至少要有 1280 × 720。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The upload is no longer there. Choose the picture again."
+msgstr "上传的文件已不存在，请重新选择图片。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It was changed somewhere else at the same moment. Open it again and repeat your change."
+msgstr "它同时在别处被更改了。请重新打开并再次修改。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address is not one of your activity. Save it there first."
+msgstr "此地址不属于你的活动，请先在活动中保存。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Add the pages with your terms, about privacy and for support."
+msgstr "请添加条款、隐私和支持页面。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This bot is switched off or suspended. The message from Zrzur says why."
+msgstr "此机器人已停用或被封禁，原因见 Zrzur 的消息。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is nothing new to look at. Change something first, or the bot's name or picture."
+msgstr "没有新内容可供审核。请先修改活动，或机器人的名称或图片。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Let testers in first."
+msgstr "请先让测试人员进入。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page where people reach you"
+msgstr "可以联系到你的页面"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From the Zrzur team"
+msgstr "来自 Zrzur 团队"
+
+#: apps/desktop/src/ui/room_apps
+msgid "How people sign in: only with Zrzur, never with a password"
+msgstr "登录方式：只能通过 Zrzur，绝不使用密码"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it says about itself"
+msgstr "它的自我介绍"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For whom it is"
+msgstr "适合哪些人"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Its pages: terms, privacy, support"
+msgstr "它的页面：条款、隐私、支持"
+
+#: apps/desktop/src/ui/room_apps
+msgid "People see the ones the Zrzur team has looked at. Send the new ones in."
+msgstr "大家看到的是 Zrzur 团队审核过的内容。请提交新的。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at them. Until then people see the old ones."
+msgstr "Zrzur 团队正在审核。在此之前，大家看到的仍是旧的。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "New name or picture"
+msgstr "新的名称或图片"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Name and picture"
+msgstr "名称和图片"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Which of your friends play it too"
+msgstr "你的哪些好友也在玩"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The proof is gone. Put it back within a week, or the activity pauses."
+msgstr "验证信息已消失。请在一周内恢复，否则活动将暂停。"

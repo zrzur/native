@@ -103,6 +103,9 @@ pub struct RoomActivityApp {
     /// `#rrggbb`
     #[serde(default)]
     pub colour: Option<String>,
+    /// 0: the server did not say
+    #[serde(default)]
+    pub max_people: u32,
     /// tried by its owner and testers, not reviewed
     #[serde(default)]
     pub test: bool,
@@ -212,7 +215,8 @@ mod tests {
         assert_eq!(i.available, [RoomActivityKind::Watch]);
         let a: RoomActivity = serde_json::from_value(json!({"_id": "x", "kind": "app", "host": "u", "people": ["u"],
             "app": {"app_id": "b", "name": "Chess", "developer": "Studio", "server": "s", "max_people": 4, "known_as": {"u": {"id": "7", "name": "Lina"}}}})).unwrap();
-        assert_eq!(a.app.unwrap().known_as["u"].id, "7");
+        let app = a.app.unwrap();
+        assert_eq!((app.known_as["u"].id.as_str(), app.max_people), ("7", 4));
         assert!(serde_json::from_value::<RoomActivity>(json!({"_id": "x", "kind": "chess", "host": "u"})).is_err());
     }
 }

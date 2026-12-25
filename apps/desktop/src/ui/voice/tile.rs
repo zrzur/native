@@ -208,7 +208,10 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
             move |cx| voice::toggle_screen_full(Some(k.clone()), cx),
         ));
     } else {
-        row = row.children(user_icons(d, gpui::white()));
+        // who hears nothing says nothing: one sign is enough where there is
+        // hardly room for the name
+        let quiet = TileData { muted: d.muted && !(h < 110. && d.deafened), ..d.clone() };
+        row = row.children(user_icons(&quiet, gpui::white()));
     }
     let plate = crate::ui::kit::hrow()
         .min_w_0()

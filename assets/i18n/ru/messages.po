@@ -52772,6 +52772,38 @@ msgstr "Размер превью не подходит: картинка не �
 msgid "This video can't be used. Try an MP4 or WebM file."
 msgstr "Это видео нельзя использовать. Попробуйте файл MP4 или WebM."
 
+#: apps/desktop/src/ui/room_apps
+msgid "Show everyone"
+msgstr "Показать всех"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity is full."
+msgstr "В этой активности больше нет мест."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Report {0}"
+msgstr "Пожаловаться: {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} is in full screen. Press Escape to leave."
+msgstr "{0} на весь экран. Нажмите Escape, чтобы выйти."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Zrzur never asks for your password in an activity."
+msgstr "Zrzur никогда не спрашивает ваш пароль в активности."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Needs a public https address. To try it on your own computer first, use the test room from the SDK."
+msgstr "Нужен общедоступный адрес https. Чтобы сначала попробовать на своём компьютере, используйте тестовую комнату из SDK."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Used instead of your page for you and your testers."
+msgstr "Для вас и ваших тестировщиков вместо страницы."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Guide: first game in five minutes"
+msgstr "Руководство: первая игра за пять минут"
+
 #: apps/desktop/src/ui/activity/answers.rs
 msgid "Choose a picture for {0}?"
 msgstr "Выбрать картинку для {0}?"
@@ -52791,3 +52823,119 @@ msgstr "Поделиться картинкой"
 #: apps/desktop/src/ui/modals/message.rs
 msgid "Only the place you choose gets it. The activity doesn't learn who."
 msgstr "Получит только выбранный вами чат. Активность не узнает, кто это."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Terms, Privacy and Support each need a link that starts with https://."
+msgstr "Для условий, конфиденциальности и поддержки нужны ссылки, которые начинаются с https://."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address starts with http://. Your server needs https."
+msgstr "Этот адрес начинается с http://. Вашему серверу нужен https."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This is an IP address. Use a name with a certificate, like draw.example.com."
+msgstr "Это IP-адрес. Укажите имя с сертификатом, например draw.example.com."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the port. Zrzur reaches your server only at the usual one of https, 443."
+msgstr "Уберите порт. Zrzur обращается к вашему серверу только через обычный порт https, 443."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the file at the end. The folder it is in is enough."
+msgstr "Уберите файл в конце. Достаточно папки, в которой он лежит."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This file is too large. {0} MB at most."
+msgstr "Файл слишком большой. Не более {0} МБ."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your testers were let in"
+msgstr "Вашим тестировщикам открыт доступ"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It can also open a game or a tool in voice rooms."
+msgstr "Оно может открыть игру или инструмент в голосовых комнатах."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Three pages of yours. They are needed before everyone can open it, not for testing."
+msgstr "Три ваши страницы. Они нужны, прежде чем открыть всем, но не для тестирования."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The cover has to be a picture of at least 1280 × 720."
+msgstr "Обложка должна быть картинкой не меньше 1280 × 720."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The upload is no longer there. Choose the picture again."
+msgstr "Загруженного файла больше нет. Выберите картинку ещё раз."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It was changed somewhere else at the same moment. Open it again and repeat your change."
+msgstr "Её изменили в другом месте в тот же момент. Откройте её снова и повторите изменение."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address is not one of your activity. Save it there first."
+msgstr "Этого адреса нет в вашей активности. Сначала сохраните его там."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Add the pages with your terms, about privacy and for support."
+msgstr "Добавьте страницы с условиями, о конфиденциальности и для поддержки."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This bot is switched off or suspended. The message from Zrzur says why."
+msgstr "Этот бот выключен или заблокирован. Причина указана в сообщении от Zrzur."
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is nothing new to look at. Change something first, or the bot's name or picture."
+msgstr "Проверять пока нечего. Сначала измените что-нибудь, либо имя или картинку бота."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Let testers in first."
+msgstr "Сначала откройте доступ тестировщикам."
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page where people reach you"
+msgstr "Страница для связи с вами"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From the Zrzur team"
+msgstr "От команды Zrzur"
+
+#: apps/desktop/src/ui/room_apps
+msgid "How people sign in: only with Zrzur, never with a password"
+msgstr "Вход: только через Zrzur, никогда по паролю"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it says about itself"
+msgstr "Что в ней написано о себе"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For whom it is"
+msgstr "Для кого она"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Its pages: terms, privacy, support"
+msgstr "Её страницы: условия, конфиденциальность, поддержка"
+
+#: apps/desktop/src/ui/room_apps
+msgid "People see the ones the Zrzur team has looked at. Send the new ones in."
+msgstr "Видны те, что проверила команда Zrzur. Отправьте новые."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at them. Until then people see the old ones."
+msgstr "Команда Zrzur их проверяет. До этого видны старые."
+
+#: apps/desktop/src/ui/room_apps
+msgid "New name or picture"
+msgstr "Новое имя или картинка"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Name and picture"
+msgstr "Имя и картинка"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Which of your friends play it too"
+msgstr "Кто из ваших друзей тоже играет"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The proof is gone. Put it back within a week, or the activity pauses."
+msgstr "Подтверждение пропало. Верните его в течение недели, иначе активность будет приостановлена."

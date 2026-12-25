@@ -569,6 +569,8 @@ type Last = Arc<Mutex<Option<VideoFrame<I420Buffer>>>>;
 
 struct Sender {
     source: NativeVideoSource,
+    /// nothing goes out before the encryption is known to be there
+    open: Arc<AtomicBool>,
     limit: Limit,
     sent: Arc<AtomicU32>,
     started: Instant,
@@ -608,7 +610,9 @@ impl Sender {
             self.preview_small = hidden;
         }
         let frame = VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: self.started.elapsed().as_micros() as i64, frame_metadata: None, buffer };
-        self.source.capture_frame(&frame);
+        if self.open.load(Ordering::Acquire) {
+            self.source.capture_frame(&frame);
+        }
         if let Ok(mut l) = self.last.lock() {
             *l = Some(frame);
         }
@@ -620,7 +624,9 @@ impl Sender {
             && let Some(frame) = l.as_mut()
         {
             frame.timestamp_us = self.started.elapsed().as_micros() as i64;
-            self.source.capture_frame(frame);
+            if self.open.load(Ordering::Acquire) {
+                self.source.capture_frame(frame);
+            }
             // your tile is on screen again and the picture shared stands
             // still: made once at its size (it stayed the blurred still)
             if self.preview_small
@@ -688,15 +694,16 @@ pub async fn start(room: &Room, from: What, limit: Limit, content: Content, prev
     let stop = Arc::new(AtomicBool::new(false));
     let sent = Arc::new(AtomicU32::new(0));
     let done = Arc::new(AtomicBool::new(false));
+    let open = Arc::new(AtomicBool::new(false));
     let name = if matches!(from, What::Activity(_)) { ACTIVITY } else { "screen" };
 
     // the capturer lives on its own thread (it is not Send); it says at once
     // whether the screen can be taken
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
     {
-        let (source, stop, sent, done) = (source.clone(), stop.clone(), sent.clone(), done.clone());
+        let (source, stop, sent, done, open) = (source.clone(), stop.clone(), sent.clone(), done.clone(), open.clone());
         std::thread::Builder::new().name("screen-share".into()).spawn(move || {
-            let sender = Arc::new(Mutex::new(Sender { source, limit, sent, started: Instant::now(), last: Arc::new(Mutex::new(None)), preview, count: 0, preview_small: false, matrix: content.matrix() }));
+            let sender = Arc::new(Mutex::new(Sender { source, open, limit, sent, started: Instant::now(), last: Arc::new(Mutex::new(None)), preview, count: 0, preview_small: false, matrix: content.matrix() }));
             // a shared window that closed gives only errors; a screen's pass
             let ends = !matches!(from, What::Screen(Kind::Screen, _));
             let mut take: Box<dyn FnMut() -> Got> = match from {
@@ -819,7 +826,10 @@ pub async fn start(room: &Room, from: What, limit: Limit, content: Content, prev
             let _ = room.local_participant().unpublish_track(&publication.sid()).await;
             anyhow::bail!("This share could not be encrypted")
         }
-        Ok(publication) => Ok(Share { stop, done, sid: publication.sid(), limit, sent }),
+        Ok(publication) => {
+            open.store(true, Ordering::Release);
+            Ok(Share { stop, done, sid: publication.sid(), limit, sent })
+        }
         Err(e) => {
             stop.store(true, Ordering::Relaxed);
             anyhow::bail!("The call doesn't allow sharing your screen here ({e}).")

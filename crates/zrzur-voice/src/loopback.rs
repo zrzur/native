@@ -80,6 +80,9 @@ pub async fn start(room: &Room, hear: Hear) -> anyhow::Result<SystemAudio> {
     let options = AudioSourceOptions { echo_cancellation: false, noise_suppression: false, auto_gain_control: false };
     let source = NativeAudioSource::new(options, RATE, CHANNELS, 100);
     let track = LocalAudioTrack::create_audio_track("screen_share_audio", RtcAudioSource::Native(source.clone()));
+    // nothing goes out before the encryption is known to be there
+    let open = Arc::new(AtomicBool::new(false));
+    let may = open.clone();
     let feeder = tokio::spawn(async move {
         #[cfg(debug_assertions)]
         let (mut loudest, mut frames) = (0u16, 0u32);
@@ -93,6 +96,9 @@ pub async fn start(room: &Room, hear: Hear) -> anyhow::Result<SystemAudio> {
                     log::info!("share audio ({hear:?}): peak {loudest}");
                     (loudest, frames) = (0, 0);
                 }
+            }
+            if !may.load(Ordering::Acquire) {
+                continue;
             }
             let frame = AudioFrame { data: samples.into(), sample_rate: RATE, num_channels: CHANNELS, samples_per_channel: RATE / 100 };
             if let Err(e) = source.capture_frame(&frame).await {
@@ -116,7 +122,10 @@ pub async fn start(room: &Room, hear: Hear) -> anyhow::Result<SystemAudio> {
             let _ = room.local_participant().unpublish_track(&p.sid()).await;
             anyhow::bail!("This sound could not be encrypted")
         }
-        Ok(p) => Ok(SystemAudio { stop, sid: p.sid(), feeder }),
+        Ok(p) => {
+            open.store(true, Ordering::Release);
+            Ok(SystemAudio { stop, sid: p.sid(), feeder })
+        }
         Err(e) => {
             stop.store(true, Ordering::Relaxed);
             feeder.abort();

@@ -309,7 +309,7 @@ fn small(
 }
 
 /// Back to the call's page
-fn back_to_call(state: &Entity<AppState>, cx: &mut App) {
+pub fn back_to_call(state: &Entity<AppState>, cx: &mut App) {
     let Some(channel) = voice::current_channel(cx) else { return };
     let route = match state.read(cx).store.channels.get(&channel) {
         Some(v0::Channel::TextChannel { server, .. }) => Route::Channel { server: server.clone(), channel },

@@ -741,13 +741,16 @@ pub fn open_forward_message(
 
 /// The same box for a text of ours (an invite to an activity): an ordinary
 /// message to the place chosen. `title`, `line`: over the box.
+/// `without`: a chat that is not offered.
 /// `page`: a page asked for it and hears how it ended; the field then waits
 /// for a press of the person.
-pub fn open_send_text(window: &mut Window, cx: &mut App, state: &Entity<AppState>, title: String, line: String, text: String, page: Option<crate::ui::activity::Reply<()>>) {
+pub fn open_send_text(window: &mut Window, cx: &mut App, state: &Entity<AppState>, title: String, line: String, text: String, without: String, page: Option<crate::ui::activity::Reply<()>>) {
     let asked = page.is_some();
     let view = cx.new(|cx| {
         let mut v = ForwardMessage::new(state.clone(), String::new(), String::new(), window, cx);
         v.text = Some((title, line, text));
+        v.without = Some(without);
+        v.refresh(cx);
         if let Some(mut reply) = page {
             v._subs.extend(crate::ui::activity::close_when_over(window, cx));
             reply.shown();
@@ -778,8 +781,12 @@ pub fn open_send_more(window: &mut Window, cx: &mut App, state: &Entity<AppState
         Some(_) => t("They get a card with the room. Only who may enter the room can join."),
         None => t("Only the place you choose gets it. The activity doesn't learn who."),
     };
+    // the room's own people see that it runs: its chat is not offered
+    let own = more.link.as_ref().and_then(|_| crate::voice::get(cx)?.read(cx).channel.clone());
     let view = cx.new(|cx| {
         let mut v = ForwardMessage::new(state.clone(), String::new(), String::new(), window, cx);
+        v.without = own;
+        v.refresh(cx);
         v.text = Some((more.title, line.into_owned(), more.link.unwrap_or_default()));
         if let Some(words) = more.words {
             v.note.update(cx, |s, cx| s.set_value(words, window, cx));
@@ -811,6 +818,8 @@ pub struct ForwardMessage {
     /// a page asked for the box
     page: Option<(frame::Hold, crate::ui::activity::Reply<()>)>,
     text: Option<(String, String, String)>,
+    /// a chat that is not offered
+    without: Option<String>,
     /// for an activity's page: a note goes along, and maybe a picture
     more: Option<Option<Shown>>,
     state: Entity<AppState>,
@@ -845,6 +854,7 @@ impl ForwardMessage {
         let mut this = Self {
             page: None,
             text: None,
+            without: None,
             more: None,
             state,
             channel,
@@ -865,6 +875,7 @@ impl ForwardMessage {
     fn refresh(&mut self, cx: &App) {
         let q = self.query.read(cx).value().to_string();
         self.targets = forward_targets(self.state.read(cx), &self.channel, &q, 50);
+        self.targets.retain(|t| Some(&t.id) != self.without.as_ref());
     }
 
     /// `type <query>`, `pick <n>`, `note <text>`, `ok`
