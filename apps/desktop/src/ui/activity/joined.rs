@@ -67,11 +67,6 @@ pub fn inside() -> bool {
     ui(|u| u.session.is_some())
 }
 
-/// An answer the box asked for itself
-pub fn learn(state: &Entity<AppState>, channel: &str, info: RoomActivityInfo, took: u64, cx: &mut App) {
-    take(state, channel, info, took, cx);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

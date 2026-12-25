@@ -131,21 +131,22 @@ fn close(cx: &mut App) {
     cx.refresh_windows();
 }
 
-/// The panel over the message box, at its end, when it is open for `channel`
-pub fn overlay(channel: &str, cx: &App) -> Option<AnyElement> {
+/// The panel over the message box, at its end, when it is open for `channel`.
+/// `dialog`: one is open; its dim lies under what is drawn last, so the panel
+/// is drawn with the chat then.
+pub fn overlay(channel: &str, dialog: bool, cx: &App) -> Option<AnyElement> {
     let (open, view) = cx.try_global::<Shown>()?.open.as_ref()?;
     (open == channel).then(|| {
         // as wide as the chat has room for
         let place = div().absolute().bottom_full().mb_2().left(px(12.)).right(px(12.)).flex().map(|d| if is_rtl() { d.justify_start() } else { d.justify_end() });
-        deferred(place.child(crate::ui::kit::presence::css_once(
+        let place = place.child(crate::ui::kit::presence::css_once(
             div().relative().w(px(WIDTH)).max_w_full().min_w_0().child(view.clone()),
             ("shelf-pop", view.entity_id().as_u64() as usize),
             160,
             crate::ui::kit::presence::Curve::Standard,
             |d, t| d.opacity(t).top(px(7.6 * (1. - t))),
-        )))
-        .with_priority(1)
-        .into_any_element()
+        ));
+        if dialog { place.into_any_element() } else { deferred(place).with_priority(1).into_any_element() }
     })
 }
 
@@ -235,6 +236,9 @@ pub struct Shelf {
     search: Entity<InputState>,
     pub(super) page: Page,
     at: usize,
+    /// a key, the mouse or a word chose: before that nothing is marked, and
+    /// Enter opens nothing by chance
+    chose: bool,
     scroll: ScrollHandle,
     /// the card's own, so that the list stays where it was
     pub(super) card_scroll: ScrollHandle,
@@ -264,11 +268,12 @@ impl Shelf {
         let mut subs = vec![cx.subscribe_in(&search, window, |this: &mut Self, _, e: &InputEvent, window, cx| match e {
             InputEvent::Change => {
                 this.at = 0;
+                this.chose = !this.search.read(cx).value().trim().is_empty();
                 this.scroll.set_offset(gpui::point(px(0.), px(0.)));
                 cx.notify();
             }
             InputEvent::PressEnter { .. } => {
-                let item = this.items(cx).into_iter().nth(this.at);
+                let item = this.items(cx).into_iter().nth(this.at).filter(|_| this.chose);
                 if let Some(item) = item {
                     this.choose(item, window, cx);
                 }
@@ -290,6 +295,7 @@ impl Shelf {
             search,
             page: Page::All,
             at: 0,
+            chose: false,
             scroll: ScrollHandle::new(),
             card_scroll: ScrollHandle::new(),
             follow: false,
@@ -448,6 +454,10 @@ impl Shelf {
     }
 
     /// The frame's own colour
+    pub(super) fn radius(&self) -> f32 {
+        if self.in_box() { frame::dialog_radius() } else { crate::ui::kit::shape::menu() }
+    }
+
     pub(super) fn surface(&self) -> gpui::Hsla {
         if self.in_box() { frame::surface() } else { tokens::popover_bg() }
     }
@@ -543,7 +553,7 @@ impl Shelf {
             window.focus(&self.focus, cx);
         } else {
             if !(was_card && self.page == Page::All) {
-                self.at = 0;
+                (self.at, self.chose) = (0, false);
                 self.scroll.set_offset(gpui::point(px(0.), px(0.)));
                 self.search.update(cx, |s, cx| s.set_value("", window, cx));
             }
@@ -707,7 +717,10 @@ impl Shelf {
                 Looks::Lines => vec![1; b.items.len()],
             })
             .collect();
-        self.at = plan::step(self.at, &rows, key, is_rtl());
+        // the first key marks the first one
+        if std::mem::replace(&mut self.chose, true) {
+            self.at = plan::step(self.at, &rows, key, is_rtl());
+        }
         self.follow = true;
         cx.notify();
     }
@@ -770,7 +783,9 @@ pub(super) fn shows(e: &Entry) -> Shows {
 /// The address of its icon
 pub(super) fn icon_url(s: &AppState, e: &Entry) -> Option<String> {
     let of = |f: Option<&serde_json::Value>, bucket| f.and_then(|f| crate::ui::home_kit::file_url_of(s, f, bucket));
-    let app = |a: &RoomAppCard| of(a.icon.as_ref(), "avatars").or_else(|| s.store.user(&a.app_id).and_then(|_| crate::ui::avatar::user_avatar(s, &a.app_id, None)));
+    let app = |a: &RoomAppCard| of(a.icon.as_ref(), "avatars").or_else(|| s.store.user(&a.app_id).and_then(|_| crate::ui::avatar::user_avatar(s, &a.app_id, None)))
+        // the drawn faces are round: its letters stand there instead
+        .filter(|u| u.contains("://"));
     match e {
         Entry::Own(_) => None,
         Entry::App(a) => app(a),
@@ -788,7 +803,7 @@ pub(super) fn face(s: &AppState, e: &Entry, size: f32, p: &Palette) -> AnyElemen
             let sign = link::own_of(&[*k]).pop().map_or(SIGN, |o| o.sign);
             div().flex_none().size(px(size)).flex().items_center().justify_center().child(crate::ui::kit::icon(sign, size * 0.7, p.fg_primary)).into_any_element()
         }
-        _ => crate::ui::frame::server_icon_on(icon_url(s, e), &shows(e).name, size, p.boxed),
+        _ => crate::ui::frame::server_icon_on(icon_url(s, e), &shows(e).name, size, p.field),
     }
 }
 
@@ -819,8 +834,8 @@ impl Shelf {
         d.cursor_pointer()
             .on_mouse_move(move |_, _, cx| {
                 let _ = over.update(cx, |this, cx| {
-                    if this.at != i {
-                        this.at = i;
+                    if this.at != i || !this.chose {
+                        (this.at, this.chose) = (i, true);
                         cx.notify();
                     }
                 });
@@ -832,7 +847,7 @@ impl Shelf {
 
     /// In the row of the ones last used: the icon alone, its name on it
     fn small(&self, i: usize, e: &Entry, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        let on = self.at == i;
+        let on = self.chose && self.at == i;
         let Shows { id, name, .. } = shows(e);
         let d = div()
             .id(SharedString::from(format!("shelf-recent-{id}")))
@@ -852,7 +867,7 @@ impl Shelf {
         let Shows { id, name, line } = shows(e);
         let players = self.players(&id, cx);
         let s = self.state.read(cx);
-        let on = self.at == i;
+        let on = self.chose && self.at == i;
         let below = if players > 0 {
             hrow()
                 .w_full()
@@ -901,7 +916,7 @@ impl Shelf {
     }
 
     fn row(&self, i: usize, item: &Item, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        let on = self.at == i;
+        let on = self.chose && self.at == i;
         let s = self.state.read(cx);
         let words = |name: AnyElement, line: String| {
             v_flex()
@@ -1030,7 +1045,7 @@ impl Shelf {
                 let cells: Vec<AnyElement> = cells.collect();
                 body.push(match b.looks {
                     Looks::Icons => hrow().w_full().flex_wrap().gap(px(8.)).children(cells).into_any_element(),
-                    Looks::Cards => hrow().w_full().gap(px(GAP)).pb(px(GAP)).items_start().children(cells).when(row.len() == 1, |d| d.child(div().flex_1())).into_any_element(),
+                    Looks::Cards => hrow().w_full().gap(px(GAP)).pb(px(GAP)).items_start().children(cells).when(row.len() == 1, |d| d.child(div().flex_1().min_w_0().p(px(6.)).border_1().border_color(gpui::transparent_black()))).into_any_element(),
                     Looks::Lines => v_flex().w_full().flex_none().children(cells).into_any_element(),
                 });
             }
@@ -1134,7 +1149,7 @@ impl Render for Shelf {
             }
         };
         let in_box = self.in_box();
-        let radius = if in_box { crate::ui::modals::frame::dialog_radius() } else { crate::ui::kit::shape::menu() };
+        let radius = self.radius();
         v_flex()
             .id("shelf")
             .track_focus(&self.focus)
@@ -1144,6 +1159,7 @@ impl Render for Shelf {
             .rounded(px(radius))
             .text_color(p.fg_primary)
             .text_size(px(14.))
+            .when(is_rtl(), |d| d.text_right())
             .when(!in_box, |d| d.border_1().border_color(tokens::popover_border()).bg(tokens::popover_bg()).shadow_lg().occlude())
             .capture_action(cx.listener(|this, _: &Escape, window, cx| {
                 cx.stop_propagation();
@@ -1187,7 +1203,7 @@ impl Render for Shelf {
             .when(!in_box, |d| {
                 d.on_mouse_down_out(cx.listener(|this, _, window, cx| {
                     // its own menu lies outside of it
-                    if !crate::ui::menus::is_open(cx) {
+                    if !crate::ui::menus::is_open(cx) && !gpui_component::WindowExt::has_active_dialog(window, cx) {
                         this.away(window, cx)
                     }
                 }))

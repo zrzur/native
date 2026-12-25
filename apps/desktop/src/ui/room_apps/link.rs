@@ -7,7 +7,7 @@ use zrzur_core::room_app::{RoomAppCard, RoomAppOpened};
 use zrzur_i18n::t;
 
 use crate::state::AppState;
-use crate::ui::activity::{self, joined};
+use crate::ui::activity;
 
 /// Once at the start: "Join" on a bot's activity that runs in the room
 /// brings its start card
@@ -54,15 +54,6 @@ pub fn watch_line() -> String {
     t("One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted.").into_owned()
 }
 
-/// Our own that this room offers
-pub fn own_activities(room: &str) -> Vec<Own> {
-    #[cfg(debug_assertions)]
-    let made_up = super::dev::on().then(|| if super::dev::list().is_some_and(|l| !l.apps.is_empty()) { vec![Kind::Watch, Kind::Draw] } else { vec![] });
-    #[cfg(not(debug_assertions))]
-    let made_up = None;
-    own_of(&made_up.or_else(|| joined::offers(room)).unwrap_or_default())
-}
-
 /// What there is to say about them
 pub fn own_of(kinds: &[Kind]) -> Vec<Own> {
     let own = |kind: &Kind| {
@@ -77,13 +68,6 @@ pub fn own_of(kinds: &[Kind]) -> Vec<Own> {
         Some(Own { kind: *kind, id: kind.path(), sign, name: name.into_owned(), line, short: short.into_owned() })
     };
     kinds.iter().filter_map(own).collect()
-}
-
-/// Joins or starts one of our own, in the voice room the person is in
-pub fn start_own(state: &Entity<AppState>, id: &str, cx: &mut App) {
-    if let Some(kind) = [Kind::Watch, Kind::Draw].into_iter().find(|k| k.path() == id) {
-        activity::join(state, kind, cx);
-    }
 }
 
 #[cfg(test)]

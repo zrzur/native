@@ -267,7 +267,9 @@ mod word_tests {
             "You can take this back at any time in Settings, Connected apps.", "Signed in with your Zrzur account", "The list of your servers",
             "Activities and apps", "Search activities", "Search apps and commands", "Ad", "Ads", "Paid by {0}, for {1}", "Why do I see this?", "Hide this ad",
             "One video for everyone", "Start an activity", "Stop streaming", "Stream {0}", "{0} is playing {1}", "Others hear the activity, not the call.",
-            "What kind is it?", "{0} wants to use your Zrzur account", "Return to the activity",
+            "What kind is it?", "The preview can be 15 seconds long at most.",
+            "The size of the preview does not fit: a picture at least 1280 × 720, a video 640 to 1920 pixels wide.",
+            "This video can't be used. Try an MP4 or WebM file.", "{0} wants to use your Zrzur account", "Return to the activity",
         ]);
         for l in zrzur_i18n::available() {
             for w in &all {

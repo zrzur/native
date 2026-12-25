@@ -85,6 +85,7 @@ const DRAWINGS: &[(&str, &str)] = &[
     ("app-window", include_str!("../../../assets/hugeicons/app-window.svg")),
     ("caret-right", include_str!("../../../assets/hugeicons/caret-right.svg")),
     ("caret-left", include_str!("../../../assets/hugeicons/caret-left.svg")),
+    ("sign-out", include_str!("../../../assets/hugeicons/sign-out.svg")),
 ];
 
 thread_local! {

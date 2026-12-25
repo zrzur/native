@@ -52759,3 +52759,15 @@ msgstr "其他人听到的是活动，不是通话。"
 msgctxt "activity"
 msgid "Stream"
 msgstr "直播"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The preview can be 15 seconds long at most."
+msgstr "预览最长 15 秒。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The size of the preview does not fit: a picture at least 1280 × 720, a video 640 to 1920 pixels wide."
+msgstr "预览尺寸不合适：图片至少 1280 × 720，视频宽 640 到 1920 像素。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This video can't be used. Try an MP4 or WebM file."
+msgstr "无法使用此视频。请尝试 MP4 或 WebM 文件。"

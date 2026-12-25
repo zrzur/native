@@ -612,7 +612,7 @@ impl Editor {
             .into_any_element()
     }
 
-    fn asks(&self, p: &Palette, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn asks(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
         let mut all = v_flex().w_full().gap(px(12.));
         for (i, what) in PERMISSIONS.iter().enumerate() {
@@ -879,7 +879,7 @@ impl Render for Editor {
             Step::About => self.about(window, cx),
             Step::Address => self.address(&p, room, window, cx),
             Step::Places => self.places(&p, cx),
-            Step::Asks => self.asks(&p, window, cx),
+            Step::Asks => self.asks(window, cx),
             Step::Sort => self.sort(&p, cx),
             Step::Looks => self.looks(&p, window, cx),
             Step::Try => self.trying(&p, room, window, cx),

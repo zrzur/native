@@ -54601,3 +54601,15 @@ msgstr "يسمع الآخرون النشاط، لا المكالمة."
 msgctxt "activity"
 msgid "Stream"
 msgstr "بث"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The preview can be 15 seconds long at most."
+msgstr "يمكن أن تكون المعاينة 15 ثانية على الأكثر."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The size of the preview does not fit: a picture at least 1280 × 720, a video 640 to 1920 pixels wide."
+msgstr "مقاس المعاينة غير مناسب: الصورة 1280 × 720 على الأقل، والفيديو بعرض 640 إلى 1920 بكسل."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This video can't be used. Try an MP4 or WebM file."
+msgstr "لا يمكن استخدام هذا الفيديو. جرّب ملف MP4 أو WebM."

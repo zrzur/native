@@ -52759,3 +52759,15 @@ msgstr "Остальные слышат активность, а не звоно
 msgctxt "activity"
 msgid "Stream"
 msgstr "Начать стрим"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The preview can be 15 seconds long at most."
+msgstr "Превью может длиться не больше 15 секунд."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The size of the preview does not fit: a picture at least 1280 × 720, a video 640 to 1920 pixels wide."
+msgstr "Размер превью не подходит: картинка не меньше 1280 × 720, видео шириной от 640 до 1920 пикселей."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This video can't be used. Try an MP4 or WebM file."
+msgstr "Это видео нельзя использовать. Попробуйте файл MP4 или WebM."

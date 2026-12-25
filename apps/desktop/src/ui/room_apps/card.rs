@@ -201,7 +201,7 @@ impl Shelf {
             .flex_none()
             .w_full()
             .h(px(BAND + ICON / 2.))
-            .child(div().absolute().top_0().left_0().right_0().h(px(BAND)).bg(band))
+            .child(div().absolute().top_0().left_0().right_0().h(px(BAND)).rounded_t(px(self.radius())).bg(band))
             .child(
                 hrow()
                     .absolute()
@@ -225,7 +225,7 @@ impl Shelf {
         let place = || div().relative().w_full().aspect_ratio(16. / 9.).rounded(px(r)).overflow_hidden().bg(p.field);
         let still = t_.preview.filter(|f| !is_video(f)).or(t_.cover).cloned();
         let picture: Option<AnyElement> = match (&video, still, e) {
-            (Some(src), ..) => Some(place().child(media::surface(src, window, cx)).into_any_element()),
+            (Some(src), ..) => Some(place().child(media::surface_round(src, px(r), window, cx)).into_any_element()),
             (None, Some(f), _) => {
                 let bucket = if t_.preview.is_some_and(|x| !is_video(x)) { "previews" } else { "banners" };
                 crate::ui::home_kit::file_url_of(self.state.read(cx), &f, bucket)
@@ -291,6 +291,7 @@ impl Shelf {
                     crate::ui::link_open::open_link_warning_then(to, &name, window, cx, move |cx| {
                         let _ = me.update(cx, |this, cx| this.count(&ad, RoomAppAdSeen::Pressed, cx));
                     });
+                    window.refresh();
                 }))
             }
             _ => {
@@ -388,9 +389,9 @@ impl Shelf {
             on_band("shelf-card-more", "dots-three", t("More").into_owned(), ink)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     let (id, ad, bot, name, me) = (id.clone(), ad.clone(), bot.clone(), name.clone(), me.clone());
-                    let build = move |_: &mut Window, cx: &mut App| {
-                        let Some(view) = me.upgrade() else { return Menu::new(vec![]) };
-                        let state = view.read(cx).state.clone();
+                    // read here: the menu is built while the shelf is still held
+                    let (state, hidden) = (this.state.clone(), id.as_ref().is_some_and(|id| this.local.hidden.contains(id)));
+                    let build = move |_: &mut Window, _: &mut App| {
                         let mut rows = vec![];
                         if let Some(bot) = bot.clone() {
                             let st = state.clone();
@@ -415,7 +416,6 @@ impl Shelf {
                                     .into(),
                             );
                         } else if let Some(id) = id.clone() {
-                            let hidden = view.read(cx).local.hidden.contains(&id);
                             let me = me.clone();
                             let (word, sign) = if hidden { (t("Show in the list again"), "eye") } else { (t("Hide from the list"), "eye-slash") };
                             rows.push(
@@ -444,6 +444,7 @@ impl Shelf {
                                     .on(move |window, cx| {
                                         let target = ReportTarget { kind: kind.into(), id: id.clone(), label: Some(name.clone()), ..Default::default() };
                                         open_report_content(window, cx, &st, target);
+                                        window.refresh();
                                     })
                                     .into(),
                             );

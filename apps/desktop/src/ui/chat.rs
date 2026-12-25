@@ -3189,7 +3189,7 @@ impl ChatView {
             .into_any_element()
     }
 
-    fn render_composer(&self, p: &Palette, window: &mut Window, cx: &Context<Self>) -> AnyElement {
+    fn render_composer(&self, p: &Palette, dialog: bool, window: &mut Window, cx: &Context<Self>) -> AnyElement {
         let s = self.state.read(cx);
         let channel = self.channel.clone().unwrap_or_default();
         let can_send = can(&s.store, &channel, Permission::SendMessage);
@@ -3895,7 +3895,7 @@ impl ChatView {
             )
             .children(picker)
             .children(crate::ui::messages::media_picker::overlay(&channel, cx))
-            .children(crate::ui::room_apps::shelf::overlay(&channel, cx))
+            .children(crate::ui::room_apps::shelf::overlay(&channel, dialog, cx))
             .into_any_element()
     }
 }
@@ -4293,6 +4293,7 @@ fn system_text(s: &AppState, m: &v0::SystemMessage, server: Option<&str>) -> Str
 
 impl Render for ChatView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let dialog = gpui_component::WindowExt::has_active_dialog(window, cx);
         crate::ui::messages::scroll_perf::frame_start();
         // (scrolling) the scrollbar and the keys move the list without a wheel
         // event: near the top the older page loads, as when scrolled there
@@ -4408,7 +4409,7 @@ impl Render for ChatView {
             None if crate::ui::messages::recorder::is_open(&channel, cx) => {
                 crate::ui::messages::recorder::dock(&self.state, &channel, &p, cx).unwrap_or_else(|| div().into_any_element())
             }
-            None => self.render_composer(&p, window, cx),
+            None => self.render_composer(&p, dialog, window, cx),
         };
         // the bots' private answers and commands on their way are rows at the
         // end of the list (`Row::Interaction`): built again when they change
