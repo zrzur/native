@@ -859,28 +859,6 @@
         },
         "nonce": null
       }
-    ],
-    [
-      1,
-      {
-        "cmd": "DISPATCH",
-        "evt": "RELATIONSHIP_UPDATE",
-        "data": {
-          "type": 0,
-          "user": {
-            "id": "2",
-            "username": "Omar",
-            "global_name": "Omar",
-            "discriminator": "0",
-            "avatar": null,
-            "avatar_decoration_data": null,
-            "flags": 0,
-            "public_flags": 0,
-            "bot": false
-          }
-        },
-        "nonce": null
-      }
     ]
   ]
 }

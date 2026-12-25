@@ -280,7 +280,7 @@ pub struct Bridge {
     /// a page that just subscribed hears how things are
     first: Vec<Value>,
     shown: Option<Instant>,
-    /// friends who play it too but are not here, as the service said it
+    /// friends who play it too and let that be known, as the service said it
     friends: Option<(Instant, Vec<Person>)>,
 }
 
@@ -341,25 +341,23 @@ impl Bridge {
         Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, front: false, pressed: None, refused: Refused::default(), token: Token::default(), signing: (false, None), checking: (false, None), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new(), facts: Facts::default(), who: None, first: vec![], shown: None, friends: None }
     }
 
-    /// Those here as the app knows them, then the others
+    /// Only whom the service named: it knows whether that friend allowed it
+    /// too. The app sees who is a friend and never says it by itself.
     fn relationships(&self) -> Value {
-        let one = |p: &Person, here: bool| json!({"type": 1, "user": self.user(p), "here": here});
-        let here = self.people.iter().filter(|p| self.facts.friends.contains(&p.id)).map(|p| one(p, true));
-        let others = self.friends.iter().flat_map(|f| &f.1).filter(|o| !self.people.iter().any(|p| p.id == o.id)).map(|p| one(p, false));
-        json!({"relationships": here.chain(others).collect::<Vec<_>>()})
+        let one = |f: &Person| json!({"type": 1, "user": self.user(f), "here": self.people.iter().any(|p| p.id == f.id)});
+        json!({"relationships": self.friends.iter().flat_map(|f| &f.1).map(one).collect::<Vec<_>>()})
     }
 
-    /// What the service said; none: it said nothing, and those here are told
-    pub fn friends_told(&mut self, nonce: &str, others: Option<Vec<Person>>) -> Option<Value> {
-        if let Some(others) = others {
-            self.friends = Some((Instant::now(), others));
-        }
+    /// What the service said; none: no answer, or a no
+    pub fn friends_told(&mut self, nonce: &str, all: Option<Vec<Person>>) -> Option<Value> {
+        self.friends = all.map(|f| (Instant::now(), f));
         // taken back while it was asked
         if !self.may("friends.read") {
+            self.friends = None;
             return self.hello.then(|| frame("GET_RELATIONSHIPS", "ERROR".into(), json!({"code": 4006, "message": NO_FRIENDS}), nonce.into()));
         }
-        let all = self.relationships();
-        self.answer("GET_RELATIONSHIPS", nonce, Ok(all))
+        let said = if self.friends.is_some() { Ok(self.relationships()) } else { Err("Friends can't be told now: go on without, and try again in a minute") };
+        self.answer("GET_RELATIONSHIPS", nonce, said)
     }
 
     fn user(&self, p: &Person) -> Value {
@@ -428,13 +426,6 @@ impl Bridge {
                 if let Some(state) = self.voice_of(id) {
                     tell("VOICE_STATE_UPDATE", state);
                 }
-            }
-        }
-        if self.may("friends.read") {
-            // 1: a friend, 0: not any more. Who only left is told nowhere here
-            for p in self.people.iter().filter(|p| was.friends.contains(&p.id) != self.facts.friends.contains(&p.id)) {
-                let kind = u8::from(self.facts.friends.contains(&p.id));
-                tell("RELATIONSHIP_UPDATE", json!({"type": kind, "user": self.user(p)}));
             }
         }
         out
@@ -1314,7 +1305,6 @@ mod tests {
             topic: Some("Fridays".into()),
             voice: [("1".to_owned(), known::Voice::default()), ("2".to_owned(), known::Voice { muted: true, deaf: false })].into(),
             faces: ["2".to_owned()].into(),
-            friends: ["2".to_owned()].into(),
         });
         b
     }
@@ -1376,11 +1366,12 @@ mod tests {
         quiet.hear(HELLO);
         assert_eq!(data(quiet.hear(&with("GET_CHANNEL", None, json!({"channel_id": "ROOM"}))))["voice_states"], json!([]));
         assert_eq!(data(cmd(&mut b, "GET_CHANNEL_PERMISSIONS", None))["permissions"], "2097152");
-        // friends: the service is asked, once a minute; without its answer
-        // those who are here
+        // friends: only the service names them, once a minute. Without its
+        // answer nobody is named, also not somebody who is here
         assert!(matches!(cmd(&mut b, "GET_RELATIONSHIPS", None), Some(Do::App { wish: Wish::Friends, .. })));
         let all = |v: Value| v["relationships"].as_array().unwrap().iter().map(|r| (r["user"]["id"].as_str().unwrap().to_owned(), r["here"] == true)).collect::<Vec<_>>();
-        assert_eq!(all(b.friends_told("n", None).unwrap()[1]["data"].clone()), [("2".to_owned(), true)]);
+        assert_eq!(b.friends_told("n", None).unwrap()[1]["data"]["code"], 4000);
+        assert_eq!(all(b.friends_told("n", Some(vec![])).unwrap()[1]["data"].clone()), [], "Omar is here and did not allow it");
         let told = [("2", "Omar"), ("3", "Sami")].map(|(id, name)| Person { id: id.into(), name: name.into() }).to_vec();
         let both = [("2".to_owned(), true), ("3".to_owned(), false)];
         assert_eq!(all(b.friends_told("n", Some(told.clone())).unwrap()[1]["data"].clone()), both);
@@ -1406,12 +1397,10 @@ mod tests {
         assert_eq!(b.set_facts(now.clone()), Vec::<Value>::new(), "the same");
         now.voice.insert("2".into(), known::Voice::default());
         now.nick = Some("L".into());
-        now.friends.clear();
         now.faces.insert("1".into());
         let news = b.set_facts(now);
         let told: Vec<&str> = news.iter().map(|v| v[1]["evt"].as_str().unwrap()).collect();
-        assert_eq!(told, ["ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE", "CURRENT_GUILD_MEMBER_UPDATE", "VOICE_STATE_UPDATE", "RELATIONSHIP_UPDATE"]);
-        assert_eq!(news[3][1]["data"]["type"], 0);
+        assert_eq!(told, ["ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE", "CURRENT_GUILD_MEMBER_UPDATE", "VOICE_STATE_UPDATE"]);
     }
 
     #[test]
@@ -1532,10 +1521,9 @@ mod tests {
         let before = b.facts.clone();
         let mut now = before.clone();
         now.voice.insert("2".into(), known::Voice::default());
-        now.friends.clear();
         now.faces.clear();
         events.extend(b.set_facts(now));
-        // the answers below tell of a friend with a picture
+        // the answers below tell of somebody with a picture
         b.set_facts(before);
         for (c, args) in [
             ("GET_ACTIVITY_INSTANCE_CONNECTED_PARTICIPANTS", json!({})),
@@ -1575,12 +1563,12 @@ mod tests {
         ] {
             answers.push(b.answer(c, "n", Ok(said)).unwrap());
         }
-        answers.push(b.friends_told("n", Some(vec![Person { id: "3".into(), name: "Sami".into() }])).unwrap());
+        answers.push(b.friends_told("n", Some([("2", "Omar"), ("3", "Sami")].map(|(id, name)| Person { id: id.into(), name: name.into() }).to_vec())).unwrap());
         answers.push(b.link_answer("n", true));
         let mut kinds: Vec<&str> = events.iter().map(|v| v[1]["evt"].as_str().unwrap()).collect();
         kinds.sort();
         kinds.dedup();
-        assert_eq!(kinds.len(), 10, "one of each that has something to say: {kinds:?}");
+        assert_eq!(kinds.len(), 9, "one of each that has something to say: {kinds:?}");
         let said = json!({"ready": ready, "answers": answers, "events": events});
         if let Ok(to) = std::env::var("ZRZUR_BRIDGE_SAID") {
             std::fs::write(to, serde_json::to_string_pretty(&said).unwrap() + "\n").unwrap();

@@ -27,8 +27,6 @@ pub struct Facts {
     pub voice: BTreeMap<String, Voice>,
     /// who has a picture
     pub faces: BTreeSet<String>,
-    /// your friends in it
-    pub friends: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
