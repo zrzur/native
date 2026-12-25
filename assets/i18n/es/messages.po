@@ -52971,3 +52971,7 @@ msgstr "No puedes tener más bots propios. Elimina uno que ya no necesites y lue
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page. This computer works too."
 msgstr "Hasta que la envíes a revisión, tú y tus probadores abrís esto en lugar de tu página. Este ordenador también sirve."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Until you send it to review, you and your testers get this instead of your page."
+msgstr "Hasta que la envíes a revisión, tú y tus probadores abrís esto en lugar de tu página."

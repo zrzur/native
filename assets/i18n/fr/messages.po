@@ -52971,3 +52971,7 @@ msgstr "Tu ne peux pas avoir plus de bots. Supprime un bot dont tu n'as plus bes
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page. This computer works too."
 msgstr "Jusqu'à l'envoi pour vérification, toi et tes testeurs ouvrez ceci à la place de ta page. Cet ordinateur convient aussi."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Until you send it to review, you and your testers get this instead of your page."
+msgstr "Jusqu'à l'envoi pour vérification, toi et tes testeurs ouvrez ceci à la place de ta page."

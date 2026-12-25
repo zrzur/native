@@ -54813,3 +54813,7 @@ msgstr "لا يمكنك امتلاك المزيد من البوتات. احذف 
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page. This computer works too."
 msgstr "حتى ترسله للمراجعة، يُفتح لك وللمختبرين هذا العنوان بدل صفحتك. يصلح هذا الحاسوب أيضًا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Until you send it to review, you and your testers get this instead of your page."
+msgstr "حتى ترسله للمراجعة، يُفتح لك وللمختبرين هذا العنوان بدل صفحتك."

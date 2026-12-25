@@ -52971,3 +52971,7 @@ msgstr "你不能再拥有更多自己的机器人。请先删除一个不再需
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page. This computer works too."
 msgstr "在你提交审核之前，你和测试者打开的是这个地址，而不是你的页面。也可以使用这台电脑。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Until you send it to review, you and your testers get this instead of your page."
+msgstr "在你提交审核之前，你和测试者打开的是这个地址，而不是你的页面。"

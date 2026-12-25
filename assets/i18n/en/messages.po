@@ -54650,3 +54650,7 @@ msgstr "You can't have more bots of your own. Delete one you no longer need, the
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page. This computer works too."
 msgstr "Until you send it to review, you and your testers get this instead of your page. This computer works too."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Until you send it to review, you and your testers get this instead of your page."
+msgstr "Until you send it to review, you and your testers get this instead of your page."
