@@ -225,7 +225,9 @@ impl Shelf {
         let place = || div().relative().w_full().aspect_ratio(16. / 9.).rounded(px(r)).overflow_hidden().bg(p.field);
         let still = t_.preview.filter(|f| !is_video(f)).or(t_.cover).cloned();
         let picture: Option<AnyElement> = match (&video, still, e) {
-            (Some(src), ..) => Some(place().child(media::surface_round(src, px(r), window, cx)).into_any_element()),
+            // a pixel over on every side: at some scales the player's picture
+            // is a hair smaller than its place and showed a black line
+            (Some(src), ..) => Some(place().child(div().absolute().inset(px(-1.)).child(media::surface_round(src, px(r + 1.), window, cx))).into_any_element()),
             (None, Some(f), _) => {
                 let bucket = if t_.preview.is_some_and(|x| !is_video(x)) { "previews" } else { "banners" };
                 crate::ui::home_kit::file_url_of(self.state.read(cx), &f, bucket)
