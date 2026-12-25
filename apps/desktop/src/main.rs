@@ -151,6 +151,8 @@ fn main() {
                 // (lane screens) down to a phone's width: the web's phone layout (ui/screens)
                 window_min_size: Some(size(px(ui::screens::MIN_WINDOW.0), px(ui::screens::MIN_WINDOW.1))),
                 titlebar: Some(TitlebarOptions { title: Some("Zrzur".into()), ..TitleBar::title_bar_options() }),
+                // a test run (`ZRZUR_WINDOW_SIZE`) stays behind what the person does
+                focus: parity::window_place::forced_size().is_none(),
                 ..TitleBar::window_options()
             };
             // (lane overlay) "Zrzur title bar" off: the system's (desktop/mod.rs)

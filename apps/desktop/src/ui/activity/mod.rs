@@ -20,6 +20,8 @@ mod link;
 mod host;
 #[cfg(windows)]
 mod lists;
+#[cfg(windows)]
+mod pane;
 mod view;
 mod watch;
 
@@ -1158,6 +1160,12 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
         // so, after the page got the keys
         #[cfg(windows)]
         "front" => later(cx, move || host::dev::front(&rest)),
+        #[cfg(windows)]
+        "cursor" => later(cx, host::dev::cursor),
+        #[cfg(windows)]
+        "scale" => later(cx, move || host::dev::scale(&rest)),
+        #[cfg(windows)]
+        "drop" => later(cx, move || host::dev::drop_text(&rest)),
         _ => log::warn!("activity: {what}?"),
     }
 }

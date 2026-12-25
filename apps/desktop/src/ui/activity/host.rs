@@ -56,6 +56,7 @@ Object.defineProperty(Document.prototype,'execCommand',{value:function(c,_,v){re
 const r=requestAnimationFrame.bind(window),c=cancelAnimationFrame.bind(window),m=new Map();let id=0,t0=0,q=0;const step=t=>{if(t-t0<15.6){q=r(step);return}t0=t-Math.min((t-t0)%16.6,8);q=0;const a=[...m.values()];m.clear();for(const f of a)try{f(t)}catch(e){reportError(e)}};\
 window.requestAnimationFrame=f=>{m.set(++id,f);if(!q)q=r(step);return id};window.cancelAnimationFrame=i=>{m.delete(i);if(!m.size&&q){c(q);q=0}}})()";
 
+use super::pane::{Pane, Start};
 use super::watch::{host_of, plain_host};
 
 /// What to open.
@@ -146,8 +147,169 @@ struct Seen {
     hitbox: Hitbox,
 }
 
+/// The page's window. The old way (a window of the engine's, by wry) stays
+/// beside the new one until all of the new one is proven; it cannot be shown
+/// to others. `ZRZUR_ACTIVITY_HOST=window` takes it.
+enum View {
+    Window(WebView),
+    Pane(Pane),
+}
+
+impl View {
+    fn new(parent: isize, folder: &Path, page: &std::rc::Rc<Page>, tell: &UnboundedSender<Ev>) -> anyhow::Result<View> {
+        const DARK: (u8, u8, u8) = (13, 14, 23);
+        let at = (AWAY, 0, 800, 500);
+        if std::env::var("ZRZUR_ACTIVITY_HOST").is_ok_and(|v| v == "window") {
+            let mut context = WebContext::new(Some(folder.to_owned()));
+            let (nav, links) = (page.clone(), tell.clone());
+            let view = WebViewBuilder::new_with_web_context(&mut context)
+                .with_url("about:blank")
+                .with_bounds(Rect { position: dpi::PhysicalPosition::new(at.0, at.1).into(), size: dpi::PhysicalSize::new(at.2 as u32, at.3 as u32).into() })
+                .with_visible(true)
+                .with_focused(false)
+                .with_devtools(false)
+                .with_clipboard(false)
+                .with_incognito(true)
+                .with_hotkeys_zoom(false)
+                .with_back_forward_navigation_gestures(false)
+                .with_general_autofill_enabled(false)
+                .with_background_color((DARK.0, DARK.1, DARK.2, 255))
+                .with_browser_accelerator_keys(false)
+                .with_default_context_menus(false)
+                .with_additional_browser_args(page.browser_args())
+                .with_initialization_script(FIRST)
+                .with_navigation_handler(move |to| stays(&nav, &to))
+                .with_new_window_req_handler(move |to, _| {
+                    let _ = links.unbounded_send(Ev::Link(to));
+                    NewWindowResponse::Deny
+                })
+                .with_download_started_handler(|_, _| false)
+                .build_as_child(&Parent(parent))
+                .context("web view")?;
+            return Ok(View::Window(view));
+        }
+        let pane = Pane::new(parent, Start { folder, args: page.browser_args(), background: DARK, at }).context("web view")?;
+        guarded(&pane, page, tell).context("protections")?;
+        Ok(View::Pane(pane))
+    }
+
+    fn hwnd(&self) -> HWND {
+        match self {
+            View::Window(v) => v.hwnd(),
+            View::Pane(p) => p.hwnd(),
+        }
+    }
+    fn core(&self) -> windows_core::Result<ICoreWebView2> {
+        match self {
+            View::Window(v) => v.webview().cast(),
+            View::Pane(p) => Ok(p.core().clone()),
+        }
+    }
+    fn control(&self) -> ICoreWebView2Controller {
+        match self {
+            View::Window(v) => v.controller(),
+            View::Pane(p) => p.control().clone(),
+        }
+    }
+    fn env(&self) -> windows_core::Result<ICoreWebView2Environment> {
+        match self {
+            View::Window(v) => v.environment().cast(),
+            View::Pane(p) => Ok(p.env().clone()),
+        }
+    }
+    fn place(&self, at: (i32, i32, i32, i32)) {
+        match self {
+            View::Window(v) => {
+                let _ = v.set_bounds(Rect { position: dpi::PhysicalPosition::new(at.0, at.1).into(), size: dpi::PhysicalSize::new(at.2 as u32, at.3 as u32).into() });
+            }
+            View::Pane(p) => p.place(at),
+        }
+    }
+    fn show(&self, on: bool) {
+        match self {
+            View::Window(v) => {
+                let _ = v.set_visible(on);
+            }
+            View::Pane(p) => p.show(on, false),
+        }
+    }
+    fn reparent(&self, to: isize) -> anyhow::Result<()> {
+        match self {
+            View::Window(v) => v.reparent(to)?,
+            View::Pane(p) => p.reparent(to)?,
+        }
+        Ok(())
+    }
+    #[cfg(debug_assertions)]
+    fn focus(&self) {
+        match self {
+            View::Window(v) => {
+                let _ = v.focus();
+            }
+            View::Pane(p) => p.focus(),
+        }
+    }
+}
+
+fn stays(page: &Page, to: &str) -> bool {
+    let ok = page.may_be_at(to);
+    if !ok {
+        log::warn!("activity: stopped leaving the page");
+    }
+    ok
+}
+
+/// What wry set for the old way: the page's first script, no developer tools,
+/// no zoom, no menus, no filling in, no downloads, no windows, and no other
+/// place than its own.
+fn guarded(pane: &Pane, page: &std::rc::Rc<Page>, tell: &UnboundedSender<Ev>) -> anyhow::Result<()> {
+    let core = pane.core();
+    unsafe {
+        let s = core.Settings()?;
+        s.SetAreDefaultContextMenusEnabled(false)?;
+        s.SetIsZoomControlEnabled(false)?;
+        s.SetAreDevToolsEnabled(false)?;
+        s.cast::<ICoreWebView2Settings3>()?.SetAreBrowserAcceleratorKeysEnabled(false)?;
+        s.cast::<ICoreWebView2Settings4>()?.SetIsGeneralAutofillEnabled(false)?;
+        s.cast::<ICoreWebView2Settings5>()?.SetIsPinchZoomEnabled(false)?;
+        s.cast::<ICoreWebView2Settings6>()?.SetIsSwipeNavigationEnabled(false)?;
+        let mut token = 0i64;
+        let nav = page.clone();
+        core.add_NavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |_, a: Option<ICoreWebView2NavigationStartingEventArgs>| {
+                a.map_or(Ok(()), |a| a.SetCancel(!stays(&nav, &read(|p| a.Uri(p)))))
+            })),
+            &mut token,
+        )?;
+        let links = tell.clone();
+        core.add_NewWindowRequested(
+            &NewWindowRequestedEventHandler::create(Box::new(move |_, a: Option<ICoreWebView2NewWindowRequestedEventArgs>| {
+                let Some(a) = a else { return Ok(()) };
+                a.SetHandled(true)?;
+                let _ = links.unbounded_send(Ev::Link(read(|p| a.Uri(p))));
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        core.cast::<ICoreWebView2_4>()?.add_DownloadStarting(
+            &DownloadStartingEventHandler::create(Box::new(|_, a: Option<ICoreWebView2DownloadStartingEventArgs>| {
+                let Some(a) = a else { return Ok(()) };
+                a.SetHandled(true)?;
+                a.SetCancel(true)
+            })),
+            &mut token,
+        )?;
+    }
+    let to = core.clone();
+    AddScriptToExecuteOnDocumentCreatedCompletedHandler::wait_for_async_operation(
+        Box::new(move |done| unsafe { to.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(FIRST), &done) }.map_err(Into::into)),
+        Box::new(|e, _| e),
+    )
+    .map_err(|e| anyhow!("first script: {e:?}"))
+}
+
 struct Live {
-    view: WebView,
+    view: View,
     env: ICoreWebView2Environment,
     /// the window it is in now, and the main one
     parent: isize,
@@ -295,44 +457,13 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
     std::fs::create_dir_all(&settings)
         .and_then(|()| std::fs::write(settings.join("Local State"), r#"{"select_file_dialogs":{"allowed":false}}"#))
         .context("engine settings")?;
-    let mut context = WebContext::new(Some(folder.clone()));
     let page = std::rc::Rc::new(page);
     let first = page.first().to_owned();
-    let (nav, links) = (page.clone(), tell.clone());
-    let view = WebViewBuilder::new_with_web_context(&mut context)
-        .with_url("about:blank")
-        .with_bounds(Rect { position: dpi::PhysicalPosition::new(AWAY, 0).into(), size: dpi::PhysicalSize::new(800u32, 500u32).into() })
-        .with_visible(true)
-        .with_focused(false)
-        .with_devtools(false)
-        .with_clipboard(false)
-        .with_incognito(true)
-        .with_hotkeys_zoom(false)
-        .with_back_forward_navigation_gestures(false)
-        .with_general_autofill_enabled(false)
-        .with_background_color((13, 14, 23, 255))
-        .with_browser_accelerator_keys(false)
-        .with_default_context_menus(false)
-        .with_additional_browser_args(page.browser_args())
-        .with_initialization_script(FIRST)
-        .with_navigation_handler(move |to| {
-            let ok = nav.may_be_at(&to);
-            if !ok {
-                log::warn!("activity: stopped leaving the page");
-            }
-            ok
-        })
-        .with_new_window_req_handler(move |to, _| {
-            let _ = links.unbounded_send(Ev::Link(to));
-            NewWindowResponse::Deny
-        })
-        .with_download_started_handler(|_, _| false)
-        .build_as_child(&Parent(parent))
-        .context("web view")?;
-    let env = view.environment().cast::<ICoreWebView2Environment>()?;
+    let view = View::new(parent, &folder, &page, &tell)?;
+    let env = view.env()?;
     let mut pid = 0u32;
     unsafe {
-        let core: ICoreWebView2 = view.webview().cast()?;
+        let core = view.core()?;
         let s = core.Settings()?;
         s.SetIsWebMessageEnabled(true)?;
         s.SetAreHostObjectsAllowed(false)?;
@@ -390,7 +521,7 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
         if crate::voice::test_start() {
             core.cast::<ICoreWebView2_8>()?.SetIsMuted(true)?;
         }
-        let control = view.controller();
+        let control = view.control();
         control.add_GotFocus(
             &FocusChangedEventHandler::create(Box::new(|_, _| {
                 note_focus(true);
@@ -474,7 +605,7 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
     }
     let mut procs = HashMap::new();
     hold(&mut procs, pid);
-    view.load_url(&first).context("page")?;
+    unsafe { view.core()?.Navigate(&HSTRING::from(&first)) }.context("page")?;
     let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], over: 0, focused: false, _lists: super::lists::Watch::new(pid) };
     LIVE.with(|l| *l.borrow_mut() = Some(live));
     tidy.0 = None;
@@ -562,7 +693,7 @@ pub fn loaded() {
 pub fn post(v: &serde_json::Value) {
     LIVE.with(|l| {
         if let Some(l) = l.borrow().as_ref()
-            && let Ok(core) = l.view.webview().cast::<ICoreWebView2>()
+            && let Ok(core) = l.view.core()
         {
             let _ = unsafe { core.PostWebMessageAsJson(&HSTRING::from(v.to_string())) };
         }
@@ -617,7 +748,7 @@ fn focus_back(parent: isize) {
 }
 
 fn move_to(l: &mut Live, window: isize) -> bool {
-    let _ = l.view.set_visible(false);
+    l.view.show(false);
     focus_back(l.parent);
     if let Err(e) = l.view.reparent(window) {
         log::warn!("activity: not moved to the other window: {e}");
@@ -663,6 +794,9 @@ fn place(window: &mut Window, _: &mut gpui::App) {
     LIVE.with(|l| {
         let Ok(mut l) = l.try_borrow_mut() else { return };
         let Some(l) = l.as_mut().filter(|l| l.loaded) else { return };
+        if let View::Pane(p) = &l.view {
+            p.moved();
+        }
         if l.parent != hwnd {
             // drawn in the other window now (the call's own): it moves there
             if at.is_none() || !move_to(l, hwnd) {
@@ -674,7 +808,7 @@ fn place(window: &mut Window, _: &mut gpui::App) {
             if l.shown || l.rect.2 == 0 {
                 l.shown = false;
                 l.rect = (0, 0, 1, 0);
-                let _ = l.view.set_visible(false);
+                l.view.show(false);
                 l._lists.hide();
                 focus_back(l.parent);
             }
@@ -685,10 +819,7 @@ fn place(window: &mut Window, _: &mut gpui::App) {
         if rect != l.rect {
             l.rect = rect;
             l.region.clear();
-            let _ = l.view.set_bounds(Rect {
-                position: dpi::PhysicalPosition::new(rect.0, rect.1).into(),
-                size: dpi::PhysicalSize::new(rect.2 as u32, rect.3 as u32).into(),
-            });
+            l.view.place(rect);
             unsafe {
                 let _ = SetWindowPos(l.view.hwnd(), Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             }
@@ -728,7 +859,7 @@ fn place(window: &mut Window, _: &mut gpui::App) {
         }
         if !l.shown {
             l.shown = true;
-            let _ = l.view.set_visible(true);
+            l.view.show(true);
         }
     });
 }
@@ -816,7 +947,7 @@ pub fn close(wait: bool) {
     }
     let start = Instant::now();
     let Live { view, env, parent, procs, folder, .. } = l;
-    let _ = view.set_visible(false);
+    view.show(false);
     drop(view);
     drop(env);
     focus_back(parent);
@@ -868,17 +999,42 @@ pub mod dev {
         log::info!("activity front: {:?} {:?}", look(), place_on_screen());
     }
 
+    fn pane(f: impl FnOnce(&Pane)) {
+        LIVE.with(|l| {
+            if let Some(Live { view: View::Pane(p), .. }) = l.borrow().as_ref() {
+                f(p)
+            }
+        });
+    }
+    pub fn cursor() {
+        pane(|p| log::info!("activity js: cursor {}", p.cursor()));
+    }
+    pub fn scale(s: &str) {
+        pane(|p| p.scale(s.parse().unwrap_or(0.)));
+    }
+    /// `x y text`
+    pub fn drop_text(rest: &str) {
+        let mut i = rest.splitn(3, ' ');
+        let mut n = || i.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let (x, y) = (n(), n());
+        pane(|p| log::info!("activity js: drop {:?}", p.drop_text(x, y, i.next().unwrap_or("text"))));
+    }
+
     pub fn run(js: &str) {
         LIVE.with(|l| {
             if let Some(l) = l.borrow().as_ref() {
-                let _ = l.view.evaluate_script_with_callback(js, |a| log::info!("activity js: {a}"));
+                let answer = ExecuteScriptCompletedHandler::create(Box::new(|_, a| {
+                    log::info!("activity js: {a}");
+                    Ok(())
+                }));
+                let _ = l.view.core().and_then(|c| unsafe { c.ExecuteScript(&HSTRING::from(js), &answer) });
             }
         });
     }
     pub fn click(x: &str, y: &str) {
         LIVE.with(|l| {
             if let Some(l) = l.borrow().as_ref()
-                && let Ok(core) = l.view.webview().cast::<ICoreWebView2>()
+                && let Ok(core) = l.view.core()
             {
                 for k in ["mousePressed", "mouseReleased"] {
                     let event = format!(r#"{{"type":"{k}","x":{x},"y":{y},"button":"left","clickCount":1}}"#);
@@ -892,7 +1048,7 @@ pub mod dev {
         LIVE.with(|l| {
             if let Some(l) = l.borrow().as_ref() {
                 unsafe {
-                    let Ok(core) = l.view.webview().cast::<ICoreWebView2>() else { return };
+                    let Ok(core) = l.view.core() else { return };
                     let Ok(s) = SHCreateStreamOnFileEx(&HSTRING::from(path), (STGM_CREATE | STGM_READWRITE).0, 0, true, None) else { return };
                     let done = CapturePreviewCompletedHandler::create(Box::new(|r| {
                         log::info!("activity: captured {r:?}");
