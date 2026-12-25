@@ -765,6 +765,48 @@ pub fn open_send_text(window: &mut Window, cx: &mut App, state: &Entity<AppState
     }
 }
 
+/// What an activity's page wants to share: a picture, or the link to it.
+/// The words are the page's; the person sees and may change them.
+pub struct SendMore {
+    pub title: String,
+    pub words: Option<String>,
+    pub link: Option<String>,
+    pub picture: Option<(std::sync::Arc<Vec<u8>>, gpui::ImageFormat)>,
+}
+
+/// The same box for [`SendMore`]; the page hears only whether it was sent.
+#[cfg(windows)]
+pub fn open_send_more(window: &mut Window, cx: &mut App, state: &Entity<AppState>, more: SendMore, mut reply: crate::ui::activity::Reply<()>) {
+    let line = match more.link {
+        Some(_) => t("They get a card with the room. Only who may enter the room can join."),
+        None => t("Only the place you choose gets it. The activity doesn't learn who."),
+    };
+    // the room's own people see that it runs: its chat is not offered
+    let own = more.link.as_ref().and_then(|_| crate::voice::get(cx)?.read(cx).channel.clone());
+    let view = cx.new(|cx| {
+        let mut v = ForwardMessage::new(state.clone(), String::new(), String::new(), window, cx);
+        v.without = own;
+        v.refresh(cx);
+        v.text = Some((more.title, line.into_owned(), more.link.unwrap_or_default()));
+        if let Some(words) = more.words {
+            v.note.update(cx, |s, cx| s.set_value(words, window, cx));
+        }
+        v.more = Some(more.picture.map(|(bytes, kind)| {
+            let shown = crate::ui::activity::picture_preview(&bytes, kind);
+            (bytes, kind, shown)
+        }));
+        v._subs.extend(crate::ui::activity::close_when_over(window, cx));
+        reply.shown();
+        v.page = Some((frame::Hold::default(), reply));
+        v
+    });
+    frame::open(window, cx, Size::Md, false, view.clone());
+    super::dev_view(cx, &view, ForwardMessage::dev);
+}
+
+/// A picture to send, and as it is shown
+type Shown = (std::sync::Arc<Vec<u8>>, gpui::ImageFormat, (std::sync::Arc<gpui::Image>, fn(std::sync::Arc<gpui::Image>) -> AnyElement));
+
 /// Where Enter or the button sends. A text of ours goes only where the person
 /// said; a forwarded message goes to the first one found on Enter, as in
 /// quick search.
@@ -778,6 +820,8 @@ pub struct ForwardMessage {
     text: Option<(String, String, String)>,
     /// a chat that is not offered
     without: Option<String>,
+    /// for an activity's page: a note goes along, and maybe a picture
+    more: Option<Option<Shown>>,
     state: Entity<AppState>,
     channel: String,
     message: String,
@@ -811,6 +855,7 @@ impl ForwardMessage {
             page: None,
             text: None,
             without: None,
+            more: None,
             state,
             channel,
             message,
@@ -867,7 +912,22 @@ impl ForwardMessage {
         let label = if target.kind == "SavedMessages" { t("Saved notes").into_owned() } else { target.name.clone() };
         if let Some((_, _, text)) = &self.text {
             let text = text.clone();
-            self.state.update(cx, |s, cx| s.send_message(&target.id, &text, vec![], cx));
+            let note: String = self.note.read(cx).value().trim().chars().take(NOTE_MAX).collect();
+            let picture = self.more.as_ref().and_then(|m| m.as_ref()).map(|(bytes, kind, _)| {
+                let (end, content_type) = if *kind == gpui::ImageFormat::Png { ("png", "image/png") } else { ("jpg", "image/jpeg") };
+                crate::state::OutgoingFile { name: format!("picture.{end}"), size: bytes.len() as u64, content_type: content_type.into(), source: crate::state::FileSource::Bytes(bytes.clone()) }
+            });
+            self.state.update(cx, |s, cx| match picture {
+                Some(file) => s.send_with_files(&target.id, &note, vec![], vec![file], cx),
+                None => {
+                    // the link stands alone in its message: only then it is
+                    // drawn as a card
+                    if !note.is_empty() {
+                        s.send_message(&target.id, &note, vec![], cx);
+                    }
+                    s.send_message(&target.id, &text, vec![], cx);
+                }
+            });
             if let Some((_, reply)) = &mut self.page {
                 reply.yes(());
             }
@@ -1023,6 +1083,7 @@ impl Render for ForwardMessage {
             .min_w_0()
             .gap(px(16.))
             .when(self.text.is_none(), |d| d.child(self.preview(cx)))
+            .when_some(self.more.as_ref().and_then(|m| m.as_ref()), |d, (_, _, (picture, draw))| d.child(draw(picture.clone())))
             .child(
                 v_flex()
                     .w_full()
@@ -1030,7 +1091,7 @@ impl Render for ForwardMessage {
                     .child(frame::text_field(window, cx, Some(SharedString::from(t("Send to").into_owned())), &self.query, None))
                     .child(list),
             )
-            .when(self.text.is_none(), |d| d.child(frame::text_field(window, cx, Some(SharedString::from(t("Add a note (optional)").into_owned())), &self.note, Some(NOTE_MAX))))
+            .when(self.text.is_none() || self.more.is_some(), |d| d.child(frame::text_field(window, cx, Some(SharedString::from(t("Add a note (optional)").into_owned())), &self.note, Some(NOTE_MAX))))
             .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(14.)).text_color(p.error).child(e)));
         Frame::new("forward-message")
             .held(self.page.as_ref().map(|p| &p.0))

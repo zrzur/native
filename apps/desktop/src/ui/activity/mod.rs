@@ -11,10 +11,13 @@
 //! and the player's page. [`view`]: what is drawn. Here: the state of the
 //! rooms, joining and leaving, and handing messages on.
 
+#[cfg(windows)]
+mod answers;
 mod bridge;
 mod crowd;
 #[cfg(windows)]
 pub mod full;
+mod known;
 pub mod joined;
 #[cfg(windows)]
 mod invite;
@@ -49,6 +52,8 @@ use crate::state::AppState;
 use crate::voice::{self, Phase};
 
 pub use invite::{card as invite_card, open as open_invite, start};
+#[cfg(windows)]
+pub use answers::preview as picture_preview;
 pub use view::{banner, small_page, stage, to_report, tools};
 
 /// The page may use this much (MB): the game 600, a video 1000; on a
@@ -766,6 +771,8 @@ fn end(why: Option<String>, cx: &mut App) {
         cx.defer(voice::stop_share);
     }
     #[cfg(windows)]
+    answers::over(cx);
+    #[cfg(windows)]
     later(cx, || host::close(false));
     refresh(cx);
 }
@@ -830,9 +837,13 @@ fn start_page(state: &Entity<AppState>, open: Option<String>, cx: &mut App) {
     })
     .detach();
     let most = limit(kind);
+    let st = state.clone();
     cx.spawn(async move |cx| {
         let mut ticks = 0u32;
         while ui(|u| u.turn == turn) {
+            if kind == Kind::App {
+                let _ = cx.update(|cx| answers::tell(&st, cx));
+            }
             let wait = if host::is_open() { host::guard(most) } else { Duration::from_millis(300) };
             cx.background_executor().timer(wait).await;
             // the time under the video goes on
@@ -932,9 +943,10 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
                 })
             } {
                 Some(bridge::Do::Send(v)) => {
-                    let news = ui(|u| u.session.as_mut()?.bridge.as_mut()?.layout_news());
-                    later(cx, move || [Some(v), news].iter().flatten().for_each(host::post));
+                    let news = ui(|u| Some(u.session.as_mut()?.bridge.as_mut()?.first_news())).unwrap_or_default();
+                    later(cx, move || std::iter::once(&v).chain(&news).for_each(host::post));
                 }
+                Some(bridge::Do::App { nonce, wish }) => answers::fulfil(state, turn, nonce, wish, cx),
                 Some(bridge::Do::Link { nonce, url }) => {
                     let (reply, answer) = Reply::new();
                     link::ask(state, &url, reply, cx);

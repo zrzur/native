@@ -470,6 +470,9 @@ pub struct Activity {
     pub pairing: super::ws::Shared,
     /// Reports from connected apps: (connection, app id, name, activity)
     pub rpc_sources: Vec<(u64, String, String, super::rpc_protocol::DataActivity)>,
+    /// What an activity in a voice room says while you are in it
+    /// (`ui/activity/answers.rs`): under the same switches as all the others
+    room_app: Option<Value>,
     _scan: Option<Task<()>>,
     _timer: Option<Task<()>>,
 }
@@ -501,6 +504,7 @@ pub fn init(state: Entity<AppState>, cx: &mut App) -> Entity<Activity> {
         ext: None,
         pairing: Default::default(),
         rpc_sources: Vec::new(),
+        room_app: None,
         _scan: None,
         _timer: None,
     });
@@ -548,8 +552,23 @@ impl Activity {
     }
 
     /// The scan runs only while sharing and detection are on
+    fn wanted(&self) -> bool {
+        self.sharing == Some(true) && self.choices.detection && self.enabled
+    }
+
+    /// What the activity you are in says about the game, checked already;
+    /// none: nothing any more
+    pub fn set_room_app(&mut self, value: Option<Value>, cx: &mut Context<Self>) {
+        if self.room_app != value {
+            self.room_app = value;
+            if self.wanted() {
+                self.push(cx);
+            }
+        }
+    }
+
     fn restart(&mut self, cx: &mut Context<Self>) {
-        let want = self.sharing == Some(true) && self.choices.detection && self.enabled;
+        let want = self.wanted();
         if !want {
             self._scan = None;
             if self.detected.take().is_some() || !self.running.is_empty() {
@@ -618,7 +637,7 @@ impl Activity {
     /// What this computer shares now: an allowed app's own report (local
     /// RPC) before the program found running
     fn desktop_value(&self) -> Option<Value> {
-        if let Some(v) = self.rpc_value() {
+        if let Some(v) = self.room_app.clone().or_else(|| self.rpc_value()) {
             return Some(v);
         }
         self.detected.as_ref().map(|e| {

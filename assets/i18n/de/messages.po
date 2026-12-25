@@ -54484,3 +54484,23 @@ msgstr "Wird für dich und deine Tester statt deiner Seite verwendet."
 #: apps/desktop/src/ui/room_apps
 msgid "Guide: first game in five minutes"
 msgstr "Anleitung: das erste Spiel in fünf Minuten"
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "Choose a picture for {0}?"
+msgstr "Ein Bild für {0} auswählen?"
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "The activity and everybody in it can see this picture."
+msgstr "Die Aktivität und alle darin können dieses Bild sehen."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "This file doesn't work. Use a PNG, JPEG, WebP or GIF up to 16 MB."
+msgstr "Diese Datei geht nicht. Nimm ein PNG, JPEG, WebP oder GIF bis 16 MB."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "Share this picture"
+msgstr "Dieses Bild teilen"
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Only the place you choose gets it. The activity doesn't learn who."
+msgstr "Nur der Ort, den du wählst, bekommt es. Die Aktivität erfährt nicht, wer."
