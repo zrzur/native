@@ -267,6 +267,27 @@ pub struct ServerRoomApps {
     pub blocked: Vec<String>,
 }
 
+/// What a person allowed an activity (`GET /users/@me/room_apps`)
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct RoomAppAllowed {
+    pub app_id: String,
+}
+
+/// Commands that open their bot's activity (`EntryPoint`), by id. The pinned
+/// models do not know the type: they are listed as slash commands.
+static ENTRIES: LazyLock<Mutex<std::collections::HashSet<String>>> = LazyLock::new(Default::default);
+
+pub fn note_entry(command: &str) {
+    if let Ok(mut e) = ENTRIES.lock() {
+        e.insert(command.to_owned());
+    }
+}
+
+/// Pressing this command opens the activity; nothing is sent to the bot
+pub fn is_entry(command: &str) -> bool {
+    ENTRIES.lock().is_ok_and(|e| e.contains(command))
+}
+
 /// Servers that have (or had) activities of bots switched on
 static SERVERS: LazyLock<Mutex<HashMap<String, ServerRoomApps>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 

@@ -3336,7 +3336,7 @@ impl ChatView {
                     // a narrow box: "+" offers what stepped out of the row
                     if compact {
                         let (w6, st6, ch6) = (w5.clone(), st5.clone(), ch5.clone());
-                        let build: crate::ui::menus::Build = std::rc::Rc::new(move |_, _| {
+                        let build: crate::ui::menus::Build = std::rc::Rc::new(move |_, cx| {
                             let (w7, st7, ch7) = (w6.clone(), st6.clone(), ch6.clone());
                             let (st8, ch8, st9, ch9, ch10) = (st6.clone(), ch6.clone(), st6.clone(), ch6.clone(), ch6.clone());
                             let mut entries: Vec<crate::ui::menus::Entry> = vec![
@@ -3375,6 +3375,7 @@ impl ChatView {
                                     .on(move |_, cx| crate::ui::messages::recorder::open(&ch10, cx))
                                     .into(),
                             );
+                            entries.extend(crate::ui::room_apps::plus_item(&st6, &ch6, cx));
                             let mut menu = crate::ui::menus::Menu::new(entries);
                             // `top-start`: above the button, on its start side (toward the text)
                             menu.anchor = if rtl { gpui::Anchor::BottomRight } else { gpui::Anchor::BottomLeft };
@@ -3414,6 +3415,7 @@ impl ChatView {
                                     .into(),
                             );
                         }
+                        entries.extend(crate::ui::room_apps::plus_item(&st2, &ch2, cx));
                         // `canSchedule`: not a bot, not Saved Notes
                         let s = st2.read(cx);
                         let me_bot = s.store.me.as_deref().and_then(|me| s.store.users.get(me)).is_some_and(|u| u.bot.is_some());

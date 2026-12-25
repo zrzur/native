@@ -675,6 +675,13 @@ pub enum EventV1 {
         channel_id: String,
         modal: revolt_models::v0::Modal,
     },
+    /// A bot answered this person's press with its activity (proposal 0067):
+    /// the app shows its start card, nothing starts by itself
+    InteractionLaunchActivity {
+        interaction_id: String,
+        channel_id: String,
+        app_id: String,
+    },
     /// Suggestions for the option being typed into (sent to the invoking user only)
     InteractionAutocompleteResult {
         id: String,

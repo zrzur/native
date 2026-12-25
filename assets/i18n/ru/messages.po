@@ -52187,3 +52187,11 @@ msgstr "Боты могут открывать игры и инструмент�
 #: apps/desktop/src/ui/room_apps
 msgid "Allowed here"
 msgstr "Разрешены здесь"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Another activity is open in your room."
+msgstr "В вашей комнате открыта другая активность."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened in your voice room."
+msgstr "Эту активность нельзя открыть в вашей голосовой комнате."

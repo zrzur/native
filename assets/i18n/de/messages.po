@@ -53868,3 +53868,11 @@ msgstr "Bots können Spiele und Werkzeuge in Sprachräumen öffnen. Alle werden 
 #: apps/desktop/src/ui/room_apps
 msgid "Allowed here"
 msgstr "Hier erlaubt"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Another activity is open in your room."
+msgstr "In deinem Raum ist eine andere Aktivität offen."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened in your voice room."
+msgstr "Diese Aktivität kann in deinem Sprachraum nicht geöffnet werden."

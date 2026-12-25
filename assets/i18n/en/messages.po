@@ -53866,3 +53866,11 @@ msgstr "Bots can open games and tools in voice rooms. Everyone is asked before o
 #: apps/desktop/src/ui/room_apps
 msgid "Allowed here"
 msgstr "Allowed here"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Another activity is open in your room."
+msgstr "Another activity is open in your room."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened in your voice room."
+msgstr "This activity can't be opened in your voice room."

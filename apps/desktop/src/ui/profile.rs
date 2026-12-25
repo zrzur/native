@@ -1153,6 +1153,21 @@ impl Render for ProfileView {
                     _ => {}
                 }
             }
+            // (0067) its activity, in the voice room this person is in. Not in
+            // the foot: a long profile hides that in the small card
+            if bot && self.bot.activity {
+                let (st, u) = (state.clone(), uid.clone());
+                parts.push(
+                    text_button("play", Some(crate::ui::room_apps::SIGN), t("Play").into_owned(), tone::current().is_none(), move |_, window, cx| {
+                        close_profile(card, window, cx);
+                        crate::ui::room_apps::launch(&st, &u, cx);
+                    })
+                    .w_full()
+                    .min_h(px(36.))
+                    .justify_center()
+                    .into_any_element(),
+                );
+            }
             if bot && let Some(commands) = bot::commands(&self.bot) {
                 parts.push(commands.into_any_element());
             }

@@ -52187,3 +52187,11 @@ msgstr "机器人可以在语音房间中打开游戏和工具。打开前会询
 #: apps/desktop/src/ui/room_apps
 msgid "Allowed here"
 msgstr "此处允许"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Another activity is open in your room."
+msgstr "你的房间中正在进行另一个活动。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened in your voice room."
+msgstr "无法在你的语音房间中打开此活动。"

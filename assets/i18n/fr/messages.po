@@ -52187,3 +52187,11 @@ msgstr "Les bots peuvent ouvrir des jeux et des outils dans les salons vocaux. C
 #: apps/desktop/src/ui/room_apps
 msgid "Allowed here"
 msgstr "Autorisées ici"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Another activity is open in your room."
+msgstr "Une autre activité est ouverte dans ton salon."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened in your voice room."
+msgstr "Cette activité ne peut pas être ouverte dans ton salon vocal."

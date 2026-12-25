@@ -93,6 +93,11 @@ pub struct Interactions {
     pub labels: HashMap<String, String>,
     /// States that arrived before the API answered with the id
     early: HashMap<String, v0::InteractionState>,
+    /// (0067) answered a moment ago: id and bot, for an activity that comes
+    /// as the answer
+    answered: HashMap<String, String>,
+    /// (0067) a bot's activity that came before the API answered with the id
+    launches: HashMap<String, String>,
     /// A bot link's payload waiting for Start, by DM channel
     pub waiting_start: HashMap<String, Option<String>>,
     /// Raised when commands change: a list asked for before is dropped
@@ -145,12 +150,60 @@ pub fn locale() -> String {
 
 fn finish(id: &str, cx: &mut App) {
     let s = store_mut(cx);
-    if let Some(p) = s.pending.remove(id)
-        && let Some(k) = p.component
-    {
-        s.busy.remove(&k);
+    if let Some(p) = s.pending.remove(id) {
+        if let Some(k) = p.component {
+            s.busy.remove(&k);
+        }
+        s.answered.insert(id.to_owned(), p.application);
+        forget_soon(id, cx);
     }
     changed(cx);
+}
+
+/// (0067) what was kept of an interaction for its activity goes after 10 s
+fn forget_soon(id: &str, cx: &mut App) {
+    let id = id.to_owned();
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        cx.background_executor().timer(Duration::from_secs(10)).await;
+        cx.update(|cx| {
+            if cx.has_global::<Interactions>() {
+                let s = store_mut(cx);
+                s.answered.remove(&id);
+                s.launches.remove(&id);
+            }
+        });
+    })
+    .detach();
+}
+
+/// (0067) A bot answered with its activity: the start card, if this person
+/// pressed something of that bot here just now. Nothing opens otherwise.
+fn on_launch(id: &str, app: &str, state: &Entity<AppState>, cx: &mut App) {
+    let s = store_mut(cx);
+    let of = s.pending.get(id).map(|p| p.application.clone()).or_else(|| s.answered.get(id).cloned());
+    match of {
+        Some(of) if of == app => {
+            finish(id, cx);
+            store_mut(cx).answered.remove(id);
+            crate::ui::room_apps::launch(state, app, cx);
+        }
+        Some(_) => log::warn!("an activity of another bot came as an answer: left out"),
+        None => {
+            s.launches.insert(id.to_owned(), app.to_owned());
+            forget_soon(id, cx);
+        }
+    }
+}
+
+/// Development builds: a pressed button whose bot answers with its activity
+#[cfg(debug_assertions)]
+pub fn dev_launch(state: &Entity<AppState>, app: &str, mine: bool, cx: &mut App) {
+    let id = nonce();
+    if mine {
+        let p = Pending { id: id.clone(), channel: String::new(), application: app.to_owned(), label: None, state: PendingState::Pending, error: None, component: None, created_ms: 0 };
+        store_mut(cx).pending.insert(id.clone(), p);
+    }
+    on_gateway(&EventV1::InteractionLaunchActivity { interaction_id: id, channel_id: String::new(), app_id: app.to_owned() }, state.clone(), cx);
 }
 
 fn fail(id: &str, error: String, cx: &mut App) {
@@ -300,6 +353,7 @@ pub fn on_gateway(e: &EventV1, state: Entity<AppState>, cx: &mut App) {
             // after the state's own update: the form reads it
             cx.defer(move |cx| modal::open_pending(&state, cx));
         }
+        EventV1::InteractionLaunchActivity { interaction_id, app_id, .. } => on_launch(interaction_id, app_id, &state, cx),
         EventV1::InteractionAutocompleteResult { id, choices } => picker::on_autocomplete(id, choices, cx),
         EventV1::ApplicationCommandsUpdate { server_id, .. } => {
             crate::ui::menus::shared::apps::forget();
@@ -343,6 +397,7 @@ fn start(
         s.component_errors.remove(k);
         changed(cx);
     }
+    let st = state.clone();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         let result =
             panels::call(async move { api.send_interaction(&body).await }).await;
@@ -435,6 +490,9 @@ fn start(
                     .detach();
                     if let Some(st) = early {
                         on_state(&id, st, cx);
+                    }
+                    if let Some(app) = store_mut(cx).launches.remove(&id) {
+                        on_launch(&id, &app, &st, cx);
                     }
                 }
                 Err(e) => {
@@ -698,20 +756,28 @@ pub fn load_commands(state: &Entity<AppState>, channel: &str, cx: &mut App) {
         display_name: u.display_name.clone(),
         avatar: u.avatar.clone(),
     });
+    // (0067) with the commands that open an activity, where the host has them
+    let entries = crate::ui::room_apps::offered(state.read(cx));
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         // a DM bot answers with its commands alone (`GET /bots/:id/commands`
         // is an array); before 27.0.1 it was read as a server's list and
         // failed, so commands never showed in a DM with a bot
         let result = panels::call(async move {
-            match dm.as_deref() {
-                Some(bot) => {
-                    let commands = api.commands_for_as::<Vec<v0::ApplicationCommand>>(Some(bot), &sv, ch.as_deref()).await?;
-                    Ok(v0::ServerCommands { applications: dm_app.into_iter().collect(), commands: command_text::dm_commands(commands) })
-                }
-                None => api.commands_for_as::<v0::ServerCommands>(None, &sv, ch.as_deref()).await,
-            }
+            let list = if entries {
+                api.commands_with_entries(dm.as_deref(), &sv, ch.as_deref()).await?
+            } else {
+                api.commands_for(dm.as_deref(), &sv, ch.as_deref()).await?
+            };
+            Ok((list, dm.is_some()))
         })
-        .await;
+        .await
+        .map(|(list, in_dm)| {
+            #[cfg(debug_assertions)]
+            let list = crate::ui::room_apps::dev::with_entry(list);
+            // one of a type this version does not know is left out
+            let list = zrzur_core::routes_room_apps::read_commands(list);
+            if in_dm { v0::ServerCommands { applications: dm_app.into_iter().collect(), commands: command_text::dm_commands(list.commands) } } else { list }
+        });
         let _ = cx.update(|cx| {
             if store_mut(cx).generation != generation {
                 store_mut(cx).commands.remove(&key);

@@ -2,7 +2,10 @@
 
 use reqwest::Method;
 use serde_json::{Value, json};
-use zrzur_types::room_app::{DataRoomApp, DataStartRoomApp, RoomAppList, RoomAppOwned, RoomAppProof, RoomAppStarted, ServerRoomApps};
+use zrzur_types::room_app::{DataRoomApp, DataStartRoomApp, RoomAppAllowed, RoomAppList, RoomAppOwned, RoomAppProof, RoomAppStarted, ServerRoomApps};
+
+use zrzur_types::models::ServerCommands;
+use zrzur_types::room_app;
 
 use crate::api::{Api, ApiError, Extra, Result, seg};
 
@@ -60,6 +63,23 @@ impl Api {
         self.post(&format!("/channels/{}/room_apps/{}", seg(room), seg(app)), data).await
     }
 
+    /// The activities this person opened before
+    pub async fn allowed_room_apps(&self) -> Result<Vec<RoomAppAllowed>> {
+        self.get("/users/@me/room_apps").await
+    }
+
+    /// [`Api::commands_for`] with the commands that open an activity (read
+    /// it with [`read_commands`]). Without the flag the server leaves them
+    /// out, for apps that would not know their type.
+    pub async fn commands_with_entries(&self, dm: Option<&str>, server: &str, channel: Option<&str>) -> Result<Value> {
+        let path = match (dm, channel) {
+            (Some(bot), _) => format!("/bots/{}/commands?room_apps=true", seg(bot)),
+            (None, Some(c)) => format!("/servers/{}/commands?channel={}&room_apps=true", seg(server), seg(c)),
+            (None, None) => format!("/servers/{}/commands?room_apps=true", seg(server)),
+        };
+        self.get(&path).await
+    }
+
     /// `PATCH /servers/:id/room_apps` (Manage Server)
     pub async fn set_server_room_apps(&self, server: &str, enabled: Option<bool>, blocked: Option<&[String]>) -> Result<ServerRoomApps> {
         let mut body = json!({});
@@ -75,9 +95,47 @@ impl Api {
     }
 }
 
+/// A list of commands: a server's (`{ applications, commands }`) or a bot's
+/// own (an array). One entry this version cannot read (a type of a newer
+/// server) is left out; the others stay.
+pub fn read_commands(v: Value) -> ServerCommands {
+    fn each<T: serde::de::DeserializeOwned>(list: Option<Value>) -> Vec<T> {
+        let list = match list {
+            Some(Value::Array(a)) => a,
+            _ => vec![],
+        };
+        list.into_iter().filter_map(|x| serde_json::from_value(x).ok()).collect()
+    }
+    let (applications, mut commands) = match v {
+        Value::Object(mut o) => (o.remove("applications"), o.remove("commands")),
+        list => (None, Some(list)),
+    };
+    for c in commands.iter_mut().filter_map(Value::as_array_mut).flatten() {
+        if c["type"] == "EntryPoint" {
+            if let Some(id) = c["_id"].as_str() {
+                room_app::note_entry(id);
+            }
+            c["type"] = json!("ChatInput");
+        }
+    }
+    ServerCommands { applications: each(applications), commands: each(commands) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unknown_command_does_not_break_the_list() {
+        let c = |id: &str, kind: &str| json!({ "_id": id, "application_id": "B", "type": kind, "name": "play", "description": "", "version": "1" });
+        let all = json!([c("rc1", "ChatInput"), c("rc2", "EntryPoint"), c("rc3", "SomethingNewer"), { "odd": true }, c("rc4", "User")]);
+        let ids = |l: &ServerCommands| l.commands.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
+        let own = read_commands(all.clone());
+        assert_eq!(ids(&own), ["rc1", "rc2", "rc4"]);
+        assert!(room_app::is_entry("rc2") && !room_app::is_entry("rc1"));
+        let server = read_commands(json!({ "applications": [{ "_id": "B", "username": "b" }, 5], "commands": all }));
+        assert_eq!((ids(&server).len(), server.applications.len()), (3, 1));
+    }
 
     #[test]
     fn the_part_that_is_wrong() {

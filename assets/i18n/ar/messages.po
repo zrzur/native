@@ -54029,3 +54029,11 @@ msgstr "يمكن للبوتات فتح ألعاب وأدوات في الغرف �
 #: apps/desktop/src/ui/room_apps
 msgid "Allowed here"
 msgstr "المسموح هنا"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Another activity is open in your room."
+msgstr "هناك نشاط آخر مفتوح في غرفتك."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened in your voice room."
+msgstr "لا يمكن فتح هذا النشاط في غرفتك الصوتية."

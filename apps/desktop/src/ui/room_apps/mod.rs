@@ -4,7 +4,8 @@
 //! [`link::open_room_app`] only, after the person's own press on Play.
 //!
 //! - [`picker`]: the box "Activities" of a voice room
-//! - [`start`]: the start card, and every way that leads to it
+//! - [`start`]: the start card; [`launch`](mod@launch): every other way that leads to it
+//! - [`server`]: a server's switch and its blocked ones
 //! - [`tab`], [`editor`], [`proof`]: the developer panel's tab, its card of
 //!   six steps, and the proof that an address is the developer's
 //! - [`rules`]: what an activity must be, in plain functions
@@ -14,6 +15,7 @@
 #[cfg(debug_assertions)]
 pub mod dev;
 mod editor;
+mod launch;
 pub mod link;
 mod picker;
 mod proof;
@@ -22,6 +24,7 @@ pub mod server;
 mod start;
 pub mod tab;
 
+pub use launch::{launch, plus_item};
 pub use picker::open_picker;
 
 use gpui::prelude::FluentBuilder as _;

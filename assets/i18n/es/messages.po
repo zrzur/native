@@ -52187,3 +52187,11 @@ msgstr "Los bots pueden abrir juegos y herramientas en las salas de voz. Se preg
 #: apps/desktop/src/ui/room_apps
 msgid "Allowed here"
 msgstr "Permitidas aquí"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Another activity is open in your room."
+msgstr "Hay otra actividad abierta en tu sala."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened in your voice room."
+msgstr "Esta actividad no se puede abrir en tu sala de voz."

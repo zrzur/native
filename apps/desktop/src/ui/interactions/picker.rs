@@ -256,6 +256,21 @@ fn current_text(cx: &App) -> String {
 
 /// `pick(command, path)`: the bar for the command, its start in the box.
 fn pick(command: v0::ApplicationCommand, path: &[String], window: &mut Window, cx: &mut App) {
+    // (0067) it opens its bot's activity: the start card, nothing is sent
+    if zrzur_core::room_app::is_entry(&command.id) {
+        let state = now(cx).and_then(|p| p.state.as_ref()?.upgrade());
+        if current_text(cx).starts_with('/') {
+            g(cx).dismissed = true;
+            set_text(String::new(), window, cx);
+            // a text set from here is no edit: its draft would come back
+            let channel = g(cx).channel.clone();
+            crate::logic::stores().lock().update("draft", |st| st.draft.clear_draft(&channel));
+        }
+        if let Some(state) = state {
+            crate::ui::room_apps::launch(&state, &command.application_id, cx);
+        }
+        return;
+    }
     let app = application_of(&command, cx);
     let start = ct::command_start(&command, path, &lang());
     {

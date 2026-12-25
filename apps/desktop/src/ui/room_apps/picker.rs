@@ -43,7 +43,7 @@ pub fn open_picker(state: &Entity<AppState>, room: &str, window: &mut Window, cx
 }
 
 /// The bot's activity that runs in the room: its app, session and people
-fn running(list: &RoomAppList) -> Option<(String, String, usize)> {
+pub(super) fn running(list: &RoomAppList) -> Option<(String, String, usize)> {
     let a = list.activity.as_ref()?;
     let app = a.get("app")?.get("app_id")?.as_str()?;
     let people = a.get("people").and_then(Value::as_array).map_or(0, Vec::len);

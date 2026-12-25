@@ -71,6 +71,25 @@ pub(super) fn owned() -> Option<Option<RoomAppOwned>> {
     .ok()
 }
 
+/// A list of commands with one that opens the made-up activity, and one of a
+/// type no version knows
+pub fn with_entry(mut v: Value) -> Value {
+    if !on() {
+        return v;
+    }
+    let app = "01KD0000000000000000000001";
+    let c = |id: &str, kind: &str, name: &str| json!({"_id": id, "application_id": app, "type": kind, "name": name, "description": "Open Draw & Guess in your voice room", "version": "1"});
+    let list = if v.is_array() { v.as_array_mut() } else { v["commands"].as_array_mut() };
+    if let Some(l) = list {
+        l.push(c("01KD00000000000000000000E1", "EntryPoint", "play"));
+        l.push(c("01KD00000000000000000000E2", "Newer", "broken"));
+    }
+    if let Some(a) = v.get_mut("applications").and_then(Value::as_array_mut) {
+        a.push(json!({"_id": app, "username": "drawguess", "display_name": "Draw & Guess"}));
+    }
+    v
+}
+
 pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
     let (what, rest) = arg.split_once(' ').unwrap_or((arg, ""));
     let rest = rest.trim().to_owned();
@@ -84,7 +103,13 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
     let (st, what) = (state.clone(), what.to_owned());
     let Some(main) = crate::redraw::main_handle(cx) else { return };
     let _ = main.update(cx, |_, window, cx| match what.as_str() {
-        "box" => super::open_picker(&st, "", window, cx),
+        "box" => {
+            // of a server: as in one of its rooms
+            let room = st.read(cx).store.servers.get(&rest).and_then(|v| v.channels.first().cloned()).unwrap_or_default();
+            super::open_picker(&st, &room, window, cx)
+        }
+        "launch" => super::launch(&st, &rest, cx),
+        "press" => crate::ui::interactions::dev_launch(&st, "01KD0000000000000000000001", rest != "others", cx),
         "start" => {
             let n = rest.parse().unwrap_or(0);
             if let Some(a) = list().and_then(|l| l.apps.into_iter().nth(n)) {
