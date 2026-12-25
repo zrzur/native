@@ -708,26 +708,40 @@ impl Pane {
     /// Rounds the corners of what is seen here, not of what others are shown
     /// (`page`): a frame in the colour of the app behind lies over them, its
     /// inner edge the arc. A clip has steps there, whatever it is asked.
-    pub fn round(&self, radius: i32, ground: (u8, u8, u8)) -> bool {
+    /// `boxes`: what the app draws over it (its place here, its radius) in this
+    /// colour; the edge of their corners is drawn here, for the same reason.
+    pub fn round(&self, radius: i32, ground: (u8, u8, u8), boxes: &[((i32, i32, i32, i32), i32)], colour: (u8, u8, u8)) -> bool {
         let draw = || -> windows_core::Result<()> {
             let over = self.root.Children()?;
             if let Some(old) = self.ring.take() {
                 over.Remove(&old)?;
             }
-            if radius == 0 {
+            if radius == 0 && boxes.is_empty() {
                 return Ok(());
             }
+            let paint = |c: (u8, u8, u8)| self.compositor.CreateColorBrushWithColor(windows::UI::Color { A: 255, R: c.0, G: c.1, B: c.2 });
             let (size, w) = (self.root.Size()?, radius as f32);
+            let ring = self.compositor.CreateShapeVisual()?;
+            ring.SetSize(size)?;
+            for &((x0, y0, x1, y1), r) in boxes {
+                let shape = self.compositor.CreateRoundedRectangleGeometry()?;
+                shape.SetOffset(Vector2 { X: x0 as f32, Y: y0 as f32 })?;
+                shape.SetSize(Vector2 { X: (x1 - x0) as f32, Y: (y1 - y0) as f32 })?;
+                shape.SetCornerRadius(Vector2 { X: r as f32, Y: r as f32 })?;
+                let shape = self.compositor.CreateSpriteShapeWithGeometry(&shape)?;
+                shape.SetFillBrush(&paint(colour)?)?;
+                ring.Shapes()?.Append(&shape)?;
+            }
             let arc = self.compositor.CreateRoundedRectangleGeometry()?;
             arc.SetOffset(Vector2 { X: -w / 2., Y: -w / 2. })?;
             arc.SetSize(Vector2 { X: size.X + w, Y: size.Y + w })?;
             arc.SetCornerRadius(Vector2 { X: w * 1.5, Y: w * 1.5 })?;
-            let line = self.compositor.CreateSpriteShapeWithGeometry(&arc)?;
-            line.SetStrokeThickness(w)?;
-            line.SetStrokeBrush(&self.compositor.CreateColorBrushWithColor(windows::UI::Color { A: 255, R: ground.0, G: ground.1, B: ground.2 })?)?;
-            let ring = self.compositor.CreateShapeVisual()?;
-            ring.SetSize(size)?;
-            ring.Shapes()?.Append(&line)?;
+            if radius > 0 {
+                let line = self.compositor.CreateSpriteShapeWithGeometry(&arc)?;
+                line.SetStrokeThickness(w)?;
+                line.SetStrokeBrush(&paint(ground)?)?;
+                ring.Shapes()?.Append(&line)?;
+            }
             over.InsertAtTop(&ring)?;
             self.ring.replace(Some(ring));
             Ok(())

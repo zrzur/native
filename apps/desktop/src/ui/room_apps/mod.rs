@@ -142,7 +142,7 @@ fn people(max: i32) -> String {
     if max <= 1 { t_ctx("activity", "For one person").into_owned() } else { t_args("Up to {0} people", &[("0", i64::from(max).into())]) }
 }
 
-fn made_by(developer: &str) -> String {
+pub fn made_by(developer: &str) -> String {
     t_args("by {0}", &[("0", apart(developer).into())])
 }
 

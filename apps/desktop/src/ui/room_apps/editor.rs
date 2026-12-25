@@ -162,7 +162,7 @@ impl Editor {
             "step" => self.step = arg.parse::<usize>().ok().and_then(|i| STEPS.get(i)).copied().unwrap_or(self.step),
             "next" => self.next(window, cx),
             "more" => self.add_address(window, cx),
-            "cover" => self.cover = Cover::Picked(arg.into()),
+            "cover" => self.take_cover(arg.into(), cx),
             "preview" => self.preview = Cover::Picked(arg.into()),
             "kind" => self.draft.data.kind = Some(arg.to_owned()),
             "tag" => self.turn_tag(arg),
@@ -350,28 +350,30 @@ impl Editor {
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = rx.await else { return };
             let Some(path) = paths.into_iter().next() else { return };
-            let _ = this.update(cx, |this, cx| {
-                let kind = std::fs::File::open(&path).ok().and_then(|mut f| {
-                    let mut head = [0u8; 16];
-                    std::io::Read::read(&mut f, &mut head).ok().and_then(|n| picture_kind(&head[..n]))
-                });
-                let small = image::ImageReader::open(&path).ok().and_then(|r| r.with_guessed_format().ok()?.into_dimensions().ok()).is_some_and(|(w, h)| w < 1280 || h < 720);
-                let limit = crate::ui::settings::server::layout::upload_limit(this.state.read(cx), "banners");
-                let size = std::fs::metadata(&path).map_or(0, |m| m.len());
-                this.error = if kind.is_none() {
-                    Some(t("This picture can't be read. Choose a PNG, JPEG, WebP or GIF.").into_owned())
-                } else if limit > 0 && size > limit {
-                    Some(too_large(limit))
-                } else if small {
-                    rules::told("cover_size").map(|p| p.text)
-                } else {
-                    this.cover = Cover::Picked(path);
-                    None
-                };
-                cx.notify();
-            });
+            let _ = this.update(cx, |this, cx| this.take_cover(path, cx));
         })
         .detach();
+    }
+
+    fn take_cover(&mut self, path: std::path::PathBuf, cx: &mut Context<Self>) {
+        let kind = std::fs::File::open(&path).ok().and_then(|mut f| {
+            let mut head = [0u8; 16];
+            std::io::Read::read(&mut f, &mut head).ok().and_then(|n| picture_kind(&head[..n]))
+        });
+        let small = image::ImageReader::open(&path).ok().and_then(|r| r.with_guessed_format().ok()?.into_dimensions().ok()).is_some_and(|(w, h)| w < 1280 || h < 720);
+        let limit = crate::ui::settings::server::layout::upload_limit(self.state.read(cx), "banners");
+        let size = std::fs::metadata(&path).map_or(0, |m| m.len());
+        self.error = if kind.is_none() {
+            Some(t("This picture can't be read. Choose a PNG, JPEG, WebP or GIF.").into_owned())
+        } else if limit > 0 && size > limit {
+            Some(too_large(limit))
+        } else if small {
+            rules::told("cover_size").map(|p| p.text)
+        } else {
+            self.cover = Cover::Picked(path);
+            None
+        };
+        cx.notify();
     }
 
     fn pick_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -497,7 +499,7 @@ impl Editor {
                     .gap(px(16.))
                     .child(link("room-app-terms", t("Terms").into_owned(), &self.terms))
                     .child(link("room-app-privacy", t("Privacy").into_owned(), &self.privacy))
-                    .child(link("room-app-support", t("Support").into_owned(), &self.support)),
+                    .child(div().w_full().child(kit::field("room-app-support", &self.support).label(t("Support").into_owned()).ltr().render(window, cx))),
             )
             .child(event_parts::hint(&colors(cx), t("Three pages of yours. They are needed before everyone can open it, not for testing.").into_owned()))
             .into_any_element()

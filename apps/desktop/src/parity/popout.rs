@@ -64,6 +64,7 @@ impl Render for PopOut {
         // call view's own row under it (`own_window`): the window adds no row
         // of its own, which showed them twice (Maher 2026-12-18)
         let room = crate::ui::voice::room::render_in(&self.state, vs, &p, true, window, cx);
+        let vs_channel = vs.channel.clone();
         // our bar on top, the call's channel in its centre (ui/frame.rs)
         let channel_name = vs
             .channel
@@ -88,15 +89,17 @@ impl Render for PopOut {
         // (lane screens) the pin: kept above other windows (a game) or not
         let pinned = crate::ui::screens::windows::call_on_top();
         let hwnd = crate::overlay::win::hwnd_of(window);
+        // in the line of an activity's head, one step after its buttons
+        let (from_top, from_side) = if vs_channel.as_deref().is_some_and(crate::ui::activity::inside) { (2., 14.) } else { (8., 8.) };
         let pin = {
             use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
             let color = if pinned { crate::ui::frame::tok::fg_primary() } else { crate::ui::frame::tok::fg_muted() };
             div()
                 .id("popout-pin")
                 .absolute()
-                .top(px(8. + below))
-                .when(crate::ui::is_rtl(), |d| d.left(px(8.)))
-                .when(!crate::ui::is_rtl(), |d| d.right(px(8.)))
+                .top(px(from_top + below))
+                .when(crate::ui::is_rtl(), |d| d.left(px(from_side)))
+                .when(!crate::ui::is_rtl(), |d| d.right(px(from_side)))
                 .size(px(32.))
                 .flex()
                 .items_center()

@@ -105,8 +105,10 @@ pub fn called(state: &Entity<AppState>, a: &RoomActivity, p: &Palette, cx: &App)
         .child(div().min_w_0().truncate().text_color(p.fg_primary).child(name_one(name(a))))
         .children(app.filter(|x| x.test).map(|_| quiet(t("In testing").into_owned())))
         .children(app.map(|x| x.developer.clone()).filter(|d| !d.is_empty()).map(|d| {
+            let line = crate::ui::room_apps::made_by(&d);
+            let line = if app.is_some_and(|x| x.test) { format!("· {line}") } else { line };
             // a line that is too long goes to the next one, which is not seen
-            div().flex().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).flex_wrap().flex_1().min_w_0().h(px(20.)).overflow_hidden().child(div().w(px(0.)).h(px(20.))).child(quiet(d).line_height(px(20.)).whitespace_nowrap())
+            div().flex().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).flex_wrap().flex_1().min_w_0().h(px(20.)).overflow_hidden().child(div().w(px(0.)).h(px(20.))).child(quiet(line).line_height(px(20.)).whitespace_nowrap())
         }))
         .into_any_element()
 }

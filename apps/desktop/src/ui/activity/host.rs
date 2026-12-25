@@ -263,10 +263,10 @@ impl View {
         }
     }
     /// Corners of this radius, without steps; false: this system cannot
-    fn round(&self, radius: i32, ground: (u8, u8, u8)) -> bool {
+    fn round(&self, radius: i32, ground: (u8, u8, u8), boxes: &[((i32, i32, i32, i32), i32)], colour: (u8, u8, u8)) -> bool {
         match self {
             View::Window(_) => false,
-            View::Pane(p) => p.round(radius, ground),
+            View::Pane(p) => p.round(radius, ground, boxes, colour),
         }
     }
     /// `painted`: the engine goes on drawing (for others also out of sight)
@@ -991,14 +991,19 @@ fn place(window: &mut Window, cx: &mut gpui::App) {
         // the first one: what is seen of the page, and its corners
         let mut region = vec![(local(&visible), r * 2)];
         region.extend(cuts.iter().map(|(b, r)| (local(b), (f32::from(*r) * scale).round() as i32 * 2)));
-        let ground = {
-            let c = gpui::Rgba::from(ground);
+        let bytes = |c: gpui::Hsla| {
+            let c = gpui::Rgba::from(c);
             [c.r, c.g, c.b].map(|x| (x * 255.).round() as u8)
         };
+        let ground = bytes(ground);
+        // the outermost line of a menu, or our line over the whole screen
+        let edge = bytes(if super::full::on() { crate::ui::frame::tok::bg_raised() } else { crate::ui::menus::edge() });
         if region != l.region || ground != l.ground {
             l.ground = ground;
             // smooth corners where the system can: a window's own shape has steps
-            let d = if l.view.round(r, ground.into()) { 0 } else { r * 2 };
+            let boxes: Vec<_> = region[1..].iter().filter(|(_, d)| *d > 0).map(|&(b, d)| (b, d / 2)).collect();
+            let smooth = l.view.round(r, ground.into(), &boxes, edge.into());
+            let d = if smooth { 0 } else { r * 2 };
             unsafe {
                 let shape = if d > 0 { CreateRoundRectRgn(0, 0, rect.2 + 1, rect.3 + 1, d, d) } else { CreateRectRgn(0, 0, rect.2, rect.3) };
                 let (x0, y0, x1, y1) = region[0].0;
@@ -1006,6 +1011,8 @@ fn place(window: &mut Window, cx: &mut gpui::App) {
                 CombineRgn(Some(shape), Some(shape), Some(clip), RGN_AND);
                 let _ = DeleteObject(clip.into());
                 for &((x0, y0, x1, y1), d) in &region[1..] {
+                    // only what the box covers wholly: its edge is drawn by the page's side
+                    let d = if smooth && d > 0 { d + 6 } else { d };
                     let cut = if d > 0 { CreateRoundRectRgn(x0, y0, x1 + 1, y1 + 1, d, d) } else { CreateRectRgn(x0, y0, x1, y1) };
                     CombineRgn(Some(shape), Some(shape), Some(cut), RGN_DIFF);
                     let _ = DeleteObject(cut.into());

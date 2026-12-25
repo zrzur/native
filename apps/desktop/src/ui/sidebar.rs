@@ -1202,19 +1202,18 @@ fn channel_entry(
             .child(crate::ui::dir_text::auto_one(&name)),
     )
     // (fixK) Discord's call timer: how long the call has been going; the
-    // tools take its place too
-    .children(is_voice.then(|| super::voice::preview::call_timer(state, id, cx)).flatten().map(|timer| {
-        div().flex_none().when(tools && active, |d| d.opacity(0.)).group_hover(group.clone(), |d| d.opacity(0.)).child(timer)
+    // tools take its place too, all of it: the name gets that room
+    .children((is_voice && !(tools && active)).then(|| super::voice::preview::call_timer(state, id, cx)).flatten().map(|timer| {
+        div().flex_none().group_hover(group.clone(), move |d| if tools { d.absolute().opacity(0.) } else { d }).child(timer)
     }))
     // VoiceOccupancy: the people in it, and the limit; the tools take its place
-    .children(voice.as_ref().and_then(|info| {
+    .children(voice.as_ref().filter(|_| !(tools && active)).and_then(|info| {
         let count = s.store.voice.get(id).map(|l| l.len()).unwrap_or(0);
         occupancy(count, info.max_users.map(|m| m as usize).filter(|m| *m > 0), rtl).map(|pill| {
             div()
                 .flex_none()
-                .when(tools && active, |d| d.opacity(0.))
                 // `hover-hide`: gone while the row is hovered
-                .group_hover(group.clone(), |d| d.opacity(0.))
+                .group_hover(group.clone(), move |d| if tools { d.absolute().opacity(0.) } else { d })
                 .child(pill)
         })
     }))
