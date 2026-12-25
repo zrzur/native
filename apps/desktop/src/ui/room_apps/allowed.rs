@@ -58,7 +58,12 @@ impl AllowedActivities {
         call(&self.state.clone(), window, cx, move |api| async move { api.take_back_room_app(&id).await }, move |this: &mut Self, r, _, cx| {
             this.busy = None;
             match r {
-                Ok(()) => this.gone(&app),
+                Ok(()) => {
+                    if let Some(account) = this.state.read(cx).open_account_key() {
+                        crate::ui::activity::cache::forget_app(&account, &app);
+                    }
+                    this.gone(&app)
+                }
                 Err((e, _)) => this.error = Some(e),
             }
             cx.notify();

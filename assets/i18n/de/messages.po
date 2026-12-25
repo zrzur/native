@@ -54656,3 +54656,11 @@ msgstr "Bis du sie zur Prüfung schickst, bekommen du und deine Tester das hier 
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page."
 msgstr "Bis du sie zur Prüfung schickst, bekommen du und deine Tester das hier statt deiner Seite."
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Files of activities"
+msgstr "Dateien von Aktivitäten"
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Large activities keep files on this computer, so that they open faster the next time."
+msgstr "Große Aktivitäten behalten Dateien auf diesem Computer, damit sie beim nächsten Mal schneller öffnen."

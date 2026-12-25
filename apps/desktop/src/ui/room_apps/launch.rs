@@ -72,7 +72,15 @@ pub fn launch(state: &Entity<AppState>, app: &str, cx: &mut App) {
                         let known = known.into_iter().find(|k| k.app_id == app);
                         show(&state, &room, &app, list, known, cx)
                     }
-                    Ok(Err(e)) => say(error_text(&e), cx),
+                    Ok(Err(e)) => {
+                        // gone, stopped or blocked: nothing of it stays here
+                        if e.kind().as_deref() == Some("NotFound")
+                            && let Some(account) = state.read(cx).open_account_key()
+                        {
+                            crate::ui::activity::cache::forget_app(&account, &app);
+                        }
+                        say(error_text(&e), cx)
+                    }
                     Err(_) => say(t("Something went wrong."), cx),
                 }
             });

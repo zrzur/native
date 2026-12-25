@@ -52975,3 +52975,11 @@ msgstr "在你提交审核之前，你和测试者打开的是这个地址，而
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page."
 msgstr "在你提交审核之前，你和测试者打开的是这个地址，而不是你的页面。"
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Files of activities"
+msgstr "活动的文件"
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Large activities keep files on this computer, so that they open faster the next time."
+msgstr "大型活动会在这台电脑上保留文件，以便下次更快打开。"

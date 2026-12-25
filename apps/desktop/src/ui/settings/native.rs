@@ -32,12 +32,37 @@ pub struct NativePage {
     autostart: bool,
     config: DesktopConfig,
     keys: Entity<super::voice_switch_rows::SwitchKeys>,
+    /// what the account's activities take on this computer, once counted
+    kept: Option<u64>,
 }
 
 impl NativePage {
     pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
         let keys = cx.new(|cx| super::voice_switch_rows::SwitchKeys::new(&[Action::Switch, Action::Show], cx));
-        Self { keys, state, autostart: crate::platform::autostart::enabled(), config: desktop::load() }
+        let page = Self { keys, state, autostart: crate::platform::autostart::enabled(), config: desktop::load(), kept: None };
+        page.count_kept(cx);
+        page
+    }
+
+    /// Counted away from the app's own thread: it can be many files
+    fn count_kept(&self, cx: &mut Context<Self>) {
+        let Some(account) = self.state.read(cx).open_account_key().filter(|_| crate::ui::activity::supported()) else { return };
+        cx.spawn(async move |this, cx| {
+            let size = cx.background_executor().spawn(async move { crate::ui::activity::cache::size(&account) }).await;
+            let _ = this.update(cx, |page, cx| {
+                page.kept = Some(size);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn forget_kept(&mut self, cx: &mut Context<Self>) {
+        if let Some(account) = self.state.read(cx).open_account_key() {
+            crate::ui::activity::cache::forget_account(&account);
+            self.kept = Some(0);
+            cx.notify();
+        }
     }
 
     /// `toggleAutostart`: the switch shows what the system kept.
@@ -303,6 +328,27 @@ impl Render for NativePage {
                 })),
         );
 
+        // files of activities kept for the next start (`activity/cache.rs`)
+        let kept = self.kept.map(|size| {
+            let page = cx.entity();
+            section(t("Activities")).row(
+                row("native-activity-files", t("Files of activities"))
+                    .icon(L::Gamepad2)
+                    .description(t("Large activities keep files on this computer, so that they open faster the next time."))
+                    .control(
+                        gpui_component::h_flex()
+                            .gap(gpui::px(12.))
+                            .child(format!("\u{2066}{}\u{2069}", crate::ui::composer_files::human_size(size)))
+                            .when(size > 0, |d| {
+                                d.child(
+                                    parts::row_button(&p, "native-activity-files-b", t("Delete"), Variant::Tonal)
+                                        .on_click(move |_, _, cx| page.update(cx, |this, cx| this.forget_kept(cx))),
+                                )
+                            }),
+                    ),
+            )
+        });
+
         let mut more = section(t("More for the desktop app")).description(t("These live with the settings they belong to."));
         if crate::overlay::settings_rows::available() {
             more = more.row(
@@ -354,6 +400,7 @@ impl Render for NativePage {
             .child(window.render(&p))
             .children(status.map(|s| s.render(&p)))
             .child(typing.render(&p))
+            .children(kept.map(|s| s.render(&p)))
             .child(more.render(&p))
             .child(about.render(&p))
             .child(div().h_0())
