@@ -21,8 +21,8 @@ use crate::state::AppState;
 use crate::ui::frame::tok;
 use crate::ui::kit::hrow;
 
-/// The line stays so long
-const SAYS: Duration = Duration::from_millis(4000);
+/// The line stays so long: two sentences to read
+const SAYS: Duration = Duration::from_millis(6000);
 /// A press in the page counts so long for its wish
 const PRESSED: Duration = Duration::from_millis(1500);
 
@@ -134,7 +134,8 @@ pub fn leave_first(window: &mut Window, cx: &mut App, then: impl FnOnce(&mut Win
     .detach();
 }
 
-/// The pointer came to the upper edge: the line again
+/// The pointer came to the upper edge, or a field of the page is being filled
+/// in: the line again
 pub fn edge(cx: &mut App) {
     let new = FULL.with(|f| {
         let mut f = f.borrow_mut();
@@ -189,6 +190,7 @@ addEventListener('message',e=>{const d=e.data;if(e.source!==P||!d||d.zrzur!=='fu
 el=d.on?(asked||was):null;if(el!==was){if(was)was.removeAttribute('data-zrzur-full');if(el&&el!==document.documentElement&&el!==document.body){if(!document.adoptedStyleSheets.includes(sheet))document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];el.setAttribute('data-zrzur-full','')}fire('fullscreenchange',el||was);fire('webkitfullscreenchange',el||was)}\
 for(const [y,n] of q)d.refused?n(new TypeError('Full screen needs a press of the person')):y();if(d.refused&&q.length)fire('fullscreenerror',asked)},true);\
 try{delete Keyboard.prototype.lock}catch(e){}\
+let typed=0;const types=e=>{const n=e.composedPath()[0],now=Date.now();if(el&&n&&(n.isContentEditable||n.tagName==='INPUT'||n.tagName==='TEXTAREA')&&now-typed>1000){typed=now;send({zrzur:'types'},'*')}};addEventListener('focusin',types,true);addEventListener('input',types,true);\
 const held=new Map();addEventListener('keydown',e=>{if(e.isTrusted)held.set(e.code,[e.key,e.keyCode,e.target])},true);addEventListener('keyup',e=>{if(e.isTrusted)held.delete(e.code)},true);\
 addEventListener('blur',()=>{const a=[...held];held.clear();for(const [code,[key,keyCode,t]] of a)(t&&t.isConnected?t:document).dispatchEvent(new KeyboardEvent('keyup',{key,code,keyCode,which:keyCode,bubbles:true,cancelable:true,composed:true}))})})();\
 (()=>{const s=DataTransfer.prototype.setData;DataTransfer.prototype.setData=function(t,v){t=''+t;if(t.toLowerCase()!=='downloadurl')return s.call(this,t,v)};\
@@ -204,6 +206,12 @@ pub fn wish(raw: &str) -> Option<bool> {
     }
     let v: serde_json::Value = serde_json::from_str(raw).ok()?;
     (v.get("zrzur")? == "full").then(|| v.get("on")?.as_bool()).flatten()
+}
+
+/// Something is being typed into a field of the page: who asks for it has to
+/// stand there again
+pub fn types(raw: &str) -> bool {
+    raw.len() <= 64 && serde_json::from_str::<serde_json::Value>(raw).is_ok_and(|v| v.get("zrzur").is_some_and(|z| z == "types"))
 }
 
 /// The page may have it: the person is in it and pressed in it a moment ago,
@@ -274,7 +282,14 @@ pub fn layer(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Opt
                 .text_size(px(14.))
                 .text_color(tok::fg_primary())
                 .on_mouse_move(|_, _, cx| edge(cx))
-                .child(div().min_w_0().truncate().child(crate::ui::dir_text::says_line(&zrzur_i18n::t_args("{0} is in full screen. Press Escape to leave.", &[("0", name.into())]))))
+                .py(px(8.))
+                .child(
+                    gpui_component::v_flex()
+                        .min_w_0()
+                        .child(div().w_full().truncate().child(crate::ui::dir_text::says_line(&zrzur_i18n::t_args("{0} is in full screen. Press Escape to leave.", &[("0", name.into())]))))
+                        // it could draw a box that looks like ours
+                        .child(div().w_full().truncate().text_size(px(13.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says_line(&t("Zrzur never asks for your password in an activity.")))),
+                )
                 .child(view::small("activity-full-exit", "arrows-in", t("Exit full screen").into_owned(), false, |_, cx| leave(cx)))
                 .child(view::small("activity-full-leave", "sign-out", t("Leave the activity").into_owned(), false, move |_, cx| super::leave(&st, cx))),
         )
@@ -309,6 +324,14 @@ mod tests {
             assert_eq!(wish(bad), None, "{bad}");
         }
         assert_eq!(wish(&format!("{{\"zrzur\":\"full\",\"on\":true,\"x\":\"{}\"}}", "a".repeat(90))), None);
+    }
+
+    #[test]
+    fn a_field_being_filled_in_is_no_wish() {
+        assert!(types(r#"{"zrzur":"types"}"#) && wish(r#"{"zrzur":"types"}"#).is_none());
+        for other in [r#"{"zrzur":"full","on":true}"#, r#"[1,{"zrzur":"types"}]"#, "", "types"] {
+            assert!(!types(other), "{other}");
+        }
     }
 
     #[test]

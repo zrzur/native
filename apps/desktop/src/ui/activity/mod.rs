@@ -1090,6 +1090,7 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
             })
             .detach(),
         host::Ev::Message(m) if full::wish(&m.text).is_some() => full::wished(full::wish(&m.text) == Some(true), cx),
+        host::Ev::Message(m) if full::types(&m.text) => full::edge(cx),
         host::Ev::Message(m) => match ui(|u| u.session.as_ref().map(|s| s.kind)) {
             Some(Kind::Draw | Kind::App) => match {
                 let (front, pressed) = (host::may_ask(), host::pressed());
