@@ -52771,3 +52771,23 @@ msgstr "Размер превью не подходит: картинка не �
 #: apps/desktop/src/ui/room_apps
 msgid "This video can't be used. Try an MP4 or WebM file."
 msgstr "Это видео нельзя использовать. Попробуйте файл MP4 или WebM."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "Choose a picture for {0}?"
+msgstr "Выбрать картинку для {0}?"
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "The activity and everybody in it can see this picture."
+msgstr "Эту картинку увидят активность и все её участники."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "This file doesn't work. Use a PNG, JPEG, WebP or GIF up to 16 MB."
+msgstr "Этот файл не подходит. Нужен PNG, JPEG, WebP или GIF до 16 МБ."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "Share this picture"
+msgstr "Поделиться картинкой"
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Only the place you choose gets it. The activity doesn't learn who."
+msgstr "Получит только выбранный вами чат. Активность не узнает, кто это."

@@ -157,6 +157,14 @@ pub fn open(state: &Entity<AppState>, server: Option<&str>, room: &str, page: Op
     open_send_text(window, cx, state, t("Invite to the activity").into_owned(), line, text, page);
 }
 
+/// The link to what runs in the room you are in
+pub(super) fn link_here(cx: &App, state: &Entity<AppState>) -> Option<String> {
+    let room = crate::voice::current_channel(cx)?;
+    let server = super::view::server_of(state.read(cx), &room)?;
+    let (kind, app) = ui(|u| u.rooms.get(&room).map(|a| (a.kind, a.app.as_ref().map(|x| x.app_id.clone()))))?;
+    Some(link(&crate::ui::modals::app_origin(), &server, &room, kind, app.as_deref().filter(|_| kind == Kind::App)))
+}
+
 /// Under a message that is such a link and names a room this person sees.
 pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &App) -> Option<AnyElement> {
     let (room, kind, app) = read(message.content.as_deref()?)?;

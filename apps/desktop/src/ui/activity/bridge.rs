@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 
+use super::known::{self, Facts, Playing};
+
 const MAX_MESSAGE: usize = 64 << 10;
 const BURST: f32 = 150.;
 const PER_SECOND: f32 = 50.;
@@ -19,9 +21,13 @@ const ASK_AGAIN: Duration = Duration::from_secs(3);
 /// A fresh launch token at most this often
 const TOKEN_AGAIN: Duration = Duration::from_secs(5);
 /// What an activity may ask a person for
-const PERMISSIONS: [&str; 3] = ["voice.read", "place.read", "presence.write"];
+const PERMISSIONS: [&str; 4] = ["voice.read", "place.read", "presence.write", "friends.read"];
+/// What the profile shows changes at most this often; one too soon is refused
+const SHOW_AGAIN: Duration = Duration::from_millis(500);
 /// Signing in, and showing a token, at most this often
 const SIGN_AGAIN: Duration = Duration::from_secs(1);
+const NO_PLACE: &str = "Not allowed by the person: ask for place.read with ZRZUR_ASK_PERMISSIONS";
+const NO_FRIENDS: &str = "Not available: friends.read can't be registered on Zrzur yet";
 /// This many too many in one session: the page is closed.
 const FLOOD: u32 = 2000;
 
@@ -43,8 +49,39 @@ pub enum Do {
     SignIn { nonce: String, scopes: Vec<String>, challenge: Option<String> },
     /// whom this access token stands for ([`Bridge::token_checked`])
     Check { nonce: String, token: Hidden },
+    /// the rest that needs the app: `super::answers` does it and gives the
+    /// answer back with [`Bridge::answer`]
+    App { nonce: String, wish: Wish },
     /// the page wants to end
     Close,
+}
+
+/// What `super::answers` does for a page
+#[derive(Debug, PartialEq)]
+pub enum Wish {
+    /// the person chooses a picture for it, or not (box)
+    Picture,
+    /// the person sends this picture of the page to a chat, or not (box)
+    Moment { url: String },
+    /// the person sends a link to the activity, with these words (box)
+    Share { words: Option<String>, custom: bool },
+    /// the profile of somebody in it (box), by number
+    Profile { person: String },
+    /// what the person's profile shows; none: nothing any more
+    Show(Option<Playing>),
+}
+
+impl Wish {
+    /// The command it answers
+    pub fn cmd(&self) -> &'static str {
+        match self {
+            Wish::Picture => "INITIATE_IMAGE_UPLOAD",
+            Wish::Moment { .. } => "OPEN_SHARE_MOMENT_DIALOG",
+            Wish::Share { .. } => "SHARE_LINK",
+            Wish::Profile { .. } => "OPEN_USER_PROFILE",
+            Wish::Show(_) => "SET_ACTIVITY",
+        }
+    }
 }
 
 /// A secret of the page: no log ever shows it
@@ -76,10 +113,13 @@ pub enum Box_ {
     Permissions,
     Invite,
     SignIn,
+    Picture,
+    Share,
+    Profile,
 }
 
 /// How often each kind of [`Box_`] was refused
-pub type Refused = [u8; 4];
+pub type Refused = [u8; 7];
 
 /// So many times "no" to one kind of box, and it does not come again
 const REFUSALS: u8 = 2;
@@ -219,10 +259,13 @@ pub struct Bridge {
     language: String,
     hello: bool,
     events: BTreeSet<String>,
-}
-
-fn user(p: &Person) -> Value {
-    json!({"id": p.id, "username": p.name, "global_name": p.name, "discriminator": "0", "avatar": null, "flags": 0, "public_flags": 0, "bot": false})
+    /// what the app knows of the people and the place
+    facts: Facts,
+    /// who the person is on Zrzur, once they signed in to this page
+    who: Option<Value>,
+    /// a page that just subscribed hears how things are
+    first: Vec<Value>,
+    shown: Option<Instant>,
 }
 
 /// An address a page may ask to open: http(s), a plain host, nothing hidden.
@@ -233,17 +276,23 @@ fn link(url: &str) -> Option<String> {
 }
 
 /// What an activity may learn by signing in, from the names of Discord's
-/// library; none: something else was asked for.
+/// library; none: something else was asked for. A list, or words in one text.
 fn scopes(asked: &Value) -> Option<Vec<String>> {
+    let asked: Vec<&str> = match asked {
+        Value::String(s) if s.len() <= 1024 => s.split_whitespace().collect(),
+        Value::Array(a) => a.iter().map(Value::as_str).collect::<Option<_>>()?,
+        _ => return None,
+    };
     let mut out = BTreeSet::new();
-    for s in asked.as_array().filter(|a| a.len() <= 32)? {
-        match s.as_str()? {
+    for s in Some(asked).filter(|a| a.len() <= 32)? {
+        match s {
             "identify" => _ = out.insert("identify"),
             "guilds" | "servers.read" => _ = out.insert("servers.read"),
             // allowed on the start card and by `ZRZUR_ASK_PERMISSIONS`
-            "rpc.voice.read" | "rpc.activities.write" => {}
-            // means nothing for somebody who is in the activity already
-            "applications.commands" => {}
+            "rpc.voice.read" | "rpc.activities.write" | "activities.write" | "guilds.members.read" | "relationships.read" => {}
+            // mean nothing for somebody who is in the activity already, and
+            // where nothing is for sale
+            "applications.commands" | "applications.entitlements" => {}
             _ => return None,
         }
     }
@@ -273,11 +322,100 @@ fn frame(cmd: &str, evt: Value, data: Value, nonce: Value) -> Value {
 
 impl Bridge {
     pub fn new(app: &str, me: Person, seat: Option<Seat>, language: &str) -> Self {
-        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, front: false, refused: Refused::default(), token: Token::default(), signing: (false, None), checking: (false, None), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new() }
+        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, front: false, refused: Refused::default(), token: Token::default(), signing: (false, None), checking: (false, None), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new(), facts: Facts::default(), who: None, first: vec![], shown: None }
+    }
+
+    fn user(&self, p: &Person) -> Value {
+        known::user(p, &self.facts.faces)
     }
 
     fn participants(&self) -> Value {
-        self.people.iter().map(user).collect()
+        self.people.iter().map(|p| self.user(p)).collect()
+    }
+
+    /// The person, as the page knows them: signed in, or by their number
+    fn myself(&self) -> Value {
+        self.who.clone().unwrap_or_else(|| self.user(&self.me))
+    }
+
+    fn voice_of(&self, person: &str) -> Option<Value> {
+        let voice = self.facts.voice.get(person)?;
+        let p = self.people.iter().find(|p| p.id == person)?;
+        Some(known::voice_state(self.user(p), &p.name, *voice))
+    }
+
+    fn my_member(&self) -> Value {
+        let server = self.seat.as_ref().map(|s| s.place.server.as_str()).unwrap_or_default();
+        known::member(self.myself()["id"].as_str().unwrap_or_default(), server, self.facts.nick.as_deref())
+    }
+
+    /// For `CURRENT_GUILD_MEMBER_UPDATE`
+    fn my_member_news(&self) -> Value {
+        let mut m = self.my_member();
+        m["color_string"] = self.facts.colour.as_deref().into();
+        m
+    }
+
+    /// What the app knows now; what is new in it, for a page that listens
+    /// and may know it. Asked for often: the same facts cost nothing.
+    pub fn set_facts(&mut self, now: Facts) -> Vec<Value> {
+        if now == self.facts {
+            return vec![];
+        }
+        let was = std::mem::replace(&mut self.facts, now);
+        if let (Some(who), Some(a)) = (&mut self.who, &self.facts.account) {
+            who["username"] = a.username.as_str().into();
+            who["global_name"] = a.name.as_deref().into();
+            who["avatar"] = a.avatar.as_deref().into();
+        }
+        if !self.hello {
+            return vec![];
+        }
+        let mut out = vec![];
+        let mut tell = |evt: &str, data: Value| {
+            if self.events.contains(evt) {
+                out.push(frame("DISPATCH", evt.into(), data, Value::Null));
+            }
+        };
+        if was.faces != self.facts.faces {
+            tell("ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE", json!({"participants": self.participants()}));
+        }
+        if was.account != self.facts.account && self.who.is_some() {
+            tell("CURRENT_USER_UPDATE", self.myself());
+        }
+        if (&was.nick, &was.colour) != (&self.facts.nick, &self.facts.colour) && self.may("place.read") {
+            tell("CURRENT_GUILD_MEMBER_UPDATE", self.my_member_news());
+        }
+        if self.may("voice.read") {
+            for (id, _) in self.facts.voice.iter().filter(|(id, v)| was.voice.get(*id) != Some(v)) {
+                if let Some(state) = self.voice_of(id) {
+                    tell("VOICE_STATE_UPDATE", state);
+                }
+            }
+        }
+        if self.may("friends.read") {
+            // 1: a friend, 0: not any more. Who only left is told nowhere here
+            for p in self.people.iter().filter(|p| was.friends.contains(&p.id) != self.facts.friends.contains(&p.id)) {
+                let kind = u8::from(self.facts.friends.contains(&p.id));
+                tell("RELATIONSHIP_UPDATE", json!({"type": kind, "user": self.user(p)}));
+            }
+        }
+        out
+    }
+
+    /// What `super::answers` found; nothing for a page that has gone
+    pub fn answer(&mut self, cmd: &str, nonce: &str, answer: Result<Value, &str>) -> Option<Value> {
+        self.hello.then(|| match answer {
+            Ok(data) => frame(cmd, Value::Null, data, nonce.into()),
+            Err(why) => frame(cmd, "ERROR".into(), json!({"code": 4000, "message": why}), nonce.into()),
+        })
+    }
+
+    /// Right after an answer: how things are, for a page that just subscribed
+    pub fn first_news(&mut self) -> Vec<Value> {
+        let mut out = std::mem::take(&mut self.first);
+        out.extend(self.layout_news());
+        out
     }
 
     /// Who is in it now, when that is new to a page that listens
@@ -293,13 +431,13 @@ impl Bridge {
     /// May this box come up now? From here on it counts as open.
     pub fn ask(&mut self, what: Box_) -> Result<(), &'static str> {
         if self.asking || self.asked.is_some_and(|a| a.elapsed() < ASK_AGAIN) {
-            return Err("Another question is open");
+            return Err("Another question is open, or was a moment ago: ask again in a few seconds, from a press");
         }
         if self.refused[what as usize] >= REFUSALS {
-            return Err("The person said no");
+            return Err("The person said no: don't ask again in this session");
         }
         if !self.front {
-            return Err("The activity is not in front");
+            return Err("The activity is not in front: ask from a press in your page");
         }
         self.asking = true;
         Ok(())
@@ -350,9 +488,18 @@ impl Bridge {
         self.events.clear();
         self.speaking.clear();
         self.small_told = false;
+        self.who = None;
+        self.first.clear();
         let text = |k: &str| d.get(k).and_then(Value::as_str);
-        if d.get("v").and_then(Value::as_u64) != Some(1) || text("encoding") != Some("json") || text("client_id") != Some(self.app.as_str()) {
-            return Some(Do::Send(json!([2, {"code": 4001, "message": "Invalid client id"}])));
+        let refused = |code: u32, message: &str| Some(Do::Send(json!([2, {"code": code, "message": message}])));
+        if d.get("v").and_then(Value::as_u64) != Some(1) {
+            return refused(4004, "Invalid version: Zrzur speaks version 1");
+        }
+        if text("encoding") != Some("json") {
+            return refused(4005, "Invalid encoding: only json");
+        }
+        if text("client_id") != Some(self.app.as_str()) {
+            return refused(4000, "Invalid client id: use the id of your Zrzur bot");
         }
         if self.seat.is_some() && self.token.used {
             self.token.hello = true;
@@ -426,14 +573,16 @@ impl Bridge {
         let Some(k) = known else {
             return Some(frame("AUTHENTICATE", "ERROR".into(), json!({"code": 4009, "message": "Invalid token"}), nonce.into()));
         };
-        let who = match k.user {
-            Some(u) => json!({
+        self.who = k.user.map(|u| {
+            json!({
                 "id": u["_id"], "username": u["username"], "global_name": u["display_name"], "discriminator": u["discriminator"],
-                "avatar": u["avatar"]["_id"], "flags": 0, "public_flags": 0, "bot": false,
-            }),
-            // it did not ask who it is: as in the list of people
-            None => user(&self.me),
-        };
+                "avatar": u["avatar"]["_id"], "avatar_decoration_data": null, "flags": 0, "public_flags": 0, "bot": false,
+                // ours: which of the people in it this account is
+                "activity_user_id": self.me.id,
+            })
+        });
+        // it did not ask who it is: as in the list of people
+        let who = self.myself();
         // the name the page's library knows as well
         let scopes: Vec<&str> = k.scopes.iter().flat_map(|s| if s == "servers.read" { vec!["servers.read", "guilds"] } else { vec![s.as_str()] }).collect();
         let until = chrono::DateTime::from_timestamp_millis(k.until).unwrap_or_default().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
@@ -486,12 +635,11 @@ impl Bridge {
             ours["launch_token"] = seat.launch_token.as_str().into();
             ours["permissions"] = json!(seat.allowed);
         }
-        frame(
-            "DISPATCH",
-            "READY".into(),
-            json!({"v": 1, "config": {}, "user": {"id": self.me.id, "username": self.me.name, "discriminator": "0"}, "zrzur": ours}),
-            Value::Null,
-        )
+        // its library takes neither a missing `config` nor an empty picture
+        let mut me = self.user(&self.me);
+        me.as_object_mut().map(|m| m.remove("avatar"));
+        let config = json!({"cdn_host": "", "api_endpoint": "", "environment": "production"});
+        frame("DISPATCH", "READY".into(), json!({"v": 1, "config": config, "user": me, "zrzur": ours}), Value::Null)
     }
 
     fn command(&mut self, d: &Map<String, Value>) -> Option<Do> {
@@ -499,6 +647,9 @@ impl Bridge {
         let (cmd, nonce) = (text("cmd")?, text("nonce")?);
         let error = |code: u32, message: &str| Some(Do::Send(frame(cmd, "ERROR".into(), json!({"code": code, "message": message}), nonce.into())));
         let ok = |data: Value| Some(Do::Send(frame(cmd, Value::Null, data, nonce.into())));
+        let app = |wish: Wish| Some(Do::App { nonce: nonce.into(), wish });
+        let arg = |k: &str| d.get("args").and_then(|a| a.get(k));
+        let word = |k: &str| arg(k).and_then(Value::as_str);
         match (cmd, text("evt")) {
             // the old name is what the library sent before 2.5
             ("GET_ACTIVITY_INSTANCE_CONNECTED_PARTICIPANTS" | "GET_INSTANCE_CONNECTED_PARTICIPANTS", _) => ok(json!({"participants": self.participants()})),
@@ -508,27 +659,28 @@ impl Bridge {
             ("SET_ORIENTATION_LOCK_STATE" | "CAPTURE_LOG", _) => ok(Value::Null),
             ("SET_CONFIG", _) => ok(json!({"use_interactive_pip": false})),
             ("OPEN_EXTERNAL_LINK", _) if self.seat.is_some() => match d.get("args").and_then(|a| a["url"].as_str()).and_then(link) {
-                None => error(4000, "Invalid address"),
+                None => error(4000, "Invalid address: a whole one is needed, such as https://example.com/page"),
                 Some(url) => match self.ask(Box_::Link) {
                     Err(why) => error(4000, why),
                     Ok(()) => Some(Do::Link { nonce: nonce.into(), url }),
                 },
             },
-            // who gets it is the person's choice and never told
-            ("OPEN_INVITE_DIALOG", _) if self.seat.is_some() => match self.ask(Box_::Invite) {
+            // who gets it is the person's choice and never told, whomever the
+            // page had in mind
+            ("OPEN_INVITE_DIALOG" | "INVITE_USER_EMBEDDED", _) if self.seat.is_some() => match self.ask(Box_::Invite) {
                 Err(why) => error(4000, why),
                 Ok(()) => Some(Do::Invite { answer: frame(cmd, Value::Null, Value::Null, nonce.into()) }),
             },
             ("ZRZUR_LAUNCH_TOKEN", _) if self.seat.is_some() => {
                 if self.token.fetching || self.token.last.is_some_and(|l| l.elapsed() < TOKEN_AGAIN) {
-                    return error(4000, "Too soon");
+                    return error(4000, "Too soon: wait for the answer before, and a few seconds after it");
                 }
                 self.fetch(Some(nonce.into()))
             }
             ("ZRZUR_ASK_PERMISSIONS", _) if self.seat.is_some() => {
                 let asked = d.get("args").and_then(|a| a["permissions"].as_array()).filter(|a| a.len() <= PERMISSIONS.len());
                 let Some(asked) = asked.and_then(|a| a.iter().map(|p| p.as_str().filter(|p| PERMISSIONS.contains(p))).collect::<Option<BTreeSet<_>>>()) else {
-                    return error(4000, "Invalid permissions");
+                    return error(4000, "Invalid permissions: a list of voice.read, place.read, presence.write");
                 };
                 let new: Vec<String> = asked.into_iter().filter(|p| !self.may(p)).map(str::to_owned).collect();
                 if new.is_empty() {
@@ -544,8 +696,9 @@ impl Bridge {
                 if args["client_id"].as_str().is_some_and(|id| id != self.app) {
                     return error(4007, "Invalid client id");
                 }
-                let asked = if args["scope"].is_null() { &json!([]) } else { &args["scope"] };
-                let Some(scopes) = scopes(asked) else { return error(4002, "Invalid scope") };
+                let nothing = json!([]);
+                let asked = ["scope", "scopes"].into_iter().map(|k| &args[k]).find(|v| !v.is_null()).unwrap_or(&nothing);
+                let Some(scopes) = scopes(asked) else { return error(4002, "Invalid scope: identify and guilds can be asked for here") };
                 let challenge = match (&args["code_challenge"], &args["code_challenge_method"]) {
                     (Value::Null, _) => None,
                     (Value::String(c), Value::Null) if is_challenge(c) => Some(c.clone()),
@@ -553,7 +706,7 @@ impl Bridge {
                     _ => return error(4000, "code_challenge must be one of S256"),
                 };
                 if !begin(&mut self.signing) {
-                    return error(4000, "Too soon");
+                    return error(4000, "Too soon: wait for the answer before, and a few seconds after it");
                 }
                 Some(Do::SignIn { nonce: nonce.into(), scopes, challenge })
             }
@@ -561,35 +714,191 @@ impl Bridge {
                 let token = d.get("args").and_then(|a| a["access_token"].as_str()).filter(|t| !t.is_empty() && t.len() <= 512 && t.chars().all(|c| c.is_ascii_graphic()));
                 let Some(token) = token else { return error(4009, "Invalid token") };
                 if !begin(&mut self.checking) {
-                    return error(4000, "Too soon");
+                    return error(4000, "Too soon: wait for the answer before, and a few seconds after it");
                 }
                 Some(Do::Check { nonce: nonce.into(), token: Hidden(token.to_owned()) })
             }
             ("GET_CHANNEL", _) if self.seat.is_some() => {
                 let place = self.seat.as_ref().map(|s| &s.place).filter(|_| self.may("place.read"));
                 match place {
-                    None => error(4006, "Not allowed by the person"),
+                    None => error(4006, NO_PLACE),
                     // no other room is told of, not even that it exists
                     Some(p) if d.get("args").and_then(|a| a["channel_id"].as_str()) != Some(&p.channel) => error(4005, "Invalid channel"),
-                    Some(p) => ok(json!({"id": p.channel, "guild_id": p.server, "name": p.name, "type": 2, "voice_states": [], "messages": []})),
+                    Some(p) => {
+                        let voice: Vec<Value> = match self.may("voice.read") {
+                            true => self.facts.voice.keys().filter_map(|id| self.voice_of(id)).collect(),
+                            false => vec![],
+                        };
+                        ok(json!({
+                            "id": p.channel, "guild_id": p.server, "name": p.name, "type": 2, "topic": self.facts.topic,
+                            "voice_states": voice, "messages": [],
+                        }))
+                    }
                 }
             }
-            ("SUBSCRIBE", Some("SPEAKING_START" | "SPEAKING_STOP")) if !self.may("voice.read") => error(4006, "Not allowed by the person"),
-            ("SUBSCRIBE", Some("SPEAKING_START" | "SPEAKING_STOP"))
-                if d.get("args").and_then(|a| a["channel_id"].as_str()) != self.seat.as_ref().map(|s| s.place.channel.as_str()) =>
-            {
-                error(4005, "Invalid channel")
+            ("GET_CHANNEL_PERMISSIONS" | "GET_CHANNELS" | "GET_GUILD" | "GET_CURRENT_USER_GUILD_MEMBER" | "GET_GUILD_MEMBER", _) if self.seat.is_some() => {
+                let Some(place) = self.seat.as_ref().map(|s| &s.place).filter(|_| self.may("place.read")) else { return error(4006, NO_PLACE) };
+                // no other server is told of, not even that it exists
+                if cmd != "GET_CHANNEL_PERMISSIONS" && word("guild_id").is_some_and(|g| g != place.server) {
+                    return error(4003, "Invalid guild");
+                }
+                ok(match cmd {
+                    // text: more than a number of the page's language holds
+                    "GET_CHANNEL_PERMISSIONS" => json!({"permissions": self.facts.rights.to_string()}),
+                    // the room they are in, and no word of the others
+                    "GET_CHANNELS" => json!({"channels": [{"id": place.channel, "name": place.name, "type": 2}]}),
+                    "GET_GUILD" => json!({"id": place.server, "name": self.facts.server_name, "icon_url": null, "vanity_url_code": null}),
+                    "GET_CURRENT_USER_GUILD_MEMBER" => self.my_member(),
+                    _ => match word("user_id") {
+                        Some(id) if id == self.me.id || self.who.as_ref().is_some_and(|w| w["id"] == id) => self.my_member(),
+                        id => self.people.iter().find(|p| Some(p.id.as_str()) == id).map_or(Value::Null, |p| known::member(&p.id, &place.server, Some(&p.name))),
+                    },
+                })
             }
-            ("SUBSCRIBE" | "UNSUBSCRIBE", Some(evt @ ("SPEAKING_START" | "SPEAKING_STOP" | "ZRZUR_PERMISSIONS_UPDATE" | "ZRZUR_LANGUAGE_UPDATE" | "ACTIVITY_LAYOUT_MODE_UPDATE" | "ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE"))) => {
-                if cmd == "SUBSCRIBE" {
-                    self.events.insert(evt.to_owned());
-                } else {
+            ("GET_CONTEXT", _) if self.seat.is_some() => {
+                let place = self.seat.as_ref().map(|s| &s.place);
+                // both stand in the page's address already
+                ok(json!({"surface": {"type": 2, "channel_id": place.map(|p| &p.channel), "guild_id": place.map(|p| &p.server)}, "launch": {}, "platform": "desktop"}))
+            }
+            ("GET_CURRENT_USER", _) => ok(self.myself()),
+            // only somebody who is in it
+            ("GET_USER", _) => ok(match word("id") {
+                Some(id) if self.who.as_ref().is_some_and(|w| w["id"] == id) => self.myself(),
+                id => self.people.iter().find(|p| Some(p.id.as_str()) == id).map_or(Value::Null, |p| self.user(p)),
+            }),
+            ("GET_RELATIONSHIPS", _) if self.seat.is_some() => {
+                if !self.may("friends.read") {
+                    return error(4006, NO_FRIENDS);
+                }
+                let friends: Vec<Value> = self.people.iter().filter(|p| self.facts.friends.contains(&p.id)).map(|p| json!({"type": 1, "user": self.user(p)})).collect();
+                ok(json!({"relationships": friends}))
+            }
+            // nothing is for sale (K67): a shop of the page is empty and the
+            // game goes on
+            ("GET_SKUS_EMBEDDED" | "GET_SKUS", _) if self.seat.is_some() => ok(json!({"skus": []})),
+            ("GET_ENTITLEMENTS_EMBEDDED" | "GET_ENTITLEMENTS", _) if self.seat.is_some() => ok(json!({"entitlements": []})),
+            // a clear no: an empty answer could pass for a purchase
+            ("START_PURCHASE", _) if self.seat.is_some() => error(4000, "Nothing is for sale on Zrzur: getSkus() is empty, hide the shop then"),
+            ("GET_QUEST_ENROLLMENT_STATUS", _) if self.seat.is_some() => match word("quest_id").filter(|q| q.len() <= 64) {
+                Some(quest) => ok(json!({"quest_id": quest, "is_enrolled": false, "enrolled_at": null})),
+                None => error(4000, "quest_id is missing"),
+            },
+            ("QUEST_START_TIMER", _) if self.seat.is_some() => ok(json!({"success": false})),
+            // the seat at our gateway lasts as long as the session: nothing
+            // to renew, and no secret
+            ("REQUEST_PROXY_TICKET_REFRESH", _) if self.seat.is_some() => ok(json!({"ticket": "not-needed"})),
+            ("SET_ACTIVITY", _) if self.seat.is_some() => {
+                if !self.may("presence.write") {
+                    return error(4006, "Not allowed by the person: ask for presence.write with ZRZUR_ASK_PERMISSIONS");
+                }
+                let now = chrono::Utc::now().timestamp_millis();
+                let Ok(playing) = known::playing(arg("activity").unwrap_or(&Value::Null), now) else { return error(4000, "Invalid activity: details and state are texts") };
+                if self.shown.is_some_and(|s| s.elapsed() < SHOW_AGAIN) {
+                    return error(4000, "Too soon: change the activity at most twice a second");
+                }
+                self.shown = Some(Instant::now());
+                app(Wish::Show(playing))
+            }
+            ("INITIATE_IMAGE_UPLOAD", _) if self.seat.is_some() => match self.ask(Box_::Picture) {
+                Err(why) => error(4000, why),
+                Ok(()) => app(Wish::Picture),
+            },
+            ("OPEN_SHARE_MOMENT_DIALOG", _) if self.seat.is_some() => match word("mediaUrl").filter(|u| !u.is_empty() && u.len() <= MAX_MESSAGE) {
+                None => error(4000, "mediaUrl is missing"),
+                Some(url) => match self.ask(Box_::Share) {
+                    Err(why) => error(4000, why),
+                    Ok(()) => app(Wish::Moment { url: url.into() }),
+                },
+            },
+            ("SHARE_LINK", _) if self.seat.is_some() => {
+                let words = word("message").unwrap_or_default();
+                let custom = word("custom_id").or(word("link_id"));
+                if words.chars().count() > 1000 || custom.is_some_and(|c| c.len() > 64) {
+                    return error(4000, "message has at most 1000 letters, custom_id 64");
+                }
+                match self.ask(Box_::Share) {
+                    Err(why) => error(4000, why),
+                    Ok(()) => app(Wish::Share { words: known::plain(words, 1000), custom: custom.is_some() }),
+                }
+            }
+            ("OPEN_USER_PROFILE", _) if self.seat.is_some() => {
+                let mine = |id: &str| id == self.me.id || self.who.as_ref().is_some_and(|w| w["id"] == id);
+                let Some(person) = word("user_id").and_then(|id| if mine(id) { Some(self.me.id.clone()) } else { self.people.iter().find(|p| p.id == id).map(|p| p.id.clone()) }) else {
+                    return error(4010, "Invalid user: only people in the activity");
+                };
+                match self.ask(Box_::Profile) {
+                    Err(why) => error(4000, why),
+                    Ok(()) => app(Wish::Profile { person }),
+                }
+            }
+            ("SUBSCRIBE" | "UNSUBSCRIBE", Some(evt)) if self.offers(evt) => {
+                if cmd == "UNSUBSCRIBE" {
                     self.events.remove(evt);
+                } else {
+                    if let Err((code, why)) = self.may_hear(evt, d.get("args").unwrap_or(&Value::Null)) {
+                        return error(code, why);
+                    }
+                    self.events.insert(evt.to_owned());
+                    if evt == "VOICE_STATE_UPDATE" {
+                        let all: Vec<Value> = self.facts.voice.keys().filter_map(|id| self.voice_of(id)).collect();
+                        self.first.extend(all.into_iter().map(|v| frame("DISPATCH", evt.into(), v, Value::Null)));
+                    }
+                    let now = match evt {
+                        "ORIENTATION_UPDATE" => Some(json!({"screen_orientation": 1})),
+                        "THERMAL_STATE_UPDATE" => Some(json!({"thermal_state": 0})),
+                        "ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE" => Some(json!({"participants": self.participants()})),
+                        "CURRENT_USER_UPDATE" => Some(self.myself()),
+                        "CURRENT_GUILD_MEMBER_UPDATE" => Some(self.my_member_news()),
+                        _ => None,
+                    };
+                    self.first.extend(now.map(|data| frame("DISPATCH", evt.into(), data, Value::Null)));
                 }
-                Some(Do::Send(frame(cmd, Value::Null, json!({"evt": evt}), nonce.into())))
+                ok(json!({"evt": evt}))
             }
-            ("SUBSCRIBE" | "UNSUBSCRIBE", _) => error(4004, "Invalid event"),
-            _ => error(4002, "Invalid command"),
+            ("SUBSCRIBE" | "UNSUBSCRIBE", _) => error(4004, "Invalid event: Zrzur doesn't have it. Go on without; the guide Coming from Discord lists all"),
+            _ => error(4002, "Invalid command: Zrzur doesn't have it. Go on without; the guide Coming from Discord lists all"),
+        }
+    }
+
+    /// The events there are. Our own games hear fewer.
+    fn offers(&self, evt: &str) -> bool {
+        match evt {
+            "ZRZUR_PERMISSIONS_UPDATE" | "ZRZUR_LANGUAGE_UPDATE" | "ACTIVITY_LAYOUT_MODE_UPDATE" | "ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE" => true,
+            "SPEAKING_START" | "SPEAKING_STOP" | "VOICE_STATE_UPDATE" | "CURRENT_USER_UPDATE" | "CURRENT_GUILD_MEMBER_UPDATE" | "RELATIONSHIP_UPDATE"
+            | "ORIENTATION_UPDATE" | "THERMAL_STATE_UPDATE"
+            // they never come here; a page may wait for them all the same
+            | "ENTITLEMENT_CREATE" | "ACTIVITY_JOIN" | "QUEST_ENROLLMENT_STATUS_UPDATE" => self.seat.is_some(),
+            _ => false,
+        }
+    }
+
+    fn may_hear(&self, evt: &str, args: &Value) -> Result<(), (u32, &'static str)> {
+        let place = self.seat.as_ref().map(|s| &s.place);
+        match evt {
+            "SPEAKING_START" | "SPEAKING_STOP" | "VOICE_STATE_UPDATE" => {
+                if !self.may("voice.read") {
+                    return Err((4006, "Not allowed by the person: ask for voice.read with ZRZUR_ASK_PERMISSIONS"));
+                }
+                // this room, or none said: the same
+                match &args["channel_id"] {
+                    Value::Null => Ok(()),
+                    c if c.as_str() == place.map(|p| p.channel.as_str()) => Ok(()),
+                    _ => Err((4005, "Invalid channel: only the room of the activity")),
+                }
+            }
+            "CURRENT_USER_UPDATE" if self.who.is_none() => Err((4006, "Sign the person in first, with identify")),
+            "CURRENT_GUILD_MEMBER_UPDATE" => {
+                if !self.may("place.read") {
+                    return Err((4006, NO_PLACE));
+                }
+                match &args["guild_id"] {
+                    Value::Null => Ok(()),
+                    g if g.as_str() == place.map(|p| p.server.as_str()) => Ok(()),
+                    _ => Err((4003, "Invalid guild")),
+                }
+            }
+            "RELATIONSHIP_UPDATE" if !self.may("friends.read") => Err((4006, NO_FRIENDS)),
+            _ => Ok(()),
         }
     }
 }
@@ -616,10 +925,12 @@ mod tests {
         b.front = true;
         b.hear(HELLO);
         for c in ["STREAM", "START_STREAM", "ZRZUR_STREAM", "SHARE_SCREEN", "START_SCREEN_SHARE", "OPEN_SHARE_MOMENT_DIALOG", "SHARE_LINK", "SET_ACTIVITY"] {
-            assert!(matches!(cmd(&mut b, c, None), None | Some(Do::Send(_))), "{c}");
+            assert!(matches!(cmd(&mut b, c, None), None | Some(Do::Send(_) | Do::App { wish: Wish::Share { .. }, .. })), "{c}");
         }
         // everything a page can bring about: who adds to it looks here
         let harmless = |d: Do| match d {
+            // pictures it is given and words, in the person's own hands
+            Do::App { .. } => true,
             Do::Send(_) | Do::Link { .. } | Do::Token { .. } | Do::Ask { .. } | Do::Invite { .. } | Do::SignIn { .. } | Do::Check { .. } | Do::Close => true,
         };
         assert!(harmless(Do::Close));
@@ -732,7 +1043,9 @@ mod tests {
         assert_eq!(asked(json!(["identify", "guilds", "applications.commands", "rpc.voice.read", "rpc.activities.write"])), ["identify", "servers.read"]);
         assert_eq!(asked(json!(["rpc.voice.read"])), ["identify"], "nothing left: who they are");
         assert_eq!(asked(json!([])), ["identify"]);
-        for s in [json!(["email"]), json!(["identify", "messages.read"]), json!("identify"), json!([5]), json!({}), json!(vec!["identify"; 40])] {
+        assert_eq!(asked(json!("identify guilds")), ["identify", "servers.read"], "in one text, as OAuth2 writes it");
+        assert_eq!(asked(json!(["identify", "guilds.members.read", "relationships.read"])), ["identify"], "their data has a no of its own");
+        for s in [json!(["email"]), json!(["identify", "messages.read"]), json!("identify email"), json!([5]), json!({}), json!(5), json!(vec!["identify"; 40])] {
             assert!(is_error(sign(json!({"scope": s})), 4002), "{s}");
         }
         assert!(is_error(sign(json!({"client_id": "other"})), 4007));
@@ -775,6 +1088,7 @@ mod tests {
         assert_eq!((&d["user"]["id"], &d["user"]["global_name"], &d["user"]["avatar"]), (&json!("01L"), &json!("Lina B"), &json!("pic")));
         assert_eq!((&d["scopes"], &d["access_token"], &d["application"]["id"]), (&json!(["identify", "servers.read", "guilds"]), &json!("zat_1"), &json!("draw")));
         assert_eq!(d["expires"], "2026-12-25T12:00:00.000Z");
+        assert_eq!(d["user"]["activity_user_id"], "1", "who that is in the list of people");
         let v = b.token_checked("n", Some(known(None, &["servers.read"]))).unwrap();
         assert_eq!(v[1]["data"]["user"]["id"], "1", "not asked for: only its number here");
     }
@@ -892,6 +1206,317 @@ mod tests {
             assert!(is_error(b.hear(m), 4000), "{what:?}: refused twice");
             let (_, other) = asks.iter().find(|(o, _)| o != what).unwrap();
             assert!(shown(b.hear(other)), "another kind still may");
+        }
+    }
+
+    fn played(allowed: &[&str]) -> Bridge {
+        let place = Place { channel: "ROOM".into(), server: "SERVER".into(), name: "Games".into() };
+        let seat = Seat { launch_token: "T".into(), allowed: allowed.iter().map(|s| s.to_string()).collect(), place };
+        let mut b = Bridge::new("draw", lina(), Some(seat), "en");
+        b.front = true;
+        b.set_people(vec![lina(), Person { id: "2".into(), name: "Omar".into() }]);
+        b.set_facts(Facts {
+            nick: Some("Lin".into()),
+            colour: Some("#ff8800".into()),
+            account: Some(known::Account { username: "lina".into(), name: None, avatar: None }),
+            rights: 1 << 21,
+            server_name: "Friends".into(),
+            topic: Some("Fridays".into()),
+            voice: [("1".to_owned(), known::Voice::default()), ("2".to_owned(), known::Voice { muted: true, deaf: false })].into(),
+            faces: ["2".to_owned()].into(),
+            friends: ["2".to_owned()].into(),
+        });
+        b
+    }
+
+    fn data(said: Option<Do>) -> Value {
+        match said {
+            Some(Do::Send(v)) if v[1]["evt"].is_null() => v[1]["data"].clone(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_discord_page_gets_past_its_first_step() {
+        let mut b = played(&[]);
+        let Some(Do::Send(v)) = b.hear(HELLO) else { panic!() };
+        // its library waits for ever where one of these is missing or empty
+        let d = &v[1]["data"];
+        assert!(d["config"]["api_endpoint"].is_string() && d["config"]["environment"].is_string(), "{d}");
+        assert!(d["user"].get("avatar").is_none() && d["user"]["discriminator"].is_string());
+        for (hello, code) in [(r#"[0,{"v":2,"encoding":"json","client_id":"draw"}]"#, 4004), (r#"[0,{"v":1,"encoding":"etf","client_id":"draw"}]"#, 4005), (r#"[0,{"v":1,"encoding":"json","client_id":"other"}]"#, 4000)] {
+            assert!(matches!(played(&[]).hear(hello), Some(Do::Send(v)) if v[0] == 2 && v[1]["code"] == code), "{hello}");
+        }
+    }
+
+    #[test]
+    fn nothing_of_the_place_without_a_yes() {
+        let mut b = played(&[]);
+        b.hear(HELLO);
+        for c in ["GET_CHANNEL_PERMISSIONS", "GET_CHANNELS", "GET_GUILD", "GET_CURRENT_USER_GUILD_MEMBER", "GET_GUILD_MEMBER", "GET_RELATIONSHIPS", "SET_ACTIVITY"] {
+            assert!(is_error(cmd(&mut b, c, None), 4006), "{c}");
+        }
+        for e in ["VOICE_STATE_UPDATE", "SPEAKING_START", "CURRENT_GUILD_MEMBER_UPDATE", "RELATIONSHIP_UPDATE", "CURRENT_USER_UPDATE"] {
+            assert!(is_error(cmd(&mut b, "SUBSCRIBE", Some(e)), 4006), "{e}");
+        }
+        // and with one only this server and this room
+        let mut b = played(&PERMISSIONS);
+        b.hear(HELLO);
+        for c in ["GET_CHANNELS", "GET_GUILD", "GET_CURRENT_USER_GUILD_MEMBER", "GET_GUILD_MEMBER"] {
+            assert!(is_error(b.hear(&with(c, None, json!({"guild_id": "ELSEWHERE"}))), 4003), "{c}");
+        }
+        assert!(is_error(b.hear(&with("SUBSCRIBE", Some("VOICE_STATE_UPDATE"), json!({"channel_id": "OTHER"}))), 4005));
+        assert_eq!(data(b.hear(&with("GET_USER", None, json!({"id": "3"})))), Value::Null, "somebody who is not in it");
+        assert!(is_error(b.hear(&with("OPEN_USER_PROFILE", None, json!({"user_id": "3"}))), 4010));
+        for c in ["GET_ROLES", "GET_GUILDS", "GET_QUEST", "SEND_MESSAGE", "ZRZUR_X"] {
+            assert!(is_error(cmd(&mut b, c, None), 4002), "{c}");
+        }
+        assert!(is_error(cmd(&mut b, "SUBSCRIBE", Some("MESSAGE_CREATE")), 4004));
+    }
+
+    #[test]
+    fn people_go_by_their_numbers() {
+        let mut b = played(&PERMISSIONS);
+        b.hear(HELLO);
+        let voice = data(b.hear(&with("GET_CHANNEL", None, json!({"channel_id": "ROOM"}))));
+        assert_eq!(voice["voice_states"][1]["voice_state"]["self_mute"], true);
+        assert_eq!(voice["voice_states"][1]["user"]["avatar_url"], "/.zrzur/avatar/2");
+        // without the yes for voices the room is told, its people are not
+        let mut quiet = played(&["place.read"]);
+        quiet.hear(HELLO);
+        assert_eq!(data(quiet.hear(&with("GET_CHANNEL", None, json!({"channel_id": "ROOM"}))))["voice_states"], json!([]));
+        assert_eq!(data(cmd(&mut b, "GET_CHANNEL_PERMISSIONS", None))["permissions"], "2097152");
+        assert_eq!(data(cmd(&mut b, "GET_RELATIONSHIPS", None))["relationships"][0]["user"]["id"], "2");
+        assert_eq!(data(cmd(&mut b, "GET_CURRENT_USER", None))["id"], "1");
+    }
+
+    #[test]
+    fn news_come_once_and_only_to_who_listens() {
+        let mut b = played(&PERMISSIONS);
+        b.hear(HELLO);
+        let mut now = b.facts.clone();
+        now.voice.insert("2".into(), known::Voice { muted: false, deaf: true });
+        now.nick = None;
+        assert_eq!(b.set_facts(now.clone()), Vec::<Value>::new(), "nobody listens");
+        for e in ["VOICE_STATE_UPDATE", "CURRENT_GUILD_MEMBER_UPDATE", "RELATIONSHIP_UPDATE", "ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE"] {
+            data(b.hear(&with("SUBSCRIBE", Some(e), json!({}))));
+        }
+        assert_eq!(b.first_news().len(), 4, "both voices, the member and the people as they are");
+        assert_eq!(b.first_news(), Vec::<Value>::new(), "not twice");
+        assert_eq!(b.set_facts(now.clone()), Vec::<Value>::new(), "the same");
+        now.voice.insert("2".into(), known::Voice::default());
+        now.nick = Some("L".into());
+        now.friends.clear();
+        now.faces.insert("1".into());
+        let news = b.set_facts(now);
+        let told: Vec<&str> = news.iter().map(|v| v[1]["evt"].as_str().unwrap()).collect();
+        assert_eq!(told, ["ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE", "CURRENT_GUILD_MEMBER_UPDATE", "VOICE_STATE_UPDATE", "RELATIONSHIP_UPDATE"]);
+        assert_eq!(news[3][1]["data"]["type"], 0);
+    }
+
+    #[test]
+    fn boxes_of_the_new_wishes_come_one_at_a_time() {
+        let mut b = played(&PERMISSIONS);
+        b.hear(HELLO);
+        let picture = with("INITIATE_IMAGE_UPLOAD", None, json!({}));
+        b.front = false;
+        assert!(is_error(b.hear(&picture), 4000), "not while the page has no keys");
+        b.front = true;
+        assert!(matches!(b.hear(&picture), Some(Do::App { wish: Wish::Picture, .. })));
+        for (c, args) in [("SHARE_LINK", json!({"message": "x"})), ("OPEN_SHARE_MOMENT_DIALOG", json!({"mediaUrl": "/a.png"})), ("OPEN_USER_PROFILE", json!({"user_id": "2"})), ("INITIATE_IMAGE_UPLOAD", json!({}))] {
+            assert!(is_error(b.hear(&with(c, None, args)), 4000), "{c} over another box");
+        }
+        b.closed(Box_::Picture, true);
+        assert!(is_error(b.hear(&picture), 4000), "not at once again");
+        assert!(is_error(b.hear(&with("SHARE_LINK", None, json!({"message": "x".repeat(1001)}))), 4000));
+        assert!(is_error(b.hear(&with("OPEN_SHARE_MOMENT_DIALOG", None, json!({}))), 4000));
+        // what the profile shows needs no box, but has its pace
+        let show = with("SET_ACTIVITY", None, json!({"activity": {"details": "Level 3 evil.example"}}));
+        assert!(matches!(b.hear(&show), Some(Do::App { wish: Wish::Show(Some(p)), .. }) if p.details.as_deref() == Some("Level 3")));
+        assert!(is_error(b.hear(&show), 4000));
+        // the page's words, plain
+        b.asked = None;
+        let link = with("SHARE_LINK", None, json!({"message": "Come and play https://evil.example", "custom_id": "x"}));
+        assert!(matches!(b.hear(&link), Some(Do::App { wish: Wish::Share { words: Some(w), custom: true }, .. }) if w == "Come and play"));
+    }
+
+    #[test]
+    fn a_game_goes_on_where_nothing_is_for_sale() {
+        let mut b = played(&[]);
+        b.hear(HELLO);
+        assert_eq!(data(cmd(&mut b, "GET_SKUS_EMBEDDED", None)), json!({"skus": []}));
+        assert_eq!(data(cmd(&mut b, "GET_ENTITLEMENTS_EMBEDDED", None)), json!({"entitlements": []}));
+        assert!(is_error(cmd(&mut b, "START_PURCHASE", None), 4000));
+        assert_eq!(data(cmd(&mut b, "SUBSCRIBE", Some("ENTITLEMENT_CREATE")))["evt"], "ENTITLEMENT_CREATE");
+        // our own game is no developer's: it gets none of this
+        let mut own = Bridge::new("draw", lina(), None, "en");
+        own.hear(HELLO);
+        for c in ["GET_SKUS_EMBEDDED", "SET_ACTIVITY", "GET_CONTEXT", "INITIATE_IMAGE_UPLOAD", "SHARE_LINK"] {
+            assert!(is_error(cmd(&mut own, c, None), 4002), "{c}");
+        }
+    }
+
+    /// The table that the SDK's test room works by. The two files are the same;
+    /// entries may be added, none goes away while activities use protocol 1.
+    #[test]
+    fn as_the_table_says() {
+        let table: Value = serde_json::from_str(include_str!("protocol-1.json")).unwrap();
+        let needs = |v: &Value| v["needs"].as_str().map(str::to_owned);
+        assert_eq!(table["permissions"], json!(PERMISSIONS));
+        for (c, rule) in table["commands"].as_object().unwrap() {
+            let code = |b: &mut Bridge| match b.hear(&with(c, None, json!({}))) {
+                Some(Do::Send(v)) if v[1]["evt"] == "ERROR" => v[1]["data"]["code"].as_u64(),
+                _ => None,
+            };
+            let (mut none, mut all) = (played(&[]), played(&PERMISSIONS));
+            none.hear(HELLO);
+            all.hear(HELLO);
+            if let Some(refused) = rule["refused"].as_u64() {
+                assert_eq!((code(&mut none), code(&mut all)), (Some(refused), Some(refused)), "{c}");
+            } else {
+                assert_eq!(code(&mut none) == Some(4006), needs(rule).is_some(), "{c}");
+                assert!(!matches!(code(&mut all), Some(4002 | 4006)) || c.ends_with("SUBSCRIBE"), "{c}");
+            }
+            // a box never comes over a page that is not in use
+            if rule["box"].is_string() {
+                all.front = false;
+                all.asked = None;
+                for args in [json!({"url": "https://a.example", "mediaUrl": "/a.png", "user_id": "2", "permissions": ["voice.read"]})] {
+                    assert!(!matches!(all.hear(&with(c, None, args)), Some(Do::Link { .. } | Do::Invite { .. } | Do::App { .. })), "{c}");
+                }
+            }
+        }
+        for (e, rule) in table["events"].as_object().unwrap() {
+            let mut b = played(&[]);
+            b.hear(HELLO);
+            assert_eq!(is_error(cmd(&mut b, "SUBSCRIBE", Some(e)), 4006), needs(rule).is_some(), "{e}");
+            let mut b = played(&PERMISSIONS);
+            b.hear(HELLO);
+            assert_eq!(is_error(cmd(&mut b, "SUBSCRIBE", Some(e)), 4006), needs(rule).as_deref() == Some("identify"), "{e}");
+        }
+        for (theirs, ours) in table["scopes"].as_object().unwrap() {
+            assert!(scopes(&json!([theirs])).unwrap().contains(&ours.as_str().unwrap().to_owned()), "{theirs}");
+        }
+        for s in table["scopesWithoutEffect"].as_array().unwrap() {
+            assert_eq!(scopes(&json!([s])).unwrap(), ["identify"], "{s}");
+        }
+        for case in table["plainText"].as_array().unwrap() {
+            assert_eq!(known::plain(case[0].as_str().unwrap(), 128).as_deref(), case[1].as_str(), "{case}");
+        }
+    }
+
+    /// Everything the bridge says, for `test/activities-parity.test.mjs` of
+    /// the SDK, which gives it to Discord's own library. Written only with
+    /// `ZRZUR_BRIDGE_SAID`, the file.
+    #[test]
+    fn said_for_the_library() {
+        let mut b = played(&PERMISSIONS);
+        let Some(Do::Send(ready)) = b.hear(HELLO) else { panic!() };
+        let mut events = vec![];
+        for e in ["VOICE_STATE_UPDATE", "SPEAKING_START", "SPEAKING_STOP", "ACTIVITY_LAYOUT_MODE_UPDATE", "ORIENTATION_UPDATE", "THERMAL_STATE_UPDATE", "CURRENT_GUILD_MEMBER_UPDATE", "RELATIONSHIP_UPDATE", "ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE", "ENTITLEMENT_CREATE"] {
+            data(b.hear(&with("SUBSCRIBE", Some(e), json!({"channel_id": "ROOM", "guild_id": "SERVER"}))));
+            events.extend(b.first_news());
+        }
+        b.hear(&with("AUTHENTICATE", None, json!({"access_token": "zat_1"})));
+        let user = json!({"_id": "01L", "username": "lina", "discriminator": "0001"});
+        let known = Known { token: Hidden("zat_1".into()), user: Some(user), scopes: vec!["identify".into()], until: 1_798_200_000_000, name: "Sketch".into() };
+        let mut answers = vec![b.token_checked("n", Some(known)).unwrap()];
+        data(cmd(&mut b, "SUBSCRIBE", Some("CURRENT_USER_UPDATE")));
+        events.extend(b.first_news());
+        events.extend(b.set_speaking(["2".to_owned()].into()));
+        events.extend(b.set_speaking(Default::default()));
+        events.extend(b.set_small(true));
+        let before = b.facts.clone();
+        let mut now = before.clone();
+        now.voice.insert("2".into(), known::Voice::default());
+        now.friends.clear();
+        now.faces.clear();
+        events.extend(b.set_facts(now));
+        // the answers below tell of a friend with a picture
+        b.set_facts(before);
+        for (c, args) in [
+            ("GET_ACTIVITY_INSTANCE_CONNECTED_PARTICIPANTS", json!({})),
+            ("GET_PLATFORM_BEHAVIORS", json!({})),
+            ("USER_SETTINGS_GET_LOCALE", json!({})),
+            ("ENCOURAGE_HW_ACCELERATION", json!({})),
+            ("SET_ORIENTATION_LOCK_STATE", json!({"lock_state": 1})),
+            ("SET_CONFIG", json!({"use_interactive_pip": true})),
+            ("CAPTURE_LOG", json!({"level": "log", "message": "x"})),
+            ("GET_CHANNEL", json!({"channel_id": "ROOM"})),
+            ("GET_CHANNELS", json!({"guild_id": "SERVER"})),
+            ("GET_CHANNEL_PERMISSIONS", json!({})),
+            ("GET_GUILD", json!({"guild_id": "SERVER"})),
+            ("GET_CURRENT_USER", json!({})),
+            ("GET_CURRENT_USER_GUILD_MEMBER", json!({"guild_id": "SERVER"})),
+            ("GET_GUILD_MEMBER", json!({"guild_id": "SERVER", "user_id": "2"})),
+            ("GET_USER", json!({"id": "2"})),
+            ("GET_CONTEXT", json!({})),
+            ("GET_RELATIONSHIPS", json!({})),
+            ("GET_SKUS_EMBEDDED", json!({})),
+            ("GET_ENTITLEMENTS_EMBEDDED", json!({})),
+            ("GET_QUEST_ENROLLMENT_STATUS", json!({"quest_id": "7"})),
+            ("QUEST_START_TIMER", json!({"quest_id": "7"})),
+            ("REQUEST_PROXY_TICKET_REFRESH", json!({})),
+        ] {
+            let Some(Do::Send(v)) = b.hear(&with(c, None, args)) else { panic!("{c}") };
+            assert!(v[1]["evt"].is_null(), "{v}");
+            answers.push(v);
+        }
+        // what the app itself finds, as it answers it
+        let playing = known::playing(&json!({"details": "Level 3", "party": {"size": [1, 4]}}), 1).unwrap().unwrap();
+        for (c, said) in [
+            ("SET_ACTIVITY", playing.answer("draw", "Sketch")),
+            ("INITIATE_IMAGE_UPLOAD", json!({"image_url": "data:image/png;base64,AA=="})),
+            ("OPEN_SHARE_MOMENT_DIALOG", Value::Null),
+            ("SHARE_LINK", json!({"success": true, "didCopyLink": false, "didSendMessage": true})),
+            ("OPEN_USER_PROFILE", json!({"opened": true})),
+        ] {
+            answers.push(b.answer(c, "n", Ok(said)).unwrap());
+        }
+        answers.push(b.link_answer("n", true));
+        let mut kinds: Vec<&str> = events.iter().map(|v| v[1]["evt"].as_str().unwrap()).collect();
+        kinds.sort();
+        kinds.dedup();
+        assert_eq!(kinds.len(), 10, "one of each that has something to say: {kinds:?}");
+        let said = json!({"ready": ready, "answers": answers, "events": events});
+        if let Ok(to) = std::env::var("ZRZUR_BRIDGE_SAID") {
+            std::fs::write(to, serde_json::to_string_pretty(&said).unwrap() + "\n").unwrap();
+        }
+        // Published activities read this: fields may be added, none goes away or
+        // changes its kind while they use protocol 1.
+        let before: Value = serde_json::from_str(include_str!("protocol-1-said.json")).unwrap();
+        still_there(&before["ready"], &said["ready"], "ready");
+        for (part, key) in [("answers", "cmd"), ("events", "evt")] {
+            for old in before[part].as_array().unwrap() {
+                let name = &old[1][key];
+                let same = |v: &&Value| v[1][key] == *name;
+                let mut now = said[part].as_array().unwrap().iter().filter(same).peekable();
+                assert!(now.peek().is_some(), "{name} is not said any more");
+                for v in now {
+                    still_there(old, v, &name.to_string());
+                }
+            }
+        }
+    }
+
+    fn still_there(old: &Value, now: &Value, at: &str) {
+        match (old, now) {
+            (Value::Object(old), Value::Object(now)) => {
+                for (key, v) in old {
+                    // only somebody with a picture has it
+                    if key != "avatar_url" {
+                        still_there(v, now.get(key).unwrap_or_else(|| panic!("{at}.{key} is gone")), &format!("{at}.{key}"));
+                    }
+                }
+            }
+            (Value::Array(old), Value::Array(now)) => {
+                if let (Some(old), Some(now)) = (old.first(), now.first()) {
+                    still_there(old, now, &format!("{at}[0]"));
+                }
+            }
+            // nothing where there was a value, and the other way round
+            (Value::Null, _) | (_, Value::Null) => {}
+            _ => assert_eq!(std::mem::discriminant(old), std::mem::discriminant(now), "{at} is of another kind"),
         }
     }
 }

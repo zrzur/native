@@ -52771,3 +52771,23 @@ msgstr "La taille de l'aperçu ne convient pas : une image d'au moins 1280 × 72
 #: apps/desktop/src/ui/room_apps
 msgid "This video can't be used. Try an MP4 or WebM file."
 msgstr "Cette vidéo ne peut pas être utilisée. Essayez un fichier MP4 ou WebM."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "Choose a picture for {0}?"
+msgstr "Choisir une image pour {0} ?"
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "The activity and everybody in it can see this picture."
+msgstr "L’activité et toutes les personnes qui y participent peuvent voir cette image."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "This file doesn't work. Use a PNG, JPEG, WebP or GIF up to 16 MB."
+msgstr "Ce fichier ne convient pas. Utilise une image PNG, JPEG, WebP ou GIF de 16 Mo maximum."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "Share this picture"
+msgstr "Partager cette image"
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Only the place you choose gets it. The activity doesn't learn who."
+msgstr "Seul l’endroit que tu choisis la reçoit. L’activité ne sait pas à qui."

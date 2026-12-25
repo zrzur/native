@@ -54613,3 +54613,23 @@ msgstr "مقاس المعاينة غير مناسب: الصورة 1280 × 720 ع
 #: apps/desktop/src/ui/room_apps
 msgid "This video can't be used. Try an MP4 or WebM file."
 msgstr "لا يمكن استخدام هذا الفيديو. جرّب ملف MP4 أو WebM."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "Choose a picture for {0}?"
+msgstr "اختيار صورة لـ {0}؟"
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "The activity and everybody in it can see this picture."
+msgstr "يمكن للنشاط ولكل من فيه رؤية هذه الصورة."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "This file doesn't work. Use a PNG, JPEG, WebP or GIF up to 16 MB."
+msgstr "لا يمكن استخدام هذا الملف. استخدم صورة PNG أو JPEG أو WebP أو GIF بحجم لا يتجاوز 16 ميغابايت."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "Share this picture"
+msgstr "مشاركة هذه الصورة"
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Only the place you choose gets it. The activity doesn't learn who."
+msgstr "تصل فقط إلى المكان الذي تختاره، ولا يعرف النشاط إلى من أُرسلت."

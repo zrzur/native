@@ -680,6 +680,11 @@ fn look() -> Option<Look> {
     })
 }
 
+/// The engine's page, for what `answers` asks it
+pub(super) fn core() -> Option<ICoreWebView2> {
+    LIVE.with(|l| l.try_borrow().ok()?.as_ref()?.view.core().ok())
+}
+
 /// Decided from the window and the engine, never by what the page says.
 pub fn may_ask() -> bool {
     #[allow(unused_mut)]
