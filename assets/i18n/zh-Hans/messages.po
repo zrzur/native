@@ -52771,3 +52771,35 @@ msgstr "预览尺寸不合适：图片至少 1280 × 720，视频宽 640 到 192
 #: apps/desktop/src/ui/room_apps
 msgid "This video can't be used. Try an MP4 or WebM file."
 msgstr "无法使用此视频。请尝试 MP4 或 WebM 文件。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show everyone"
+msgstr "显示所有人"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity is full."
+msgstr "此活动已满。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Report {0}"
+msgstr "举报 {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} is in full screen. Press Escape to leave."
+msgstr "{0} 正在全屏显示。按 Esc 键退出。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Zrzur never asks for your password in an activity."
+msgstr "Zrzur 绝不会在活动中询问你的密码。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Needs a public https address. To try it on your own computer first, use the test room from the SDK."
+msgstr "需要公开的 https 地址。想先在自己的电脑上试用，请使用 SDK 里的测试房间。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Used instead of your page for you and your testers."
+msgstr "供你和测试人员代替正式网页使用。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Guide: first game in five minutes"
+msgstr "指南：五分钟做出第一个游戏"

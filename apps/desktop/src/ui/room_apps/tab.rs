@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{AnyElement, App, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px};
+use gpui::{AnyElement, App, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px};
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
 use serde_json::Value;
@@ -236,6 +236,25 @@ impl ActivityTab {
                     .child(div().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says_line(t("A game or a tool that people use together. You need a web page of your own.")))),
             )
             .child(parts::button(p, "room-app-new", t("Set up an activity").into_owned(), Variant::Filled).on_click(cx.listener(|this, _, window, cx| this.edit(Step::About, window, cx))))
+            .child(self.guide(p))
+            .into_any_element()
+    }
+
+    /// To the guide for developers, in the browser
+    fn guide(&self, p: &Palette) -> AnyElement {
+        const GUIDE: &str = "https://github.com/zrzur/sdk-js/blob/main/docs/guide/activities.md#first-game-in-five-minutes";
+        let hover = p.fg_primary;
+        hrow()
+            .id("room-app-guide")
+            .role(gpui::Role::Link)
+            .gap(px(6.))
+            .text_size(px(14.))
+            .text_color(p.link)
+            .cursor_pointer()
+            .hover(move |d| d.text_color(hover))
+            .on_click(|_, window, cx| crate::ui::link_open::open_user_link(GUIDE, GUIDE, window, cx))
+            .child(crate::ui::kit::icon("books", 16., p.link))
+            .child(crate::ui::dir_text::says_line(t("Guide: first game in five minutes")))
             .into_any_element()
     }
 
@@ -442,6 +461,7 @@ impl Render for ActivityTab {
                     .children(self.proofs(&p, &o, cx))
                     .child(self.parts(&p, &o, cx))
                     .children(self.review(&p, &o, cx))
+                    .child(self.guide(&p))
                     .children(danger)
                     .into_any_element()
             }

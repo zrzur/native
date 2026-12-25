@@ -201,10 +201,14 @@ impl Editor {
         })
     }
 
+    /// Developing against a Zrzur on this computer: its pages may be here too
+    fn local(&self, cx: &App) -> bool {
+        self.state.read(cx).api.as_ref().and_then(|a| url::Url::parse(a.base()).ok()).is_some_and(|u| u.host_str().is_some_and(rules::is_local))
+    }
+
     /// What is wrong up to this step is said, and its step shown
     fn stop_at(&mut self, until: Step, cx: &mut Context<Self>) -> bool {
-        // developing against a Zrzur on this computer: its pages may be here too
-        let local = self.state.read(cx).api.as_ref().and_then(|a| url::Url::parse(a.base()).ok()).is_some_and(|u| u.host_str().is_some_and(rules::is_local));
+        let local = self.local(cx);
         let wrong = self.gather(cx).wrong_until(until, local);
         if let Some(w) = wrong {
             (self.step, self.error) = (w.step, Some(w.text));
@@ -768,7 +772,10 @@ impl Editor {
                     .w_full()
                     .gap(px(8.))
                     .child(kit::field("room-app-test", &self.test).label(t("Address while testing")).ltr().render(window, cx))
-                    .child(event_parts::hint(p, t("Used instead of your page for you and your testers. This computer works too.").into_owned())),
+                    .child(event_parts::hint(
+                        p,
+                        if self.local(cx) { t("Used instead of your page for you and your testers. This computer works too.").into_owned() } else { format!("{} {}", t("Used instead of your page for you and your testers."), rules::needs_public()) },
+                    )),
             )
             .child(
                 v_flex()

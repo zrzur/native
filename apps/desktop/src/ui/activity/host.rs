@@ -25,9 +25,9 @@ use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus, SetFocus};
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetAsyncKeyState, GetFocus, SetFocus, VK_ESCAPE, VK_F, VK_F11, VK_RETURN};
 use windows::Win32::UI::Shell::SHCreateMemStream;
-use windows::Win32::UI::WindowsAndMessaging::{HWND_TOP, IsChild, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, GetForegroundWindow, GetWindowRect, SetWindowPos};
+use windows::Win32::UI::WindowsAndMessaging::{HWND_TOP, IsChild, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, ClipCursor, GetForegroundWindow, GetWindowRect, SetWindowPos};
 use windows::Win32::UI::WindowsAndMessaging::{
     GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, IsIconic, IsWindowVisible, IsZoomed, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
 };
@@ -42,14 +42,15 @@ const AWAY: i32 = -20000;
 /// Covered for this part or more (a dialog, a big menu): hidden whole.
 const MOSTLY_COVERED: f32 = 0.6;
 /// Corners of the page's place.
-pub const RADIUS: f32 = 12.;
 
 /// First of all in every frame, before the page: no direct connections (they
 /// would show the person's address), nothing that opens a window of Windows in
 /// front of the app or looks outside the page (files, folders, printing,
 /// sharing, paying, devices, passkeys, the colour picker, a floating window),
 /// no writing to the clipboard (what the page keeps of `execCommand` cannot be
-/// talked round: nothing the page may replace is used in it), and at most 60 pictures a second.
+/// talked round: nothing the page may replace is used in it), and at most 60 pictures a second,
+/// except over the whole screen (`fast`, [`super::full::FIRST`]) and while a
+/// game holds the pointer: then as many as the screen shows.
 /// Last: the engine loses the first shape of the pointer after a page hid it
 /// (`cursor:none`), so another one stands in for a moment (`pane.rs` moves on).
 const FIRST: &str = "(()=>{for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceTransport','RTCDtlsTransport','RTCSctpTransport','WebTransport',\
@@ -58,12 +59,20 @@ for(const k of ['share','canShare','credentials','usb','hid','serial','bluetooth
 try{delete HTMLVideoElement.prototype.requestPictureInPicture}catch(e){}\
 try{const x=document.execCommand,A=Reflect.apply,ok={__proto__:null,selectAll:1,insertText:1,insertHTML:1,insertParagraph:1,delete:1,bold:1,italic:1,underline:1,undo:1,redo:1};\
 Object.defineProperty(Document.prototype,'execCommand',{value:function(c,_,v){return ok[c=''+c]===1?A(x,this,[c,false,v]):false}})}catch(e){}\
-const r=requestAnimationFrame.bind(window),c=cancelAnimationFrame.bind(window),m=new Map();let id=0,t0=0,q=0;const step=t=>{if(t-t0<15.6){q=r(step);return}t0=t-Math.min((t-t0)%16.6,8);q=0;const a=[...m.values()];m.clear();for(const f of a)try{f(t)}catch(e){reportError(e)}};\
+const r=requestAnimationFrame.bind(window),c=cancelAnimationFrame.bind(window),m=new Map();let id=0,t0=0,q=0;const step=t=>{if(t-t0<15.6&&!fast&&!document.pointerLockElement){q=r(step);return}t0=t-Math.min((t-t0)%16.6,8);q=0;const a=[...m.values()];m.clear();for(const f of a)try{f(t)}catch(e){reportError(e)}};\
 window.requestAnimationFrame=f=>{m.set(++id,f);if(!q)q=r(step);return id};window.cancelAnimationFrame=i=>{m.delete(i);if(!m.size&&q){c(q);q=0}};\
 const G=getComputedStyle.bind(window),T=setTimeout.bind(window);let hid=false,busy=false;const look=e=>{const n=e.target;if(busy||!(n instanceof Element))return;const s=G(n).cursor,was=hid;hid=s==='none';if(!was||hid)return;\
 busy=true;const d=new CSSStyleSheet(),D=document;d.replaceSync('*{cursor:'+(s==='default'||s==='auto'?'pointer':'default')+'!important}');D.adoptedStyleSheets=[...D.adoptedStyleSheets,d];\
 T(()=>{D.adoptedStyleSheets=D.adoptedStyleSheets.filter(x=>x!==d);busy=false},90)};\
 const o={capture:true,passive:true};addEventListener('pointerover',look,o);addEventListener('pointermove',e=>{if(hid)look(e)},o)})()";
+
+/// All that runs before a page. A video site's player asks for nothing: over
+/// the whole screen it goes by our own button.
+fn first_script(page: &Page) -> String {
+    // our own way to hear the mouse has no acceleration at all
+    let mouse = if super::pane::own_mouse() { "{const r=Element.prototype.requestPointerLock;Element.prototype.requestPointerLock=function(){return r.call(this)}}" } else { "" };
+    format!("(()=>{{let fast=false;{FIRST};{}{mouse}}})()", if matches!(page, Page::Remote { .. }) { super::full::FIRST } else { "" })
+}
 
 use super::pane::{Pane, Start};
 use super::watch::{host_of, plain_host};
@@ -145,12 +154,22 @@ pub enum Ev {
     /// a new window the page asked for (nothing opened)
     Link(String),
     Memory(u64),
+    /// F11 in the page
+    Full,
+    /// Escape in the page while nothing holds the pointer, over the whole screen
+    Leave,
+    /// Escape while the page holds the pointer: the engine lets it go
+    Freed,
+    /// the pointer is at the page's upper edge
+    Edge,
 }
 
 struct Seen {
     window: isize,
     /// only to look at: presses go to the app under it
     still: bool,
+    /// of its corners
+    radius: f32,
     bounds: Bounds<Pixels>,
     mask: Bounds<Pixels>,
     hitbox: Hitbox,
@@ -158,7 +177,7 @@ struct Seen {
 
 /// The page's window. The old way (a window of the engine's, by wry) stays
 /// beside the new one until all of the new one is proven; it cannot be shown
-/// to others. `ZRZUR_ACTIVITY_HOST=window` takes it.
+/// to others. `ZRZUR_ACTIVITY_HOST=window` takes it, in development builds.
 enum View {
     Window(WebView),
     Pane(Pane),
@@ -168,7 +187,7 @@ impl View {
     fn new(parent: isize, folder: &Path, page: &std::rc::Rc<Page>, tell: &UnboundedSender<Ev>) -> anyhow::Result<View> {
         const DARK: (u8, u8, u8) = (13, 14, 23);
         let at = (AWAY, 0, 800, 500);
-        if std::env::var("ZRZUR_ACTIVITY_HOST").is_ok_and(|v| v == "window") {
+        if cfg!(debug_assertions) && std::env::var("ZRZUR_ACTIVITY_HOST").is_ok_and(|v| v == "window") {
             let mut context = WebContext::new(Some(folder.to_owned()));
             let (nav, links) = (page.clone(), tell.clone());
             let view = WebViewBuilder::new_with_web_context(&mut context)
@@ -237,6 +256,13 @@ impl View {
             View::Pane(p) => p.place(at),
         }
     }
+    /// Corners of this radius, without steps; false: this system cannot
+    fn round(&self, radius: i32) -> bool {
+        match self {
+            View::Window(_) => false,
+            View::Pane(p) => p.round(radius),
+        }
+    }
     /// `painted`: the engine goes on drawing (for others also out of sight)
     fn show(&self, on: bool, painted: bool) {
         match self {
@@ -253,7 +279,6 @@ impl View {
         }
         Ok(())
     }
-    #[cfg(debug_assertions)]
     fn focus(&self) {
         match self {
             View::Window(v) => {
@@ -313,9 +338,9 @@ fn guarded(pane: &Pane, page: &std::rc::Rc<Page>, tell: &UnboundedSender<Ev>) ->
             &mut token,
         )?;
     }
-    let to = core.clone();
+    let (to, first) = (core.clone(), HSTRING::from(first_script(page)));
     AddScriptToExecuteOnDocumentCreatedCompletedHandler::wait_for_async_operation(
-        Box::new(move |done| unsafe { to.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(FIRST), &done) }.map_err(Into::into)),
+        Box::new(move |done| unsafe { to.AddScriptToExecuteOnDocumentCreated(&first, &done) }.map_err(Into::into)),
         Box::new(|e, _| e),
     )
     .map_err(|e| anyhow!("first script: {e:?}"))
@@ -557,6 +582,47 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
             })),
             &mut token,
         )?;
+        // these two keys are the app's, before the page hears them and also if
+        // it does not answer
+        let (t, page_window) = (tell.clone(), view.hwnd().0 as isize);
+        control.add_AcceleratorKeyPressed(
+            &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, a: Option<ICoreWebView2AcceleratorKeyPressedEventArgs>| {
+                let Some(a) = a else { return Ok(()) };
+                let (mut kind, mut key, mut how) = (COREWEBVIEW2_KEY_EVENT_KIND::default(), 0u32, COREWEBVIEW2_PHYSICAL_KEY_STATUS::default());
+                a.KeyEventKind(&mut kind)?;
+                a.VirtualKey(&mut key)?;
+                a.PhysicalKeyStatus(&mut how)?;
+                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
+                    return Ok(());
+                }
+                let first = !how.WasKeyDown.as_bool();
+                let what = match key as u16 {
+                    k if k == VK_F11.0 => Ev::Full,
+                    k if k == VK_ESCAPE.0 && super::pane::locked(HWND(page_window as _)) => {
+                        if first {
+                            let _ = t.unbounded_send(Ev::Freed);
+                        }
+                        return Ok(());
+                    }
+                    k if k == VK_ESCAPE.0 && super::full::on() => Ev::Leave,
+                    _ => return Ok(()),
+                };
+                a.SetHandled(true)?;
+                if first {
+                    let _ = t.unbounded_send(what);
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        if let View::Pane(p) = &view {
+            let t = tell.clone();
+            p.on_top(Box::new(move || {
+                if super::full::on() {
+                    let _ = t.unbounded_send(Ev::Edge);
+                }
+            }));
+        }
         let t = tell.clone();
         core.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(move |_, _| {
@@ -713,6 +779,41 @@ pub(super) fn place_on_screen() -> Option<(i32, i32, i32, i32)> {
     })
 }
 
+/// When the person pressed in the page last, the mouse or (now) one of the two
+/// keys games use for it: F and Enter. Other keys are held while playing.
+pub fn pressed() -> Option<Instant> {
+    if [VK_F, VK_RETURN].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0) {
+        return Some(Instant::now());
+    }
+    LIVE.with(|l| match &l.try_borrow().ok()?.as_ref()?.view {
+        View::Pane(p) => p.pressed(),
+        View::Window(_) => None,
+    })
+}
+
+/// The keys go to the page
+pub fn focus_page() {
+    LIVE.with(|l| {
+        if let Ok(l) = l.try_borrow()
+            && let Some(l) = l.as_ref().filter(|l| l.loaded)
+        {
+            l.view.focus();
+        }
+    });
+}
+
+/// The page lets go of the pointer, whatever it does: without the keys it
+/// cannot hold it. True if it still held it.
+pub fn free_mouse() -> bool {
+    LIVE.with(|l| {
+        let Ok(l) = l.try_borrow() else { return false };
+        let Some(l) = l.as_ref().filter(|l| super::pane::locked(l.view.hwnd())) else { return false };
+        focus_back(l.parent);
+        let _ = unsafe { ClipCursor(None) };
+        true
+    })
+}
+
 pub fn loaded() {
     LIVE.with(|l| {
         if let Some(l) = l.borrow_mut().as_mut() {
@@ -734,7 +835,7 @@ pub fn post(v: &serde_json::Value) {
 // ------------------------------------------------------------ its place
 
 /// The page's element was drawn: the page goes there after this frame.
-pub fn seen(bounds: Bounds<Pixels>, hitbox: Hitbox, still: bool, window: &mut Window) {
+pub fn seen(bounds: Bounds<Pixels>, hitbox: Hitbox, still: bool, radius: f32, window: &mut Window) {
     // a press in the app's own content takes the keys back from the page
     window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
         if phase == gpui::DispatchPhase::Capture {
@@ -742,7 +843,7 @@ pub fn seen(bounds: Bounds<Pixels>, hitbox: Hitbox, still: bool, window: &mut Wi
         }
     });
     let mask = window.content_mask().bounds;
-    SEEN.with(|s| *s.borrow_mut() = Some(Seen { window: crate::overlay::win::hwnd_of(window), still, bounds, mask, hitbox }));
+    SEEN.with(|s| *s.borrow_mut() = Some(Seen { window: crate::overlay::win::hwnd_of(window), still, radius, bounds, mask, hitbox }));
     schedule(window);
 }
 
@@ -800,6 +901,12 @@ pub fn go_home() {
         {
             let home = l.home;
             move_to(l, home);
+            if super::full::on() {
+                super::full::forget();
+                if let Ok(core) = l.view.core() {
+                    let _ = unsafe { core.PostWebMessageAsJson(&HSTRING::from(super::full::ENDED)) };
+                }
+            }
         }
     });
 }
@@ -808,7 +915,12 @@ fn area(b: &Bounds<Pixels>) -> f32 {
     f32::from(b.size.width).max(0.) * f32::from(b.size.height).max(0.)
 }
 
-fn place(window: &mut Window, _: &mut gpui::App) {
+fn place(window: &mut Window, cx: &mut gpui::App) {
+    use gpui_component::WindowExt as _;
+    // a box of ours: the pointer is the person's again
+    if window.has_active_dialog(cx) {
+        free_mouse();
+    }
     let hwnd = crate::overlay::win::hwnd_of(window);
     SCHEDULED.with(|s| s.borrow_mut().retain(|w| *w != hwnd));
     let scale = window.scale_factor();
@@ -820,7 +932,7 @@ fn place(window: &mut Window, _: &mut gpui::App) {
         let mut cuts = s.hitbox.covered_in(visible, window);
         cuts.retain(|(b, _)| *b != own);
         let covered: f32 = cuts.iter().map(|(b, _)| area(&b.intersect(&visible))).sum();
-        (area(&visible) >= 1. && covered < area(&visible) * MOSTLY_COVERED).then_some((s.bounds, visible, cuts, s.still))
+        (area(&visible) >= 1. && covered < area(&visible) * MOSTLY_COVERED).then_some((s.bounds, visible, cuts, s.still, s.radius))
     });
     LIVE.with(|l| {
         let Ok(mut l) = l.try_borrow_mut() else { return };
@@ -838,7 +950,7 @@ fn place(window: &mut Window, _: &mut gpui::App) {
                 return;
             }
         }
-        let Some((bounds, visible, cuts, still)) = at else {
+        let Some((bounds, visible, cuts, still, radius)) = at else {
             // it goes on (sound, the game) while nobody looks at it
             if l.shown || l.rect.2 == 0 {
                 l.shown = false;
@@ -863,12 +975,15 @@ fn place(window: &mut Window, _: &mut gpui::App) {
             let (x, y) = (p(b.origin.x) - rect.0, p(b.origin.y) - rect.1);
             (x, y, p(b.origin.x + b.size.width) - rect.0, p(b.origin.y + b.size.height) - rect.1)
         };
-        let mut region = vec![(local(&visible), 0)];
+        let r = (radius * scale).round() as i32;
+        // the first one: what is seen of the page, and its corners
+        let mut region = vec![(local(&visible), r * 2)];
         region.extend(cuts.iter().map(|(b, r)| (local(b), (f32::from(*r) * scale).round() as i32 * 2)));
         if region != l.region {
-            let r = (RADIUS * scale).round() as i32 * 2;
+            // smooth corners where the system can: a window's own shape has steps
+            let d = if l.view.round(r) { 0 } else { r * 2 };
             unsafe {
-                let shape = CreateRoundRectRgn(0, 0, rect.2 + 1, rect.3 + 1, r, r);
+                let shape = if d > 0 { CreateRoundRectRgn(0, 0, rect.2 + 1, rect.3 + 1, d, d) } else { CreateRectRgn(0, 0, rect.2, rect.3) };
                 let (x0, y0, x1, y1) = region[0].0;
                 let clip = CreateRectRgn(x0, y0, x1, y1);
                 CombineRgn(Some(shape), Some(shape), Some(clip), RGN_AND);
@@ -1096,6 +1211,15 @@ pub fn close(wait: bool) {
 #[cfg(debug_assertions)]
 pub mod dev {
     use super::*;
+
+    pub fn turn(by: &str) {
+        let by = by.split_once(' ').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
+        LIVE.with(|l| {
+            if let (Some(Live { view: View::Pane(p), .. }), Some(by)) = (l.borrow().as_ref(), by) {
+                p.turned(by);
+            }
+        });
+    }
 
     thread_local! {
         pub static FRONT: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };

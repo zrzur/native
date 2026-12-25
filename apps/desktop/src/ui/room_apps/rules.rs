@@ -115,6 +115,11 @@ pub fn told(what: &str) -> Option<Problem> {
     })
 }
 
+/// Where Zrzur does not run on this computer it cannot reach a page here
+pub fn needs_public() -> std::borrow::Cow<'static, str> {
+    t("Needs a public https address. To try it on your own computer first, use the test room from the SDK.")
+}
+
 pub fn bad_address() -> String {
     t("Use an https address of a folder, for example https://draw.example.com.").into_owned()
 }
@@ -228,8 +233,8 @@ impl Draft {
                 .flatten(),
             Step::Sort => None,
             Step::Looks => d.colour.as_ref().is_some_and(|c| colour_of(c).is_none()).then(|| told("colour")).flatten(),
-            Step::Try => d.test_target.as_ref().is_some_and(|x| host_of(x, true).is_none()).then(|| {
-                at(step, t("Use an https address, or http://localhost with its port.").into_owned())
+            Step::Try => d.test_target.as_ref().is_some_and(|x| host_of(x, local).is_none()).then(|| {
+                at(step, if local { t("Use an https address, or http://localhost with its port.") } else { needs_public() }.into_owned())
             }),
         }
     }

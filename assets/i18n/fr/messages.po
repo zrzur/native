@@ -52771,3 +52771,35 @@ msgstr "La taille de l'aperçu ne convient pas : une image d'au moins 1280 × 72
 #: apps/desktop/src/ui/room_apps
 msgid "This video can't be used. Try an MP4 or WebM file."
 msgstr "Cette vidéo ne peut pas être utilisée. Essayez un fichier MP4 ou WebM."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show everyone"
+msgstr "Afficher tout le monde"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity is full."
+msgstr "Cette activité est complète."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Report {0}"
+msgstr "Signaler {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} is in full screen. Press Escape to leave."
+msgstr "{0} est en plein écran. Appuie sur Échap pour quitter."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Zrzur never asks for your password in an activity."
+msgstr "Zrzur ne demande jamais ton mot de passe dans une activité."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Needs a public https address. To try it on your own computer first, use the test room from the SDK."
+msgstr "Il faut une adresse https publique. Pour essayer d'abord sur ton ordinateur, utilise le salon de test du SDK."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Used instead of your page for you and your testers."
+msgstr "Utilisée à la place de ta page pour toi et tes testeurs."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Guide: first game in five minutes"
+msgstr "Guide : ton premier jeu en cinq minutes"

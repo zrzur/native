@@ -216,6 +216,7 @@ impl Render for StartCard {
                 .line_height(px(18.))
                 .text_color(p.fg_secondary)
                 .child(says(t("It runs on the developer's server and is not part of Zrzur. What you do in it is not end-to-end encrypted.")))
+                .child(says(t("Zrzur never asks for your password in an activity.")))
                 .child(
                     hrow()
                         .w_full()

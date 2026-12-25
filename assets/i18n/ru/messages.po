@@ -52771,3 +52771,35 @@ msgstr "Размер превью не подходит: картинка не �
 #: apps/desktop/src/ui/room_apps
 msgid "This video can't be used. Try an MP4 or WebM file."
 msgstr "Это видео нельзя использовать. Попробуйте файл MP4 или WebM."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show everyone"
+msgstr "Показать всех"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity is full."
+msgstr "В этой активности больше нет мест."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Report {0}"
+msgstr "Пожаловаться: {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} is in full screen. Press Escape to leave."
+msgstr "{0} на весь экран. Нажмите Escape, чтобы выйти."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Zrzur never asks for your password in an activity."
+msgstr "Zrzur никогда не спрашивает ваш пароль в активности."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Needs a public https address. To try it on your own computer first, use the test room from the SDK."
+msgstr "Нужен общедоступный адрес https. Чтобы сначала попробовать на своём компьютере, используйте тестовую комнату из SDK."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Used instead of your page for you and your testers."
+msgstr "Для вас и ваших тестировщиков вместо страницы."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Guide: first game in five minutes"
+msgstr "Руководство: первая игра за пять минут"

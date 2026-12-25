@@ -325,6 +325,8 @@ impl VoiceState {
         let (new, present) = videos.take_new(self.video_serial);
         self.video_serial = serial;
         let gone: Vec<VideoKey> = self.images.keys().filter(|k| !present.contains(k)).cloned().collect();
+        #[cfg(debug_assertions)]
+        let gone = gone.into_iter().filter(|k| !k.0.starts_with("crowd-"));
         for k in gone {
             if let Some(old) = self.images.remove(&k) {
                 cx.drop_image(old, None);
@@ -467,6 +469,40 @@ impl VoiceState {
         }
         v.joined_at = Some(Instant::now());
         v
+    }
+
+    /// (development builds) Somebody made up comes into the call or leaves
+    /// it; nothing of it reaches the others
+    #[cfg(debug_assertions)]
+    pub fn dev_person(&mut self, id: &str, there: bool, camera: bool, speaking: bool) {
+        self.session.people.retain(|p| p.id != id);
+        self.session.speaking.remove(id);
+        self.media.remove(id);
+        if there {
+            self.session.people.push(zrzur_voice::session::InCall { id: id.to_owned(), muted: !speaking && !camera });
+            self.media.insert(id.to_owned(), Media { camera, ..Media::default() });
+            if speaking {
+                self.session.speaking.insert(id.to_owned());
+            }
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn dev_speaks(&mut self, id: &str, on: bool) {
+        if on {
+            self.session.speaking.insert(id.to_owned());
+        } else {
+            self.session.speaking.remove(id);
+        }
+    }
+
+    /// (development builds) The next picture of a made-up camera
+    #[cfg(debug_assertions)]
+    pub fn dev_picture(&mut self, id: &str, n: u32, cx: &mut App) {
+        let buf = image::RgbaImage::from_fn(256, 144, |x, y| if (x + n * 4) % 64 < 32 { image::Rgba([90, 140, 60, 255]) } else { image::Rgba([(y + 40) as u8, 70, 120, 255]) });
+        if let Some(old) = self.images.insert((id.to_owned(), VideoSource::Camera), Arc::new(RenderImage::new(smallvec_frame(buf)))) {
+            cx.drop_image(old, None);
+        }
     }
 
     /// (development builds) The media of a made-up call, with still pictures

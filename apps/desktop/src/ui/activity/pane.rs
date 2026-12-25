@@ -29,10 +29,13 @@ use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::System::WinRT::{CreateDispatcherQueueController, DQTAT_COM_NONE, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions};
 use windows::Win32::UI::Accessibility::{IRawElementProviderSimple, UiaReturnRawElementProvider, UiaRootObjectId};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, GetFocus, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetCapture, GetFocus, GetKeyState, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_CONTROL, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_SHIFT, VK_XBUTTON1, VK_XBUTTON2,
+};
 use windows::Win32::UI::Input::Pointer::{
     GetPointerDeviceRects, GetPointerInfo, GetPointerPenInfo, GetPointerTouchInfo, GetPointerType, POINTER_INFO, POINTER_PEN_INFO, POINTER_TOUCH_INFO,
 };
+use windows::Win32::UI::Input::{GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT, RIDEV_REMOVE, RegisterRawInputDevices};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows_core::{HSTRING, Interface as _, PCWSTR, Ref, implement, w};
 use windows_numerics::Vector2;
@@ -71,6 +74,85 @@ struct Input {
     last: Cell<(usize, isize)>,
     /// where the engine thinks the window is on the screen
     at: Cell<(i32, i32)>,
+    game: Game,
+}
+
+/// What a game needs of the pointer
+#[derive(Default)]
+struct Game {
+    /// the person pressed in the page last
+    pressed: Cell<Option<std::time::Instant>>,
+    /// the page holds the pointer (it turns with it)
+    lock: Cell<bool>,
+    /// where the engine thinks the held pointer is ([`own_mouse`])
+    at: Cell<(i32, i32)>,
+    /// the mouse says places, not ways (a remote desktop): the engine's way
+    places: Cell<bool>,
+    /// the pointer is at the upper edge
+    top: Cell<bool>,
+    on_top: RefCell<Option<Box<dyn Fn()>>>,
+}
+
+/// How a page that holds the pointer hears the mouse. `false`: the engine
+/// counts it itself, also without the system's acceleration (tried with a real
+/// mouse, 2026-12-25). `true`: the movement is read here and told as if the
+/// pointer had gone so far. Never both, or it would count twice.
+const OWN_MOUSE: bool = false;
+
+pub fn own_mouse() -> bool {
+    #[cfg(debug_assertions)]
+    if let Ok(v) = std::env::var("ZRZUR_GAME_MOUSE") {
+        return v == "own";
+    }
+    OWN_MOUSE
+}
+
+/// The page holds the pointer: the engine keeps it inside the page's place
+/// then. So this is known from the system, never by the page's word.
+pub fn locked(hwnd: HWND) -> bool {
+    let (mut c, mut r) = (RECT::default(), RECT::default());
+    unsafe { GetClipCursor(&mut c).is_ok() && GetWindowRect(hwnd, &mut r).is_ok() && within(&c, &r) }
+}
+
+/// Smaller on every side than the page: a screen's whole is no such thing
+fn within(c: &RECT, page: &RECT) -> bool {
+    c.left > page.left && c.top > page.top && c.right < page.right && c.bottom < page.bottom && c.right > c.left && c.bottom > c.top
+}
+
+/// The places the engine hears for one movement of the mouse, from where it
+/// thinks the pointer is. Near the edge the engine puts it back to the middle
+/// and waits for the word that it is there, which counts as no movement.
+fn steps(from: (i32, i32), (dx, dy): (i32, i32), (w, h): (i32, i32)) -> Vec<(i32, i32)> {
+    let (w, h) = (w.max(24), h.max(24));
+    let n = (dx.abs() / (w / 12)).max(dy.abs() / (h / 12)) + 1;
+    let (mut at, mut out) = (from, vec![]);
+    for k in 0..n {
+        if at.0 < w / 10 || at.1 < h / 10 || at.0 > w - w / 10 || at.1 > h - h / 10 {
+            at = (w / 2, h / 2);
+            out.push(at);
+        }
+        at = (at.0 + dx * (k + 1) / n - dx * k / n, at.1 + dy * (k + 1) / n - dy * k / n);
+        out.push(at);
+    }
+    out
+}
+
+fn listen(hwnd: HWND, on: bool) {
+    let d = RAWINPUTDEVICE { usUsagePage: 1, usUsage: 2, dwFlags: if on { Default::default() } else { RIDEV_REMOVE }, hwndTarget: if on { hwnd } else { HWND::default() } };
+    if let Err(e) = unsafe { RegisterRawInputDevices(&[d], size_of::<RAWINPUTDEVICE>() as u32) } {
+        log::warn!("activity: the mouse's own movement: {e}");
+    }
+}
+
+/// How far the mouse went; `Some(None)`: it says places
+fn way(l: LPARAM) -> Option<Option<(i32, i32)>> {
+    let (mut r, mut n) = (RAWINPUT::default(), size_of::<RAWINPUT>() as u32);
+    let got = unsafe { GetRawInputData(HRAWINPUT(l.0 as _), RID_INPUT, Some((&raw mut r).cast()), &mut n, size_of::<RAWINPUTHEADER>() as u32) };
+    if got == u32::MAX || r.header.dwType != 0 {
+        return None;
+    }
+    let m = unsafe { r.data.mouse };
+    Some((m.usFlags.0 & 1 == 0).then_some((m.lLastX, m.lLastY)))
 }
 
 thread_local! {
@@ -156,8 +238,22 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
     let Some(i) = input(hwnd) else { return other() };
     unsafe {
         if let Some(kind) = mouse_kind(msg) {
+            i.follow(hwnd);
             let mut at = point(l);
-            if matches!(msg, WM_MOUSEWHEEL | WM_MOUSEHWHEEL) {
+            if i.own() {
+                if msg == WM_MOUSEMOVE {
+                    return LRESULT(0);
+                }
+                let (x, y) = i.game.at.get();
+                at = POINT { x, y };
+            } else if msg == WM_MOUSEMOVE {
+                let top = at.y <= 1 && !i.game.lock.get();
+                if top && !i.game.top.get() && let Some(f) = &*i.game.on_top.borrow() {
+                    f();
+                }
+                i.game.top.set(top);
+            }
+            if matches!(msg, WM_MOUSEWHEEL | WM_MOUSEHWHEEL) && !i.own() {
                 let _ = ScreenToClient(hwnd, &mut at);
             }
             if msg == WM_MOUSEMOVE && !i.over.replace(true) {
@@ -166,6 +262,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             }
             match press(msg) {
                 Press::Down => {
+                    i.game.pressed.set(Some(std::time::Instant::now()));
                     moved(hwnd);
                     // a drag goes on outside the page, and its end is heard
                     if i.held.replace(i.held.get() + 1) == 0 {
@@ -175,7 +272,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 }
                 Press::Up => {
                     i.held.set(i.held.get().saturating_sub(1));
-                    if i.held.get() == 0 && GetCapture() == hwnd {
+                    if i.held.get() == 0 && !i.game.lock.get() && GetCapture() == hwnd {
                         let _ = ReleaseCapture();
                     }
                 }
@@ -185,12 +282,12 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             let _ = i.comp.SendMouseInput(kind, keys, mouse_data(msg, w.0), at);
             // the engine says the pointer's shape one move late: once the
             // mouse rests it is told again where it is
-            if msg == WM_MOUSEMOVE && i.last.replace((w.0, l.0)) != (w.0, l.0) {
+            if msg == WM_MOUSEMOVE && !i.game.lock.get() && i.last.replace((w.0, l.0)) != (w.0, l.0) {
                 i.rests.set(if i.cursor.get() == 0 { HIDDEN_RESTS } else { 1 });
                 SetTimer(Some(hwnd), RESTS, 40, None);
             }
             // a drag that ended outside
-            if press(msg) == Press::Up && i.held.get() == 0 && !inside(hwnd, at) {
+            if press(msg) == Press::Up && i.held.get() == 0 && !i.game.lock.get() && !inside(hwnd, at) {
                 i.left();
             }
             // side buttons say they were handled
@@ -203,11 +300,20 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 if left == 0 {
                     let _ = KillTimer(Some(hwnd), RESTS);
                 }
-                if i.over.get() || i.held.get() > 0 {
+                if !locked(hwnd) && (i.over.get() || i.held.get() > 0) {
                     let (w, l) = i.last.get();
                     let _ = i.comp.SendMouseInput(COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE, COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS((w & 0xffff) as i32), 0, point(LPARAM(l)));
                 }
                 LRESULT(0)
+            }
+            WM_INPUT => {
+                i.follow(hwnd);
+                match way(l) {
+                    Some(Some(by)) if i.own() => i.turned(hwnd, by),
+                    Some(None) => i.game.places.set(true),
+                    _ => {}
+                }
+                other()
             }
             WM_MOUSELEAVE => {
                 i.over.set(false);
@@ -225,6 +331,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             WM_POINTERDOWN | WM_POINTERUP | WM_POINTERUPDATE | WM_POINTERENTER | WM_POINTERLEAVE | WM_POINTERACTIVATE => match pointer(&i, hwnd, msg, w) {
                 Some(()) => {
                     if msg == WM_POINTERDOWN {
+                        i.game.pressed.set(Some(std::time::Instant::now()));
                         take(hwnd);
                     }
                     LRESULT(0)
@@ -276,9 +383,53 @@ fn focus(hwnd: HWND) {
 }
 
 impl Input {
+    /// The pointer was taken by the page or let go: held, every press is the
+    /// page's
+    fn follow(&self, hwnd: HWND) {
+        let now = locked(hwnd);
+        if self.game.lock.replace(now) == now {
+            return;
+        }
+        let p = point(LPARAM(self.last.get().1));
+        self.game.at.set((p.x, p.y));
+        self.game.places.set(false);
+        if own_mouse() {
+            listen(hwnd, now);
+        }
+        unsafe {
+            if now {
+                SetCapture(hwnd);
+            } else if self.held.get() == 0 && GetCapture() == hwnd {
+                let _ = ReleaseCapture();
+            }
+        }
+    }
+
+    fn own(&self) -> bool {
+        self.game.lock.get() && !self.game.places.get() && own_mouse()
+    }
+
+    /// Tells the engine a movement of the mouse itself
+    fn turned(&self, hwnd: HWND, by: (i32, i32)) {
+        let mut r = RECT::default();
+        if by == (0, 0) || unsafe { GetClientRect(hwnd, &mut r) }.is_err() {
+            return;
+        }
+        for (x, y) in steps(self.game.at.get(), by, (r.right, r.bottom)) {
+            self.game.at.set((x, y));
+            let _ = unsafe { self.comp.SendMouseInput(COREWEBVIEW2_MOUSE_EVENT_KIND_MOVE, buttons(), 0, POINT { x, y }) };
+        }
+    }
+
     fn left(&self) {
         let _ = unsafe { self.comp.SendMouseInput(COREWEBVIEW2_MOUSE_EVENT_KIND_LEAVE, COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_NONE, 0, POINT::default()) };
     }
+}
+
+/// What is held now, as the mouse's messages say it
+fn buttons() -> COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS {
+    let all = [(VK_LBUTTON, 1), (VK_RBUTTON, 2), (VK_SHIFT, 4), (VK_CONTROL, 8), (VK_MBUTTON, 16), (VK_XBUTTON1, 32), (VK_XBUTTON2, 64)];
+    COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS(all.into_iter().filter(|(k, _)| unsafe { GetKeyState(k.0 as i32) } < 0).map(|(_, v)| v).sum())
 }
 
 fn inside(hwnd: HWND, p: POINT) -> bool {
@@ -288,10 +439,31 @@ fn inside(hwnd: HWND, p: POINT) -> bool {
 
 /// What the person drags over the page (mostly a thing of the page itself:
 /// a card, a tile). The system asks this window; the engine answers.
+///
+/// Files never get in: a page has no way to files here.
 #[implement(IDropTarget)]
-struct Drops(isize);
+struct Drops(isize, Cell<bool>);
+
+/// It brings files, or what would become one
+fn has_files(what: &IDataObject) -> bool {
+    use windows::Win32::System::Com::{DVASPECT_CONTENT, FORMATETC};
+    use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
+    let own = unsafe { [w!("FileGroupDescriptorW"), w!("FileGroupDescriptor"), w!("FileNameW"), w!("FileName"), w!("Shell IDList Array")].map(|n| RegisterClipboardFormatW(n)) };
+    // 15: CF_HDROP
+    [15].into_iter().chain(own).any(|f| {
+        let ask = FORMATETC { cfFormat: f as u16, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: u32::MAX };
+        unsafe { what.QueryGetData(&ask) }.is_ok()
+    })
+}
 
 impl Drops {
+    fn none(&self, effect: *mut DROPEFFECT) -> windows_core::Result<()> {
+        if !effect.is_null() {
+            unsafe { *effect = DROPEFFECT(0) };
+        }
+        Ok(())
+    }
+
     fn say(&self, pt: &POINTL, effect: *mut DROPEFFECT, f: impl FnOnce(&ICoreWebView2CompositionController3, POINT, *mut u32) -> windows_core::Result<()>) -> windows_core::Result<()> {
         let Some(i) = input(HWND(self.0 as _)) else { return Ok(()) };
         let mut p = POINT { x: pt.x, y: pt.y };
@@ -302,15 +474,28 @@ impl Drops {
 
 impl IDropTarget_Impl for Drops_Impl {
     fn DragEnter(&self, what: Ref<IDataObject>, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> windows_core::Result<()> {
+        self.1.set(what.as_ref().is_none_or(has_files));
+        if self.1.get() {
+            return self.none(effect);
+        }
         self.say(pt, effect, |c, p, e| unsafe { c.DragEnter(what.as_ref(), keys.0, p, e) })
     }
     fn DragOver(&self, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> windows_core::Result<()> {
+        if self.1.get() {
+            return self.none(effect);
+        }
         self.say(pt, effect, |c, p, e| unsafe { c.DragOver(keys.0, p, e) })
     }
     fn DragLeave(&self) -> windows_core::Result<()> {
+        if self.1.replace(false) {
+            return Ok(());
+        }
         input(HWND(self.0 as _)).map_or(Ok(()), |i| unsafe { i.comp.cast::<ICoreWebView2CompositionController3>()?.DragLeave() })
     }
     fn Drop(&self, what: Ref<IDataObject>, keys: MODIFIERKEYS_FLAGS, pt: &POINTL, effect: *mut DROPEFFECT) -> windows_core::Result<()> {
+        if self.1.replace(false) || what.as_ref().is_none_or(has_files) {
+            return self.none(effect);
+        }
         self.say(pt, effect, |c, p, e| unsafe { c.Drop(what.as_ref(), keys.0, p, e) })
     }
 }
@@ -388,7 +573,8 @@ fn window(parent: isize, at: (i32, i32, i32, i32)) -> windows_core::Result<HWND>
         let module = GetModuleHandleW(None)?.into();
         // the second time it is there already
         RegisterClassExW(&WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, style: CS_DBLCLKS, lpfnWndProc: Some(procedure), hInstance: module, lpszClassName: CLASS, ..Default::default() });
-        CreateWindowExW(WINDOW_EX_STYLE(0), CLASS, PCWSTR::null(), WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, at.0, at.1, at.2, at.3, Some(HWND(parent as _)), None, Some(module), None)
+        // nothing of its own under the page: the corners show the app
+        CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP, CLASS, PCWSTR::null(), WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, at.0, at.1, at.2, at.3, Some(HWND(parent as _)), None, Some(module), None)
     }
 }
 
@@ -427,7 +613,7 @@ impl Pane {
         unsafe { comp.SetRootVisualTarget(&page) }?;
         let control: ICoreWebView2Controller = comp.cast()?;
         let core = unsafe { control.CoreWebView2() }?;
-        let this = Input { comp: comp.clone(), env: env.cast()?, cursor: Cell::new(unsafe { LoadCursorW(None, IDC_ARROW) }?.0 as isize), over: Cell::new(false), held: Cell::new(0), rests: Cell::new(0), last: Cell::default(), at: Cell::default() };
+        let this = Input { comp: comp.clone(), env: env.cast()?, cursor: Cell::new(unsafe { LoadCursorW(None, IDC_ARROW) }?.0 as isize), over: Cell::new(false), held: Cell::new(0), rests: Cell::new(0), last: Cell::default(), at: Cell::default(), game: Game::default() };
         INPUT.with(|l| l.borrow_mut().push((hwnd.0 as isize, Rc::new(this))));
         let key = hwnd.0 as isize;
         let mut token = 0;
@@ -462,7 +648,7 @@ impl Pane {
                 })),
                 &mut token,
             )?;
-            RegisterDragDrop(hwnd, &IDropTarget::from(Drops(key)))?;
+            RegisterDragDrop(hwnd, &IDropTarget::from(Drops(key, Cell::new(false))))?;
         }
         undo.0 = None;
         let pane = Pane { hwnd, control, core, env, target, root, page, compositor };
@@ -474,6 +660,28 @@ impl Pane {
     pub fn hwnd(&self) -> HWND {
         self.hwnd
     }
+
+    /// When the person pressed in the page last
+    pub fn pressed(&self) -> Option<std::time::Instant> {
+        input(self.hwnd)?.game.pressed.get()
+    }
+
+    /// Told when the pointer comes to the page's upper edge
+    pub fn on_top(&self, f: Box<dyn Fn()>) {
+        if let Some(i) = input(self.hwnd) {
+            *i.game.on_top.borrow_mut() = Some(f);
+        }
+    }
+
+    /// As if the mouse had gone so far
+    #[cfg(debug_assertions)]
+    pub fn turned(&self, by: (i32, i32)) {
+        if let Some(i) = input(self.hwnd) {
+            i.follow(self.hwnd);
+            i.turned(self.hwnd, by);
+        }
+    }
+
     pub fn core(&self) -> &ICoreWebView2 {
         &self.core
     }
@@ -496,6 +704,20 @@ impl Pane {
     }
 
     /// Every frame of the app: cheap, says something only when it is so
+    /// Cuts the corners of what is seen here, not of what others are shown
+    /// (`page`). Windows 10 before 2004 has no such clip.
+    pub fn round(&self, radius: i32) -> bool {
+        let cut = || -> windows_core::Result<()> {
+            if radius == 0 {
+                return self.root.SetClip(None);
+            }
+            let size = self.root.Size()?;
+            let r = Vector2 { X: radius as f32, Y: radius as f32 };
+            self.root.SetClip(&self.compositor.CreateRectangleClipWithSidesAndRadius(0., 0., size.X, size.Y, r, r, r, r)?)
+        };
+        cut().is_ok()
+    }
+
     pub fn moved(&self) {
         moved(self.hwnd);
     }
@@ -609,7 +831,7 @@ impl Pane {
             let kind = FORMATETC { cfFormat: 13, ptd: std::ptr::null_mut(), dwAspect: DVASPECT_CONTENT.0, lindex: -1, tymed: TYMED_HGLOBAL.0 as u32 };
             what.SetData(&kind, &STGMEDIUM { tymed: TYMED_HGLOBAL.0 as u32, u: STGMEDIUM_0 { hGlobal: g }, pUnkForRelease: Default::default() }, true)?;
             let _ = ClientToScreen(self.hwnd, &mut p);
-            let (at, to) = (POINTL { x: p.x, y: p.y }, IDropTarget::from(Drops(self.hwnd.0 as isize)));
+            let (at, to) = (POINTL { x: p.x, y: p.y }, IDropTarget::from(Drops(self.hwnd.0 as isize, Cell::new(false))));
             let mut e = DROPEFFECT(1);
             to.DragEnter(&what, MODIFIERKEYS_FLAGS(1), at, &mut e)?;
             for _ in 0..3 {
@@ -635,8 +857,23 @@ mod tests {
         assert_eq!(mouse_data(WM_MOUSEWHEEL, 0xFF88_0008) as i32, -120);
         assert_eq!(mouse_data(WM_XBUTTONUP, 0x0002_0000), 2);
         assert_eq!(mouse_data(WM_LBUTTONDOWN, 0xFFFF_0001), 0);
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        assert!(within(&r(105, 105, 895, 595), &r(100, 100, 900, 600)));
+        assert!(!within(&r(0, 0, 1920, 1080), &r(100, 100, 900, 600)) && !within(&r(0, 0, 1920, 1080), &r(0, 0, 1920, 1080)));
         // left of and above the page, in a drag
         assert_eq!(point(LPARAM(0xFFF6_FFFBu32 as isize)), POINT { x: -5, y: -10 });
+        // turning on and on: every way adds up, the middle only in between
+        let (size, mut at, mut went) = ((800, 600), (400, 300), 0);
+        for _ in 0..500 {
+            for next in steps(at, (137, 0), size) {
+                assert!((0..=size.0).contains(&next.0) && (0..=size.1).contains(&next.1), "{next:?}");
+                if next != (400, 300) || at.0 >= 80 && at.0 <= 720 {
+                    went += next.0 - at.0;
+                }
+                at = next;
+            }
+        }
+        assert_eq!(went, 137 * 500);
         assert_eq!([press(WM_XBUTTONDBLCLK), press(WM_MBUTTONUP), press(WM_MOUSEMOVE)], [Press::Down, Press::Up, Press::None]);
     }
 }

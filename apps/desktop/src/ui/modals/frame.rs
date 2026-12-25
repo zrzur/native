@@ -162,6 +162,12 @@ pub const CARD: Size = Size::Px(super::event_parts::DIALOG);
 /// Opens `view` (which renders a [`Frame`]) as a dialog. `persistent`: a
 /// click on the backdrop does not close it (Escape and the X still do).
 pub fn open<V: Render>(window: &mut Window, cx: &mut App, size: Size, persistent: bool, view: Entity<V>) {
+    // a game over the whole screen goes back first
+    #[cfg(windows)]
+    if crate::ui::activity::full::here(window) {
+        crate::ui::activity::full::leave_first(window, cx, move |window, cx| open(window, cx, size, persistent, view));
+        return;
+    }
     // (lane features) the tooltip of the control that opened it goes
     crate::ui::kit::tooltip::note_overlay(window);
     let width = size.width();
@@ -195,6 +201,11 @@ pub fn open_dismissable<V: Render>(
     view: Entity<V>,
     on_dismiss: impl Fn(&mut Window, &mut App) + 'static,
 ) {
+    #[cfg(windows)]
+    if crate::ui::activity::full::here(window) {
+        crate::ui::activity::full::leave_first(window, cx, move |window, cx| open_dismissable(window, cx, size, persistent, view, on_dismiss));
+        return;
+    }
     // (lane features) the tooltip of the control that opened it goes
     crate::ui::kit::tooltip::note_overlay(window);
     let width = size.width();
