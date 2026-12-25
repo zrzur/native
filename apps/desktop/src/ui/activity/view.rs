@@ -27,8 +27,9 @@ use crate::ui::modals::frame;
 use crate::ui::people;
 use crate::voice::{Phase, VoiceState};
 
-/// The list stands beside the video from this width of the window on.
-const WIDE: f32 = 1000.;
+/// The list stands beside the video from this width of the stage on (the chat
+/// and the channels take their part of the window).
+const WIDE: f32 = 760.;
 
 /// The activity's name; a bot's has the developer's name after it
 fn title(a: &RoomActivity) -> String {
@@ -179,7 +180,7 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: impl FnOnce() -> 
         ))
     })?;
     let server = server_of(s, channel);
-    let wide = f32::from(window.viewport_size().width) >= WIDE;
+    let wide = ui(|u| u.width) >= WIDE;
     let st = state.clone();
     let head = hrow()
         .flex_none()
@@ -239,6 +240,8 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: impl FnOnce() -> 
             .w_full()
             .gap(px(12.))
             .px(px(8.))
+            .relative()
+            .child(measure())
             .child(head)
             .child(middle)
             .when(activity.kind == Kind::Watch, |v| v.child(bar(state, &activity, &view, p)))
@@ -268,6 +271,24 @@ struct Shown {
     may: bool,
     error: Option<String>,
     link: Option<Entity<gpui_component::input::InputState>>,
+}
+
+/// Notes how wide the stage is, for the next frame.
+fn measure() -> impl IntoElement {
+    canvas(
+        |bounds, _, cx: &mut App| {
+            let width = f32::from(bounds.size.width);
+            let turned = ui(|u| (std::mem::replace(&mut u.width, width) >= WIDE) != (width >= WIDE));
+            if turned {
+                cx.defer(super::refresh);
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// The page follows this element (`host.rs`).
@@ -388,7 +409,7 @@ fn list(state: &Entity<AppState>, activity: &RoomActivity, v: &Shown, wide: bool
     v_flex()
         .flex_none()
         .when(wide, |d| d.w(px(300.)).h_full())
-        .when(!wide, |d| d.w_full().h(px(220.)))
+        .when(!wide, |d| d.w_full().h(px(168.)))
         .min_h_0()
         .gap(px(12.))
         .p(px(12.))

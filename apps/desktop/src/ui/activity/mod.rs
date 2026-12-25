@@ -81,6 +81,8 @@ struct Ui {
     error: Option<String>,
     /// server clock less ours, and how sure: the answer's way there and back
     clock: Option<(i64, u64)>,
+    /// of the stage, as last drawn
+    width: f32,
     /// counts the starts: news of an earlier page is not for this one
     turn: u64,
     link: Option<(Entity<InputState>, Subscription)>,
@@ -405,7 +407,9 @@ fn enter(channel: &str, activity: RoomActivity, bridge: Option<bridge::Bridge>, 
     if ui(|u| u.watching_call.is_none()) {
         let call = voice::entity(cx);
         let sub = cx.observe(&call, |call, cx| {
-            let now = call.read(cx).channel.clone();
+            // a call that ended by itself keeps its room for "Rejoin"
+            let v = call.read(cx);
+            let now = v.channel.clone().filter(|_| !matches!(v.phase, Phase::Idle | Phase::Disconnected));
             if ui(|u| u.session.as_ref().is_some_and(|s| now.as_deref() != Some(s.channel.as_str()))) {
                 end(None, cx);
             }

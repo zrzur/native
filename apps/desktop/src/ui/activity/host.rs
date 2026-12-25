@@ -94,6 +94,8 @@ impl Page {
     }
     /// UDP past our gateway is off even if [`FIRST`] were got round, and no
     /// name but the ones the activity needs is ever looked up.
+    /// Sound starts by itself: the person pressed "join" in the app, and that
+    /// press counts (said here, wry's own switch is lost beside other ones).
     fn browser_args(&self) -> String {
         let mut rules = "MAP * ~NOTFOUND".to_owned();
         let own = [host_of(self.first())];
@@ -109,7 +111,7 @@ impl Page {
             }
         }
         format!(
-            "--force-webrtc-ip-handling-policy=disable_non_proxied_udp --webrtc-ip-handling-policy=disable_non_proxied_udp --host-resolver-rules=\"{rules}\" \
+            "--autoplay-policy=no-user-gesture-required --force-webrtc-ip-handling-policy=disable_non_proxied_udp --webrtc-ip-handling-policy=disable_non_proxied_udp --host-resolver-rules=\"{rules}\" \
              --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,WebGPU,WebGPUService,SpareRendererForSitePerProcess,Translate,MediaRouter,HardwareMediaKeyHandling \
              --disable-extensions --disable-component-update --disable-background-networking --dns-prefetch-disable --no-pings"
         )
@@ -279,8 +281,6 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
         .with_devtools(false)
         .with_clipboard(false)
         .with_incognito(true)
-        // the person pressed "join" in the app: that press counts
-        .with_autoplay(true)
         .with_hotkeys_zoom(false)
         .with_back_forward_navigation_gestures(false)
         .with_general_autofill_enabled(false)
@@ -740,6 +740,7 @@ mod tests {
         assert!(p.may_frame("https://draw.a.example/?x=1") && p.may_frame("blob:https://draw.a.example/1"));
         assert!(!p.may_frame("https://draw.a.example.evil/") && !p.may_frame("file:///C:/x") && !p.may_frame("data:text/html,x"));
         assert!(p.browser_args().contains("MAP * ~NOTFOUND , EXCLUDE draw.a.example\""));
+        assert!(p.browser_args().contains("--autoplay-policy=no-user-gesture-required"));
         // nothing in an address adds to the engine's start line
         for bad in ["https://a,exclude*.example/.zrzur/start", "https://x\" --no-sandbox \"/.zrzur/start", "https://a:b@c.example/"] {
             let p = Page::Remote { start: bad.into(), origin: String::new() };
