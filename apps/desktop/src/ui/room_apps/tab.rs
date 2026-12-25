@@ -401,7 +401,7 @@ impl ActivityTab {
             sec = sec.row(r);
         }
         if let Some(note) = note {
-            sec = sec.child(parts::panel(p).p(px(16.)).child(div().w_full().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary).child(says(note))));
+            sec = sec.child(div().w_full().p(px(16.)).child(div().w_full().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary).child(says(note))));
         }
         Some(sec.render(p))
     }

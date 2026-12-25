@@ -52955,3 +52955,7 @@ msgstr "Активность может узнать, что эта ссылка
 #: apps/desktop/src/ui/room_apps
 msgid "The names of your friends who allowed it too"
 msgstr "Имена ваших друзей, которые тоже это разрешили"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} has ended"
+msgstr "Завершено: {0}"

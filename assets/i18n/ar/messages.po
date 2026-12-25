@@ -54797,3 +54797,7 @@ msgstr "يستطيع النشاط معرفة أن هذا الرابط منك."
 #: apps/desktop/src/ui/room_apps
 msgid "The names of your friends who allowed it too"
 msgstr "أسماء أصدقائك الذين سمحوا بذلك أيضًا"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} has ended"
+msgstr "انتهى {0}"

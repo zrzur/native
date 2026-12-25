@@ -197,7 +197,9 @@ fn partial(a: &RoomActivity, me: &str) -> bool {
 
 fn apply(state: &Entity<AppState>, channel: &str, activity: Option<RoomActivity>, cx: &mut App) {
     let me = state.read(cx).store.me.clone().unwrap_or_default();
-    let (over, mine) = ui(|u| {
+    let (over, mine, what) = ui(|u| {
+        // the game of a bot can go away under you: its room says so
+        let what = activity.is_none().then(|| u.rooms.get(channel).filter(|a| a.kind == Kind::App).map(shown::name)).flatten();
         match activity {
             Some(a) => {
                 if newer(u.rooms.get(channel), &a) {
@@ -219,10 +221,10 @@ fn apply(state: &Entity<AppState>, channel: &str, activity: Option<RoomActivity>
         {
             s.failed = None;
         }
-        (over, mine)
+        (over, mine, what)
     });
     if over {
-        end(None, cx);
+        end(what.map(|name| crate::ui::tf("{0} has ended", &[crate::ui::arg(name)])), cx);
     } else if mine {
         tell_page(state, cx);
     }

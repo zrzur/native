@@ -52955,3 +52955,7 @@ msgstr "L'activité peut savoir que ce lien vient de toi."
 #: apps/desktop/src/ui/room_apps
 msgid "The names of your friends who allowed it too"
 msgstr "Les noms de tes amis qui l'ont aussi autorisé"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} has ended"
+msgstr "{0} est terminé"

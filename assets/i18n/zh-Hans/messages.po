@@ -52955,3 +52955,7 @@ msgstr "活动可以得知此链接来自你。"
 #: apps/desktop/src/ui/room_apps
 msgid "The names of your friends who allowed it too"
 msgstr "同样允许此项的好友名字"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} has ended"
+msgstr "{0} 已结束"
