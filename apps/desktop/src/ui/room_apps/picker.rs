@@ -142,7 +142,7 @@ impl Picker {
         self.busy = true;
         self.error = None;
         cx.notify();
-        let data = DataStartRoomApp { consents: None, join, platform: Some(RoomAppPlatform::Desktop) };
+        let data = DataStartRoomApp { consents: None, join, platform: Some(RoomAppPlatform::Desktop), lang: Some(zrzur_i18n::locale().code().to_owned()) };
         start::play(&self.state.clone(), &self.room, &app, data, window, cx, |this, e, cx| {
             this.busy = false;
             this.error = Some(e);

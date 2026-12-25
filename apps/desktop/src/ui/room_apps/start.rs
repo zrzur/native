@@ -108,7 +108,7 @@ impl StartCard {
         self.error = None;
         cx.notify();
         let consents = self.asking.then(|| self.asks.iter().filter(|(_, on)| *on).map(|(p, _)| *p).collect());
-        let data = DataStartRoomApp { consents, join: self.join.clone(), platform: Some(RoomAppPlatform::Desktop) };
+        let data = DataStartRoomApp { consents, join: self.join.clone(), platform: Some(RoomAppPlatform::Desktop), lang: Some(zrzur_i18n::locale().code().to_owned()) };
         play(&self.state.clone(), &self.room, &self.app, data, window, cx, |this, e, cx| {
             this.busy = false;
             this.error = Some(e);

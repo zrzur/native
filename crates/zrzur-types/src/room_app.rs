@@ -221,6 +221,9 @@ pub struct DataStartRoomApp {
     pub join: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub platform: Option<RoomAppPlatform>,
+    /// The person's language: the page hears it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
 }
 
 /// The answer to a person who wants to open an activity
