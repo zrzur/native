@@ -54654,3 +54654,11 @@ msgstr "Until you send it to review, you and your testers get this instead of yo
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page."
 msgstr "Until you send it to review, you and your testers get this instead of your page."
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Files of activities"
+msgstr "Files of activities"
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Large activities keep files on this computer, so that they open faster the next time."
+msgstr "Large activities keep files on this computer, so that they open faster the next time."

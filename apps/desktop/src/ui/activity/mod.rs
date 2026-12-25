@@ -24,8 +24,11 @@ mod invite;
 mod link;
 #[cfg(windows)]
 mod mouse;
+pub mod cache;
 #[cfg(windows)]
 mod host;
+#[cfg(windows)]
+mod kept;
 #[cfg(windows)]
 mod lists;
 #[cfg(windows)]
@@ -813,6 +816,7 @@ fn start_page(state: &Entity<AppState>, open: Option<String>, cx: &mut App) {
         return;
     };
     let turn = ui(|u| u.turn);
+    let owner = running_app().and_then(|(_, app, _)| Some(cache::Owner { account: state.read(cx).open_account_key()?, app }));
     let st = state.clone();
     cx.spawn(async move |cx| {
         // the one before is still starting (that takes in other work)
@@ -823,7 +827,7 @@ fn start_page(state: &Entity<AppState>, open: Option<String>, cx: &mut App) {
             return;
         }
         let (tx, mut rx) = futures::channel::mpsc::unbounded();
-        if let Err(e) = host::open(parent, page, tx) {
+        if let Err(e) = host::open(parent, page, owner, tx) {
             log::error!("activity not opened: {e:#}");
             let why = if e.to_string() == "engine" { t("Windows needs a newer WebView2 for activities") } else { t("The activity stopped by itself") };
             let _ = cx.update(|cx| stop(&st, turn, why.into_owned(), cx));

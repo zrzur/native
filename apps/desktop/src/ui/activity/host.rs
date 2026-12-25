@@ -416,7 +416,7 @@ impl Drop for Raw {
     }
 }
 
-fn read(f: impl FnOnce(*mut PWSTR) -> windows_core::Result<()>) -> String {
+pub(super) fn read(f: impl FnOnce(*mut PWSTR) -> windows_core::Result<()>) -> String {
     let mut s = PWSTR::null();
     if f(&mut s).is_ok() && !s.is_null() { take_pwstr(s) } else { String::new() }
 }
@@ -471,7 +471,10 @@ fn all_folders() -> PathBuf {
 
 /// What a run that ended hard left behind; once, when the app starts.
 pub fn sweep_old() {
-    std::thread::spawn(|| sweep(&all_folders()));
+    std::thread::spawn(|| {
+        sweep(&all_folders());
+        super::cache::sweep();
+    });
 }
 
 thread_local! {
@@ -484,17 +487,18 @@ pub fn is_starting() -> bool {
     STARTING.get()
 }
 
-/// Starts the engine and opens the page.
-pub fn open(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result<()> {
+/// Starts the engine and opens the page. `owner`: whose files may be kept for
+/// the next start (`cache.rs`); the engine itself keeps nothing.
+pub fn open(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: UnboundedSender<Ev>) -> anyhow::Result<()> {
     if STARTING.replace(true) {
         return Err(anyhow!("another one is starting"));
     }
-    let r = start(parent, page, tell);
+    let r = start(parent, page, owner, tell);
     STARTING.set(false);
     r
 }
 
-fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result<()> {
+fn start(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: UnboundedSender<Ev>) -> anyhow::Result<()> {
     close(false);
     if engine().is_none_or(|v| v < OLDEST_ENGINE) {
         return Err(anyhow!("engine"));
@@ -700,6 +704,11 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
                 &mut token,
             )?;
         }
+    }
+    if let (Page::Remote { origin, .. }, Some(owner)) = (&*page, owner)
+        && let Err(e) = view.core().and_then(|core| super::kept::start(&core, &env, origin, owner))
+    {
+        log::warn!("activity: nothing is kept for the next start: {e}");
     }
     let mut procs = HashMap::new();
     hold(&mut procs, pid);
@@ -1196,6 +1205,7 @@ fn covered(window: isize) -> bool {
 /// seconds is ended; then its folder goes.
 pub fn close(wait: bool) {
     super::mouse::over();
+    super::kept::over();
     let Some(mut l) = LIVE.with(|l| l.borrow_mut().take()) else { return };
     for pid in pids(&l.env) {
         hold(&mut l.procs, pid);

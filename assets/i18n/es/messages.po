@@ -52975,3 +52975,11 @@ msgstr "Hasta que la envíes a revisión, tú y tus probadores abrís esto en lu
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page."
 msgstr "Hasta que la envíes a revisión, tú y tus probadores abrís esto en lugar de tu página."
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Files of activities"
+msgstr "Archivos de las actividades"
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Large activities keep files on this computer, so that they open faster the next time."
+msgstr "Las actividades grandes guardan archivos en este ordenador para abrirse más rápido la próxima vez."

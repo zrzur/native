@@ -54817,3 +54817,11 @@ msgstr "حتى ترسله للمراجعة، يُفتح لك وللمختبري�
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page."
 msgstr "حتى ترسله للمراجعة، يُفتح لك وللمختبرين هذا العنوان بدل صفحتك."
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Files of activities"
+msgstr "ملفات الأنشطة"
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Large activities keep files on this computer, so that they open faster the next time."
+msgstr "تحتفظ الأنشطة الكبيرة بملفات على هذا الحاسوب لتفتح أسرع في المرة القادمة."

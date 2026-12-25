@@ -52975,3 +52975,11 @@ msgstr "Пока вы не отправили её на проверку, вы �
 #: apps/desktop/src/ui/room_apps
 msgid "Until you send it to review, you and your testers get this instead of your page."
 msgstr "Пока вы не отправили её на проверку, вы и ваши тестировщики открываете этот адрес вместо вашей страницы."
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Files of activities"
+msgstr "Файлы активностей"
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Large activities keep files on this computer, so that they open faster the next time."
+msgstr "Большие активности хранят файлы на этом компьютере, чтобы в следующий раз открываться быстрее."
