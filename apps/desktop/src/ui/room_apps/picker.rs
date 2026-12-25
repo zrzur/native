@@ -42,10 +42,14 @@ pub fn open_picker(state: &Entity<AppState>, room: &str, window: &mut Window, cx
     crate::ui::modals::dev_view(cx, &view, Picker::dev);
 }
 
-/// The bot's activity that runs in the room: its app, session and people
+/// What runs in the room: the bot (or `watch`, `draw`, our own), its session
+/// and how many people
 pub(super) fn running(list: &RoomAppList) -> Option<(String, String, usize)> {
     let a = list.activity.as_ref()?;
-    let app = a.get("app")?.get("app_id")?.as_str()?;
+    let app = match a.get("app").and_then(|x| x.get("app_id")) {
+        Some(id) => id.as_str()?,
+        None => a.get("kind")?.as_str()?,
+    };
     let people = a.get("people").and_then(Value::as_array).map_or(0, Vec::len);
     Some((app.to_owned(), a.get("_id")?.as_str()?.to_owned(), people))
 }
@@ -299,8 +303,8 @@ mod tests {
         let ids: Vec<_> = found(&l, "").iter().map(|a| a.app_id.clone()).collect();
         assert_eq!(ids, ["B", "A"]);
         assert_eq!(found(&l, " BIRD ").len(), 1);
-        // one of our own is not a bot's
+        // one of our own counts too: one at a time in a room
         let own = RoomAppList { activity: Some(json!({"_id": "S", "kind": "watch"})), ..l };
-        assert_eq!(running(&own), None);
+        assert_eq!(running(&own), Some(("watch".into(), "S".into(), 0)));
     }
 }

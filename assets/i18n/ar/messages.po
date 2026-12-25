@@ -54072,3 +54072,11 @@ msgstr "لشخص واحد"
 msgctxt "activity"
 msgid "People at most"
 msgstr "أقصى عدد للأشخاص"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your name and picture"
+msgstr "اسمك وصورتك"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
+msgstr "سحب الإذن يغلق النشاط حيث هو مفتوح عندك، وستُسأل مجددًا في المرة القادمة."

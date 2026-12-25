@@ -52170,7 +52170,7 @@ msgstr "Её адреса, тестировщики и выданные разр
 
 #: apps/desktop/src/ui/room_apps
 msgid "In testing"
-msgstr "На проверке у тестировщиков"
+msgstr "Тестируется"
 
 #: apps/desktop/src/ui/room_apps
 msgid "What is your activity?"
@@ -52230,3 +52230,11 @@ msgstr "Для одного человека"
 msgctxt "activity"
 msgid "People at most"
 msgstr "Максимум людей"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your name and picture"
+msgstr "Ваше имя и фото"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
+msgstr "Если отозвать доступ, активность закроется там, где она у вас открыта. В следующий раз вас спросят снова."

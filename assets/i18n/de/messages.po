@@ -53911,3 +53911,11 @@ msgstr "Für eine Person"
 msgctxt "activity"
 msgid "People at most"
 msgstr "Höchstzahl an Personen"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your name and picture"
+msgstr "Dein Name und dein Bild"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
+msgstr "Wenn du es zurücknimmst, schließt sich die Aktivität, wo du sie offen hast. Beim nächsten Mal wirst du wieder gefragt."
