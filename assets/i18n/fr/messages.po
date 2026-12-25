@@ -52350,3 +52350,15 @@ msgstr "C’est l’activité qui le demande, pas Zrzur."
 #: apps/desktop/src/ui/activity/view.rs
 msgid "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
 msgstr "Une vidéo au même moment pour tous les participants. YouTube voit votre adresse Internet, comme sur son propre site. Sans chiffrement de bout en bout."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your name and picture"
+msgstr "Ton nom et ta photo"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
+msgstr "Si tu le retires, l'activité se ferme là où elle est ouverte chez toi. On te redemandera la prochaine fois."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities by Zrzur"
+msgstr "Activités de Zrzur"

@@ -68,6 +68,11 @@ impl Api {
         self.get("/users/@me/room_apps").await
     }
 
+    /// Takes back what an activity may know; it closes where it is open
+    pub async fn take_back_room_app(&self, app: &str) -> Result<()> {
+        self.delete(&format!("/users/@me/room_apps/{}", seg(app))).await
+    }
+
     /// [`Api::commands_for`] with the commands that open an activity (read
     /// it with [`read_commands`]). Without the flag the server leaves them
     /// out, for apps that would not know their type.

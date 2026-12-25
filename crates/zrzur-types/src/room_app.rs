@@ -274,6 +274,12 @@ pub struct ServerRoomApps {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct RoomAppAllowed {
     pub app_id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub developer: String,
+    #[serde(default, deserialize_with = "known")]
+    pub allowed: Vec<RoomAppPermission>,
 }
 
 /// Commands that open their bot's activity (`EntryPoint`), by id. The pinned

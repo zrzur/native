@@ -54029,3 +54029,15 @@ msgstr "The activity asks for this, not Zrzur."
 #: apps/desktop/src/ui/activity/view.rs
 msgid "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
 msgstr "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your name and picture"
+msgstr "Your name and picture"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
+msgstr "Taking it back closes the activity where you have it open. You are asked again the next time."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities by Zrzur"
+msgstr "Activities by Zrzur"

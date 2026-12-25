@@ -54192,3 +54192,15 @@ msgstr "النشاط هو من يطلب ذلك، وليس Zrzur."
 #: apps/desktop/src/ui/activity/view.rs
 msgid "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
 msgstr "فيديو واحد في اللحظة نفسها لكل المشاركين. يرى YouTube عنوانك على الإنترنت كما في موقعه. غير مشفّر من طرف إلى طرف."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your name and picture"
+msgstr "اسمك وصورتك"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
+msgstr "سحب الإذن يغلق النشاط حيث هو مفتوح عندك، وستُسأل مجددًا في المرة القادمة."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities by Zrzur"
+msgstr "أنشطة زرزور"

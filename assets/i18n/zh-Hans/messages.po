@@ -52350,3 +52350,15 @@ msgstr "这是活动发出的请求，而非 Zrzur。"
 #: apps/desktop/src/ui/activity/view.rs
 msgid "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
 msgstr "所有参与者同步观看同一视频。YouTube 会看到你的网络地址，与访问其网站时相同。未端到端加密。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your name and picture"
+msgstr "你的名字和头像"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
+msgstr "收回后，你打开的该活动会关闭，下次会再次询问你。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities by Zrzur"
+msgstr "Zrzur 的活动"
