@@ -408,12 +408,16 @@ impl ActivityTab {
 
     /// People see the name and the picture the team saw
     fn new_look(&self, p: &Palette, o: &RoomAppOwned, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if o.app.state != RoomAppState::Published || !(o.look_changed || o.app.new_look.is_some()) {
+        // paused, only a name that waits is worth a word
+        let paused = o.app.state == RoomAppState::Paused && o.app.new_look.is_some();
+        if !paused && (o.app.state != RoomAppState::Published || !(o.look_changed || o.app.new_look.is_some())) {
             return None;
         }
-        let line = if o.look_changed { t("People see the ones the Zrzur team has looked at. Send the new ones in.") } else { t("The Zrzur team looks at them. Until then people see the old ones.") };
+        let line = if paused {
+            t("The Zrzur team looks at them once you go on.")
+        } else if o.look_changed { t("People see the ones the Zrzur team has looked at. Send the new ones in.") } else { t("The Zrzur team looks at them. Until then people see the old ones.") };
         let mut r = row("room-app-look", t("New name or picture").into_owned()).icon(L::Image).description(line.into_owned());
-        if o.look_changed {
+        if o.look_changed && !paused {
             r = r.control(
                 parts::row_button(p, "room-app-look-send", t("Send to review").into_owned(), Variant::Filled)
                     .on_click(cx.listener(|this, _, window, cx| this.change(window, cx, |api, bot| async move { api.submit_bot_room_app(&bot).await }))),

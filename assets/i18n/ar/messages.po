@@ -54801,3 +54801,7 @@ msgstr "أسماء أصدقائك الذين سمحوا بذلك أيضًا"
 #: apps/desktop/src/ui/room_apps
 msgid "{0} has ended"
 msgstr "انتهى {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at them once you go on."
+msgstr "ينظر فيها فريق زرزور بعد أن تستأنف."

@@ -52959,3 +52959,7 @@ msgstr "Los nombres de tus amigos que también lo permitieron"
 #: apps/desktop/src/ui/room_apps
 msgid "{0} has ended"
 msgstr "{0} ha terminado"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at them once you go on."
+msgstr "El equipo de Zrzur los verá cuando continúes."

@@ -52959,3 +52959,7 @@ msgstr "同样允许此项的好友名字"
 #: apps/desktop/src/ui/room_apps
 msgid "{0} has ended"
 msgstr "{0} 已结束"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at them once you go on."
+msgstr "你继续后，Zrzur 团队会进行查看。"
