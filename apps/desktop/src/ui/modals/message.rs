@@ -770,6 +770,8 @@ pub fn open_send_text(window: &mut Window, cx: &mut App, state: &Entity<AppState
 pub struct SendMore {
     pub title: String,
     pub words: Option<String>,
+    /// the activity's name: whose words they are
+    pub by: Option<String>,
     pub link: Option<String>,
     pub picture: Option<(std::sync::Arc<Vec<u8>>, gpui::ImageFormat)>,
 }
@@ -787,8 +789,13 @@ pub fn open_send_more(window: &mut Window, cx: &mut App, state: &Entity<AppState
         let mut v = ForwardMessage::new(state.clone(), String::new(), String::new(), window, cx);
         v.without = own;
         v.refresh(cx);
-        v.text = Some((more.title, line.into_owned(), more.link.unwrap_or_default()));
+        let line = match more.link {
+            Some(_) => format!("{line}\n{}", t("The activity can learn that this link is from you.")),
+            None => line.into_owned(),
+        };
+        v.text = Some((more.title, line, more.link.unwrap_or_default()));
         if let Some(words) = more.words {
+            v.suggested = more.by.map(|by| (words.clone(), by));
             v.note.update(cx, |s, cx| s.set_value(words, window, cx));
         }
         v.more = Some(more.picture.map(|(bytes, kind)| {
@@ -822,6 +829,8 @@ pub struct ForwardMessage {
     without: Option<String>,
     /// for an activity's page: a note goes along, and maybe a picture
     more: Option<Option<Shown>>,
+    /// what the page wrote into the note, and its name: said while it stands
+    suggested: Option<(String, String)>,
     state: Entity<AppState>,
     channel: String,
     message: String,
@@ -856,6 +865,7 @@ impl ForwardMessage {
             text: None,
             without: None,
             more: None,
+            suggested: None,
             state,
             channel,
             message,
@@ -1091,7 +1101,11 @@ impl Render for ForwardMessage {
                     .child(frame::text_field(window, cx, Some(SharedString::from(t("Send to").into_owned())), &self.query, None))
                     .child(list),
             )
-            .when(self.text.is_none() || self.more.is_some(), |d| d.child(frame::text_field(window, cx, Some(SharedString::from(t("Add a note (optional)").into_owned())), &self.note, Some(NOTE_MAX))))
+            .when(self.text.is_none() || self.more.is_some(), |d| {
+                let field = frame::text_field(window, cx, Some(SharedString::from(t("Add a note (optional)").into_owned())), &self.note, Some(NOTE_MAX));
+                let by = self.suggested.as_ref().filter(|(words, _)| self.note.read(cx).value().as_ref() == words).map(|(_, by)| tf("Suggested by {0}", &[arg(by.clone())]));
+                d.child(field.children(by.map(|by| div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(crate::ui::dir_text::says_line(by)))))
+            })
             .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(14.)).text_color(p.error).child(e)));
         Frame::new("forward-message")
             .held(self.page.as_ref().map(|p| &p.0))

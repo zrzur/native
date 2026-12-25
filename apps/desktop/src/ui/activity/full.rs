@@ -108,6 +108,12 @@ pub fn forget() {
     LEFT.set(Some(Instant::now()));
 }
 
+/// A box of ours that brings its own look: after the full screen, if there is
+/// one in this window, else at once
+pub fn then(window: &mut Window, cx: &mut App, open: impl FnOnce(&mut Window, &mut App) + 'static) {
+    if here(window) { leave_first(window, cx, open) } else { open(window, cx) }
+}
+
 /// Before a box of ours in this window ([`here`]): it ends, and `then` runs
 /// once the window stands as before.
 pub fn leave_first(window: &mut Window, cx: &mut App, then: impl FnOnce(&mut Window, &mut App) + 'static) {
@@ -185,8 +191,8 @@ for(const [y,n] of q)d.refused?n(new TypeError('Full screen needs a press of the
 try{delete Keyboard.prototype.lock}catch(e){}\
 const held=new Map();addEventListener('keydown',e=>{if(e.isTrusted)held.set(e.code,[e.key,e.keyCode,e.target])},true);addEventListener('keyup',e=>{if(e.isTrusted)held.delete(e.code)},true);\
 addEventListener('blur',()=>{const a=[...held];held.clear();for(const [code,[key,keyCode,t]] of a)(t&&t.isConnected?t:document).dispatchEvent(new KeyboardEvent('keyup',{key,code,keyCode,which:keyCode,bubbles:true,cancelable:true,composed:true}))})})();\
-(()=>{const s=DataTransfer.prototype.setData;DataTransfer.prototype.setData=function(t,v){if((''+t).toLowerCase()!=='downloadurl')return s.call(this,t,v)};\
-const a=DataTransferItemList.prototype.add;DataTransferItemList.prototype.add=function(x,t){return typeof x==='string'&&(''+t).toLowerCase()==='downloadurl'?null:a.apply(this,arguments)}})();";
+(()=>{const s=DataTransfer.prototype.setData;DataTransfer.prototype.setData=function(t,v){t=''+t;if(t.toLowerCase()!=='downloadurl')return s.call(this,t,v)};\
+const a=DataTransferItemList.prototype.add;DataTransferItemList.prototype.add=function(x,t){if(arguments.length<2)return a.call(this,x);t=''+t;return t.toLowerCase()==='downloadurl'?null:a.call(this,x,t)}})();";
 
 /// What the page hears when it is over
 pub const ENDED: &str = r#"{"zrzur":"full","on":false,"refused":false}"#;

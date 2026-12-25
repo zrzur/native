@@ -129,6 +129,10 @@ pub type Refused = [u8; 7];
 
 /// So many times "no" to one kind of box, and it does not come again
 const REFUSALS: u8 = 2;
+/// A profile has no answer: so many of them in a session
+const PROFILES: u8 = 8;
+/// A box follows from a press in the page not longer ago, as in a browser
+const PRESS: Duration = Duration::from_secs(5);
 
 /// Counts messages: so many at once, so many a second.
 struct Pace {
@@ -252,6 +256,8 @@ pub struct Bridge {
     /// the page is shown large and the person is in it; the app looks before
     /// each message ([`super::host::may_ask`]), the page has no say in it
     pub front: bool,
+    /// when the person pressed in the page last
+    pub pressed: Option<Instant>,
     /// how often each kind of box was refused in this session
     pub refused: Refused,
     token: Token,
@@ -332,7 +338,7 @@ fn frame(cmd: &str, evt: Value, data: Value, nonce: Value) -> Value {
 
 impl Bridge {
     pub fn new(app: &str, me: Person, seat: Option<Seat>, language: &str) -> Self {
-        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, front: false, refused: Refused::default(), token: Token::default(), signing: (false, None), checking: (false, None), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new(), facts: Facts::default(), who: None, first: vec![], shown: None, friends: None }
+        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, front: false, pressed: None, refused: Refused::default(), token: Token::default(), signing: (false, None), checking: (false, None), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new(), facts: Facts::default(), who: None, first: vec![], shown: None, friends: None }
     }
 
     /// Those here as the app knows them, then the others
@@ -464,11 +470,20 @@ impl Bridge {
         if self.asking || self.asked.is_some_and(|a| a.elapsed() < ASK_AGAIN) {
             return Err("Another question is open, or was a moment ago: ask again in a few seconds, from a press");
         }
-        if self.refused[what as usize] >= REFUSALS {
-            return Err("The person said no: don't ask again in this session");
+        let (most, over) = match what {
+            Box_::Profile => (PROFILES, "Enough profiles for this session"),
+            _ => (REFUSALS, "The person said no: don't ask again in this session"),
+        };
+        if self.refused[what as usize] >= most {
+            return Err(over);
         }
         if !self.front {
             return Err("The activity is not in front: ask from a press in your page");
+        }
+        // each box has its own press; only the first sign-in needs none
+        let pressed = self.pressed.is_some_and(|p| p.elapsed() < PRESS && self.asked.is_none_or(|a| p > a));
+        if !pressed && !(what == Box_::SignIn && self.first_sign_in()) {
+            return Err("Ask from a press in your page, at most 5 seconds after it");
         }
         self.asking = true;
         Ok(())
@@ -956,7 +971,7 @@ mod tests {
     fn a_page_starts_no_stream() {
         let seat = Seat { launch_token: "T".into(), allowed: vec!["voice.read".into()], ..Default::default() };
         let mut b = Bridge::new("draw", lina(), Some(seat), "en");
-        b.front = true;
+        (b.front, b.pressed) = (true, Some(Instant::now()));
         b.hear(HELLO);
         for c in ["STREAM", "START_STREAM", "ZRZUR_STREAM", "SHARE_SCREEN", "START_SCREEN_SHARE", "OPEN_SHARE_MOMENT_DIALOG", "SHARE_LINK", "SET_ACTIVITY"] {
             assert!(matches!(cmd(&mut b, c, None), None | Some(Do::Send(_) | Do::App { wish: Wish::Share { .. }, .. })), "{c}");
@@ -974,7 +989,7 @@ mod tests {
     fn a_page_of_a_bot() {
         let seat = Seat { launch_token: "T".into(), allowed: vec!["voice.read".into()], ..Default::default() };
         let mut b = Bridge::new("draw", lina(), Some(seat), "ar");
-        b.front = true;
+        (b.front, b.pressed) = (true, Some(Instant::now()));
         assert_eq!(b.set_people(vec![lina()]), None);
         let Some(Do::Send(v)) = b.hear(HELLO) else { panic!() };
         assert_eq!((&v[1]["data"]["zrzur"]["launch_token"], &v[1]["data"]["zrzur"]["permissions"][0]), (&json!("T"), &json!("voice.read")));
@@ -1017,7 +1032,7 @@ mod tests {
     fn only_what_the_person_allows() {
         let place = Place { channel: "R".into(), server: "S".into(), name: "Nest".into() };
         let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), allowed: vec![], place, referrer: None }), "ar");
-        b.front = true;
+        (b.front, b.pressed) = (true, Some(Instant::now()));
         b.hear(HELLO);
         let room = json!({"channel_id": "R"});
         assert!(is_error(b.hear(&with("GET_CHANNEL", None, room.clone())), 4006));
@@ -1130,7 +1145,7 @@ mod tests {
     #[test]
     fn hello_first() {
         let mut b = Bridge::new("draw", lina(), None, "ar");
-        b.front = true;
+        (b.front, b.pressed) = (true, Some(Instant::now()));
         assert_eq!(cmd(&mut b, "SUBSCRIBE", Some("ZRZUR_LANGUAGE_UPDATE")), None);
         assert!(matches!(b.hear(&HELLO.replace("draw", "other")), Some(Do::Send(v)) if v[0] == 2));
         assert!(matches!(b.hear(HELLO), Some(Do::Send(v)) if v[1]["data"]["user"]["username"] == "Lina"));
@@ -1142,7 +1157,7 @@ mod tests {
     #[test]
     fn the_page_hears_when_it_is_small() {
         let mut b = Bridge::new("draw", lina(), None, "en");
-        b.front = true;
+        (b.front, b.pressed) = (true, Some(Instant::now()));
         assert_eq!(b.set_small(true), None, "no page yet");
         b.hear(HELLO);
         assert_eq!(b.layout_news(), None, "it did not ask");
@@ -1162,7 +1177,7 @@ mod tests {
     #[test]
     fn rubbish_and_what_is_not_offered() {
         let mut b = Bridge::new("draw", lina(), None, "ar");
-        b.front = true;
+        (b.front, b.pressed) = (true, Some(Instant::now()));
         b.hear(HELLO);
         for r in ["", "null", "[]", "[1]", "[1,2]", "[1,{}]", "{\"a\":1}", "[9,{}]", "[1,{\"cmd\":5,\"nonce\":\"n\"}]", "[-1,{}]"] {
             assert_eq!(b.hear(r), None, "{r}");
@@ -1221,7 +1236,7 @@ mod tests {
         for (what, m) in &asks {
             let mut b = new();
             assert!(is_error(b.hear(m), 4000), "{what:?}: small, or the person is elsewhere");
-            b.front = true;
+            (b.front, b.pressed) = (true, Some(Instant::now()));
             assert!(shown(b.hear(m)), "{what:?}");
             for (other, m) in &asks {
                 assert!(is_error(b.hear(m), 4000), "{other:?} while {what:?} is open");
@@ -1243,11 +1258,52 @@ mod tests {
         }
     }
 
+    /// In front is not enough: a box needs a press of its own.
+    #[test]
+    fn a_box_follows_from_a_press() {
+        let mut b = played(&PERMISSIONS);
+        b.hear(HELLO);
+        let link = with("OPEN_EXTERNAL_LINK", None, json!({"url": "https://a.example"}));
+        for pressed in [None, Instant::now().checked_sub(PRESS * 2)] {
+            b.pressed = pressed;
+            assert!(is_error(b.hear(&link), 4000), "no press");
+        }
+        b.pressed = Some(Instant::now());
+        assert!(matches!(b.hear(&link), Some(Do::Link { .. })));
+        // the press that brought one box brings no second one
+        b.closed(Box_::Link, false);
+        (b.pressed, b.asked) = (Instant::now().checked_sub(ASK_AGAIN + Duration::from_millis(50)), Instant::now().checked_sub(ASK_AGAIN));
+        assert!(is_error(b.hear(&link), 4000), "an old press");
+        b.pressed = Some(Instant::now());
+        assert!(matches!(b.hear(&link), Some(Do::Link { .. })));
+        // the first sign-in follows from Start, the next from a press
+        let mut b = played(&PERMISSIONS);
+        (b.front, b.pressed) = (true, None);
+        assert_eq!(b.ask(Box_::SignIn), Ok(()));
+        b.closed(Box_::SignIn, false);
+        b.asked = None;
+        b.refused[Box_::SignIn as usize] = 1;
+        assert!(b.ask(Box_::SignIn).is_err());
+    }
+
+    #[test]
+    fn profiles_come_to_an_end() {
+        let mut b = played(&[]);
+        (b.front, b.pressed) = (true, Some(Instant::now()));
+        for _ in 0..PROFILES {
+            assert_eq!(b.ask(Box_::Profile), Ok(()));
+            b.closed(Box_::Profile, true);
+            b.asked = None;
+        }
+        assert!(b.ask(Box_::Profile).is_err());
+        assert_eq!(b.ask(Box_::Share), Ok(()), "another kind still may");
+    }
+
     fn played(allowed: &[&str]) -> Bridge {
         let place = Place { channel: "ROOM".into(), server: "SERVER".into(), name: "Games".into() };
         let seat = Seat { launch_token: "T".into(), allowed: allowed.iter().map(|s| s.to_string()).collect(), place, referrer: Some("sealed".into()) };
         let mut b = Bridge::new("draw", lina(), Some(seat), "en");
-        b.front = true;
+        (b.front, b.pressed) = (true, Some(Instant::now()));
         b.set_people(vec![lina(), Person { id: "2".into(), name: "Omar".into() }]);
         b.set_facts(Facts {
             nick: Some("Lin".into()),
@@ -1365,7 +1421,7 @@ mod tests {
         let picture = with("INITIATE_IMAGE_UPLOAD", None, json!({}));
         b.front = false;
         assert!(is_error(b.hear(&picture), 4000), "not while the page has no keys");
-        b.front = true;
+        (b.front, b.pressed) = (true, Some(Instant::now()));
         assert!(matches!(b.hear(&picture), Some(Do::App { wish: Wish::Picture, .. })));
         for (c, args) in [("SHARE_LINK", json!({"message": "x"})), ("OPEN_SHARE_MOMENT_DIALOG", json!({"mediaUrl": "/a.png"})), ("OPEN_USER_PROFILE", json!({"user_id": "2"})), ("INITIATE_IMAGE_UPLOAD", json!({}))] {
             assert!(is_error(b.hear(&with(c, None, args)), 4000), "{c} over another box");

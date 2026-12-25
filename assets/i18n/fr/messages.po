@@ -52939,3 +52939,19 @@ msgstr "Lesquels de tes amis y jouent aussi"
 #: apps/desktop/src/ui/room_apps
 msgid "The proof is gone. Put it back within a week, or the activity pauses."
 msgstr "La preuve a disparu. Remets-la dans la semaine, sinon l'activité sera mise en pause."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Asks for your password"
+msgstr "Demande ton mot de passe"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Suggested by {0}"
+msgstr "Proposé par {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity can learn that this link is from you."
+msgstr "L'activité peut savoir que ce lien vient de toi."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The names of your friends who allowed it too"
+msgstr "Les noms de tes amis qui l'ont aussi autorisé"

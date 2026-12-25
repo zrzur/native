@@ -315,18 +315,24 @@ pub fn tools(state: &Entity<AppState>, room: &str, cx: &App) -> Vec<AnyElement> 
     stream.into_iter().chain([invite]).chain(whole).collect()
 }
 
+/// What a report about it is about: a game is the bot's activity, which the
+/// team watches; of a video it is who added it
+fn report_kind(kind: Kind) -> &'static str {
+    if kind == Kind::App { "Application" } else { "User" }
+}
+
 /// Reports what runs here, for the call's menu: its name and the press
 pub fn to_report(state: &Entity<AppState>, cx: &App) -> Option<(String, impl Fn(&mut Window, &mut App) + 'static)> {
     let me = state.read(cx).store.me.clone().unwrap_or_default();
-    let (name, who) = ui(|u| {
+    let (name, who, kind) = ui(|u| {
         let s = u.session.as_ref()?;
         let a = u.rooms.get(&s.channel).filter(|a| a.id == s.id)?;
-        Some((super::shown::name(a), blamed(a, &me)?))
+        Some((super::shown::name(a), blamed(a, &me)?, a.kind))
     })?;
-    let st = state.clone();
+    let (st, called) = (state.clone(), name.clone());
     Some((name, move |window: &mut Window, cx: &mut App| {
-        let label = Some(people::name_in(&st.read(cx).store, &who, None));
-        hooks::open(Dialog::ReportContent { kind: "User", id: who.clone(), message: None, label }, window, cx, &st)
+        let label = Some(if kind == Kind::App { called.clone() } else { people::name_in(&st.read(cx).store, &who, None) });
+        hooks::open(Dialog::ReportContent { kind: report_kind(kind), id: who.clone(), message: None, label }, window, cx, &st)
     }))
 }
 

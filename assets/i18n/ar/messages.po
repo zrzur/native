@@ -54781,3 +54781,19 @@ msgstr "من يلعب به أيضًا من أصدقائك"
 #: apps/desktop/src/ui/room_apps
 msgid "The proof is gone. Put it back within a week, or the activity pauses."
 msgstr "اختفى الإثبات. أعده خلال أسبوع، وإلا توقف النشاط مؤقتًا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Asks for your password"
+msgstr "يطلب كلمة مرورك"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Suggested by {0}"
+msgstr "اقتراح من {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity can learn that this link is from you."
+msgstr "يستطيع النشاط معرفة أن هذا الرابط منك."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The names of your friends who allowed it too"
+msgstr "أسماء أصدقائك الذين سمحوا بذلك أيضًا"

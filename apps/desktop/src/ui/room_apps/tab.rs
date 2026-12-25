@@ -484,7 +484,18 @@ impl ActivityTab {
             });
         }
         if o.app.state == RoomAppState::Draft {
-            lines = lines.child(dot(p, p.warning, t("Your testers were let in").into_owned()));
+            lines = lines.child(
+                hrow()
+                    .id("room-app-need-testing")
+                    .role(gpui::Role::Button)
+                    .gap(px(8.))
+                    .child(dot(p, p.warning, t("Your testers were let in").into_owned()))
+                    .when(o.unproved_hosts.is_empty(), |d| {
+                        d.cursor_pointer()
+                            .child(div().text_size(px(13.)).line_height(px(18.)).text_color(p.link).child(says(t("Let testers in"))))
+                            .on_click(cx.listener(|this, _, window, cx| this.let_testers_in(window, cx)))
+                    }),
+            );
         }
         Some(
             section(t("Publish").into_owned())

@@ -127,7 +127,7 @@ fn permission_name(p: RoomAppPermission) -> String {
         RoomAppPermission::VoiceRead => t("When you are speaking"),
         RoomAppPermission::PlaceRead => t("The names of this room and server"),
         RoomAppPermission::PresenceWrite => t("Show on your profile that you are playing"),
-        RoomAppPermission::FriendsRead => t("Which of your friends play it too"),
+        RoomAppPermission::FriendsRead => t("The names of your friends who allowed it too"),
     }
     .into_owned()
 }

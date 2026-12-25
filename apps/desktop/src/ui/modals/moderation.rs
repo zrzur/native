@@ -760,6 +760,7 @@ fn subcategory_label(s: &str) -> String {
         "spam_dms" => "Sends spam DMs",
         "command_abuse" => "Abuses commands",
         "excessive_permissions" => "Asks for too many permissions",
+        "asks_password" => "Asks for your password",
         "fake_features" => "Fake features",
         "deceptive_oauth" => "Misleading sign-in or permissions",
         "fraudulent_links" => "Fraudulent links",

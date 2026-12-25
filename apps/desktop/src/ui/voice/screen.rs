@@ -103,10 +103,16 @@ fn open_with(state: &Entity<AppState>, preview: bool, window: &mut Window, cx: &
     let view = cx.new(|cx| Picker::new(state.clone(), preview, cx));
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     let shown = view.clone();
-    window.open_dialog(cx, move |dialog, window, cx| {
-        let dialog = dialog.entrance(motion_entrance).w(px(crate::ui::screens::dialog_width(WIDTH, window)));
-        crate::ui::modals::frame::shell(dialog, cx).close_button(false).child(shown.clone())
-    });
+    let put = move |window: &mut Window, cx: &mut App| {
+        window.open_dialog(cx, move |dialog, window, cx| {
+            let dialog = dialog.entrance(motion_entrance).w(px(crate::ui::screens::dialog_width(WIDTH, window)));
+            crate::ui::modals::frame::shell(dialog, cx).close_button(false).child(shown.clone())
+        })
+    };
+    #[cfg(windows)]
+    crate::ui::activity::full::then(window, cx, put);
+    #[cfg(not(windows))]
+    put(window, cx);
     crate::ui::modals::dev_view(cx, &view, Picker::dev);
     // (fixO) the arrows move between the tabs: the picker holds the focus
     let focus = view.read(cx).focus.clone();
@@ -117,6 +123,11 @@ fn open_with(state: &Entity<AppState>, preview: bool, window: &mut Window, cx: &
 /// The box that streams the activity you are in: its live picture instead of
 /// the screens and windows, everything else as for any share
 pub fn open_activity(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
+    #[cfg(windows)]
+    if crate::ui::activity::full::here(window) {
+        let state = state.clone();
+        return crate::ui::activity::full::leave_first(window, cx, move |window, cx| open_activity(&state, window, cx));
+    }
     if crate::ui::activity::stream::ready().is_none() {
         return;
     }

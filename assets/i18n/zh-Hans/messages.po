@@ -52939,3 +52939,19 @@ msgstr "你的哪些好友也在玩"
 #: apps/desktop/src/ui/room_apps
 msgid "The proof is gone. Put it back within a week, or the activity pauses."
 msgstr "验证信息已消失。请在一周内恢复，否则活动将暂停。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Asks for your password"
+msgstr "索要你的密码"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Suggested by {0}"
+msgstr "由 {0} 建议"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity can learn that this link is from you."
+msgstr "活动可以得知此链接来自你。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The names of your friends who allowed it too"
+msgstr "同样允许此项的好友名字"

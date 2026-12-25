@@ -80,6 +80,11 @@ pub fn is_open_for(user: &str, _cx: &App) -> bool {
 
 /// Opens the profile of `user`, as a member of `server` when given.
 pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: &str, server: Option<String>) {
+    #[cfg(windows)]
+    if crate::ui::activity::full::here(window) {
+        let (state, user) = (state.clone(), user.to_owned());
+        return crate::ui::activity::full::leave_first(window, cx, move |window, cx| open(window, cx, &state, &user, server));
+    }
     crate::ui::menus::close(cx);
     card::close(cx);
     let view = cx.new(|cx| ProfileView::new(state.clone(), user.to_owned(), server, false, window, cx));

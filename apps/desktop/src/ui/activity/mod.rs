@@ -548,10 +548,10 @@ fn sign_in(state: &Entity<AppState>, turn: u64, nonce: String, scopes: Vec<Strin
         let code = match r {
             Ok(Ok(RoomAppAuthorized::Code { code })) => Ok(code),
             Ok(Ok(RoomAppAuthorized::ConsentNeeded { .. })) => {
-                let front = wants.may_show();
+                let (front, pressed) = (wants.may_show(), host::pressed());
                 let may = ui(|u| {
                     let b = u.session.as_mut().filter(|_| u.turn == turn)?.bridge.as_mut()?;
-                    b.front = front;
+                    (b.front, b.pressed) = (front, pressed);
                     Some(b.ask(bridge::Box_::SignIn))
                 });
                 match may {
@@ -937,10 +937,10 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
         host::Ev::Message(m) if full::wish(&m.text).is_some() => full::wished(full::wish(&m.text) == Some(true), cx),
         host::Ev::Message(m) => match ui(|u| u.session.as_ref().map(|s| s.kind)) {
             Some(Kind::Draw | Kind::App) => match {
-                let front = host::may_ask();
+                let (front, pressed) = (host::may_ask(), host::pressed());
                 ui(|u| {
                     let b = u.session.as_mut()?.bridge.as_mut()?;
-                    b.front = front;
+                    (b.front, b.pressed) = (front, pressed);
                     b.hear(&m.text)
                 })
             } {

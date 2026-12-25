@@ -124,7 +124,11 @@ pub fn fulfil(state: &Entity<AppState>, turn: u64, nonce: String, wish: Wish, cx
                     let _ = main.update(cx, |_, window, cx| crate::ui::profile::open(window, cx, &st, &user, server));
                 });
             }
-            ui(|u| u.session.as_mut().and_then(|s| s.bridge.as_mut()).into_iter().for_each(|b| b.closed(Box_::Profile, false)));
+            // nobody says no to a profile: every one counts
+            ui(|u| {
+                let kept = u.session.as_mut().and_then(|s| s.bridge.as_mut().map(|b| (s.id.clone(), { b.closed(Box_::Profile, true); b.refused })));
+                u.refused = kept.or(u.refused.take());
+            });
             answer(turn, cmd, &nonce, Ok(json!({"opened": opened})), cx);
         }
         Wish::Picture => {
@@ -222,7 +226,7 @@ fn share(state: &Entity<AppState>, title: String, words: Option<String>, what: R
     };
     if let Some(main) = crate::parity::popout::window_of_call(cx) {
         let state = state.clone();
-        let more = crate::ui::modals::message::SendMore { title, words, link, picture: picture.map(|p| (p.bytes, p.kind)) };
+        let more = crate::ui::modals::message::SendMore { title, words, by: running().map(|r| r.1), link, picture: picture.map(|p| (p.bytes, p.kind)) };
         cx.defer(move |cx| {
             let _ = main.update(cx, |_, window, cx| crate::ui::modals::message::open_send_more(window, cx, &state, more, reply));
         });

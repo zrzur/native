@@ -52939,3 +52939,19 @@ msgstr "Кто из ваших друзей тоже играет"
 #: apps/desktop/src/ui/room_apps
 msgid "The proof is gone. Put it back within a week, or the activity pauses."
 msgstr "Подтверждение пропало. Верните его в течение недели, иначе активность будет приостановлена."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Asks for your password"
+msgstr "Просит ваш пароль"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Suggested by {0}"
+msgstr "Предложено: {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity can learn that this link is from you."
+msgstr "Активность может узнать, что эта ссылка от вас."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The names of your friends who allowed it too"
+msgstr "Имена ваших друзей, которые тоже это разрешили"

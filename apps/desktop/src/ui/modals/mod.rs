@@ -67,6 +67,10 @@ pub use server::{add_server, create_invite, invite_preview, join_server, leave_s
 
 /// Opens `view` in a dialog with an optional title.
 pub fn show<V: Render>(window: &mut Window, cx: &mut App, title: Option<String>, width: f32, view: Entity<V>) {
+    #[cfg(windows)]
+    if crate::ui::activity::full::here(window) {
+        return crate::ui::activity::full::leave_first(window, cx, move |window, cx| show(window, cx, title, width, view));
+    }
     // MotionPresence area "modals": follows the Animations switch
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, window, cx| {
