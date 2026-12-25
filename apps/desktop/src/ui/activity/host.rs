@@ -42,8 +42,17 @@ const MOSTLY_COVERED: f32 = 0.6;
 pub const RADIUS: f32 = 12.;
 
 /// First of all in every frame, before the page: no direct connections (they
-/// would show the person's address) and at most 60 pictures a second.
-const FIRST: &str = "(()=>{for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceTransport','RTCDtlsTransport','RTCSctpTransport','WebTransport'])try{delete window[k]}catch(e){}\
+/// would show the person's address), nothing that opens a window of Windows in
+/// front of the app or looks outside the page (files, folders, printing,
+/// sharing, paying, devices, passkeys, the colour picker, a floating window),
+/// no writing to the clipboard (what the page keeps of `execCommand` cannot be
+/// talked round: nothing the page may replace is used in it), and at most 60 pictures a second.
+const FIRST: &str = "(()=>{for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceTransport','RTCDtlsTransport','RTCSctpTransport','WebTransport',\
+'showOpenFilePicker','showSaveFilePicker','showDirectoryPicker','print','EyeDropper','documentPictureInPicture','PaymentRequest','PresentationRequest'])try{delete window[k]}catch(e){}\
+for(const k of ['share','canShare','credentials','usb','hid','serial','bluetooth','clipboard','registerProtocolHandler'])try{delete Navigator.prototype[k]}catch(e){}\
+try{delete HTMLVideoElement.prototype.requestPictureInPicture}catch(e){}\
+try{const x=document.execCommand,A=Reflect.apply,ok={__proto__:null,selectAll:1,insertText:1,insertHTML:1,insertParagraph:1,delete:1,bold:1,italic:1,underline:1,undo:1,redo:1};\
+Object.defineProperty(Document.prototype,'execCommand',{value:function(c,_,v){return ok[c=''+c]===1?A(x,this,[c,false,v]):false}})}catch(e){}\
 const r=requestAnimationFrame.bind(window),c=cancelAnimationFrame.bind(window),m=new Map();let id=0,t0=0,q=0;const step=t=>{if(t-t0<15.6){q=r(step);return}t0=t-Math.min((t-t0)%16.6,8);q=0;const a=[...m.values()];m.clear();for(const f of a)try{f(t)}catch(e){reportError(e)}};\
 window.requestAnimationFrame=f=>{m.set(++id,f);if(!q)q=r(step);return id};window.cancelAnimationFrame=i=>{m.delete(i);if(!m.size&&q){c(q);q=0}}})()";
 
@@ -269,6 +278,12 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
     let folder = all.join(format!("{}-{}", std::process::id(), std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis())));
     std::fs::create_dir_all(&folder).context("data folder")?;
     let mut tidy = Tidy(Some(folder.clone()));
+    // `<input type=file>` opens no box of Windows; the page hears "cancel".
+    // (Page.setInterceptFileChooserDialog ends with the page's first reload.)
+    let settings = folder.join("EBWebView");
+    std::fs::create_dir_all(&settings)
+        .and_then(|()| std::fs::write(settings.join("Local State"), r#"{"select_file_dialogs":{"allowed":false}}"#))
+        .context("engine settings")?;
     let mut context = WebContext::new(Some(folder.clone()));
     let page = std::rc::Rc::new(page);
     let first = page.first().to_owned();
