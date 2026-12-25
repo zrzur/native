@@ -52238,3 +52238,7 @@ msgstr "你的名字和头像"
 #: apps/desktop/src/ui/room_apps
 msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
 msgstr "收回后，你打开的该活动会关闭，下次会再次询问你。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It always learns which room and server it runs in, as numbers, not names."
+msgstr "它始终知道自己在哪个房间和服务器中运行，仅以编号而非名称的形式。"

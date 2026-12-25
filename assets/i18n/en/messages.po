@@ -53917,3 +53917,7 @@ msgstr "Your name and picture"
 #: apps/desktop/src/ui/room_apps
 msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
 msgstr "Taking it back closes the activity where you have it open. You are asked again the next time."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It always learns which room and server it runs in, as numbers, not names."
+msgstr "It always learns which room and server it runs in, as numbers, not names."

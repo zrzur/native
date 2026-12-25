@@ -52238,3 +52238,7 @@ msgstr "Ваше имя и фото"
 #: apps/desktop/src/ui/room_apps
 msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
 msgstr "Если отозвать доступ, активность закроется там, где она у вас открыта. В следующий раз вас спросят снова."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It always learns which room and server it runs in, as numbers, not names."
+msgstr "Она всегда знает, в какой комнате и на каком сервере запущена: по номерам, не по названиям."

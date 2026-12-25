@@ -52238,3 +52238,7 @@ msgstr "Ton nom et ta photo"
 #: apps/desktop/src/ui/room_apps
 msgid "Taking it back closes the activity where you have it open. You are asked again the next time."
 msgstr "Si tu le retires, l'activité se ferme là où elle est ouverte chez toi. On te redemandera la prochaine fois."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It always learns which room and server it runs in, as numbers, not names."
+msgstr "Elle sait toujours dans quel salon et quel serveur elle tourne, par des numéros, pas des noms."
