@@ -5056,8 +5056,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/chat.rs",
-      "sha256": "f375cf5641c1c5e7cf98855dae7d5df4bd34b8d5c07036bced646ca8dd3417d5",
-      "bytes": 25848,
+      "sha256": "da145fb4d240bb6e685641912318b45d366d1f7a627815fb24d9a233484b1b83",
+      "bytes": 26552,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5068,8 +5068,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/full.rs",
-      "sha256": "cab9c780a99e71650117962d373e3f54ec27c26560198c9cc5ba354ff2113ca0",
-      "bytes": 14805,
+      "sha256": "b65d2566e2c87cde65ea016711dea7ab4219767d2d2026152dc087b667ab6826",
+      "bytes": 16077,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5080,14 +5080,14 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/invite.rs",
-      "sha256": "955c2cd7570fac31f880af0618eda41edc4066e309bcbed94102ddcef5557199",
-      "bytes": 21497,
+      "sha256": "626ab7d40bf4633b909a43fb0a9d1240aa5f63b7d8f1f532adc467bfab7a3954",
+      "bytes": 22095,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/src/ui/activity/joined.rs",
-      "sha256": "3c5051ef173a0783b9ada7028931f9230708c742a78ee8c669c9ede4190f2dd3",
-      "bytes": 3202,
+      "sha256": "bfa1beb05cbb1f7818aef918c2d52272f21b9df9f8f7f5c96204e95b08f66907",
+      "bytes": 3735,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5116,8 +5116,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/mod.rs",
-      "sha256": "b86026ad7f9b965f9fea7f9185eb6adb4fb7db060a2b0c36bcb4dd168e65c222",
-      "bytes": 60100,
+      "sha256": "650a034f232c0069ebc10f84b1fdef019d6808f0aa8a0e71bfed380e76239457",
+      "bytes": 61941,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5128,8 +5128,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/pane.rs",
-      "sha256": "6e7ff80cba8a9a0defc1ee32a8acdd23b10e0974d49b7ea3727cdd4ca249699c",
-      "bytes": 38979,
+      "sha256": "bf381e63488c205986bd9e5a41d50a3071aed717285ef0fefcea689a05e54103",
+      "bytes": 39144,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5146,8 +5146,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/shown.rs",
-      "sha256": "e79ca93a576c21bfbe61c5062ee99321d2107bddd0e571cca04776047db84484",
-      "bytes": 9958,
+      "sha256": "9661044fed2fb54a3726c1a5383f6bbf1e6496696e9b6577c607871621abe513",
+      "bytes": 9967,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5163,9 +5163,15 @@
       "category": "product-source-or-build-manifest"
     },
     {
+      "path": "apps/desktop/src/ui/activity/trial.rs",
+      "sha256": "79637876c94ab56027e1daacfc05e7b1171a284959097611d4eac065fd812dc3",
+      "bytes": 6053,
+      "category": "product-source-or-build-manifest"
+    },
+    {
       "path": "apps/desktop/src/ui/activity/view.rs",
-      "sha256": "b93ca86646350a1f8a9cda9bb9d626b190303f09968c39b7ecc5979ae1f0717b",
-      "bytes": 24884,
+      "sha256": "fe8a18e3c68a98773f6af869d29b675fa757d03a91cd0d38f8370eeda6a753ab",
+      "bytes": 25547,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6664,14 +6670,14 @@
     },
     {
       "path": "apps/desktop/src/ui/room_apps/ask.rs",
-      "sha256": "7d985f6ad649264f85005cae3e7f42f0e1c9d7ddd975c53ebc712b1f3522b6d3",
-      "bytes": 9529,
+      "sha256": "682b7a911912832f3296fe9f5eca66d4ea5295e95775265e67d27b64934e4ef5",
+      "bytes": 9563,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/src/ui/room_apps/card.rs",
-      "sha256": "5d7c86b0bdfe7089ce9da550d24a8f3d8bf4cb1491e2e2ab0be119452022ea8c",
-      "bytes": 24254,
+      "sha256": "6faeef24ad905bffe8b05e002b42be1de01defd17aa841818cc5fc62aad190b1",
+      "bytes": 25196,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6682,8 +6688,8 @@
     },
     {
       "path": "apps/desktop/src/ui/room_apps/editor.rs",
-      "sha256": "d54f2cae0447c3434aaec424c995d7a27f12c5c7dd2d78a4b075504f41a6cfc7",
-      "bytes": 45227,
+      "sha256": "7804359fff3ee27f1142de155db613ce95f99321ebd87b5a24d439a1c6cf8a52",
+      "bytes": 45341,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6694,14 +6700,14 @@
     },
     {
       "path": "apps/desktop/src/ui/room_apps/launch.rs",
-      "sha256": "651401e821457ddbae09ce86b5d8fdb688f3e7f7d882ea68c721a5a7ba4bfaa7",
-      "bytes": 8684,
+      "sha256": "3dc2e144769018a18559dec80e9b463761fac016be6ec53e5469fee735bfd210",
+      "bytes": 9224,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/src/ui/room_apps/link.rs",
-      "sha256": "112ce5756105107bd6bff771b180746da950e636567989ccab425b10b76f0b65",
-      "bytes": 4230,
+      "sha256": "2c6cc39c3b07edc47efef94940e9b0030bd4a9f86ca32900c9b2385b947ce0fc",
+      "bytes": 4300,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6712,8 +6718,8 @@
     },
     {
       "path": "apps/desktop/src/ui/room_apps/mod.rs",
-      "sha256": "06ff92ab1113214f04eb1f3d478dff99c9e95d1cb428435d5877285dea783b94",
-      "bytes": 14097,
+      "sha256": "e4b04c70542a51e4c06826539b3d660af248ec6b1712ee45a7a65d8c3b948bae",
+      "bytes": 14101,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6742,8 +6748,8 @@
     },
     {
       "path": "apps/desktop/src/ui/room_apps/shelf.rs",
-      "sha256": "92249d93e3b77187c42bc7d65ce5da9ed438261155c3067939cb41c602720a21",
-      "bytes": 58445,
+      "sha256": "e700a0d779fc1d108b84d851b8c6deaf13db5b89a509f819873205fffda33025",
+      "bytes": 59285,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6754,14 +6760,14 @@
     },
     {
       "path": "apps/desktop/src/ui/room_apps/start.rs",
-      "sha256": "a7d14d2b603ea389e2100a6fac5ae6c873a5ccdc3660f0da84c669c4a6eba789",
-      "bytes": 12017,
+      "sha256": "1d797308b377e4644ca976951e5bd7e9084937c6e85c5fe5b0858cf3a795d83a",
+      "bytes": 12101,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/src/ui/room_apps/tab.rs",
-      "sha256": "1d20f243f1704477cb8fa18dbe6d88e06198c36b2181adffe9991f289d2b9bc1",
-      "bytes": 30347,
+      "sha256": "6a32eb8c6a43787fbbd9b6f66f5bd806b6a2d0bf5c935e64bb4d3c99cde990a4",
+      "bytes": 31442,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7606,8 +7612,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice_channel.rs",
-      "sha256": "063982c0fc887919b0de6c91820ac78f8eda48f608769b2413f4da3b0540fa9c",
-      "bytes": 21970,
+      "sha256": "2d63a2f8a008786b4bce8626cfa8fc91397249527eed704a86928c8cc29d423d",
+      "bytes": 22060,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7690,44 +7696,44 @@
     },
     {
       "path": "assets/i18n/ar/messages.po",
-      "sha256": "c6f9726374eaf4f495fe58cde2d0c49f6a953d39cc0ba19ccac23407d76bb0d5",
-      "bytes": 2246575,
+      "sha256": "9a41e81838c739416fcc68dc6ddaf0428d2e04606f1a357c732898094a9e68d4",
+      "bytes": 2247651,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/de/messages.po",
-      "sha256": "135e06bede8e828d8fa3b3cde64227747bc6b73dc565ecae68c324d026f335c3",
-      "bytes": 2054634,
+      "sha256": "f79d7381d92d26d562c6bf4bc658c272ffaa419ccd22ce8a7b593ff714ffaca1",
+      "bytes": 2055573,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/en/messages.po",
-      "sha256": "63f7d119ee0bfa4c33bfa54885f5e8e80ff5e768879e8db610061224d263c600",
-      "bytes": 1975933,
+      "sha256": "93eb70e9e9bab5e21e3b56967573fb4beef0ed3655af71354fc21363a16c1c6b",
+      "bytes": 1976830,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/es/messages.po",
-      "sha256": "402908569176205a8824256654ee4532a25da5ccdfa96be156a3cca590a1b5d9",
-      "bytes": 1946223,
+      "sha256": "394d1ec8c1779c19a7ca0038bb9237c12f5895b0ddba922b4cd7bcf096a81d0d",
+      "bytes": 1947170,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/fr/messages.po",
-      "sha256": "606c5ef8dd88fba2be42702b0b91bcfade3b299c9626af0389455f39b6bd34b7",
-      "bytes": 1977872,
+      "sha256": "5f9a831cb11b6a48aa81f2767a4088b596f6e5e25f9c1f85f5fdbb0a75be7ce2",
+      "bytes": 1978843,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/ru/messages.po",
-      "sha256": "7a96c02ab4f238a357ea65fb3fa9b9936d7d55512ef28db131028d228c11fb7c",
-      "bytes": 2263136,
+      "sha256": "32cc7257d26568fdd7d8dc34090ecdc029b3be7e2550fc1748c850dd35d98e3e",
+      "bytes": 2264334,
       "category": "reviewed-product-asset"
     },
     {
       "path": "assets/i18n/zh-Hans/messages.po",
-      "sha256": "f8477fc4d826f14e097b38b51c1276d680a79f7a2c6cdd19a72b0196dad564db",
-      "bytes": 1884634,
+      "sha256": "ee81add067ca665aaa9fa5321aeb3d9c5012d90a3a10f0438b1f7c4d357f9f0f",
+      "bytes": 1885518,
       "category": "reviewed-product-asset"
     },
     {
@@ -9274,14 +9280,14 @@
     },
     {
       "path": "crates/zrzur-types/src/room_activity.rs",
-      "sha256": "696476c979a048a5e1279b88dc675eb2eab6b74a4b04d3509848f6597def09e0",
-      "bytes": 9779,
+      "sha256": "446b710bb24a01d2c2369ea361ad1752940e3096b8facfed2c52460dbdc77ce6",
+      "bytes": 9902,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "crates/zrzur-types/src/room_app.rs",
-      "sha256": "d7bd021ee148932f738cede51239acd9116ec2ddae5a9f935a5fa32b744adccf",
-      "bytes": 21845,
+      "sha256": "ff0e6fdc7498183caafa46f02a09b8214810d3bd0227b065ba196603b5a380e9",
+      "bytes": 22263,
       "category": "product-source-or-build-manifest"
     },
     {
