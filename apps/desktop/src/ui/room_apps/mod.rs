@@ -199,7 +199,8 @@ fn cover(s: &AppState, file: Option<&Value>, app: &str, w: f32, h: f32) -> gpui:
     let app = app.to_owned();
     let art = move || crate::ui::discover_art::listing_art(true, Some("gaming"), &app, 0, 0, r, r).into_any_element();
     div().relative().flex_none().w(px(w)).h(px(h)).rounded(px(r)).overflow_hidden().map(|d| match url {
-        Some(u) => d.child(img(u).absolute().inset_0().size_full().rounded(px(r)).object_fit(ObjectFit::Cover).with_fallback(art)),
+        // the box's own shape: by the picture's it hangs out below and loses only there
+        Some(u) => d.child(img(u).absolute().inset_0().size_full().aspect_ratio(w / h).rounded(px(r)).object_fit(ObjectFit::Cover).with_fallback(art)),
         None => d.child(art()),
     })
 }

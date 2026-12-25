@@ -103,12 +103,26 @@ pub fn called(state: &Entity<AppState>, a: &RoomActivity, p: &Palette, cx: &App)
         .tooltip(crate::ui::kit::tooltip::tooltip(view::title(a)))
         .child(face(state.read(cx), a, 24.))
         .child(div().min_w_0().truncate().text_color(p.fg_primary).child(name_one(name(a))))
-        .children(app.filter(|x| x.test).map(|_| quiet(t("In testing").into_owned())))
-        .children(app.map(|x| x.developer.clone()).filter(|d| !d.is_empty()).map(|d| {
-            let line = crate::ui::room_apps::made_by(&d);
-            let line = if app.is_some_and(|x| x.test) { format!("· {line}") } else { line };
-            // a line that is too long goes to the next one, which is not seen
-            div().flex().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).flex_wrap().flex_1().min_w_0().h(px(20.)).overflow_hidden().child(div().w(px(0.)).h(px(20.))).child(quiet(line).line_height(px(20.)).whitespace_nowrap())
+        .children(app.filter(|x| x.test || !x.developer.is_empty()).map(|x| {
+            // what has no room goes to the next line, which is not seen: first
+            // who makes it, then that it is a test, the name last
+            let rtl = crate::ui::is_rtl();
+            let part = |s: String| quiet(s).line_height(px(20.)).whitespace_nowrap();
+            div()
+                .flex()
+                .when(rtl, |d| d.flex_row_reverse())
+                .flex_wrap()
+                .flex_1()
+                .min_w_0()
+                .h(px(20.))
+                .overflow_hidden()
+                .child(div().w(px(0.)).h(px(20.)))
+                .children(x.test.then(|| part(t("In testing").into_owned())))
+                .children((!x.developer.is_empty()).then(|| {
+                    let line = crate::ui::room_apps::made_by(&x.developer);
+                    let line = if x.test { format!("· {line}") } else { line };
+                    part(line).when(x.test, |d| if rtl { d.pr(px(6.)) } else { d.pl(px(6.)) })
+                }))
         }))
         .into_any_element()
 }
