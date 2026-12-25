@@ -52963,3 +52963,7 @@ msgstr "{0} ha terminado"
 #: apps/desktop/src/ui/room_apps
 msgid "The Zrzur team looks at them once you go on."
 msgstr "El equipo de Zrzur los verá cuando continúes."
+
+#: apps/desktop/src/ui/room_apps
+msgid "You can't have more bots of your own. Delete one you no longer need, then create this one."
+msgstr "No puedes tener más bots propios. Elimina uno que ya no necesites y luego crea este."

@@ -112,13 +112,7 @@ pub fn own_mouse() -> bool {
 /// The page holds the pointer: the engine keeps it inside the page's place
 /// then. So this is known from the system, never by the page's word.
 pub fn locked(hwnd: HWND) -> bool {
-    let (mut c, mut r) = (RECT::default(), RECT::default());
-    unsafe { GetClipCursor(&mut c).is_ok() && GetWindowRect(hwnd, &mut r).is_ok() && within(&c, &r) }
-}
-
-/// Smaller on every side than the page: a screen's whole is no such thing
-fn within(c: &RECT, page: &RECT) -> bool {
-    c.left > page.left && c.top > page.top && c.right < page.right && c.bottom < page.bottom && c.right > c.left && c.bottom > c.top
+    super::mouse::locked(hwnd.0 as isize)
 }
 
 /// The places the engine hears for one movement of the mouse, from where it
@@ -889,9 +883,6 @@ mod tests {
         assert_eq!(mouse_data(WM_MOUSEWHEEL, 0xFF88_0008) as i32, -120);
         assert_eq!(mouse_data(WM_XBUTTONUP, 0x0002_0000), 2);
         assert_eq!(mouse_data(WM_LBUTTONDOWN, 0xFFFF_0001), 0);
-        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
-        assert!(within(&r(105, 105, 895, 595), &r(100, 100, 900, 600)));
-        assert!(!within(&r(0, 0, 1920, 1080), &r(100, 100, 900, 600)) && !within(&r(0, 0, 1920, 1080), &r(0, 0, 1920, 1080)));
         // left of and above the page, in a drag
         assert_eq!(point(LPARAM(0xFFF6_FFFBu32 as isize)), POINT { x: -5, y: -10 });
         // turning on and on: every way adds up, the middle only in between

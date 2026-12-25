@@ -52963,3 +52963,7 @@ msgstr "{0} 已结束"
 #: apps/desktop/src/ui/room_apps
 msgid "The Zrzur team looks at them once you go on."
 msgstr "你继续后，Zrzur 团队会进行查看。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "You can't have more bots of your own. Delete one you no longer need, then create this one."
+msgstr "你不能再拥有更多自己的机器人。请先删除一个不再需要的，然后再创建这个。"

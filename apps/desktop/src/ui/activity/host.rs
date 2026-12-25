@@ -27,7 +27,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetAsyncKeyState, GetFocus, SetFocus, VK_ESCAPE, VK_F, VK_F11, VK_RETURN};
 use windows::Win32::UI::Shell::SHCreateMemStream;
-use windows::Win32::UI::WindowsAndMessaging::{HWND_TOP, IsChild, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, ClipCursor, GetForegroundWindow, GetWindowRect, SetWindowPos};
+use windows::Win32::UI::WindowsAndMessaging::{HWND_TOP, IsChild, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, GetForegroundWindow, GetWindowRect, SetWindowPos};
 use windows::Win32::UI::WindowsAndMessaging::{
     GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, IsIconic, IsWindowVisible, IsZoomed, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
 };
@@ -633,7 +633,7 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
         let t = tell.clone();
         core.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(move |_, _| {
-                let _ = t.unbounded_send(Ev::Stopped("crash"));
+                stopped(&t, "crash");
                 Ok(())
             })),
             &mut token,
@@ -653,7 +653,7 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
                 match gate.borrow_mut().pass(raw.0.len(), || raw.0.to_string().unwrap_or_default()) {
                     Ok(Some(m)) => drop(t.unbounded_send(Ev::Message(m))),
                     Ok(None) => {}
-                    Err(()) => drop(t.unbounded_send(Ev::Stopped("flood"))),
+                    Err(()) => stopped(&t, "flood"),
                 }
                 Ok(())
             })),
@@ -669,7 +669,11 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
                 if let Some(a) = a {
                     a.IsSuccess(&mut ok)?;
                 }
-                let _ = t.unbounded_send(if ok.as_bool() { Ev::Loaded } else { Ev::Stopped("down") });
+                if ok.as_bool() {
+                    let _ = t.unbounded_send(Ev::Loaded);
+                } else {
+                    stopped(&t, "down");
+                }
                 Ok(())
             })),
             &mut token,
@@ -701,6 +705,7 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
     hold(&mut procs, pid);
     unsafe { view.core()?.Navigate(&HSTRING::from(&first)) }.context("page")?;
     let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, engine: pid, gone: Default::default(), painted: false, covered: false, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], ground: [0; 3], over: 0, focused: false, _lists: super::lists::Watch::new(pid) };
+    super::mouse::page_is(live.view.hwnd().0 as isize, parent);
     LIVE.with(|l| *l.borrow_mut() = Some(live));
     tidy.0 = None;
     Ok(())
@@ -711,7 +716,15 @@ thread_local! {
     static FOCUS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-fn note_focus(on: bool) {
+/// The page or its engine is no good any more: the app hears it, and the
+/// pointer is free at once, before the box goes.
+pub(super) fn stopped(tell: &futures::channel::mpsc::UnboundedSender<Ev>, why: &'static str) {
+    super::mouse::let_go(super::mouse::Way::Failed);
+    let _ = tell.unbounded_send(Ev::Stopped(why));
+}
+
+pub(super) fn note_focus(on: bool) {
+    super::mouse::keys(on);
     FOCUS.set(Some(on));
     LIVE.with(|l| {
         if let Ok(mut l) = l.try_borrow_mut()
@@ -814,18 +827,6 @@ pub fn focus_page() {
     });
 }
 
-/// The page lets go of the pointer, whatever it does: without the keys it
-/// cannot hold it. True if it still held it.
-pub fn free_mouse() -> bool {
-    LIVE.with(|l| {
-        let Ok(l) = l.try_borrow() else { return false };
-        let Some(l) = l.as_ref().filter(|l| super::pane::locked(l.view.hwnd())) else { return false };
-        focus_back(l.parent);
-        let _ = unsafe { ClipCursor(None) };
-        true
-    })
-}
-
 pub fn loaded() {
     LIVE.with(|l| {
         if let Some(l) = l.borrow_mut().as_mut() {
@@ -881,7 +882,7 @@ fn schedule(window: &mut Window) {
     }
 }
 
-fn focus_back(parent: isize) {
+pub(super) fn focus_back(parent: isize) {
     unsafe {
         let main = HWND(parent as _);
         let focus = GetFocus();
@@ -899,6 +900,7 @@ fn move_to(l: &mut Live, window: isize) -> bool {
         return false;
     }
     (l.parent, l.shown, l.rect) = (window, false, (0, 0, 0, 0));
+    super::mouse::page_is(l.view.hwnd().0 as isize, window);
     l.region.clear();
     true
 }
@@ -930,9 +932,7 @@ fn area(b: &Bounds<Pixels>) -> f32 {
 fn place(window: &mut Window, cx: &mut gpui::App) {
     use gpui_component::WindowExt as _;
     // a box of ours: the pointer is the person's again
-    if window.has_active_dialog(cx) {
-        free_mouse();
-    }
+    super::mouse::drawn(window.has_active_dialog(cx));
     let hwnd = crate::overlay::win::hwnd_of(window);
     SCHEDULED.with(|s| s.borrow_mut().retain(|w| *w != hwnd));
     let scale = window.scale_factor();
@@ -1099,7 +1099,7 @@ pub fn guard(limit: u64) -> Duration {
         l.over = if sum > limit { l.over + 1 } else { 0 };
         let end = l.over >= 2 || sum > limit * 3 / 2;
         if end {
-            let _ = l.tell.unbounded_send(Ev::Stopped("memory"));
+            stopped(&l.tell, "memory");
         }
         Some((end, sum > limit * 2 / 3))
     });
@@ -1195,6 +1195,7 @@ fn covered(window: isize) -> bool {
 /// Ends the page and its engine. What does not end by itself within three
 /// seconds is ended; then its folder goes.
 pub fn close(wait: bool) {
+    super::mouse::over();
     let Some(mut l) = LIVE.with(|l| l.borrow_mut().take()) else { return };
     for pid in pids(&l.env) {
         hold(&mut l.procs, pid);

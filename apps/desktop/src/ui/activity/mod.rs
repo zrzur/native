@@ -23,6 +23,8 @@ pub mod joined;
 mod invite;
 mod link;
 #[cfg(windows)]
+mod mouse;
+#[cfg(windows)]
 mod host;
 #[cfg(windows)]
 mod lists;
@@ -930,8 +932,7 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
         host::Ev::Freed => cx
             .spawn(async move |cx| {
                 cx.background_executor().timer(Duration::from_millis(80)).await;
-                if host::free_mouse() {
-                    log::warn!("activity: the pointer was taken back");
+                if mouse::let_go(mouse::Way::Escape) {
                     host::focus_page();
                 }
             })
