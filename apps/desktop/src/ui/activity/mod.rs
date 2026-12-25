@@ -37,7 +37,7 @@ use crate::state::AppState;
 use crate::voice::{self, Phase};
 
 pub use invite::{card as invite_card, open as open_invite};
-pub use view::{banner, button, small_page, stage};
+pub use view::{banner, small_page, stage};
 
 /// The page may use this much (MB): the game 600, a video 1000; on a
 /// computer with little memory 400 and 700.

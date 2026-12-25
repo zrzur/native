@@ -195,6 +195,8 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         "voice-leave" => crate::voice::leave(cx),
                         "voice-mute" => crate::voice::toggle_mute(&state, cx),
                         "voice-deafen" => crate::voice::toggle_deafen(&state, cx),
+                        // drawn as speaking, without a microphone: `voice-speak <user id> on|off`
+                        "voice-speak" => crate::voice::dev_speak(&rest, cx),
                         "voice-preview" => voice_preview(state.clone(), rest.clone(), cx),
                         "voice-settings" => voice_settings_preview(state.clone(), cx),
                         // the call views (ui/voice): `voice-share` (picker),

@@ -3,7 +3,7 @@
 //! off at first. Closed in any way but "Save" nothing changes.
 
 use futures::channel::oneshot::Sender;
-use gpui::{App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _, Window, px};
+use gpui::{App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px};
 use gpui_component::v_flex;
 use zrzur_core::room_app::{DataStartRoomApp, RoomAppCard, RoomAppPermission, RoomAppPlatform, RoomAppStarted};
 use zrzur_i18n::t;
@@ -12,7 +12,7 @@ use super::{call, made_by, permission_name};
 use crate::state::AppState;
 use crate::ui::activity::joined;
 use crate::ui::colors;
-use crate::ui::dir_text::says_line;
+use crate::ui::dir_text::{says, says_line};
 use crate::ui::modals::frame::{self, Action, Frame};
 use crate::ui::settings::parts;
 
@@ -147,7 +147,7 @@ impl Render for Ask {
             .action(Action::new(t("Save").into_owned()).loading(self.busy).disabled(!self.asks.iter().any(|a| a.1)).on_click(move |window, cx| {
                 let _ = me.update(cx, |this, cx| this.save(window, cx));
             }))
-            .child(v_flex().w_full().gap(px(8.)).child(super::start::label(&p, t("It also asks for").into_owned())).child(list.render(&p)))
+            .child(v_flex().w_full().gap(px(8.)).child(div().w_full().text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_primary).child(says(t("It also asks for")))).child(list.render(&p)))
     }
 }
 

@@ -1603,6 +1603,20 @@ pub fn start_call(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     join(state, channel, cx);
 }
 
+/// Dev builds: `voice-speak <user id> on|off`: this person is drawn as
+/// speaking, on this computer only and without any microphone.
+pub fn dev_speak(rest: &str, cx: &mut App) {
+    let Some((who, on)) = rest.split_once(' ') else { return };
+    entity(cx).update(cx, |vs, cx| {
+        if on == "on" {
+            vs.session.speaking.insert(who.to_owned());
+        } else {
+            vs.session.speaking.remove(who);
+        }
+        cx.notify();
+    });
+}
+
 /// Dev builds: `voice-go <name> [join]` opens the first channel called
 /// `name` (in any server) and, with `join`, joins its call: the lanes have
 /// no channel ids at hand.

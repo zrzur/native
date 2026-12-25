@@ -24,10 +24,8 @@ use crate::ui::kit::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::kit::hrow;
 use crate::ui::kit::slider::Slider;
 use crate::ui::menus::hooks::{self, Dialog};
-use crate::ui::modals::event_parts;
-use crate::ui::modals::frame::{self, Action, Frame};
-use crate::ui::voice::room::{Tone, control};
-use crate::ui::{colors, people};
+use crate::ui::modals::frame;
+use crate::ui::people;
 use crate::voice::{Phase, VoiceState};
 
 /// The list stands beside the video from this width of the stage on (the chat
