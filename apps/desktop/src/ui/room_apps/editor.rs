@@ -16,7 +16,6 @@ use zrzur_core::models::RelationshipStatus;
 use zrzur_core::room_app::{RoomAppAge, RoomAppMapping, RoomAppOrientation, RoomAppOwned, RoomAppPermission, RoomAppPermissionAsk, RoomAppPlatform};
 use zrzur_i18n::{t, t_args, t_ctx};
 
-use super::proof::OnOwned;
 use super::rules::{self, Draft, MAX_ADDRESSES, MAX_DESCRIPTION, MAX_DEVELOPER, MAX_PEOPLE, MAX_REASON, MAX_TESTERS, PERMISSIONS, STEPS, Step};
 use super::{call, cover, made_by, people, permission_name, words};
 use crate::state::AppState;
@@ -37,6 +36,7 @@ pub struct Bot {
     pub name: String,
     pub terms: String,
     pub privacy: String,
+    pub support: String,
 }
 
 enum Cover {
@@ -55,11 +55,12 @@ pub struct Editor {
     line: Entity<InputState>,
     terms: Entity<InputState>,
     privacy: Entity<InputState>,
+    support: Entity<InputState>,
     page: Entity<InputState>,
     /// path and address of the others
     more: Vec<(Entity<InputState>, Entity<InputState>)>,
-    asked: [bool; 3],
-    reasons: [Entity<InputState>; 3],
+    asked: [bool; 4],
+    reasons: [Entity<InputState>; 4],
     cover: Cover,
     /// a picture or a silent video
     preview: Cover,
@@ -68,7 +69,7 @@ pub struct Editor {
     search: Entity<InputState>,
     busy: bool,
     error: Option<String>,
-    saved: OnOwned,
+    saved: OnSaved,
 }
 
 /// The word over a step, and in the list on the tab
@@ -85,20 +86,32 @@ pub(super) fn step_word(s: Step) -> String {
     .into_owned()
 }
 
-pub(super) fn open(state: &Entity<AppState>, bot: Bot, old: Option<RoomAppOwned>, step: Step, saved: OnOwned, window: &mut Window, cx: &mut App) {
+fn most(mime: &str) -> u64 {
+    if mime.starts_with("video") { 8_000_000 } else { 6_000_000 }
+}
+
+fn too_large(limit: u64) -> String {
+    t_args("This file is too large. {0} MB at most.", &[("0", ((limit / 1_000_000).max(1) as i64).into())])
+}
+
+/// The activity as it is now, and its bot: the two links belong to that
+pub(super) type OnSaved = std::rc::Rc<dyn Fn(RoomAppOwned, Bot, &mut App)>;
+
+pub(super) fn open(state: &Entity<AppState>, bot: Bot, old: Option<RoomAppOwned>, step: Step, saved: OnSaved, window: &mut Window, cx: &mut App) {
     let view = cx.new(|cx| Editor::new(state.clone(), bot, old, step, saved, window, cx));
     frame::open(window, cx, frame::CARD, true, view.clone());
     crate::ui::modals::dev_view(cx, &view, Editor::dev);
 }
 
 impl Editor {
-    fn new(state: Entity<AppState>, bot: Bot, old: Option<RoomAppOwned>, step: Step, saved: OnOwned, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(state: Entity<AppState>, bot: Bot, old: Option<RoomAppOwned>, step: Step, saved: OnSaved, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let me = {
             let s = state.read(cx);
             s.store.me.as_deref().map(|id| s.store.display_name(id, None)).unwrap_or_default()
         };
         let app = old.as_ref().map(|o| &o.app);
         let draft = Draft::of(app, &me);
+        let test = if Self::here(&state, cx) { "http://localhost:3000" } else { "https://test.example.com" };
         let mut field = |value: &str, hint: String| Self::field(value, hint, window, cx);
         let d = &draft.data;
         let reason = |p: RoomAppPermission| d.permissions.iter().find(|a| a.id == p).map(|a| a.reason.clone()).unwrap_or_default();
@@ -108,6 +121,7 @@ impl Editor {
             line: field(&d.description, String::new()),
             terms: field(&bot.terms, "https://".into()),
             privacy: field(&bot.privacy, "https://".into()),
+            support: field(&bot.support, "https://".into()),
             page: field(&d.mappings[0].target, "https://draw.example.com".into()),
             more: d.mappings[1..].iter().map(|m| (field(&m.prefix, "/api".into()), field(&m.target, "https://api.example.com".into()))).collect(),
             asked: PERMISSIONS.map(|p| d.permissions.iter().any(|a| a.id == p)),
@@ -115,7 +129,7 @@ impl Editor {
             cover: if d.cover.is_some() { Cover::Stored } else { Cover::None },
             preview: if d.preview.is_some() { Cover::Stored } else { Cover::None },
             colour: field(d.colour.as_deref().unwrap_or_default(), "#dc6b07".into()),
-            test: field(d.test_target.as_deref().unwrap_or_default(), "http://localhost:3000".into()),
+            test: field(d.test_target.as_deref().unwrap_or_default(), test.into()),
             search: field("", t("Search friends").into_owned()),
             state,
             bot,
@@ -195,7 +209,7 @@ impl Editor {
     }
 
     fn bad_link(&self, cx: &App) -> bool {
-        [&self.terms, &self.privacy].iter().any(|i| {
+        [&self.terms, &self.privacy, &self.support].iter().any(|i| {
             let v = i.read(cx).value().trim().to_owned();
             !v.is_empty() && !url::Url::parse(&v).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some())
         })
@@ -203,7 +217,11 @@ impl Editor {
 
     /// Developing against a Zrzur on this computer: its pages may be here too
     fn local(&self, cx: &App) -> bool {
-        self.state.read(cx).api.as_ref().and_then(|a| url::Url::parse(a.base()).ok()).is_some_and(|u| u.host_str().is_some_and(rules::is_local))
+        Self::here(&self.state, cx)
+    }
+
+    fn here(state: &Entity<AppState>, cx: &App) -> bool {
+        state.read(cx).api.as_ref().and_then(|a| url::Url::parse(a.base()).ok()).is_some_and(|u| u.host_str().is_some_and(rules::is_local))
     }
 
     /// What is wrong up to this step is said, and its step shown
@@ -213,7 +231,7 @@ impl Editor {
         if let Some(w) = wrong {
             (self.step, self.error) = (w.step, Some(w.text));
         } else if self.bad_link(cx) {
-            (self.step, self.error) = (Step::About, Some(t("A link starting with https://").into_owned()));
+            (self.step, self.error) = (Step::About, Some(t("Terms, Privacy and Support each need a link that starts with https://.").into_owned()));
         } else {
             self.error = None;
             return false;
@@ -276,15 +294,17 @@ impl Editor {
             }
             Cover::Stored => None,
         };
-        // the two pages belong to the bot, not to its activity
+        // the three pages belong to the bot, not to its activity
         let mut links = json!({});
-        for (key, input, old) in [("terms_of_service_url", &self.terms, &self.bot.terms), ("privacy_policy_url", &self.privacy, &self.bot.privacy)] {
+        for (key, input, old) in [("terms_of_service_url", &self.terms, &self.bot.terms), ("privacy_policy_url", &self.privacy, &self.bot.privacy), ("support_url", &self.support, &self.bot.support)] {
             let now = input.read(cx).value().trim().to_owned();
             if now != *old {
                 links[key] = json!(now);
             }
         }
         let files = self.state.read(cx).config.as_ref().and_then(|c| c.files_url()).unwrap_or_default();
+        let read = |i: &Entity<InputState>| i.read(cx).value().trim().to_owned();
+        let now = Bot { terms: read(&self.terms), privacy: read(&self.privacy), support: read(&self.support), ..self.bot.clone() };
         let bot = self.bot.id.clone();
         self.busy = true;
         self.error = None;
@@ -305,11 +325,11 @@ impl Editor {
                 }
                 api.save_bot_room_app(&bot, &data).await
             },
-            |this: &mut Self, r, window, cx| {
+            move |this: &mut Self, r, window, cx| {
                 this.busy = false;
                 match r {
                     Ok(owned) => {
-                        (this.saved)(owned, cx);
+                        (this.saved)(owned, now, cx);
                         frame::close(window, cx);
                     }
                     Err((e, what)) => {
@@ -335,12 +355,15 @@ impl Editor {
                     let mut head = [0u8; 16];
                     std::io::Read::read(&mut f, &mut head).ok().and_then(|n| picture_kind(&head[..n]))
                 });
+                let small = image::ImageReader::open(&path).ok().and_then(|r| r.with_guessed_format().ok()?.into_dimensions().ok()).is_some_and(|(w, h)| w < 1280 || h < 720);
                 let limit = crate::ui::settings::server::layout::upload_limit(this.state.read(cx), "banners");
                 let size = std::fs::metadata(&path).map_or(0, |m| m.len());
                 this.error = if kind.is_none() {
                     Some(t("This picture can't be read. Choose a PNG, JPEG, WebP or GIF.").into_owned())
                 } else if limit > 0 && size > limit {
-                    Some(t("This picture is too large.").into_owned())
+                    Some(too_large(limit))
+                } else if small {
+                    rules::told("cover_size").map(|p| p.text)
                 } else {
                     this.cover = Cover::Picked(path);
                     None
@@ -364,7 +387,7 @@ impl Editor {
                 let size = std::fs::metadata(&path).map_or(0, |m| m.len());
                 this.error = match kind {
                     None => Some(t("This file can't be used. Choose a PNG, JPEG, WebP, MP4 or WebM.").into_owned()),
-                    Some((mime, _)) if size > if mime.starts_with("video") { 8_000_000 } else { 6_000_000 } => Some(t("This file is too large.").into_owned()),
+                    Some((mime, _)) if size > most(mime) => Some(too_large(most(mime))),
                     Some(_) => {
                         this.preview = Cover::Picked(path);
                         None
@@ -473,8 +496,10 @@ impl Editor {
                     .flex_wrap()
                     .gap(px(16.))
                     .child(link("room-app-terms", t("Terms").into_owned(), &self.terms))
-                    .child(link("room-app-privacy", t("Privacy").into_owned(), &self.privacy)),
+                    .child(link("room-app-privacy", t("Privacy").into_owned(), &self.privacy))
+                    .child(link("room-app-support", t("Support").into_owned(), &self.support)),
             )
+            .child(event_parts::hint(&colors(cx), t("Three pages of yours. They are needed before everyone can open it, not for testing.").into_owned()))
             .into_any_element()
     }
 
@@ -794,7 +819,7 @@ impl Editor {
 fn links_body(links: &Value) -> Value {
     let mut body = json!({});
     let mut gone = vec![];
-    for (key, name) in [("privacy_policy_url", "PrivacyPolicyURL"), ("terms_of_service_url", "TermsOfServiceURL")] {
+    for (key, name) in [("privacy_policy_url", "PrivacyPolicyURL"), ("terms_of_service_url", "TermsOfServiceURL"), ("support_url", "SupportURL")] {
         match js(links, key) {
             Some("") => gone.push(name),
             Some(v) => body[key] = json!(v),

@@ -250,7 +250,7 @@ pub fn stage(state: &Entity<AppState>, vs: &VoiceState, tiles: &[TileData], note
             None => d.child(coming(s, &activity, p)),
         })
         // the page only where there is something to see
-        .when(!failed && !nothing_on, |d| d.child(surface(false, radius, tok::call_bg())))
+        .when(!failed && !nothing_on, |d| d.child(surface(false, radius, crate::ui::voice::tok::call_bg())))
         .when(!notes.is_empty(), |d| {
             d.child(v_flex().absolute().top(px(12.)).left(px(12.)).right(px(12.)).items_center().gap(px(8.)).children(std::mem::take(notes).into_iter().map(|n| div().max_w_full().rounded(px(12.)).occlude().child(n))))
         });

@@ -54665,3 +54665,119 @@ msgstr "مشاركة هذه الصورة"
 #: apps/desktop/src/ui/modals/message.rs
 msgid "Only the place you choose gets it. The activity doesn't learn who."
 msgstr "تصل فقط إلى المكان الذي تختاره، ولا يعرف النشاط إلى من أُرسلت."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Terms, Privacy and Support each need a link that starts with https://."
+msgstr "تحتاج الشروط والخصوصية والدعم كل منها إلى رابط يبدأ بـ https://."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address starts with http://. Your server needs https."
+msgstr "يبدأ هذا العنوان بـ http://. يحتاج خادمك إلى https."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This is an IP address. Use a name with a certificate, like draw.example.com."
+msgstr "هذا عنوان IP. استخدم اسمًا له شهادة، مثل draw.example.com."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the port. Zrzur reaches your server only at the usual one of https, 443."
+msgstr "احذف المنفذ. لا يصل Zrzur إلى خادمك إلا عبر منفذ https المعتاد، 443."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the file at the end. The folder it is in is enough."
+msgstr "احذف الملف من النهاية. يكفي المجلد الذي يوجد فيه."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This file is too large. {0} MB at most."
+msgstr "هذا الملف كبير جدًا. الحد الأقصى {0} م.ب."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your testers were let in"
+msgstr "سُمح لمختبريك بالدخول"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It can also open a game or a tool in voice rooms."
+msgstr "يمكنه أيضًا فتح لعبة أو أداة في الغرف الصوتية."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Three pages of yours. They are needed before everyone can open it, not for testing."
+msgstr "ثلاث صفحات لك. تلزم قبل أن يتمكن الجميع من فتحه، لا للتجربة."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The cover has to be a picture of at least 1280 × 720."
+msgstr "يجب أن يكون الغلاف صورة لا تقل عن 1280 × 720."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The upload is no longer there. Choose the picture again."
+msgstr "لم يعد الملف المرفوع موجودًا. اختر الصورة من جديد."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It was changed somewhere else at the same moment. Open it again and repeat your change."
+msgstr "جرى تغييره في مكان آخر في اللحظة نفسها. افتحه من جديد وأعد تغييرك."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address is not one of your activity. Save it there first."
+msgstr "هذا العنوان ليس من عناوين نشاطك. احفظه هناك أولًا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Add the pages with your terms, about privacy and for support."
+msgstr "أضف صفحات الشروط والخصوصية والدعم."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This bot is switched off or suspended. The message from Zrzur says why."
+msgstr "هذا البوت موقوف أو معلّق. تذكر رسالة Zrzur السبب."
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is nothing new to look at. Change something first, or the bot's name or picture."
+msgstr "لا جديد للمراجعة. غيّر شيئًا أولًا، أو اسم البوت أو صورته."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Let testers in first."
+msgstr "اسمح للمختبرين بالدخول أولًا."
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page where people reach you"
+msgstr "صفحة يتواصل الناس معك عبرها"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From the Zrzur team"
+msgstr "من فريق Zrzur"
+
+#: apps/desktop/src/ui/room_apps
+msgid "How people sign in: only with Zrzur, never with a password"
+msgstr "طريقة تسجيل الدخول: عبر Zrzur فقط، ولا بكلمة مرور أبدًا"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it says about itself"
+msgstr "ما يقوله عن نفسه"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For whom it is"
+msgstr "لمن هو"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Its pages: terms, privacy, support"
+msgstr "صفحاته: الشروط والخصوصية والدعم"
+
+#: apps/desktop/src/ui/room_apps
+msgid "People see the ones the Zrzur team has looked at. Send the new ones in."
+msgstr "يرى الناس ما راجعه فريق Zrzur. أرسل الجديد."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at them. Until then people see the old ones."
+msgstr "يراجعهما فريق Zrzur. حتى ذلك الحين يرى الناس القديمين."
+
+#: apps/desktop/src/ui/room_apps
+msgid "New name or picture"
+msgstr "اسم أو صورة جديدة"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Name and picture"
+msgstr "الاسم والصورة"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Which of your friends play it too"
+msgstr "من يلعب به أيضًا من أصدقائك"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The proof is gone. Put it back within a week, or the activity pauses."
+msgstr "اختفى الإثبات. أعده خلال أسبوع، وإلا توقف النشاط مؤقتًا."

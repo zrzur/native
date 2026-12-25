@@ -54502,3 +54502,119 @@ msgstr "Share this picture"
 #: apps/desktop/src/ui/modals/message.rs
 msgid "Only the place you choose gets it. The activity doesn't learn who."
 msgstr "Only the place you choose gets it. The activity doesn't learn who."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Terms, Privacy and Support each need a link that starts with https://."
+msgstr "Terms, Privacy and Support each need a link that starts with https://."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address starts with http://. Your server needs https."
+msgstr "This address starts with http://. Your server needs https."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This is an IP address. Use a name with a certificate, like draw.example.com."
+msgstr "This is an IP address. Use a name with a certificate, like draw.example.com."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the port. Zrzur reaches your server only at the usual one of https, 443."
+msgstr "Leave out the port. Zrzur reaches your server only at the usual one of https, 443."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the file at the end. The folder it is in is enough."
+msgstr "Leave out the file at the end. The folder it is in is enough."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This file is too large. {0} MB at most."
+msgstr "This file is too large. {0} MB at most."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your testers were let in"
+msgstr "Your testers were let in"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It can also open a game or a tool in voice rooms."
+msgstr "It can also open a game or a tool in voice rooms."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Three pages of yours. They are needed before everyone can open it, not for testing."
+msgstr "Three pages of yours. They are needed before everyone can open it, not for testing."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The cover has to be a picture of at least 1280 × 720."
+msgstr "The cover has to be a picture of at least 1280 × 720."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The upload is no longer there. Choose the picture again."
+msgstr "The upload is no longer there. Choose the picture again."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It was changed somewhere else at the same moment. Open it again and repeat your change."
+msgstr "It was changed somewhere else at the same moment. Open it again and repeat your change."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address is not one of your activity. Save it there first."
+msgstr "This address is not one of your activity. Save it there first."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Add the pages with your terms, about privacy and for support."
+msgstr "Add the pages with your terms, about privacy and for support."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This bot is switched off or suspended. The message from Zrzur says why."
+msgstr "This bot is switched off or suspended. The message from Zrzur says why."
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is nothing new to look at. Change something first, or the bot's name or picture."
+msgstr "There is nothing new to look at. Change something first, or the bot's name or picture."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Let testers in first."
+msgstr "Let testers in first."
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page where people reach you"
+msgstr "A page where people reach you"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From the Zrzur team"
+msgstr "From the Zrzur team"
+
+#: apps/desktop/src/ui/room_apps
+msgid "How people sign in: only with Zrzur, never with a password"
+msgstr "How people sign in: only with Zrzur, never with a password"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it says about itself"
+msgstr "What it says about itself"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For whom it is"
+msgstr "For whom it is"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Its pages: terms, privacy, support"
+msgstr "Its pages: terms, privacy, support"
+
+#: apps/desktop/src/ui/room_apps
+msgid "People see the ones the Zrzur team has looked at. Send the new ones in."
+msgstr "People see the ones the Zrzur team has looked at. Send the new ones in."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at them. Until then people see the old ones."
+msgstr "The Zrzur team looks at them. Until then people see the old ones."
+
+#: apps/desktop/src/ui/room_apps
+msgid "New name or picture"
+msgstr "New name or picture"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Name and picture"
+msgstr "Name and picture"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Which of your friends play it too"
+msgstr "Which of your friends play it too"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The proof is gone. Put it back within a week, or the activity pauses."
+msgstr "The proof is gone. Put it back within a week, or the activity pauses."

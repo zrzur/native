@@ -48,9 +48,11 @@ const MOSTLY_COVERED: f32 = 0.6;
 /// front of the app or looks outside the page (files, folders, printing,
 /// sharing, paying, devices, passkeys, the colour picker, a floating window),
 /// no writing to the clipboard (what the page keeps of `execCommand` cannot be
-/// talked round: nothing the page may replace is used in it), and at most 60 pictures a second,
-/// except over the whole screen (`fast`, [`super::full::FIRST`]) and while a
-/// game holds the pointer: then as many as the screen shows.
+/// talked round: nothing the page may replace is used in it), and about 60 pictures a second
+/// (every second or third of the screen's, evenly), except for an activity that
+/// is larger than its small box (`wide`), over the whole screen (`fast`,
+/// [`super::full::FIRST`]) and while a game holds the pointer: then as many as
+/// the screen shows.
 /// Last: the engine loses the first shape of the pointer after a page hid it
 /// (`cursor:none`), so another one stands in for a moment (`pane.rs` moves on).
 const FIRST: &str = "(()=>{for(const k of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','RTCIceTransport','RTCDtlsTransport','RTCSctpTransport','WebTransport',\
@@ -59,7 +61,8 @@ for(const k of ['share','canShare','credentials','usb','hid','serial','bluetooth
 try{delete HTMLVideoElement.prototype.requestPictureInPicture}catch(e){}\
 try{const x=document.execCommand,A=Reflect.apply,ok={__proto__:null,selectAll:1,insertText:1,insertHTML:1,insertParagraph:1,delete:1,bold:1,italic:1,underline:1,undo:1,redo:1};\
 Object.defineProperty(Document.prototype,'execCommand',{value:function(c,_,v){return ok[c=''+c]===1?A(x,this,[c,false,v]):false}})}catch(e){}\
-const r=requestAnimationFrame.bind(window),c=cancelAnimationFrame.bind(window),m=new Map();let id=0,t0=0,q=0;const step=t=>{if(t-t0<15.6&&!fast&&!document.pointerLockElement){q=r(step);return}t0=t-Math.min((t-t0)%16.6,8);q=0;const a=[...m.values()];m.clear();for(const f of a)try{f(t)}catch(e){reportError(e)}};\
+const r=requestAnimationFrame.bind(window),c=cancelAnimationFrame.bind(window),m=new Map();let id=0,t0=0,q=0,p=0,dt=16.6;const step=t=>{const d=t-p;p=t;if(d>2&&d<20)dt=d<dt?d:dt+(d-dt)*.02;\
+if(!fast&&!wide()&&!document.pointerLockElement&&t-t0<dt*(Math.max(1,Math.floor(16.7/dt+.3))-.5)){q=r(step);return}t0=t;q=0;const a=[...m.values()];m.clear();for(const f of a)try{f(t)}catch(e){reportError(e)}};\
 window.requestAnimationFrame=f=>{m.set(++id,f);if(!q)q=r(step);return id};window.cancelAnimationFrame=i=>{m.delete(i);if(!m.size&&q){c(q);q=0}};\
 const G=getComputedStyle.bind(window),T=setTimeout.bind(window);let hid=false,busy=false;const look=e=>{const n=e.target;if(busy||!(n instanceof Element))return;const s=G(n).cursor,was=hid;hid=s==='none';if(!was||hid)return;\
 busy=true;const d=new CSSStyleSheet(),D=document;d.replaceSync('*{cursor:'+(s==='default'||s==='auto'?'pointer':'default')+'!important}');D.adoptedStyleSheets=[...D.adoptedStyleSheets,d];\
@@ -71,7 +74,8 @@ const o={capture:true,passive:true};addEventListener('pointerover',look,o);addEv
 fn first_script(page: &Page) -> String {
     // our own way to hear the mouse has no acceleration at all
     let mouse = if super::pane::own_mouse() { "{const r=Element.prototype.requestPointerLock;Element.prototype.requestPointerLock=function(){return r.call(this)}}" } else { "" };
-    format!("(()=>{{let fast=false;{FIRST};{}{mouse}}})()", if matches!(page, Page::Remote { .. }) { super::full::FIRST } else { "" })
+    let (wide, full) = if matches!(page, Page::Remote { .. }) { ("innerWidth>420", super::full::FIRST) } else { ("false", "") };
+    format!("(()=>{{let fast=false;const wide=()=>{wide};{FIRST};{full}{mouse}}})()")
 }
 
 use super::pane::{Pane, Start};

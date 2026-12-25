@@ -43,6 +43,7 @@ fn bot_of(id: &str, bot: &Value, user: &Value) -> Bot {
         name: js(user, "display_name").or_else(|| js(user, "username")).unwrap_or("?").to_owned(),
         terms: link("terms_of_service_url"),
         privacy: link("privacy_policy_url"),
+        support: link("support_url"),
     }
 }
 
@@ -133,7 +134,12 @@ impl ActivityTab {
     }
 
     fn edit(&mut self, step: Step, window: &mut Window, cx: &mut Context<Self>) {
-        let saved = self.on_owned(cx);
+        let me = cx.entity().downgrade();
+        let owned = self.on_owned(cx);
+        let saved: editor::OnSaved = Rc::new(move |o, bot, cx: &mut App| {
+            let _ = me.update(cx, |this, _| this.bot = bot);
+            owned(o, cx);
+        });
         editor::open(&self.state.clone(), self.bot.clone(), self.owned.clone().flatten(), step, saved, window, cx);
     }
 
@@ -184,6 +190,7 @@ impl ActivityTab {
             self.error = Some(t("Join a voice room first, on a server that has activities switched on.").into_owned());
             return cx.notify();
         };
+        self.error = None;
         let a = o.app;
         let card = RoomAppCard {
             icon: None,
@@ -341,9 +348,9 @@ impl ActivityTab {
             let (icon, line) = match step {
                 Step::About => (L::Info, if a.description.is_empty() { made_by(&a.developer) } else { a.description.clone() }),
                 Step::Sort => (
-                    L::Tag,
+                    L::LayoutGrid,
                     match a.kind.as_deref().and_then(words::kind) {
-                        Some(k) => std::iter::once(k).chain(words::tags(&a.tags)).collect::<Vec<_>>().join(" · "),
+                        Some(k) => std::iter::once(k).chain(words::tags(&a.tags).into_iter().filter(|w| words::kind(a.kind.as_deref().unwrap_or_default()).as_ref() != Some(w))).collect::<Vec<_>>().join(" · "),
                         None => t("Not chosen yet").into_owned(),
                     },
                 ),
@@ -357,7 +364,7 @@ impl ActivityTab {
                 Step::Try if a.testers.is_empty() => (L::Users, t("Only you").into_owned()),
                 Step::Try => (
                     L::Users,
-                    t_args("Testers ({0} of {1})", &[("0", (a.testers.len() as i64).into()), ("1", (super::rules::MAX_TESTERS as i64).into())]),
+                    t_args("{0} of {1}", &[("0", (a.testers.len() as i64).into()), ("1", (super::rules::MAX_TESTERS as i64).into())]),
                 ),
             };
             let me = cx.entity().downgrade();
@@ -368,16 +375,68 @@ impl ActivityTab {
         sec.render(p)
     }
 
+    /// What the Zrzur team wrote when it sent it back or stopped it
+    fn sent_back(&self, p: &Palette, o: &RoomAppOwned, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let note = o.app.note.clone().filter(|n| !n.trim().is_empty());
+        if note.is_none() && o.app.returned_for.is_empty() {
+            return None;
+        }
+        let mut sec = section(t("From the Zrzur team").into_owned());
+        for (i, point) in o.app.returned_for.iter().enumerate() {
+            let (word, step) = match point.as_str() {
+                "sign_in" => (t("How people sign in: only with Zrzur, never with a password"), None),
+                "description" => (t("What it says about itself"), Some(Step::About)),
+                "age" => (t("For whom it is"), Some(Step::Places)),
+                "links" => (t("Its pages: terms, privacy, support"), Some(Step::About)),
+                "permissions" => (t("What it asks for"), Some(Step::Asks)),
+                _ => continue,
+            };
+            let mut r = row(("room-app-point", i), word.into_owned()).icon(L::Info);
+            if let Some(step) = step {
+                let me = cx.entity().downgrade();
+                r = r.navigational().on_click(move |window, cx| {
+                    let _ = me.update(cx, |this, cx| this.edit(step, window, cx));
+                });
+            }
+            sec = sec.row(r);
+        }
+        if let Some(note) = note {
+            sec = sec.child(parts::panel(p).p(px(16.)).child(div().w_full().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary).child(says(note))));
+        }
+        Some(sec.render(p))
+    }
+
+    /// People see the name and the picture the team saw
+    fn new_look(&self, p: &Palette, o: &RoomAppOwned, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if o.app.state != RoomAppState::Published || !(o.look_changed || o.app.new_look.is_some()) {
+            return None;
+        }
+        let line = if o.look_changed { t("People see the ones the Zrzur team has looked at. Send the new ones in.") } else { t("The Zrzur team looks at them. Until then people see the old ones.") };
+        let mut r = row("room-app-look", t("New name or picture").into_owned()).icon(L::Image).description(line.into_owned());
+        if o.look_changed {
+            r = r.control(
+                parts::row_button(p, "room-app-look-send", t("Send to review").into_owned(), Variant::Filled)
+                    .on_click(cx.listener(|this, _, window, cx| this.change(window, cx, |api, bot| async move { api.submit_bot_room_app(&bot).await }))),
+            );
+        }
+        Some(section(t("Name and picture").into_owned()).row(r).render(p))
+    }
+
     fn proofs(&self, p: &Palette, o: &RoomAppOwned, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if o.unproved_hosts.is_empty() {
+        // published ones have a week to put a lost proof back
+        let lost: Vec<&str> = o.app.verified_hosts.iter().filter(|h| h.lost_at.is_some() && !o.unproved_hosts.contains(&h.host)).map(|h| h.host.as_str()).collect();
+        if o.unproved_hosts.is_empty() && lost.is_empty() {
             return None;
         }
         let mut sec = section(t("Addresses to prove").into_owned());
-        for (i, host) in o.unproved_hosts.iter().enumerate() {
+        for (i, (host, gone)) in o.unproved_hosts.iter().map(|h| (h.clone(), false)).chain(lost.iter().map(|h| (h.to_string(), true))).enumerate() {
             let h = host.clone();
+            let mut r = row(("room-app-host", i), host).icon(L::Globe);
+            if gone {
+                r = r.description(t("The proof is gone. Put it back within a week, or the activity pauses.").into_owned());
+            }
             sec = sec.row(
-                row(("room-app-host", i), host.clone())
-                    .icon(L::Globe)
+                r
                     .control(parts::row_button(p, ("room-app-prove", i), t("Prove").into_owned(), Variant::Tonal).on_click(cx.listener(move |this, _, window, cx| this.prove(&h, window, cx)))),
             );
         }
@@ -389,7 +448,7 @@ impl ActivityTab {
         if !matches!(o.app.state, RoomAppState::Draft | RoomAppState::Testing) || o.app.stopped {
             return None;
         }
-        let list = needs(&o.app, &o.unproved_hosts, &self.bot.terms, &self.bot.privacy);
+        let list = needs(&o.app, &o.unproved_hosts, &self.bot.terms, &self.bot.privacy, &self.bot.support);
         let ready = o.app.state == RoomAppState::Testing && list.iter().all(|n| n.1);
         let mut lines = v_flex().w_full().gap(px(8.));
         for (need, there) in list {
@@ -397,11 +456,35 @@ impl ActivityTab {
                 Need::Proof => t("The addresses are proved to be yours"),
                 Need::Terms => t("A page with your terms"),
                 Need::Privacy => t("A page about privacy"),
+                Need::Support => t("A page where people reach you"),
                 Need::Kind => t("What kind it is"),
                 Need::Cover => t("A cover"),
                 Need::Description => t("One line about it"),
             };
-            lines = lines.child(dot(p, if there { crate::ui::home_kit::tok::success() } else { p.warning }, word.into_owned()));
+            let line = dot(p, if there { crate::ui::home_kit::tok::success() } else { p.warning }, word.into_owned());
+            // what is missing leads to where it is put in
+            let step = match need {
+                Need::Proof | Need::Terms | Need::Privacy | Need::Support | Need::Description if there => None,
+                Need::Proof => None,
+                Need::Terms | Need::Privacy | Need::Support | Need::Description => Some(Step::About),
+                Need::Kind => Some(Step::Sort).filter(|_| !there),
+                Need::Cover => Some(Step::Looks).filter(|_| !there),
+            };
+            lines = lines.child(match step {
+                None => line,
+                Some(step) => hrow()
+                    .id(SharedString::from(format!("room-app-need-{need:?}")))
+                    .role(gpui::Role::Button)
+                    .gap(px(8.))
+                    .cursor_pointer()
+                    .child(line)
+                    .child(div().text_size(px(13.)).line_height(px(18.)).text_color(p.link).child(says(t("Add"))))
+                    .on_click(cx.listener(move |this, _, window, cx| this.edit(step, window, cx)))
+                    .into_any_element(),
+            });
+        }
+        if o.app.state == RoomAppState::Draft {
+            lines = lines.child(dot(p, p.warning, t("Your testers were let in").into_owned()));
         }
         Some(
             section(t("Publish").into_owned())
@@ -431,7 +514,7 @@ impl Render for ActivityTab {
             self.load(window, cx);
         }
         let p = colors(cx);
-        let error = self.error.clone().map(|e| div().w_full().text_size(px(14.)).line_height(px(20.)).text_color(p.error).child(says(e)));
+        let mut error = self.error.clone().map(|e| div().w_full().text_size(px(14.)).line_height(px(20.)).text_color(p.error).child(says(e)));
         let body = match self.owned.clone() {
             None if self.error.is_some() => {
                 hrow().child(parts::button(&p, "room-app-again", t("Try again").into_owned(), Variant::Tonal).on_click(cx.listener(|this, _, _, cx| {
@@ -457,7 +540,10 @@ impl Render for ActivityTab {
                 v_flex()
                     .w_full()
                     .gap(px(24.))
-                    .child(self.head(&p, &o, cx))
+                    // under the buttons: they stay where they are
+                    .child(v_flex().w_full().gap(px(8.)).child(self.head(&p, &o, cx)).children(error.take()))
+                    .children(self.sent_back(&p, &o, cx))
+                    .children(self.new_look(&p, &o, cx))
                     .children(self.proofs(&p, &o, cx))
                     .child(self.parts(&p, &o, cx))
                     .children(self.review(&p, &o, cx))

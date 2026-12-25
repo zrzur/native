@@ -582,7 +582,8 @@ impl Page {
                     .child(kit::start(div()).text_size(px(24.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(t("Build bots for Zrzur").into_owned()))
                     .child(secondary(
                         t("An application is a bot account. Create one, register slash commands, and answer them with buttons, menus, forms and private replies.").into_owned(),
-                    )),
+                    ))
+                    .child(secondary(t("It can also open a game or a tool in voice rooms.").into_owned())),
             )
             .child(docs)
             .child(

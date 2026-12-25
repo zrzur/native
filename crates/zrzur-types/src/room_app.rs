@@ -44,6 +44,9 @@ pub enum RoomAppPermission {
     PlaceRead,
     #[serde(rename = "presence.write")]
     PresenceWrite,
+    /// Which of their friends play it too
+    #[serde(rename = "friends.read")]
+    FriendsRead,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,6 +115,9 @@ pub struct RoomAppVerifiedHost {
     pub method: RoomAppProof,
     #[serde(default)]
     pub at: i64,
+    /// Since when the proof is gone (ms): after a week the activity pauses
+    #[serde(default)]
+    pub lost_at: Option<i64>,
 }
 
 /// The activity as its owner sees it
@@ -147,6 +153,12 @@ pub struct RoomApp {
     pub tags: Vec<String>,
     pub min_people: Option<i32>,
     pub purchases: bool,
+    /// The platform's word to its owner, when it was sent back or stopped
+    pub note: Option<String>,
+    /// What that was about: `sign_in`, `description`, `age`, `links`, `permissions`
+    pub returned_for: Vec<String>,
+    /// A name and picture that wait for the platform
+    pub new_look: Option<Value>,
 }
 
 /// `GET`/`PUT /bots/:bot/room_app`
@@ -158,6 +170,10 @@ pub struct RoomAppOwned {
     /// The line that proves a host
     #[serde(default)]
     pub proof: String,
+    /// The bot is called or looks other than what people see: `submit` sends
+    /// that in
+    #[serde(default)]
+    pub look_changed: bool,
 }
 
 /// The whole activity, as it is sent

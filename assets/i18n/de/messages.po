@@ -54504,3 +54504,119 @@ msgstr "Dieses Bild teilen"
 #: apps/desktop/src/ui/modals/message.rs
 msgid "Only the place you choose gets it. The activity doesn't learn who."
 msgstr "Nur der Ort, den du wählst, bekommt es. Die Aktivität erfährt nicht, wer."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Terms, Privacy and Support each need a link that starts with https://."
+msgstr "Bedingungen, Datenschutz und Hilfe brauchen je einen Link, der mit https:// beginnt."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address starts with http://. Your server needs https."
+msgstr "Diese Adresse beginnt mit http://. Dein Server braucht https."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This is an IP address. Use a name with a certificate, like draw.example.com."
+msgstr "Das ist eine IP-Adresse. Nimm einen Namen mit Zertifikat, etwa draw.example.com."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the port. Zrzur reaches your server only at the usual one of https, 443."
+msgstr "Lass den Port weg. Zrzur erreicht deinen Server nur über den üblichen von https, 443."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the file at the end. The folder it is in is enough."
+msgstr "Lass die Datei am Ende weg. Der Ordner, in dem sie liegt, genügt."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This file is too large. {0} MB at most."
+msgstr "Diese Datei ist zu groß. Höchstens {0} MB."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your testers were let in"
+msgstr "Deine Tester dürfen schon hinein"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It can also open a game or a tool in voice rooms."
+msgstr "Sie kann auch ein Spiel oder ein Werkzeug in Sprachräumen öffnen."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Three pages of yours. They are needed before everyone can open it, not for testing."
+msgstr "Drei Seiten von dir. Sie sind nötig, bevor alle es öffnen können, nicht zum Testen."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The cover has to be a picture of at least 1280 × 720."
+msgstr "Das Titelbild muss mindestens 1280 × 720 groß sein."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The upload is no longer there. Choose the picture again."
+msgstr "Die hochgeladene Datei ist nicht mehr da. Wähle das Bild noch einmal aus."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It was changed somewhere else at the same moment. Open it again and repeat your change."
+msgstr "Es wurde im selben Moment anderswo geändert. Öffne es noch einmal und wiederhole deine Änderung."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address is not one of your activity. Save it there first."
+msgstr "Diese Adresse gehört nicht zu deiner Aktivität. Speichere sie dort zuerst."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Add the pages with your terms, about privacy and for support."
+msgstr "Füge die Seiten mit deinen Bedingungen, zum Datenschutz und für Hilfe hinzu."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This bot is switched off or suspended. The message from Zrzur says why."
+msgstr "Dieser Bot ist ausgeschaltet oder gesperrt. In der Nachricht von Zrzur steht, warum."
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is nothing new to look at. Change something first, or the bot's name or picture."
+msgstr "Es gibt nichts Neues zum Ansehen. Ändere zuerst etwas, oder den Namen oder das Bild des Bots."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Let testers in first."
+msgstr "Lass zuerst Tester hinein."
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page where people reach you"
+msgstr "Eine Seite, über die man dich erreicht"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From the Zrzur team"
+msgstr "Vom Zrzur-Team"
+
+#: apps/desktop/src/ui/room_apps
+msgid "How people sign in: only with Zrzur, never with a password"
+msgstr "Wie man sich anmeldet: nur mit Zrzur, nie mit einem Passwort"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it says about itself"
+msgstr "Was sie über sich sagt"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For whom it is"
+msgstr "Für wen sie ist"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Its pages: terms, privacy, support"
+msgstr "Ihre Seiten: Bedingungen, Datenschutz, Hilfe"
+
+#: apps/desktop/src/ui/room_apps
+msgid "People see the ones the Zrzur team has looked at. Send the new ones in."
+msgstr "Zu sehen sind die, die das Zrzur-Team angesehen hat. Schick die neuen ein."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at them. Until then people see the old ones."
+msgstr "Das Zrzur-Team sieht sie sich an. Bis dahin sind die alten zu sehen."
+
+#: apps/desktop/src/ui/room_apps
+msgid "New name or picture"
+msgstr "Neuer Name oder neues Bild"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Name and picture"
+msgstr "Name und Bild"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Which of your friends play it too"
+msgstr "Welche deiner Freunde es auch spielen"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The proof is gone. Put it back within a week, or the activity pauses."
+msgstr "Der Nachweis ist weg. Stell ihn binnen einer Woche wieder her, sonst pausiert die Aktivität."
