@@ -151,6 +151,18 @@ fn newer(old: Option<&RoomActivity>, new: &RoomActivity) -> bool {
     old.is_none_or(|o| o.id != new.id || new.revision > o.revision)
 }
 
+/// The short form for the room, though you are in it: without what is
+/// watched, or without the people as the bot's page knows them. The whole
+/// of it comes by itself; from this one the page's list would run empty.
+fn partial(a: &RoomActivity, me: &str) -> bool {
+    a.people.iter().any(|p| p == me)
+        && match a.kind {
+            Kind::Watch => a.watch.is_none(),
+            Kind::App => a.app.as_ref().is_none_or(|app| app.known_as.is_empty()),
+            Kind::Draw => false,
+        }
+}
+
 fn apply(state: &Entity<AppState>, channel: &str, activity: Option<RoomActivity>, cx: &mut App) {
     let me = state.read(cx).store.me.clone().unwrap_or_default();
     let (over, mine) = ui(|u| {
@@ -190,7 +202,10 @@ fn take(state: &Entity<AppState>, channel: &str, info: RoomActivityInfo, took: u
         learn_clock(u, info.now, Some(took));
         u.available.insert(channel.to_owned(), info.available);
     });
-    apply(state, channel, info.activity, cx);
+    let me = state.read(cx).store.me.clone().unwrap_or_default();
+    if !info.activity.as_ref().is_some_and(|a| partial(a, &me)) {
+        apply(state, channel, info.activity, cx);
+    }
 }
 
 /// The socket's events (`crate::subscribers`)
@@ -202,7 +217,7 @@ pub fn on_gateway(state: &Entity<AppState>, event: &EventV1, cx: &mut App) {
             let me = state.read(cx).store.me.clone().unwrap_or_default();
             // the room hears it without what is watched; people in it get
             // the whole of it by themselves
-            let partial = activity.as_ref().is_some_and(|a| a.kind == Kind::Watch && a.watch.is_none() && a.people.contains(&me));
+            let partial = activity.as_ref().is_some_and(|a| partial(a, &me));
             if !partial && ui(|u| u.available.contains_key(id)) {
                 apply(state, id, activity.clone(), cx);
             }
@@ -591,6 +606,7 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
                     })
                     .detach();
                 }
+                Some(bridge::Do::Token { ask, wait }) => fresh_token(state, turn, ask, wait, cx),
                 Some(bridge::Do::Close) => leave(state, cx),
                 None => {}
             },
@@ -602,6 +618,34 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
             None => {}
         },
     }
+}
+
+/// The page loaded itself anew, or lost its server: its token is used up.
+#[cfg(windows)]
+fn fresh_token(state: &Entity<AppState>, turn: u64, ask: u64, wait: Duration, cx: &mut App) {
+    let Some(api) = state.read(cx).api.clone() else { return };
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(wait).await;
+        let place = ui(|u| {
+            let s = u.session.as_mut().filter(|_| u.turn == turn)?;
+            if !s.bridge.as_mut()?.token_wanted(ask) {
+                return None;
+            }
+            let app = u.rooms.get(&s.channel)?.app.as_ref()?.app_id.clone();
+            Some((s.channel.clone(), app, s.id.clone()))
+        });
+        let Some((channel, app, session)) = place else { return };
+        let token = crate::runtime::run(async move { api.fresh_launch_token(&channel, &app, &session).await }).await;
+        let token = token.ok().and_then(Result::ok);
+        if token.is_none() {
+            log::warn!("activity: no fresh launch token");
+        }
+        let v = ui(|u| (u.turn == turn).then(|| u.session.as_mut()?.bridge.as_mut()?.fresh_token(ask, token))?);
+        if let Some(v) = v {
+            let _ = cx.update(|cx| later(cx, move || host::post(&v)));
+        }
+    })
+    .detach();
 }
 
 /// "Watch on YouTube" in its player: the person's browser, YouTube only and
@@ -826,6 +870,26 @@ mod tests {
         let a = |id: &str, revision| RoomActivity { id: id.into(), kind: Kind::Watch, host: "u".into(), people: vec![], revision, watch: None, app: None };
         assert!(newer(None, &a("x", 0)) && newer(Some(&a("x", 3)), &a("x", 4)) && newer(Some(&a("x", 9)), &a("y", 0)));
         assert!(!newer(Some(&a("x", 3)), &a("x", 3)) && !newer(Some(&a("x", 3)), &a("x", 2)));
+    }
+
+    #[test]
+    fn a_short_form_never_empties_the_pages_list() {
+        let app = |known: serde_json::Value, people: &[&str]| -> RoomActivity {
+            serde_json::from_value(json!({"_id": "x", "kind": "app", "host": "u", "people": people, "revision": 2,
+                "app": {"app_id": "b", "name": "Chess", "developer": "S", "server": "s", "max_people": 4, "known_as": known}})).unwrap()
+        };
+        let lina = json!({"u": {"id": "7", "name": "Lina"}});
+        // in it and nobody known: not the whole
+        assert!(partial(&app(json!({}), &["u", "v"]), "u"));
+        assert!(!partial(&app(lina.clone(), &["u", "v"]), "u"));
+        // not in it (any more): this form is all there is, and it counts
+        assert!(!partial(&app(json!({}), &["v"]), "u"));
+        // the field may be missing altogether
+        let mut v = serde_json::to_value(app(lina, &["u"])).unwrap();
+        v["app"].as_object_mut().unwrap().remove("known_as");
+        assert!(partial(&serde_json::from_value(v).unwrap(), "u"));
+        let draw = RoomActivity { id: "x".into(), kind: Kind::Draw, host: "u".into(), people: vec!["u".into()], revision: 1, watch: None, app: None };
+        assert!(!partial(&draw, "u"));
     }
 
     #[test]

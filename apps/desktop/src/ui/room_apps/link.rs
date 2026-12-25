@@ -24,7 +24,10 @@ pub fn open_room_app(state: &Entity<AppState>, room: &str, app: &RoomAppCard, op
         crate::ui::kit::snackbar::notify(t("Something went wrong.").into_owned(), cx);
         return;
     };
-    activity::open_app(state, room, opened, cx);
+    // not inside this press: the page's part asks the window for its handle,
+    // which it does not give while it handles the press
+    let (st, room) = (state.clone(), room.to_owned());
+    cx.defer(move |cx| activity::open_app(&st, &room, opened, cx));
 }
 
 fn handed_over(o: RoomAppOpened) -> Option<activity::OpenedApp> {

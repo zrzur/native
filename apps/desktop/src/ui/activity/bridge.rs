@@ -16,6 +16,10 @@ const BURST: f32 = 150.;
 const PER_SECOND: f32 = 50.;
 /// After an answer, the next question of a page waits this long
 const ASK_AGAIN: Duration = Duration::from_secs(3);
+/// A page that keeps loading itself anew gets a token this often
+const TOKEN_EVERY: Duration = Duration::from_secs(2);
+/// One that asks for them sooner than this is told no
+const TOKEN_ASKED: Duration = Duration::from_secs(5);
 /// This many too many in one session: the page is closed.
 const FLOOD: u32 = 2000;
 
@@ -24,6 +28,9 @@ pub enum Do {
     Send(Value),
     /// the person decides, in the app's own box
     Link { nonce: String, url: String },
+    /// a launch token is good once: get a fresh one, after `wait`, and give
+    /// it to [`Bridge::fresh_token`] with the same `ask`
+    Token { ask: u64, wait: Duration },
     /// the page wants to end
     Close,
 }
@@ -125,6 +132,13 @@ pub struct Bridge {
     /// starts again does not reset it
     asking: bool,
     asked: Option<Instant>,
+    /// the token of the start was given out
+    token_used: bool,
+    token_at: Option<Instant>,
+    token_asked: Option<Instant>,
+    /// what the page waits for: the number, and the question (none: its start)
+    token_wait: Option<(u64, Option<String>)>,
+    asks: u64,
     language: String,
     hello: bool,
     events: BTreeSet<String>,
@@ -147,7 +161,7 @@ fn frame(cmd: &str, evt: Value, data: Value, nonce: Value) -> Value {
 
 impl Bridge {
     pub fn new(app: &str, me: Person, seat: Option<Seat>, language: &str) -> Self {
-        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, language: language.into(), hello: false, events: BTreeSet::new() }
+        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, token_used: false, token_at: None, token_asked: None, token_wait: None, asks: 0, language: language.into(), hello: false, events: BTreeSet::new() }
     }
 
     fn participants(&self) -> Value {
@@ -196,22 +210,63 @@ impl Bridge {
         // a page that loaded itself anew starts from nothing
         self.hello = false;
         self.events.clear();
+        self.token_wait = None;
         let text = |k: &str| d.get(k).and_then(Value::as_str);
         if d.get("v").and_then(Value::as_u64) != Some(1) || text("encoding") != Some("json") || text("client_id") != Some(self.app.as_str()) {
             return Do::Send(json!([2, {"code": 4001, "message": "Invalid client id"}]));
         }
+        if self.seat.is_some() && std::mem::replace(&mut self.token_used, true) {
+            return self.want_token(None);
+        }
+        Do::Send(self.ready())
+    }
+
+    fn want_token(&mut self, nonce: Option<String>) -> Do {
+        self.asks += 1;
+        self.token_wait = Some((self.asks, nonce));
+        // counted from the time it will really be asked for
+        let now = Instant::now();
+        let at = self.token_at.map_or(now, |t| (t + TOKEN_EVERY).max(now));
+        Do::Token { ask: self.asks, wait: at - now }
+    }
+
+    /// Does the page still wait for this one? Said right before it is
+    /// fetched: a page that started again meanwhile has asked anew.
+    pub fn token_wanted(&mut self, ask: u64) -> bool {
+        let wanted = self.token_wait.as_ref().is_some_and(|w| w.0 == ask);
+        if wanted {
+            self.token_at = Some(Instant::now());
+        }
+        wanted
+    }
+
+    /// The fresh token, or none came
+    pub fn fresh_token(&mut self, ask: u64, token: Option<String>) -> Option<Value> {
+        let (_, nonce) = self.token_wait.take_if(|w| w.0 == ask)?;
+        Some(match (nonce, token) {
+            (None, Some(token)) => {
+                self.seat.as_mut()?.launch_token = token;
+                self.ready()
+            }
+            (None, None) => json!([2, {"code": 4000, "message": "No launch token"}]),
+            (Some(nonce), Some(token)) => frame("ZRZUR_LAUNCH_TOKEN", Value::Null, json!({"launch_token": token}), nonce.into()),
+            (Some(nonce), None) => frame("ZRZUR_LAUNCH_TOKEN", "ERROR".into(), json!({"code": 4000, "message": "Something went wrong"}), nonce.into()),
+        })
+    }
+
+    fn ready(&mut self) -> Value {
         self.hello = true;
         let mut ours = json!({"language": self.language, "participants": self.participants()});
         if let Some(seat) = &self.seat {
             ours["launch_token"] = seat.launch_token.as_str().into();
             ours["permissions"] = json!(seat.allowed);
         }
-        Do::Send(frame(
+        frame(
             "DISPATCH",
             "READY".into(),
             json!({"v": 1, "config": {}, "user": {"id": self.me.id, "username": self.me.name, "discriminator": "0"}, "zrzur": ours}),
             Value::Null,
-        ))
+        )
     }
 
     fn command(&mut self, d: &Map<String, Value>) -> Option<Do> {
@@ -235,6 +290,13 @@ impl Bridge {
                     Some(Do::Link { nonce: nonce.into(), url })
                 }
             },
+            ("ZRZUR_LAUNCH_TOKEN", _) if self.seat.is_some() => {
+                if self.token_wait.is_some() || self.token_asked.is_some_and(|a| a.elapsed() < TOKEN_ASKED) {
+                    return error(4000, "One launch token every five seconds");
+                }
+                self.token_asked = Some(Instant::now());
+                Some(self.want_token(Some(nonce.into())))
+            }
             ("SUBSCRIBE" | "UNSUBSCRIBE", Some(evt @ ("ZRZUR_LANGUAGE_UPDATE" | "ACTIVITY_LAYOUT_MODE_UPDATE" | "ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE"))) => {
                 if cmd == "SUBSCRIBE" {
                     self.events.insert(evt.to_owned());
@@ -276,7 +338,8 @@ mod tests {
         let mut open = |url: &str| b.hear(&json!([1, {"cmd": "OPEN_EXTERNAL_LINK", "args": {"url": url}, "nonce": "n"}]).to_string());
         assert!(matches!(open("https://a.example/x"), Some(Do::Link { .. })));
         assert!(matches!(open("https://b.example"), Some(Do::Send(v)) if v[1]["evt"] == "ERROR"), "one question at a time");
-        assert!(b.hear(HELLO).is_some());
+        let Some(Do::Token { ask, .. }) = b.hear(HELLO) else { panic!("a token is good once") };
+        assert!(b.token_wanted(ask) && b.fresh_token(ask, Some("U".into())).is_some());
         let again = |b: &mut Bridge| b.hear(&json!([1, {"cmd": "OPEN_EXTERNAL_LINK", "args": {"url": "https://c.example"}, "nonce": "n"}]).to_string());
         assert!(matches!(again(&mut b), Some(Do::Send(v)) if v[1]["evt"] == "ERROR"), "a new start does not reset it");
         assert_eq!(b.link_answer("n", false)[1]["data"]["opened"], false);
@@ -286,6 +349,27 @@ mod tests {
         for l in ["javascript:alert(1)", "file:///c:/", "zrzur://invite", "https://", "https://zrzur.com@evil.example", "https://a\\b", "HTTPS://x"] {
             assert!(link(l).is_none(), "{l}");
         }
+    }
+
+    #[test]
+    fn a_page_that_loads_itself_anew_gets_a_fresh_token() {
+        let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), allowed: vec![] }), "ar");
+        assert!(matches!(b.hear(HELLO), Some(Do::Send(_))));
+        let Some(Do::Token { ask, wait }) = b.hear(HELLO) else { panic!() };
+        assert!(wait.is_zero() && b.token_wanted(ask));
+        assert_eq!(cmd(&mut b, "USER_SETTINGS_GET_LOCALE", None), None, "nothing before READY");
+        // once more meanwhile: only the last start is answered, and not at once
+        let Some(Do::Token { ask: last, wait }) = b.hear(HELLO) else { panic!() };
+        assert!(wait > Duration::from_secs(1) && !b.token_wanted(ask) && b.token_wanted(last));
+        assert_eq!(b.fresh_token(ask, Some("A".into())), None);
+        let v = b.fresh_token(last, Some("B".into())).unwrap();
+        assert_eq!((&v[1]["evt"], &v[1]["data"]["zrzur"]["launch_token"]), (&json!("READY"), &json!("B")));
+        assert_eq!(b.fresh_token(last, Some("C".into())), None, "once");
+        // asked for by the page itself, and none came
+        let Some(Do::Token { ask, .. }) = cmd(&mut b, "ZRZUR_LAUNCH_TOKEN", None) else { panic!() };
+        assert!(matches!(cmd(&mut b, "ZRZUR_LAUNCH_TOKEN", None), Some(Do::Send(v)) if v[1]["evt"] == "ERROR"));
+        assert_eq!(b.fresh_token(ask, None).unwrap()[1]["evt"], "ERROR");
+        assert!(matches!(cmd(&mut b, "ZRZUR_LAUNCH_TOKEN", None), Some(Do::Send(v)) if v[1]["evt"] == "ERROR"), "not so soon");
     }
 
     #[test]

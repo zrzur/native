@@ -454,6 +454,12 @@ pub fn status(vs: &VoiceState, notices_only: bool, state: &Entity<AppState>) -> 
     row.into_any_element()
 }
 
+/// Beside more buttons there may be no room for this one: then it goes
+/// whole (it wraps out of sight), not a slice of it.
+fn whole_or_none(button: AnyElement) -> gpui::Div {
+    div().flex().flex_wrap().w(px(36.)).h(px(36.)).min_w_0().overflow_hidden().child(div().w(px(0.)).h(px(36.))).child(button)
+}
+
 /// `IconButton size="sm" variant="toolbar"` (36 px, toolbar colours)
 /// (fixL) `on` gets the window the click came from: a handler that asked
 /// `cx.active_window()` for it and called `update` got nothing back, as that
@@ -815,7 +821,7 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
                 .overflow_hidden()
                 .when(phone, |r| r.justify_center())
                 .when(!phone, |r| {
-                    r.child(crate::ui::kit::hrow().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).map(crate::ui::kit::justify_row_start).children(invite).child(status(vs, !fullscreen, state)))
+                    r.child(crate::ui::kit::hrow().flex_1().self_center().min_w_0().overflow_hidden().gap(px(8.)).p(px(8.)).map(crate::ui::kit::justify_row_start).children(invite.map(whole_or_none)).child(status(vs, !fullscreen, state)))
                 })
                 .children(middle)
                 .when(!phone, |r| r.child(crate::ui::kit::hrow().flex_1().map(crate::ui::kit::justify_row_end).children(end))),
