@@ -589,6 +589,8 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
     let pad = if size == CardSize::Small { 6. } else { 8. };
     v_flex()
             .id("voice-pip")
+            // nothing behind it takes a press or a hover
+            .occlude()
             .absolute()
             .left(px(at.0))
             .top(px(at.1))

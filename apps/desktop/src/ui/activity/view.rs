@@ -470,7 +470,7 @@ fn bar(state: &Entity<AppState>, activity: &RoomActivity, v: &Shown, p: &Palette
             !on || !v.may,
             move |_, cx| steer(&st, json!({"do": if playing { "pause" } else { "play" }, "position_ms": at}), cx),
         ))
-        .child(small("activity-skip", "caret-double-right", t("Skip").into_owned(), !on || !v.may, move |_, cx| {
+        .child(small("activity-skip", if crate::ui::is_rtl() { "caret-double-left" } else { "caret-double-right" }, t("Skip").into_owned(), !on || !v.may, move |_, cx| {
             steer(&st2, json!({"do": "next", "id": current}), cx)
         }))
         .child(time(if on { shown } else { 0 }))

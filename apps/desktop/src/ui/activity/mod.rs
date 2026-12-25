@@ -223,6 +223,12 @@ pub fn on_gateway(state: &Entity<AppState>, event: &EventV1, cx: &mut App) {
                 apply(state, id, activity.clone(), cx);
             }
         }
+        // nothing runs in a room that is gone, whichever message comes first
+        EventV1::ChannelDelete { id } => {
+            if ui(|u| u.available.remove(id).is_some()) {
+                apply(state, id, None, cx);
+            }
+        }
         // a new connection may have missed something
         EventV1::Ready { .. } => ui(|u| u.fetched = None),
         // the server's switch
