@@ -218,7 +218,7 @@ impl Playing {
 pub struct Came {
     /// the page's own word, chosen by it when it was shared
     pub custom: Option<String>,
-    /// who shared it, by their number in the activity
+    /// who shared it, sealed: only the server can read it
     pub referrer: Option<String>,
 }
 
@@ -227,8 +227,8 @@ impl Came {
         (1..=64).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b))
     }
 
-    fn is_number(n: &str) -> bool {
-        n.len() == 18 && n.bytes().all(|b| b.is_ascii_digit())
+    fn is_sealed(n: &str) -> bool {
+        (1..=256).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
     }
 
     /// The rest of a link behind the bot: in this order, each once, or
@@ -241,7 +241,7 @@ impl Came {
             out.custom.as_ref()?;
         }
         if let Some(r) = parts.next_if(|p| p.starts_with("referrer=")) {
-            out.referrer = Some(r["referrer=".len()..].to_owned()).filter(|r| Self::is_number(r));
+            out.referrer = Some(r["referrer=".len()..].to_owned()).filter(|r| Self::is_sealed(r));
             out.referrer.as_ref()?;
         }
         parts.next().is_none().then_some(out)
@@ -249,7 +249,7 @@ impl Came {
 
     pub fn write(&self) -> String {
         let part = |name: &str, v: &Option<String>| v.as_ref().map(|v| format!("&{name}={v}")).unwrap_or_default();
-        part("custom", &self.custom) + &part("referrer", &self.referrer.clone().filter(|r| Self::is_number(r)))
+        part("custom", &self.custom) + &part("referrer", &self.referrer.clone().filter(|r| Self::is_sealed(r)))
     }
 }
 

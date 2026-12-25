@@ -437,15 +437,15 @@ mod tests {
     fn a_shared_link_says_something_to_the_page() {
         let (s, r, bot) = ("01MAN99939GX1P6WFMCP4Q9KB1", "01MAN9992AZB5XM6R5S9NTBYEV", "01MAN9992AZB5XM6R5S9NTBYEW");
         let plain = link("https://zrzur.com", s, r, Kind::App, Some(bot));
-        let number = "123456789012345678".to_owned();
+        let sealed = "v1.aB-_9".repeat(20);
         for came in [
-            Came { custom: Some("level-3.b_~".into()), referrer: Some(number.clone()) },
+            Came { custom: Some("level-3.b_~".into()), referrer: Some(sealed.clone()) },
             Came { custom: Some("a".repeat(64)), referrer: None },
-            Came { custom: None, referrer: Some(number.clone()) },
+            Came { custom: None, referrer: Some(sealed) },
         ] {
             assert_eq!(read(&(plain.clone() + &came.write())), Some((r.to_owned(), Kind::App, Some(bot.to_owned()), came)));
         }
-        for more in ["&custom=", "&custom=a%20b", "&custom=a b", "&custom=a&custom=b", "&referrer=1", "&referrer=01MAN9992AZB5XM6R5", "&referrer=123456789012345678&custom=a", "&custom=a&x=1", "&", &format!("&custom={}", "a".repeat(65))] {
+        for more in ["&custom=", "&custom=a%20b", "&custom=a b", "&custom=a&custom=b", "&referrer=", "&referrer=a%20b", "&referrer=a&custom=a", "&custom=a&x=1", "&", &format!("&custom={}", "a".repeat(65)), &format!("&referrer={}", "a".repeat(257))] {
             assert_eq!(read(&format!("{plain}{more}")), None, "{more}");
         }
         // our own have no page of a developer to tell

@@ -216,6 +216,8 @@ pub struct Seat {
     pub launch_token: String,
     pub allowed: Vec<String>,
     pub place: Place,
+    /// for the links they share ([`Came::referrer`])
+    pub referrer: Option<String>,
 }
 
 /// The room, told only to a page that may know it
@@ -847,7 +849,7 @@ impl Bridge {
                 if words.chars().count() > 1000 || custom.is_some_and(|c| !Came::is_custom(c)) {
                     return error(4000, "message has at most 1000 letters; custom_id 1 to 64 of A-Z a-z 0-9 . _ ~ -");
                 }
-                let came = Came { custom: custom.map(str::to_owned), referrer: Some(self.me.id.clone()) };
+                let came = Came { custom: custom.map(str::to_owned), referrer: self.seat.as_ref().and_then(|s| s.referrer.clone()) };
                 match self.ask(Box_::Share) {
                     Err(why) => error(4000, why),
                     Ok(()) => app(Wish::Share { words: known::plain(words, 1000), came }),
@@ -1014,7 +1016,7 @@ mod tests {
     #[test]
     fn only_what_the_person_allows() {
         let place = Place { channel: "R".into(), server: "S".into(), name: "Nest".into() };
-        let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), allowed: vec![], place }), "ar");
+        let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), allowed: vec![], place, referrer: None }), "ar");
         b.front = true;
         b.hear(HELLO);
         let room = json!({"channel_id": "R"});
@@ -1243,7 +1245,7 @@ mod tests {
 
     fn played(allowed: &[&str]) -> Bridge {
         let place = Place { channel: "ROOM".into(), server: "SERVER".into(), name: "Games".into() };
-        let seat = Seat { launch_token: "T".into(), allowed: allowed.iter().map(|s| s.to_string()).collect(), place };
+        let seat = Seat { launch_token: "T".into(), allowed: allowed.iter().map(|s| s.to_string()).collect(), place, referrer: Some("sealed".into()) };
         let mut b = Bridge::new("draw", lina(), Some(seat), "en");
         b.front = true;
         b.set_people(vec![lina(), Person { id: "2".into(), name: "Omar".into() }]);
@@ -1379,7 +1381,7 @@ mod tests {
         // the page's words, plain
         b.asked = None;
         let link = with("SHARE_LINK", None, json!({"message": "Come and play https://evil.example", "custom_id": "x"}));
-        assert!(matches!(b.hear(&link), Some(Do::App { wish: Wish::Share { words: Some(w), came: Came { custom: Some(c), referrer: Some(me) } }, .. }) if w == "Come and play" && c == "x" && me == "1"));
+        assert!(matches!(b.hear(&link), Some(Do::App { wish: Wish::Share { words: Some(w), came: Came { custom: Some(c), referrer: Some(me) } }, .. }) if w == "Come and play" && c == "x" && me == "sealed"));
         for bad in ["a b", "a&b", "é"] {
             assert!(is_error(b.hear(&with("SHARE_LINK", None, json!({"custom_id": bad}))), 4000), "{bad}");
         }

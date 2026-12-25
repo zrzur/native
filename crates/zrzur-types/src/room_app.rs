@@ -359,7 +359,8 @@ pub struct DataStartRoomApp {
     /// From a shared link, for the page: what the page itself put there
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom_id: Option<String>,
-    /// From a shared link: who shared it, by their number in this activity
+    /// From a shared link: who shared it, as [`RoomAppOpened::referrer`]
+    /// said it. Only the server can read it
     #[serde(skip_serializing_if = "Option::is_none")]
     pub referrer_id: Option<String>,
 }
@@ -404,6 +405,10 @@ pub struct RoomAppOpened {
     pub launch_token: String,
     /// The person's number in this activity
     pub person: String,
+    /// For the links they share: them, sealed, so that a link in a chat never
+    /// shows the number. An older server says none
+    #[serde(default)]
+    pub referrer: Option<String>,
     #[serde(default, deserialize_with = "known")]
     pub allowed: Vec<RoomAppPermission>,
 }

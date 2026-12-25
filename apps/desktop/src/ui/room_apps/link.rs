@@ -35,7 +35,7 @@ pub fn open_room_app(state: &Entity<AppState>, room: &str, app: &RoomAppCard, op
 fn handed_over(o: RoomAppOpened) -> Option<activity::OpenedApp> {
     let activity: RoomActivity = serde_json::from_value(o.session).ok().filter(|a: &RoomActivity| a.kind == Kind::App && a.app.is_some())?;
     let allowed = o.allowed.iter().filter_map(|p| serde_json::to_value(p).ok()?.as_str().map(str::to_owned)).collect();
-    Some(activity::OpenedApp { activity, open: o.open, launch_token: o.launch_token, person: o.person, allowed })
+    Some(activity::OpenedApp { activity, open: o.open, launch_token: o.launch_token, person: o.person, referrer: o.referrer, allowed })
 }
 
 /// An activity of our own (watch together, draw and guess) in the same box

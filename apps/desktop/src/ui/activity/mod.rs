@@ -602,6 +602,8 @@ pub struct OpenedApp {
     pub launch_token: String,
     /// the person's number in this activity
     pub person: String,
+    /// them, sealed, for the links they share
+    pub referrer: Option<String>,
     /// `voice.read` and so on
     pub allowed: Vec<String>,
 }
@@ -619,7 +621,7 @@ pub fn open_app(state: &Entity<AppState>, channel: &str, opened: OpenedApp, cx: 
         Some(zrzur_core::models::Channel::TextChannel { name, server, .. }) => bridge::Place { channel: channel.to_owned(), server: server.clone(), name: name.clone() },
         _ => bridge::Place::default(),
     };
-    let seat = bridge::Seat { launch_token: opened.launch_token, allowed: opened.allowed, place };
+    let seat = bridge::Seat { launch_token: opened.launch_token, allowed: opened.allowed, place, referrer: opened.referrer };
     let mut bridge = bridge::Bridge::new(&app.app_id, bridge::Person { id: opened.person, name }, Some(seat), zrzur_i18n::locale().code());
     bridge.set_people(known_people(&opened.activity));
     crate::ui::room_apps::local::used(state, &app.app_id, cx);
