@@ -254,7 +254,13 @@ fn apply(state: &Entity<AppState>, channel: &str, slot: trial::Slot, activity: O
     let (over, mine, what) = ui(|u| {
         // the game of a bot can go away under you: its room says so
         let what = activity.is_none().then(|| trial::at(u, channel, slot).filter(|a| a.kind == Kind::App).map(shown::name)).flatten();
+        let new = |u: &Ui| trial::at(u, channel, slot).map(|a| a.id.clone());
+        let old = new(u);
         trial::put(u, channel, slot, activity);
+        // why the last one ended is old news beside the next one
+        if new(u).is_some_and(|id| old.as_ref() != Some(&id)) && u.error_in == channel {
+            u.error = None;
+        }
         // being asked for again: only the answer says whether you are out
         if trial::sits(u, channel, slot) && u.session.as_ref().is_some_and(|s| s.back) && mine(u).is_some() {
             return (false, false, None);
@@ -787,6 +793,8 @@ fn enter(state: &Entity<AppState>, channel: &str, activity: RoomActivity, test: 
     ui(|u| {
         u.turn += 1;
         u.session = Some(session);
+        // why the last one ended is over with the next
+        u.error = None;
     });
     turned(cx);
     #[cfg(windows)]
