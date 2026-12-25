@@ -151,6 +151,7 @@ impl StartCard {
             lang: Some(zrzur_i18n::locale().code().to_owned()),
             custom_id: self.came.custom.clone(),
             referrer_id: self.came.referrer.clone(),
+            ..Default::default()
         };
         play(&self.state.clone(), &self.room, &self.app, data, window, cx, |this, e, cx| {
             this.busy = false;

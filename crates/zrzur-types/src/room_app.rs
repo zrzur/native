@@ -237,6 +237,10 @@ pub struct RoomAppCard {
     /// Tried by its owner and testers: not reviewed yet
     #[serde(default)]
     pub test: bool,
+    /// Published, and this person may also open its test version: only its
+    /// owner and testers
+    #[serde(default)]
+    pub can_test: bool,
     /// Its bot is on this server
     #[serde(default)]
     pub installed: bool,
@@ -317,6 +321,9 @@ pub struct RoomAppShelf {
     #[serde(deserialize_with = "known")]
     pub testing: Vec<RoomAppCard>,
     pub activity: Option<Value>,
+    /// The test versions that run here and that this person may see
+    #[serde(deserialize_with = "known")]
+    pub tests: Vec<crate::room_activity::RoomActivity>,
     #[serde(deserialize_with = "known")]
     pub ads: Vec<RoomAppAd>,
 }
@@ -340,6 +347,9 @@ pub struct RoomAppList {
     /// What is open there now (a `RoomActivity`)
     #[serde(default)]
     pub activity: Option<Value>,
+    /// The test versions that run here and that this person may see
+    #[serde(default, deserialize_with = "known")]
+    pub tests: Vec<crate::room_activity::RoomActivity>,
 }
 
 /// `POST /channels/:room/room_apps/:app`
@@ -363,6 +373,9 @@ pub struct DataStartRoomApp {
     /// said it. Only the server can read it
     #[serde(skip_serializing_if = "Option::is_none")]
     pub referrer_id: Option<String>,
+    /// The test version beside the published one
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub test: bool,
 }
 
 /// `GET /channels/:room/room_apps/:app/friends`
@@ -579,6 +592,18 @@ mod tests {
         .unwrap();
         assert_eq!(l.apps[0].permissions.len(), 1);
         assert_eq!(l.apps[0].platforms, [RoomAppPlatform::Desktop]);
+    }
+
+    #[test]
+    fn a_test_version_stands_beside_the_published_one() {
+        let l: RoomAppList = serde_json::from_value(json!({"enabled": true, "apps": [{"app_id": "A", "name": "Draw", "can_test": true}, {"app_id": "B", "name": "Owls"}],
+            "tests": [{"_id": "T", "kind": "app", "host": "u", "people": ["u"], "app": {"app_id": "A", "test": true}}]}))
+        .unwrap();
+        assert!(l.apps[0].can_test && !l.apps[0].test && !l.apps[1].can_test && l.activity.is_none());
+        assert!(l.tests[0].app.as_ref().is_some_and(|a| a.app_id == "A" && a.test));
+        assert_eq!(serde_json::to_value(DataStartRoomApp { test: true, ..Default::default() }).unwrap(), json!({"test": true}));
+        let e: crate::EventV1 = serde_json::from_value(json!({"type": "RoomTestActivityUpdate", "id": "R", "app_id": "A", "now": 5})).unwrap();
+        assert!(matches!(e, crate::EventV1::RoomTestActivityUpdate { activity: None, now: 5, .. }));
     }
 
     #[test]

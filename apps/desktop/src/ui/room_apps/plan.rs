@@ -92,7 +92,7 @@ pub fn runs_in(activity: Option<&Value>) -> Option<(String, String, usize)> {
 /// An older server's list of one room, in the shelf's words
 pub fn from_list(list: RoomAppList) -> RoomAppShelf {
     let (testing, apps) = list.apps.into_iter().partition(|a| a.test);
-    RoomAppShelf { can_start: true, apps, testing, activity: list.activity, ..Default::default() }
+    RoomAppShelf { can_start: true, apps, testing, activity: list.activity, tests: list.tests, ..Default::default() }
 }
 
 /// `found`: whether these words are in it (nothing typed: always)

@@ -622,6 +622,17 @@ pub enum EventV1 {
         #[serde(default)]
         now: u64,
     },
+    /// The test version of a published activity in a room: only its owner and
+    /// testers hear it (none: over). A room can have one of each app, beside
+    /// the public activity
+    RoomTestActivityUpdate {
+        id: String,
+        app_id: String,
+        #[serde(default)]
+        activity: Option<crate::room_activity::RoomActivity>,
+        #[serde(default)]
+        now: u64,
+    },
     /// Clips or recording in a voice room changed (the whole state)
     VoiceCaptureUpdate {
         id: String,
