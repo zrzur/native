@@ -89,13 +89,14 @@ pub fn button(state: &Entity<AppState>, id: &'static str, size: f32, cx: &App) -
 }
 
 /// Begins, with what the person chose in the box
-pub fn start(limit: Limit, content: Content, audio: bool, cx: &mut App) {
+pub fn start(pressed: crate::ui::voice::screen::Pressed, limit: Limit, content: Content, audio: bool, cx: &mut App) {
     #[cfg(windows)]
     if let Some((mut take, process)) = host::take() {
-        voice::stream_activity(Box::new(move |give| take.next(give)), process, limit, content, audio, cx);
+        log::info!("activity stream: begins, by its box");
+        voice::stream_activity(pressed, Box::new(move |give| take.next(give)), process, limit, content, audio, cx);
     }
     #[cfg(not(windows))]
-    let _ = (limit, content, audio, cx);
+    let _ = (pressed, limit, content, audio, cx);
 }
 
 /// Hands on small pictures of the page (`None`: nothing new) until `to` wants
@@ -116,6 +117,8 @@ pub fn preview(to: impl Fn(Option<Arc<RenderImage>>, &mut gpui::AsyncApp) -> boo
                     })
                     .await;
                 if got == zrzur_voice::screen::Got::Gone {
+                    // its box looks again whether there is anything to stream
+                    cx.update(|cx| cx.refresh_windows());
                     break;
                 }
                 if !to(picture.map(|p| Arc::new(RenderImage::new(vec![image::Frame::new(p)]))), cx) {

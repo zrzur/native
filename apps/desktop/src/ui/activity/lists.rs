@@ -2,8 +2,10 @@
 //! windows of their own, made by the engine: they reached over the app and
 //! past its edge. Here each is brought into the page's place as it appears,
 //! smaller if need be (its content scrolls), and hidden when there is none.
+//! The page itself also has such a window, drawn by the engine from its start:
+//! that one is left alone. Hidden, it would never draw again.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
@@ -14,6 +16,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows_core::BOOL;
 
 type Edges = (i32, i32, i32, i32);
+
+thread_local! {
+    /// The windows the engines had before their page was loaded
+    static OWN: RefCell<Vec<isize>> = const { RefCell::new(vec![]) };
+}
 
 /// Smaller than this a list is of no use
 const LEAST: i32 = 24;
@@ -36,7 +43,7 @@ fn fit(list: Edges, place: Option<Edges>) -> Fit {
 
 fn is_list(w: HWND) -> bool {
     unsafe {
-        if !IsWindowVisible(w).as_bool() || GetAncestor(w, GA_ROOT) != w {
+        if OWN.with_borrow(|o| o.contains(&(w.0 as isize))) || !IsWindowVisible(w).as_bool() || GetAncestor(w, GA_ROOT) != w {
             return false;
         }
         let mut name = [0u16; 64];
@@ -69,33 +76,49 @@ unsafe extern "system" fn event(_: HWINEVENTHOOK, _: u32, w: HWND, object: i32, 
 /// Looks after the windows of one engine until it is dropped
 pub struct Watch {
     pid: u32,
+    own: Vec<isize>,
     hooks: Cell<Vec<isize>>,
 }
 
 impl Watch {
-    /// `pid`: the engine's browser process, which owns such windows
+    /// `pid`: the engine's browser process, which owns such windows. Called
+    /// before its page is loaded, so nothing open yet can be a list.
     pub fn new(pid: u32) -> Self {
+        let own = windows_of(pid);
+        OWN.with_borrow_mut(|o| o.extend(&own));
         let hook = |e| unsafe { SetWinEventHook(e, e, None, Some(event), pid, 0, WINEVENT_OUTOFCONTEXT) }.0 as isize;
         let hooks = [hook(EVENT_OBJECT_SHOW), hook(EVENT_OBJECT_LOCATIONCHANGE)].into_iter().filter(|h| *h != 0).collect();
-        Self { pid, hooks: Cell::new(hooks) }
+        Self { pid, own, hooks: Cell::new(hooks) }
     }
 
     /// The page is out of sight, and what hangs on it
     pub fn hide(&self) {
-        unsafe extern "system" fn each(w: HWND, pid: LPARAM) -> BOOL {
-            let mut of = 0;
-            unsafe { GetWindowThreadProcessId(w, Some(&mut of)) };
-            if of as isize == pid.0 {
-                tame(w, None);
-            }
-            true.into()
+        for w in windows_of(self.pid) {
+            tame(HWND(w as _), None);
         }
-        let _ = unsafe { EnumWindows(Some(each), LPARAM(self.pid as isize)) };
     }
+}
+
+/// The windows of one process that hang on no other
+fn windows_of(pid: u32) -> Vec<isize> {
+    unsafe extern "system" fn each(w: HWND, all: LPARAM) -> BOOL {
+        // SAFETY: the pair below, for as long as the call runs
+        let (pid, all) = unsafe { &mut *(all.0 as *mut (u32, Vec<isize>)) };
+        let mut of = 0;
+        unsafe { GetWindowThreadProcessId(w, Some(&mut of)) };
+        if of == *pid {
+            all.push(w.0 as isize);
+        }
+        true.into()
+    }
+    let mut all = (pid, vec![]);
+    let _ = unsafe { EnumWindows(Some(each), LPARAM(&raw mut all as isize)) };
+    all.1
 }
 
 impl Drop for Watch {
     fn drop(&mut self) {
+        OWN.with_borrow_mut(|o| o.retain(|w| !self.own.contains(w)));
         for h in self.hooks.take() {
             let _ = unsafe { UnhookWinEvent(HWINEVENTHOOK(h as _)) };
         }

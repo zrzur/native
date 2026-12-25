@@ -145,6 +145,10 @@ pub fn open_activity(state: &Entity<AppState>, window: &mut Window, cx: &mut App
     );
 }
 
+/// The person pressed the box's own button. Nothing outside this file can make
+/// one, so no page, no restored state and no event of the call starts a stream.
+pub struct Pressed(());
+
 /// Development only: the picker with nothing behind its Start button
 /// (`voice-picker-preview`); the dialog commands (`dlg tab window|screen|devices`,
 /// `dlg settings`, `dlg mode custom|gaming`, `dlg hd on|off`) drive it
@@ -762,7 +766,7 @@ impl Picker {
         };
         crate::ui::modals::voice_dialogs::save_screen_share(&saved);
         if self.page.is_some() {
-            crate::ui::activity::stream::start(limit, self.content, self.audio, cx);
+            crate::ui::activity::stream::start(Pressed(()), limit, self.content, self.audio, cx);
         } else if let Some((kind, id)) = chosen {
             voice::start_share_with(kind, Some(id), limit, self.content, self.audio, cx);
         }
@@ -1198,6 +1202,11 @@ impl Picker {
 
 impl Render for Picker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // the activity it would stream is over: the box goes too
+        if self.page.is_some() && !self.started && crate::ui::activity::stream::ready().is_none() {
+            self.started = true;
+            window.defer(cx, |window, cx| window.close_dialog(cx));
+        }
         let rtl = crate::ui::is_rtl();
         let can_start = self.page.is_some() && !self.started || self.chosen.is_some() && !self.started && self.tab != Tab::Devices;
         let open = self.settings_open;

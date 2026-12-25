@@ -304,6 +304,8 @@ fn ask(d: &TileData, name: &str, place: bool, h: f32) -> gpui::Div {
             .on_click(move |_, _, cx| crate::ui::activity::shown::join_shown(&state, &room, cx))
     });
     let line = zrzur_i18n::t_args("{0} is playing {1}", &[("0", d.name.clone().into()), ("1", name.to_owned().into())]);
+    // no room for the words there: they would lie under the sign
+    let line = (!low).then_some(line);
     let live = crate::ui::pages::tournaments::parts::live_badge(zrzur_i18n::t_ctx("tournament status", "Live").into_owned(), true);
     div()
         .absolute()
@@ -317,7 +319,7 @@ fn ask(d: &TileData, name: &str, place: bool, h: f32) -> gpui::Div {
         .bg(rgba(0x00000066))
         .text_color(gpui::white())
         .child(div().absolute().top(px(8.)).left(px(8.)).child(live))
-        .child(div().max_w_full().truncate().text_size(px(if low { 12. } else { 15. })).font_weight(FontWeight::SEMIBOLD).child(crate::ui::dir_text::says_one(line)))
+        .children(line.map(|line| div().max_w_full().truncate().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(crate::ui::dir_text::says_one(line))))
         .child(
             crate::ui::kit::hrow()
                 .flex_none()

@@ -28,6 +28,9 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus, SetFocus};
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::{HWND_TOP, IsChild, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, GetForegroundWindow, GetWindowRect, SetWindowPos};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, IsIconic, IsWindowVisible, IsZoomed, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
+};
 use windows_core::{BOOL, HSTRING, Interface as _, PWSTR};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows as _, WebViewExtWindows as _, dpi};
 
@@ -194,7 +197,10 @@ impl View {
                 .context("web view")?;
             return Ok(View::Window(view));
         }
-        let pane = Pane::new(parent, Start { folder, args: page.browser_args(), background: DARK, at }).context("web view")?;
+        // the engine would stop drawing under other windows, for the
+        // others too: that is decided here ([`covered`])
+        let args = page.browser_args().replace("--disable-features=", "--disable-features=CalculateNativeWinOcclusion,");
+        let pane = Pane::new(parent, Start { folder, args, background: DARK, at }).context("web view")?;
         guarded(&pane, page, tell).context("protections")?;
         Ok(View::Pane(pane))
     }
@@ -231,7 +237,7 @@ impl View {
             View::Pane(p) => p.place(at),
         }
     }
-    /// `painted`: others watch it, so it goes on drawing out of sight
+    /// `painted`: the engine goes on drawing (for others also out of sight)
     fn show(&self, on: bool, painted: bool) {
         match self {
             View::Window(v) => {
@@ -331,6 +337,8 @@ struct Live {
     /// them holds it the page is painted, seen here or not
     gone: std::sync::Arc<std::sync::atomic::AtomicBool>,
     painted: bool,
+    /// other windows lie over all of the app
+    covered: bool,
     shown: bool,
     loaded: bool,
     rect: (i32, i32, i32, i32),
@@ -619,7 +627,7 @@ fn start(parent: isize, page: Page, tell: UnboundedSender<Ev>) -> anyhow::Result
     let mut procs = HashMap::new();
     hold(&mut procs, pid);
     unsafe { view.core()?.Navigate(&HSTRING::from(&first)) }.context("page")?;
-    let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, engine: pid, gone: Default::default(), painted: false, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], over: 0, focused: false, _lists: super::lists::Watch::new(pid) };
+    let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, engine: pid, gone: Default::default(), painted: false, covered: false, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], over: 0, focused: false, _lists: super::lists::Watch::new(pid) };
     LIVE.with(|l| *l.borrow_mut() = Some(live));
     tidy.0 = None;
     Ok(())
@@ -820,6 +828,10 @@ fn place(window: &mut Window, _: &mut gpui::App) {
         if let View::Pane(p) = &l.view {
             p.moved();
         }
+        // the app draws again: the page too, at once
+        if l.covered {
+            paint(l);
+        }
         if l.parent != hwnd {
             // drawn in the other window now (the call's own): it moves there
             if at.is_none() || !move_to(l, hwnd) {
@@ -831,7 +843,7 @@ fn place(window: &mut Window, _: &mut gpui::App) {
             if l.shown || l.rect.2 == 0 {
                 l.shown = false;
                 l.rect = (0, 0, 1, 0);
-                l.view.show(false, l.painted);
+                l.show();
                 l._lists.hide();
                 focus_back(l.parent);
             }
@@ -882,7 +894,7 @@ fn place(window: &mut Window, _: &mut gpui::App) {
         }
         if !l.shown {
             l.shown = true;
-            l.view.show(true, l.painted);
+            l.show();
         }
     });
 }
@@ -981,12 +993,63 @@ pub fn take() -> Option<(super::take::Take, u32)> {
 
 /// Painted out of sight only while somebody takes pictures
 fn paint(l: &mut Live) {
+    // until then it is drawn far outside the window
+    if !l.loaded {
+        return;
+    }
     let on = std::sync::Arc::strong_count(&l.gone) > 1;
-    if on != l.painted {
-        l.painted = on;
-        if !l.shown {
-            l.view.show(false, on);
+    let covered = !on && covered(l.parent);
+    if (on, covered) != (l.painted, l.covered) {
+        (l.painted, l.covered) = (on, covered);
+        l.show();
+    }
+}
+
+impl Live {
+    /// The engine draws what is seen here or taken for others, nothing else
+    fn show(&self) {
+        self.view.show(self.shown, self.painted || self.shown && !self.covered);
+    }
+}
+
+/// Nothing of this window can be seen: folded away, or under others. Once a
+/// second at most, only while an activity is open.
+fn covered(window: isize) -> bool {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+    use windows::Win32::Graphics::Gdi::NULLREGION;
+    let own = HWND(window as _);
+    unsafe {
+        if IsIconic(own).as_bool() {
+            return true;
         }
+        let mut r = windows::Win32::Foundation::RECT::default();
+        if GetWindowRect(own, &mut r).is_err() {
+            return false;
+        }
+        let left = CreateRectRgn(r.left, r.top, r.right, r.bottom);
+        let mut empty = false;
+        let mut over = GetWindow(own, GW_HWNDPREV).ok();
+        // a bound, should the order change under our hands
+        for _ in 0..2000 {
+            let Some(h) = over.filter(|_| !empty) else { break };
+            over = GetWindow(h, GW_HWNDPREV).ok();
+            let mut cloaked = 0u32;
+            let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, (&raw mut cloaked).cast(), 4);
+            // one that may be looked through covers nothing
+            let through = GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOREDIRECTIONBITMAP.0) != 0;
+            if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || cloaked != 0 || through || GetWindowRect(h, &mut r).is_err() {
+                continue;
+            }
+            // without the thin unseen edge of a window's frame
+            let edge = 8;
+            let whole = IsZoomed(h).as_bool();
+            let (x, y) = if whole { (0, 0) } else { (edge, 0) };
+            let cut = CreateRectRgn(r.left + x, r.top + y, r.right - x, r.bottom - x);
+            empty = CombineRgn(Some(left), Some(left), Some(cut), RGN_DIFF) == NULLREGION;
+            let _ = DeleteObject(cut.into());
+        }
+        let _ = DeleteObject(left.into());
+        empty
     }
 }
 
@@ -1061,6 +1124,14 @@ pub mod dev {
     }
     pub fn cursor() {
         pane(|p| log::info!("activity js: cursor {}", p.cursor()));
+    }
+    /// The page is heard again (a driven run mutes it)
+    pub fn aloud() {
+        LIVE.with(|l| {
+            if let Some(l) = l.borrow().as_ref() {
+                let _ = unsafe { l.view.core().and_then(|c| c.cast::<ICoreWebView2_8>()?.SetIsMuted(false)) };
+            }
+        });
     }
     pub fn scale(s: &str) {
         pane(|p| p.scale(s.parse().unwrap_or(0.)));

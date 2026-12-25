@@ -5,6 +5,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use windows::Foundation::TypedEventHandler;
 use windows::Graphics::Capture::{Direct3D11CaptureFrame, Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession};
@@ -34,6 +35,15 @@ pub struct Take {
     size: SizeInt32,
     staging: Option<(u32, u32, ID3D11Texture2D)>,
     gone: Arc<AtomicBool>,
+    /// a page that was asleep is black until it has drawn: not a picture yet
+    asleep: Option<Instant>,
+}
+
+const WAKES: Duration = Duration::from_millis(1500);
+
+/// Nothing but black, looked at here and there
+fn black(bytes: &[u8]) -> bool {
+    bytes.chunks_exact(4).step_by(61).all(|p| p[..3] == [0; 3])
 }
 
 // SAFETY: one thread at a time has it (it is moved, never shared). The device
@@ -77,7 +87,7 @@ impl Take {
             Ok(())
         }))?;
         session.StartCapture()?;
-        Ok(Take { session, pool, device, winrt, newest, size, staging: None, gone })
+        Ok(Take { session, pool, device, winrt, newest, size, staging: None, gone, asleep: Some(Instant::now()) })
     }
 
     /// The newest picture, if there is one since the last time
@@ -98,7 +108,8 @@ impl Take {
             let _ = self.pool.Recreate(&self.winrt, FORMAT, FRAMES, now);
         }
         match read {
-            Ok(()) => Got::New,
+            Ok(true) => Got::New,
+            Ok(false) => Got::Same,
             Err(e) => {
                 log::debug!("activity picture: {e}");
                 Got::Failed
@@ -106,7 +117,7 @@ impl Take {
         }
     }
 
-    fn read(&mut self, frame: &Direct3D11CaptureFrame, give: &mut dyn FnMut(&[u8], u32, u32, u32)) -> windows_core::Result<()> {
+    fn read(&mut self, frame: &Direct3D11CaptureFrame, give: &mut dyn FnMut(&[u8], u32, u32, u32)) -> windows_core::Result<bool> {
         unsafe {
             let texture: ID3D11Texture2D = frame.Surface()?.cast::<IDirect3DDxgiInterfaceAccess>()?.GetInterface()?;
             let mut d = D3D11_TEXTURE2D_DESC::default();
@@ -125,11 +136,15 @@ impl Take {
             let (w, h) = filled(frame.ContentSize()?, (d.Width, d.Height));
             // the rows the system just mapped, for as long as it is mapped
             let bytes = std::slice::from_raw_parts(map.pData as *const u8, map.RowPitch as usize * d.Height as usize);
-            if w > 1 && h > 1 {
+            let still = self.asleep.is_some_and(|since| since.elapsed() < WAKES) && black(bytes);
+            if !still && w > 1 && h > 1 {
                 give(bytes, map.RowPitch, w, h);
             }
             context.Unmap(staging, 0);
-            Ok(())
+            if !still {
+                self.asleep = None;
+            }
+            Ok(!still)
         }
     }
 }
@@ -147,6 +162,14 @@ impl Drop for Take {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_that_has_not_drawn_is_no_picture() {
+        let mut b = [0u8, 0, 0, 255].repeat(61 * 4);
+        assert!(black(&b));
+        b[61 * 4 * 2] = 30;
+        assert!(!black(&b));
+    }
 
     #[test]
     fn never_reads_past_the_picture() {

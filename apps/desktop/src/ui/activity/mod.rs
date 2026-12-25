@@ -1193,6 +1193,9 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
         "cursor" => later(cx, host::dev::cursor),
         #[cfg(windows)]
         "scale" => later(cx, move || host::dev::scale(&rest)),
+        // a driven run plays nothing aloud: only a page with a tone nobody hears
+        #[cfg(windows)]
+        "aloud" => later(cx, host::dev::aloud),
         #[cfg(windows)]
         "drop" => later(cx, move || host::dev::drop_text(&rest)),
         _ => log::warn!("activity: {what}?"),

@@ -608,6 +608,23 @@ mod tests {
         Person { id: "1".into(), name: "Lina".into() }
     }
 
+    /// A page can't start a stream or bring its box, whatever it calls it
+    #[test]
+    fn a_page_starts_no_stream() {
+        let seat = Seat { launch_token: "T".into(), allowed: vec!["voice.read".into()], ..Default::default() };
+        let mut b = Bridge::new("draw", lina(), Some(seat), "en");
+        b.front = true;
+        b.hear(HELLO);
+        for c in ["STREAM", "START_STREAM", "ZRZUR_STREAM", "SHARE_SCREEN", "START_SCREEN_SHARE", "OPEN_SHARE_MOMENT_DIALOG", "SHARE_LINK", "SET_ACTIVITY"] {
+            assert!(matches!(cmd(&mut b, c, None), None | Some(Do::Send(_))), "{c}");
+        }
+        // everything a page can bring about: who adds to it looks here
+        let harmless = |d: Do| match d {
+            Do::Send(_) | Do::Link { .. } | Do::Token { .. } | Do::Ask { .. } | Do::Invite { .. } | Do::SignIn { .. } | Do::Check { .. } | Do::Close => true,
+        };
+        assert!(harmless(Do::Close));
+    }
+
     #[test]
     fn a_page_of_a_bot() {
         let seat = Seat { launch_token: "T".into(), allowed: vec!["voice.read".into()], ..Default::default() };

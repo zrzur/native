@@ -112,6 +112,18 @@ pub fn entity(cx: &mut App) -> Entity<VoiceState> {
     let e = cx.new(|_| VoiceState::new());
     crate::startup::watch("voice notify", &e, cx);
     cx.set_global(VoiceGlobal(e.clone()));
+    // Zrzur closes: the others see it at once. Without a word the voice
+    // server kept the person, and what they streamed, for half a minute.
+    cx.on_app_quit(|cx| {
+        let call = get(cx).and_then(|v| v.update(cx, |vs, _| vs.session.detach_call()));
+        let left = call.map(|call| crate::runtime::run(call.leave()));
+        async move {
+            if let Some(left) = left {
+                let _ = left.await;
+            }
+        }
+    })
+    .detach();
     e
 }
 
@@ -1238,7 +1250,7 @@ pub fn start_share_with(kind: screen::Kind, id: Option<u64>, limit: screen::Limi
 
 /// The activity you are in as your share: its page alone (`pictures`) and,
 /// with `audio`, the sound of its process alone. A share running now ends.
-pub fn stream_activity(pictures: screen::Pictures, process: u32, limit: screen::Limit, content: screen::Content, audio: bool, cx: &mut App) {
+pub fn stream_activity(_: crate::ui::voice::screen::Pressed, pictures: screen::Pictures, process: u32, limit: screen::Limit, content: screen::Content, audio: bool, cx: &mut App) {
     stop_share(cx);
     share(screen::What::Activity(pictures), Some(process), limit, content, audio, cx);
 }

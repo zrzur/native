@@ -27,13 +27,7 @@ use windows::Win32::System::Ole::{DROPEFFECT, IDropTarget, IDropTarget_Impl, Reg
 use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::Win32::System::WinRT::{CreateDispatcherQueueController, DQTAT_COM_NONE, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions};
-use windows::Win32::System::Com::SAFEARRAY;
-use windows::Win32::System::Variant::VARIANT;
-use windows::Win32::UI::Accessibility::{
-    IRawElementProviderFragment, IRawElementProviderFragmentRoot, IRawElementProviderFragmentRoot_Impl, IRawElementProviderFragment_Impl, IRawElementProviderSimple,
-    IRawElementProviderSimple_Impl, NavigateDirection, NavigateDirection_FirstChild, NavigateDirection_LastChild, ProviderOptions, ProviderOptions_ServerSideProvider,
-    ProviderOptions_UseComThreading, UIA_PATTERN_ID, UIA_PROPERTY_ID, UiaHostProviderFromHwnd, UiaRect, UiaReturnRawElementProvider, UiaRootObjectId,
-};
+use windows::Win32::UI::Accessibility::{IRawElementProviderSimple, UiaReturnRawElementProvider, UiaRootObjectId};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, GetFocus, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::UI::Input::Pointer::{
@@ -247,8 +241,8 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 focus(hwnd);
                 LRESULT(0)
             }
-            WM_GETOBJECT if l.0 as i32 == UiaRootObjectId => match i.comp.cast::<ICoreWebView2CompositionController2>().and_then(|c| c.AutomationProvider()).and_then(|p| p.cast()) {
-                Ok(page) => UiaReturnRawElementProvider(hwnd, w, l, &IRawElementProviderSimple::from(Read { hwnd: hwnd.0 as isize, page })),
+            WM_GETOBJECT if l.0 as i32 == UiaRootObjectId => match i.comp.cast::<ICoreWebView2CompositionController2>().and_then(|c| c.AutomationProvider()).and_then(|p| p.cast::<IRawElementProviderSimple>()) {
+                Ok(page) => UiaReturnRawElementProvider(hwnd, w, l, &page),
                 Err(e) => {
                     log::warn!("activity: the page is not there for a screen reader: {e}");
                     other()
@@ -278,64 +272,6 @@ fn take(hwnd: HWND) {
 fn focus(hwnd: HWND) {
     if let Some(c) = input(hwnd).and_then(|i| i.comp.cast::<ICoreWebView2Controller>().ok()) {
         let _ = unsafe { c.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) };
-    }
-}
-
-/// What a screen reader finds in this window: one child, the page, which
-/// tells the rest itself.
-#[implement(IRawElementProviderSimple, IRawElementProviderFragment, IRawElementProviderFragmentRoot)]
-struct Read {
-    hwnd: isize,
-    page: IRawElementProviderFragment,
-}
-
-/// "There is none", as this interface says it
-fn none<T>() -> windows_core::Result<T> {
-    Err(windows_core::Error::empty())
-}
-
-impl IRawElementProviderSimple_Impl for Read_Impl {
-    fn ProviderOptions(&self) -> windows_core::Result<ProviderOptions> {
-        Ok(ProviderOptions_ServerSideProvider | ProviderOptions_UseComThreading)
-    }
-    fn GetPatternProvider(&self, _: UIA_PATTERN_ID) -> windows_core::Result<windows_core::IUnknown> {
-        none()
-    }
-    fn GetPropertyValue(&self, _: UIA_PROPERTY_ID) -> windows_core::Result<VARIANT> {
-        Ok(VARIANT::default())
-    }
-    fn HostRawElementProvider(&self) -> windows_core::Result<IRawElementProviderSimple> {
-        unsafe { UiaHostProviderFromHwnd(HWND(self.hwnd as _)) }
-    }
-}
-
-impl IRawElementProviderFragment_Impl for Read_Impl {
-    fn Navigate(&self, to: NavigateDirection) -> windows_core::Result<IRawElementProviderFragment> {
-        if to == NavigateDirection_FirstChild || to == NavigateDirection_LastChild { Ok(self.page.clone()) } else { none() }
-    }
-    fn GetRuntimeId(&self) -> windows_core::Result<*mut SAFEARRAY> {
-        none()
-    }
-    fn BoundingRectangle(&self) -> windows_core::Result<UiaRect> {
-        none()
-    }
-    fn GetEmbeddedFragmentRoots(&self) -> windows_core::Result<*mut SAFEARRAY> {
-        none()
-    }
-    fn SetFocus(&self) -> windows_core::Result<()> {
-        Ok(())
-    }
-    fn FragmentRoot(&self) -> windows_core::Result<IRawElementProviderFragmentRoot> {
-        Ok(windows_core::IUnknownImpl::to_interface(self))
-    }
-}
-
-impl IRawElementProviderFragmentRoot_Impl for Read_Impl {
-    fn ElementProviderFromPoint(&self, x: f64, y: f64) -> windows_core::Result<IRawElementProviderFragment> {
-        unsafe { self.page.cast::<IRawElementProviderFragmentRoot>()?.ElementProviderFromPoint(x, y) }
-    }
-    fn GetFocus(&self) -> windows_core::Result<IRawElementProviderFragment> {
-        unsafe { self.page.cast::<IRawElementProviderFragmentRoot>()?.GetFocus() }
     }
 }
 
@@ -564,11 +500,11 @@ impl Pane {
         moved(self.hwnd);
     }
 
-    /// `painted`: it goes on drawing for others while it is out of sight here
+    /// `painted`: the engine draws, whether it is in sight here or not
     pub fn show(&self, on: bool, painted: bool) {
         unsafe {
             let _ = ShowWindow(self.hwnd, if on { SW_SHOWNA } else { SW_HIDE });
-            let _ = self.control.SetIsVisible(on || painted);
+            let _ = self.control.SetIsVisible(painted);
         }
     }
 
