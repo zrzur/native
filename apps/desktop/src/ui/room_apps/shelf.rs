@@ -659,7 +659,7 @@ impl Shelf {
             self.error = None;
             cx.notify();
             let join = joined::running(room).map(|r| r.1);
-            let data = DataStartRoomApp { consents: None, join, platform: Some(RoomAppPlatform::Desktop), lang: Some(zrzur_i18n::locale().code().to_owned()) };
+            let data = DataStartRoomApp { consents: None, join, platform: Some(RoomAppPlatform::Desktop), lang: Some(zrzur_i18n::locale().code().to_owned()), ..Default::default() };
             let panel = !self.in_box();
             return start::play_from(&self.state.clone(), room, &app, data, panel.then_some(Box::new(|cx: &mut App| close(cx)) as start::Closes), window, cx, |this, e, cx| {
                 this.busy = false;

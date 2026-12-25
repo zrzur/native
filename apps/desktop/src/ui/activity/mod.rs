@@ -51,7 +51,7 @@ use zrzur_i18n::t;
 use crate::state::AppState;
 use crate::voice::{self, Phase};
 
-pub use invite::{card as invite_card, open as open_invite, start};
+pub use invite::{Came, came, card as invite_card, keep_came, open as open_invite, start};
 #[cfg(windows)]
 pub use answers::preview as picture_preview;
 pub use view::{banner, small_page, stage, to_report, tools};

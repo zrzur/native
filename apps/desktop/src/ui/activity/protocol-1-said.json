@@ -428,7 +428,8 @@
                 "public_flags": 0,
                 "bot": false,
                 "avatar_url": "/.zrzur/avatar/2"
-              }
+              },
+              "here": true
             }
           ]
         },

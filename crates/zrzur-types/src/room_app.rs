@@ -356,6 +356,28 @@ pub struct DataStartRoomApp {
     /// The person's language: the page hears it
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lang: Option<String>,
+    /// From a shared link, for the page: what the page itself put there
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_id: Option<String>,
+    /// From a shared link: who shared it, by their number in this activity
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub referrer_id: Option<String>,
+}
+
+/// `GET /channels/:room/room_apps/:app/friends`
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct RoomAppFriends {
+    #[serde(default)]
+    pub friends: Vec<RoomAppFriend>,
+}
+
+/// A friend who plays it too, by their number in this activity
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct RoomAppFriend {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub here: bool,
 }
 
 /// The answer to a person who wants to open an activity

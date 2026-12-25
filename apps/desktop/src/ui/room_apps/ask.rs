@@ -103,6 +103,7 @@ impl Ask {
             join: Some(self.here.session.clone()),
             platform: Some(RoomAppPlatform::Desktop),
             lang: Some(zrzur_i18n::locale().code().to_owned()),
+            ..Default::default()
         };
         let (state, here, id) = (self.state.clone(), self.here.clone(), self.app.app_id.clone());
         // runs on when the box is closed: the answer still has to be looked at
