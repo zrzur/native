@@ -142,6 +142,7 @@ impl Editor {
             "step" => self.step = arg.parse::<usize>().ok().and_then(|i| STEPS.get(i)).copied().unwrap_or(self.step),
             "next" => self.next(window, cx),
             "more" => self.add_address(window, cx),
+            "cover" => self.cover = Cover::Picked(arg.into()),
             "ask" => {
                 if let Some(a) = arg.parse::<usize>().ok().and_then(|i| self.asked.get_mut(i)) {
                     *a = !*a;
