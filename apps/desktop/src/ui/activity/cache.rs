@@ -30,6 +30,8 @@ const PIECE: usize = 1 << 20;
 const MORE: usize = 256;
 /// Kept this long at most, whatever the developer says, and unused this long
 const LONGEST: u64 = 30 * 24 * 60 * 60;
+/// Not worth the disk for less
+const SHORTEST: u64 = 60 * 60;
 /// Longest part after the `?` of an address that is kept: `?v=3`, not a story
 const QUERY: usize = 64;
 /// Its developer's words for the content only; the rules for the page (CSP and
@@ -137,7 +139,7 @@ pub fn lasts(a: &Answer) -> Option<u64> {
         return None;
     }
     let seconds: u64 = says.iter().find_map(|w| w.strip_prefix("max-age="))?.parse().ok()?;
-    (seconds > 0).then_some(seconds.min(LONGEST))
+    (seconds >= SHORTEST).then_some(seconds.min(LONGEST))
 }
 
 /// The server's mark: another one after each approved revision and each new
@@ -169,6 +171,7 @@ struct Head {
 pub struct Shelf {
     root: PathBuf,
     home: PathBuf,
+    app: String,
     key: Zeroizing<[u8; KEY_LEN]>,
     cipher: XChaCha,
     limits: Limits,
@@ -203,7 +206,7 @@ impl Shelf {
         }
         let cipher = XChaCha::new(&key);
         let (here, all) = (sum(&files_in(&home)), sum(&all_files(&root)));
-        Some(Shelf { root, home, key, cipher, limits, clock, turn, known: Mutex::new(None), here: here.into(), all: all.into() })
+        Some(Shelf { root, home, app: owner.app.clone(), key, cipher, limits, clock, turn, known: Mutex::new(None), here: here.into(), all: all.into() })
     }
 
     fn alive(&self) -> bool {
@@ -232,10 +235,10 @@ impl Shelf {
         *self.known.lock().unwrap_or_else(|e| e.into_inner()) = Some((mark.to_owned(), names));
     }
 
-    /// The mark is part of the name: a file of another revision is never found,
-    /// not even one that could not be deleted
+    /// App and mark are part of the name: a file of another app or revision is
+    /// never found, not even one laid there by hand or one that could not be deleted
     fn name(&self, mark: &str, path: &str) -> String {
-        hash(&self.key[..], &[b"file", mark.as_bytes(), path.as_bytes()])
+        hash(&self.key[..], &[b"file", self.app.as_bytes(), mark.as_bytes(), path.as_bytes()])
     }
 
     fn known<R>(&self, path: &str, f: impl FnOnce(String, &mut HashSet<String>) -> R) -> Option<R> {
@@ -718,7 +721,7 @@ mod tests {
     fn what_may_be_kept() {
         let good = Answer { status: 200, cache_control: "private, max-age=31536000, immutable", vary: "accept-encoding", content_type: "application/wasm", sets_cookie: false };
         assert_eq!(lasts(&good), Some(LONGEST));
-        assert_eq!(lasts(&Answer { cache_control: "private, max-age=600, must-revalidate", ..good }), Some(600));
+        assert_eq!(lasts(&Answer { cache_control: "private, max-age=3600, must-revalidate", ..good }), Some(3600));
         for bad in [
             Answer { status: 206, ..good },
             Answer { status: 404, ..good },
@@ -729,9 +732,10 @@ mod tests {
             Answer { vary: "", ..good },
             Answer { vary: "accept-encoding, accept-language", ..good },
             Answer { vary: "*", ..good },
-            Answer { cache_control: "private, No-Store, max-age=600", ..good },
-            Answer { cache_control: "private, no-cache, max-age=600", ..good },
+            Answer { cache_control: "private, No-Store, max-age=7200", ..good },
+            Answer { cache_control: "private, no-cache, max-age=7200", ..good },
             Answer { cache_control: "private, max-age=0", ..good },
+            Answer { cache_control: "private, max-age=300", ..good },
             Answer { cache_control: "private", ..good },
             Answer { content_type: "text/html; charset=utf-8", ..good },
             Answer { content_type: "application/xhtml+xml", ..good },
