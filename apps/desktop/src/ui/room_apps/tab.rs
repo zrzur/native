@@ -250,7 +250,7 @@ impl ActivityTab {
                 v_flex()
                     .items_center()
                     .gap(px(4.))
-                    .child(div().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(crate::ui::dir_text::says_line(t("Your bot can open a page inside voice rooms"))))
+                    .child(div().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(crate::ui::dir_text::says_line(if super::in_chats(self.state.read(cx)) { t("Your bot can open a page in voice rooms and chats") } else { t("Your bot can open a page inside voice rooms") })))
                     .child(div().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says_line(t("A game or a tool that people use together. You need a web page of your own.")))),
             )
             .child(parts::button(p, "room-app-new", t("Set up an activity").into_owned(), Variant::Filled).on_click(cx.listener(|this, _, window, cx| this.edit(Step::About, window, cx))))

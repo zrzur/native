@@ -182,6 +182,7 @@ impl Render for ServerActivities {
         let me = cx.entity().downgrade();
         let (busy, on) = (self.busy, now.enabled);
         let (a, b) = (me.clone(), me.clone());
+        let chats = super::in_chats(self.state.read(cx));
         let mut top = parts::untitled();
         if has_own(self.state.read(cx)) {
             let own = zrzur_core::room_activity::enabled_in(&self.server);
@@ -189,7 +190,7 @@ impl Render for ServerActivities {
             top = top.row(
                 row("room-activities-on", t("Activities by Zrzur").into_owned())
                     .icon(L::Gamepad2)
-                    .description(t("Watch videos together and play in voice rooms. A button for them shows in the call.").into_owned())
+                    .description(if chats { t("Watch videos together and play in voice rooms and text channels. A button for them shows in the call and beside the message box.") } else { t("Watch videos together and play in voice rooms. A button for them shows in the call.") }.into_owned())
                     .disabled(busy)
                     .on_click(move |window, cx| {
                         let _ = a.update(cx, |this, cx| this.set_own(!own, window, cx));
@@ -204,7 +205,7 @@ impl Render for ServerActivities {
             top = top.row(
             row("room-apps-on", t("Activities of bots").into_owned())
                 .icon(L::Bot)
-                .description(t("Bots can open games and tools in voice rooms. Everyone is asked before one opens. Off closes what is open.").into_owned())
+                .description(if chats { t("Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open.") } else { t("Bots can open games and tools in voice rooms. Everyone is asked before one opens. Off closes what is open.") }.into_owned())
                 .disabled(busy)
                 .on_click(move |window, cx| {
                     let _ = a.update(cx, |this, cx| this.set(Some(!on), None, window, cx));

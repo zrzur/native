@@ -55,6 +55,11 @@ use crate::voice::{Phase, VoiceState};
 /// The line icon of activities, the same everywhere
 pub const SIGN: &str = "activities";
 
+/// Activities also in text channels, direct messages and groups
+pub fn in_chats(s: &AppState) -> bool {
+    s.config.as_ref().is_some_and(|c| c.feature("room_activity_chats"))
+}
+
 /// The host offers activities of bots
 pub fn offered(s: &AppState) -> bool {
     #[cfg(debug_assertions)]

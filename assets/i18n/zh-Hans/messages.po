@@ -53051,3 +53051,15 @@ msgstr "在服务器中仅限允许的地方。"
 #: apps/desktop/src/ui/room_apps
 msgid "This version has not been reviewed yet."
 msgstr "此版本尚未经过审核。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your bot can open a page in voice rooms and chats"
+msgstr "你的机器人可以在语音房间和聊天中打开网页"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Watch videos together and play in voice rooms and text channels. A button for them shows in the call and beside the message box."
+msgstr "在语音房间和文字频道一起看视频、一起玩。通话中和消息输入框旁会显示对应按钮。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
+msgstr "机器人可以在语音房间和文字频道中打开游戏和工具。打开前会询问每个人。关闭后，正在打开的内容会一并关闭。"

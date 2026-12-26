@@ -554,7 +554,7 @@ impl Editor {
     }
 
     fn chats(&self, cx: &App) -> bool {
-        self.state.read(cx).config.as_ref().is_some_and(|c| c.feature("room_activity_chats"))
+        super::in_chats(self.state.read(cx))
     }
 
     fn places(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {

@@ -54730,3 +54730,15 @@ msgstr "On a server only where it is allowed."
 #: apps/desktop/src/ui/room_apps
 msgid "This version has not been reviewed yet."
 msgstr "This version has not been reviewed yet."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your bot can open a page in voice rooms and chats"
+msgstr "Your bot can open a page in voice rooms and chats"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Watch videos together and play in voice rooms and text channels. A button for them shows in the call and beside the message box."
+msgstr "Watch videos together and play in voice rooms and text channels. A button for them shows in the call and beside the message box."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
+msgstr "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."

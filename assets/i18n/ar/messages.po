@@ -54893,3 +54893,15 @@ msgstr "في السيرفر فقط حيث يُسمح به."
 #: apps/desktop/src/ui/room_apps
 msgid "This version has not been reviewed yet."
 msgstr "لم تُراجَع هذه النسخة بعد."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your bot can open a page in voice rooms and chats"
+msgstr "يمكن لبوتك فتح صفحة في الغرف الصوتية والمحادثات"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Watch videos together and play in voice rooms and text channels. A button for them shows in the call and beside the message box."
+msgstr "شاهدوا الفيديو معًا والعبوا في الغرف الصوتية والقنوات النصية. يظهر زر لها في المكالمة وبجانب مربع الكتابة."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
+msgstr "يمكن للبوتات فتح ألعاب وأدوات في الغرف الصوتية والقنوات النصية. يُسأل كل شخص قبل فتحها. الإيقاف يغلق ما هو مفتوح."
