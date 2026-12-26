@@ -683,6 +683,24 @@ fn start(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: Un
             })),
             &mut token,
         )?;
+        // our frame around the activity's page comes also when its server is
+        // down: then the page in it is one line of the service's
+        if let Page::Remote { origin, .. } = &*page {
+            let (origin, t) = (origin.clone(), tell.clone());
+            core.cast::<ICoreWebView2_2>()?.add_WebResourceResponseReceived(
+                &WebResourceResponseReceivedEventHandler::create(Box::new(move |_, a: Option<ICoreWebView2WebResourceResponseReceivedEventArgs>| {
+                    let Some(a) = a else { return Ok(()) };
+                    let (request, answer) = (a.Request()?, a.Response()?);
+                    let mut status = 0;
+                    answer.StatusCode(&mut status)?;
+                    if status >= 500 && is_down(&origin, &read(|p| request.Uri(p)), status) {
+                        stopped(&t, "down");
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+        }
         // our own page: every request to its host is answered here
         if let Page::Own { address, .. } = &*page {
             let filter = HSTRING::from(format!("https://{}/*", host_of(address)));
@@ -724,6 +742,11 @@ fn start(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: Un
 thread_local! {
     /// said while the page is made or moved, when it cannot be written down
     static FOCUS: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// The activity's page itself (not one of its files) could not be had
+fn is_down(origin: &str, address: &str, status: i32) -> bool {
+    (500..600).contains(&status) && address.strip_prefix(origin).is_some_and(|rest| rest.starts_with("/?frame_id="))
 }
 
 /// The page or its engine is no good any more: the app hears it, and the
@@ -1363,6 +1386,15 @@ mod tests {
         assert!(script.contains("||{}).get||(()=>0)"));
         if let Ok(to) = std::env::var("ZRZUR_FIRST_SCRIPT") {
             std::fs::write(to, script).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_server_that_does_not_answer_ends_it_a_missing_file_does_not() {
+        let o = "https://a.example";
+        assert!(is_down(o, "https://a.example/?frame_id=1&instance_id=2", 502) && is_down(o, "https://a.example/?frame_id=1", 503));
+        for (address, status) in [("https://a.example/?frame_id=1", 200), ("https://a.example/?frame_id=1", 404), ("https://a.example/game.js", 502), ("https://a.example/api?frame_id=1", 500), ("https://b.example/?frame_id=1", 502)] {
+            assert!(!is_down(o, address, status), "{address} {status}");
         }
     }
 
