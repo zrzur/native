@@ -330,7 +330,7 @@ fn head(rules: &str, says: &[(String, String)]) -> String {
 
 /// How large a file is that may be kept. One that comes packed or does not say
 /// its length may become any size in memory: it is not kept.
-fn size_of(length: &str, encoding: &str) -> Option<u64> {
+fn known_size(length: &str, encoding: &str) -> Option<u64> {
     length.parse().ok().filter(|l| encoding.is_empty() && *l <= cache::LIMITS.file)
 }
 
@@ -426,7 +426,7 @@ impl Desk {
         if self.shelf.get().is_some_and(|s| s.has(path)) || read(|p| unsafe { request.Method(p) }) != "GET" {
             return Ok(());
         }
-        let Some(size) = size_of(&says("content-length"), &says("content-encoding")) else { return Ok(()) };
+        let Some(size) = known_size(&says("content-length"), &says("content-encoding")) else { return Ok(()) };
         let length = Some(size);
         if !fits(&self.coming.borrow(), path, size) {
             return Ok(());
@@ -539,10 +539,10 @@ mod tests {
 
     #[test]
     fn only_a_file_of_a_known_size_is_kept() {
-        assert_eq!(size_of("5000", ""), Some(5000));
-        assert_eq!(size_of(&cache::LIMITS.file.to_string(), ""), Some(cache::LIMITS.file));
+        assert_eq!(known_size("5000", ""), Some(5000));
+        assert_eq!(known_size(&cache::LIMITS.file.to_string(), ""), Some(cache::LIMITS.file));
         for (length, encoding) in [("5000", "br"), ("5000", "gzip"), ("", ""), ("-1", ""), ("", "zstd"), (&*(cache::LIMITS.file + 1).to_string(), "")] {
-            assert_eq!(size_of(length, encoding), None, "{length} {encoding}");
+            assert_eq!(known_size(length, encoding), None, "{length} {encoding}");
         }
     }
 
