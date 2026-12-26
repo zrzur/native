@@ -10,11 +10,12 @@
 //! rest) are those of that second answer, never old ones from the disk.
 //!
 //! The disk and the seals are never waited for on the app's own thread, and
-//! never long: after [`PATIENCE`] the page loads the file as if there were none.
+//! never long: after [`MOMENT`] or [`STILL`] the page loads the file as if there were none.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -35,8 +36,14 @@ use super::host::read;
 
 const CLASS: PCWSTR = w!("ZrzurActivityFiles");
 const CLOCK: usize = 1;
-/// A disk that sleeps: then the network is quicker
-const PATIENCE: Duration = Duration::from_secs(4);
+/// A kept file is never to be slower than the server: after the first moment
+/// it has to come at this pace (bytes a second, what a very quick line does) ...
+const MOMENT: Duration = Duration::from_millis(250);
+const PACE: u64 = 50 << 20;
+/// ... and a disk that gives nothing at all is not waited for (it sleeps)
+const STILL: Duration = Duration::from_millis(500);
+/// So many slow files, and the rest of this start is loaded from the server
+const TIRED: u32 = 3;
 /// Copied at once on the app's own thread
 const PART: usize = 2 << 20;
 /// Files the engine was asked for that are not copied yet: so many, and so
@@ -78,6 +85,8 @@ enum Write {
 
 enum News {
     Read(u64, Option<(Vec<(String, String)>, Memory)>),
+    /// given up, the server is quicker
+    Slow(u64),
     /// the writer takes the next part, or the next file
     More,
     Next,
@@ -87,7 +96,31 @@ enum News {
 struct Waits {
     args: ICoreWebView2WebResourceRequestedEventArgs,
     later: ICoreWebView2Deferral,
-    since: Instant,
+}
+
+/// How the reading goes, for all files of this start
+struct Pace {
+    /// a piece was read, or there was nothing to read before
+    moved: Mutex<Instant>,
+    slow: AtomicU32,
+}
+
+impl Pace {
+    fn moved(&self) {
+        *self.moved.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+    }
+
+    fn is_still(&self) -> bool {
+        self.moved.lock().unwrap_or_else(|e| e.into_inner()).elapsed() > STILL
+    }
+
+    fn is_tired(&self) -> bool {
+        self.slow.load(Ordering::Relaxed) >= TIRED
+    }
+}
+
+fn is_quick(spent: Duration, read: u64) -> bool {
+    spent < MOMENT || read as f64 >= spent.as_secs_f64() * PACE as f64
 }
 
 struct Desk {
@@ -98,6 +131,7 @@ struct Desk {
     marked: Cell<bool>,
     rules: RefCell<Option<String>>,
     waiting: RefCell<HashMap<u64, Waits>>,
+    pace: Arc<Pace>,
     count: Cell<u64>,
     /// asked for: which, and how much together
     coming: RefCell<HashMap<String, u64>>,
@@ -162,13 +196,33 @@ pub fn start(core: &ICoreWebView2, env: &ICoreWebView2Environment, origin: &str,
         }
     });
     let wanted = Arc::new(Mutex::new(wanted));
+    let pace = Arc::new(Pace { moved: Mutex::new(Instant::now()), slow: AtomicU32::new(0) });
     for _ in 0..2 {
-        let (s, b, wanted) = (shelf.clone(), bell.clone(), wanted.clone());
+        let (s, b, wanted, pace) = (shelf.clone(), bell.clone(), wanted.clone(), pace.clone());
         std::thread::spawn(move || {
             loop {
                 let next = wanted.lock().unwrap_or_else(|e| e.into_inner()).recv();
                 let Ok((id, path)) = next else { break };
-                b.say(News::Read(id, s.get().and_then(|s| s.read(&path)).and_then(|(says, body)| Some((says, memory(&body)?)))));
+                if pace.is_tired() {
+                    b.say(News::Slow(id));
+                    continue;
+                }
+                let since = Instant::now();
+                pace.moved();
+                let got = s.get().map_or(Ok(None), |s| {
+                    s.read_while(&path, |read| {
+                        pace.moved();
+                        is_quick(since.elapsed(), read)
+                    })
+                });
+                b.say(match got {
+                    Ok(got) => News::Read(id, got.and_then(|(says, body)| Some((says, memory(&body)?)))),
+                    Err(cache::Slow) => {
+                        pace.slow.fetch_add(1, Ordering::Relaxed);
+                        News::Slow(id)
+                    }
+                });
+                pace.moved();
             }
         });
     }
@@ -180,6 +234,7 @@ pub fn start(core: &ICoreWebView2, env: &ICoreWebView2Environment, origin: &str,
         marked: Cell::new(false),
         rules: RefCell::new(None),
         waiting: Default::default(),
+        pace,
         count: Cell::new(0),
         coming: Default::default(),
         line: Default::default(),
@@ -336,7 +391,7 @@ fn known_size(length: &str, encoding: &str) -> Option<u64> {
 
 impl Desk {
     fn asked(&self, a: ICoreWebView2WebResourceRequestedEventArgs) -> windows_core::Result<()> {
-        let Some(shelf) = self.shelf.get().filter(|_| self.rules.borrow().is_some()) else { return Ok(()) };
+        let Some(shelf) = self.shelf.get().filter(|_| self.rules.borrow().is_some() && !self.pace.is_tired()) else { return Ok(()) };
         unsafe {
             let request = a.Request()?;
             let address = read(|p| request.Uri(p));
@@ -357,11 +412,14 @@ impl Desk {
             }
             let later = a.GetDeferral()?;
             let id = self.count.replace(self.count.get() + 1);
-            self.waiting.borrow_mut().insert(id, Waits { args: a, later, since: Instant::now() });
+            if self.waiting.borrow().is_empty() {
+                self.pace.moved();
+            }
+            self.waiting.borrow_mut().insert(id, Waits { args: a, later });
             if self.reads.send((id, path.to_owned())).is_err() {
                 self.give(id, None);
             } else {
-                SetTimer(Some(self.window), CLOCK, 1000, None);
+                SetTimer(Some(self.window), CLOCK, 100, None);
             }
         }
         Ok(())
@@ -384,9 +442,13 @@ impl Desk {
     }
 
     fn late(&self) {
-        let over: Vec<u64> = self.waiting.borrow().iter().filter(|(_, w)| w.since.elapsed() > PATIENCE).map(|(id, _)| *id).collect();
-        for id in over {
-            self.give(id, None);
+        if self.pace.is_still() && !self.waiting.borrow().is_empty() {
+            log::info!("activity: the disk gives nothing, the files come from the server");
+            self.pace.slow.store(TIRED, Ordering::Relaxed);
+            let all: Vec<u64> = self.waiting.borrow().keys().copied().collect();
+            for id in all {
+                self.give(id, None);
+            }
         }
         if self.waiting.borrow().is_empty() {
             let _ = unsafe { KillTimer(Some(self.window), CLOCK) };
@@ -501,6 +563,7 @@ impl Desk {
         // one ring, one piece of news: the app stays quick
         match self.news.try_recv() {
             Ok(News::Read(id, got)) => self.give(id, got),
+            Ok(News::Slow(id)) => self.give(id, None),
             Ok(News::More) => self.part(),
             Ok(News::Next) => self.done(),
             Err(_) => {}
@@ -544,6 +607,21 @@ mod tests {
         for (length, encoding) in [("5000", "br"), ("5000", "gzip"), ("", ""), ("-1", ""), ("", "zstd"), (&*(cache::LIMITS.file + 1).to_string(), "")] {
             assert_eq!(known_size(length, encoding), None, "{length} {encoding}");
         }
+    }
+
+    #[test]
+    fn a_kept_file_is_not_slower_than_the_server() {
+        let ms = Duration::from_millis;
+        assert!(is_quick(ms(249), 0), "it may begin slowly");
+        assert!(!is_quick(ms(250), 0) && !is_quick(ms(250), PACE / 5));
+        assert!(is_quick(ms(1000), PACE) && !is_quick(ms(1000), PACE - 1));
+        let pace = Pace { moved: Mutex::new(Instant::now()), slow: AtomicU32::new(TIRED - 1) };
+        assert!(!pace.is_still() && !pace.is_tired());
+        *pace.moved.lock().unwrap() -= STILL + ms(1);
+        pace.slow.fetch_add(1, Ordering::Relaxed);
+        assert!(pace.is_still() && pace.is_tired());
+        pace.moved();
+        assert!(!pace.is_still());
     }
 
     #[test]
