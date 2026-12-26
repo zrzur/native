@@ -347,8 +347,22 @@ fn stage(state: &Entity<AppState>, channel: &str, window: &Window, cx: &App) -> 
     let place = view::stage_in(state, channel, None, &mut notes, (false, false), &p, window, cx)?;
     Some(
         v_flex()
+            .relative()
             .flex_none()
             .w_full()
+            .child(
+                gpui::canvas(
+                    |b, window, _| {
+                        let now = Some(((f32::from(b.origin.x), f32::from(b.origin.y)), (f32::from(b.size.width), f32::from(b.size.height))));
+                        if STAGE.replace(now) != now {
+                            window.refresh();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
             .child(
                 v_flex()
                     .w_full()
@@ -381,6 +395,8 @@ thread_local! {
     static PLACE: RefCell<Option<float::Place>> = const { RefCell::new(None) };
     static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
     static DRAGGED: Cell<bool> = const { Cell::new(false) };
+    /// Where the activity above the messages stands, in the window
+    static STAGE: Cell<Option<((f32, f32), (f32, f32))>> = const { Cell::new(None) };
 }
 
 /// Beside the call's card, not over it: under it, else above it
@@ -393,6 +409,22 @@ fn clear_of(at: (f32, f32), size: (f32, f32), other: Option<((f32, f32), (f32, f
     }
     let under = o.1 + os.1 + GAP;
     (at.0, if under + size.1 + GAP <= view.1 { under } else { (o.1 - size.1 - GAP).max(0.) })
+}
+
+/// The call's card lies below an activity that is open above the messages, not
+/// over its buttons. On a low window the message box stays free instead.
+fn below(at: (f32, f32), size: (f32, f32), stage: ((f32, f32), (f32, f32)), view: (f32, f32)) -> (f32, f32) {
+    const WRITE: f32 = 72.;
+    let (o, os) = stage;
+    let over = at.0 < o.0 + os.0 && o.0 < at.0 + size.0 && at.1 < o.1 + os.1 && o.1 < at.1 + size.1;
+    if over { (at.0, (o.1 + os.1 + 8.).min(view.1 - WRITE - size.1).max(0.)) } else { at }
+}
+
+pub fn off_the_activity(route: &Route, at: (f32, f32), size: (f32, f32), window: &Window) -> (f32, f32) {
+    let here = ui(|u| u.session.as_ref().is_some_and(|s| s.chat && shows(route, &s.channel)));
+    let Some((o, os)) = STAGE.get().filter(|_| here) else { return at };
+    let (origin, view) = float::area(window);
+    below(at, size, ((o.0 - origin.0, o.1 - origin.1), os), view)
 }
 
 /// This chat is the page that is open
@@ -617,6 +649,16 @@ mod tests {
         assert_eq!(clear_of((860., 72.), size, Some(((1000., 72.), (184., 92.))), view), (860., 172.), "under it");
         assert_eq!(clear_of((860., 560.), size, Some(((1000., 600.), (184., 92.))), view), (860., 360.), "no room under it");
         assert_eq!(clear_of((20., 72.), size, Some(((1000., 72.), (184., 92.))), view), (20., 72.));
+    }
+
+    #[test]
+    fn the_call_is_not_over_the_buttons_of_the_activity() {
+        let (size, view) = ((184., 92.), (1100., 868.));
+        let stage = ((0., 56.), (1100., 540.));
+        assert_eq!(below((900., 72.), size, stage, view), (900., 604.));
+        assert_eq!(below((900., 700.), size, stage, view), (900., 700.), "it was put there");
+        assert_eq!(below((900., 72.), size, ((0., 56.), (840., 540.)), view), (900., 72.), "over the list of people");
+        assert_eq!(below((900., 72.), size, stage, (1100., 640.)), (900., 476.), "a low window");
     }
 
     #[test]

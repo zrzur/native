@@ -459,7 +459,10 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
     let drag = DRAG.with(|d| d.get());
     let at = match drag {
         Some(d) => d.pos,
-        None => position_of(saved().place.unwrap_or_else(|| default_place(crate::ui::is_rtl())), card, view),
+        None => {
+            let at = position_of(saved().place.unwrap_or_else(|| default_place(crate::ui::is_rtl())), card, view);
+            crate::ui::activity::chat::off_the_activity(&s.route, at, card, window)
+        }
     };
     let server = match vs.channel.as_deref().and_then(|c| s.store.channels.get(c)) {
         Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
