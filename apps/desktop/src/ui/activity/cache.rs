@@ -55,7 +55,7 @@ pub struct Limits {
     pub free: u64,
 }
 
-pub const LIMITS: Limits = Limits { file: 128 << 20, app: 1 << 30, all: 3 << 30, free: 5 << 30 };
+pub const LIMITS: Limits = Limits { file: 75 << 20, app: 1 << 30, all: 3 << 30, free: 5 << 30 };
 
 /// Whose files: an account of this app (`AppState::open_account_key`) and the
 /// id of a bot
