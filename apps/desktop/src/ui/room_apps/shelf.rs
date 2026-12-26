@@ -707,7 +707,7 @@ impl Shelf {
         let chat = self.in_chat(cx) && room == self.channel();
         let here = chat || crate::voice::current_channel(cx).as_deref() == Some(room);
         // another one runs here: said now, not after the box is gone
-        let other = joined::running(room).filter(|r| !test && r.0 != what);
+        let other = joined::running(room).filter(|r| !test && plan::in_the_way(r, what));
         if here && other.is_some() {
             self.error = Some(if chat { t("Another activity is open here.") } else { t("Another activity is open in your room.") }.into_owned());
             return cx.notify();
@@ -722,7 +722,7 @@ impl Shelf {
             self.busy = true;
             self.error = None;
             cx.notify();
-            let join = if test { joined::testing(room, what).map(|r| r.0) } else { joined::running(room).map(|r| r.1) };
+            let join = if test { joined::testing(room, what).map(|r| r.0) } else { joined::running(room).filter(|r| r.0 == what).map(|r| r.1) };
             let data = DataStartRoomApp { consents: None, join, platform: Some(RoomAppPlatform::Desktop), lang: Some(zrzur_i18n::locale().code().to_owned()), ..Default::default() };
             let panel = !self.in_box();
             return start::play_from(&self.state.clone(), room, &app, data, panel.then_some(Box::new(|cx: &mut App| close(cx)) as start::Closes), window, cx, |this, e, cx| {

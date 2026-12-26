@@ -149,9 +149,9 @@ fn show(state: &Entity<AppState>, room: &str, app: &str, test: bool, list: zrzur
     // the test version stands apart from what runs in the room
     let join = match if test { None } else { plan::runs_in(list.activity.as_ref()) } {
         Some((runs, session, _)) if runs == app => Some(session),
-        Some(_) => return say(if chat { t("Another activity is open here.") } else { t("Another activity is open in your room.") }, cx),
+        Some(other) if plan::in_the_way(&other, app) => return say(if chat { t("Another activity is open here.") } else { t("Another activity is open in your room.") }, cx),
         None if test => list.tests.iter().find(|a| a.app.as_ref().is_some_and(|x| x.app_id == app)).map(|a| a.id.clone()),
-        None => None,
+        _ => None,
     };
     let Some(mut card) = list.apps.into_iter().find(|a| a.app_id == app) else {
         return say(if chat { t("This activity can't be opened here.") } else { t("This activity can't be opened in your voice room.") }, cx);

@@ -89,6 +89,12 @@ pub fn runs_in(activity: Option<&Value>) -> Option<(String, String, usize)> {
     Some((app.to_owned(), a.get("_id")?.as_str()?.to_owned(), people))
 }
 
+/// Another activity runs there. One of a chat that nobody is in waits a little
+/// for somebody to come back, but not against the next one.
+pub fn in_the_way(runs: &(String, String, usize), wanted: &str) -> bool {
+    runs.0 != wanted && runs.2 > 0
+}
+
 /// An older server's list of one room, in the shelf's words
 pub fn from_list(list: RoomAppList) -> RoomAppShelf {
     let (testing, apps) = list.apps.into_iter().partition(|a| a.test);
@@ -222,6 +228,8 @@ mod tests {
         assert_eq!(runs_in(Some(&a)), Some(("B".into(), "S".into(), 2)));
         assert_eq!(runs_in(Some(&json!({"_id": "S", "kind": "watch"}))), Some(("watch".into(), "S".into(), 0)));
         assert_eq!(runs_in(Some(&json!({"kind": "watch"}))), None);
+        let runs = |people| ("B".to_owned(), "S".to_owned(), people);
+        assert!(in_the_way(&runs(1), "C") && !in_the_way(&runs(1), "B") && !in_the_way(&runs(0), "C"));
     }
 
     #[test]
