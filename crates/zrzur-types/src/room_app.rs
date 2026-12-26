@@ -450,10 +450,41 @@ pub struct ServerRoomApps {
     pub blocked: Vec<String>,
 }
 
+impl RoomAppAllowed {
+    /// The answer that counts for this version of an activity. `beside`: the
+    /// test version next to a published one
+    pub fn of(known: Vec<Self>, card: &RoomAppCard, beside: bool) -> Option<Self> {
+        let test = beside || card.test;
+        let mut its: Vec<_> = known.into_iter().filter(|k| k.app_id == card.app_id).collect();
+        // one that was never published may have an older entry
+        let at = its.iter().position(|k| k.test == test).or_else(|| its.iter().position(|_| card.test && !beside && !card.can_test))?;
+        Some(its.swap_remove(at))
+    }
+
+    /// One row for an activity: taking it back takes back both versions
+    pub fn by_app(known: Vec<Self>) -> Vec<Self> {
+        let mut all: Vec<Self> = vec![];
+        for k in known {
+            let Some(a) = all.iter_mut().find(|a| a.app_id == k.app_id) else {
+                all.push(k);
+                continue;
+            };
+            k.allowed.into_iter().for_each(|p| if !a.allowed.contains(&p) { a.allowed.push(p) });
+            k.signed_in.into_iter().for_each(|s| if !a.signed_in.contains(&s) { a.signed_in.push(s) });
+            a.test &= k.test;
+        }
+        all
+    }
+}
+
 /// What a person allowed an activity (`GET /users/@me/room_apps`)
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct RoomAppAllowed {
     pub app_id: String,
+    /// Given to a version that is not reviewed: it says nothing about the
+    /// published one, which has an entry of its own
+    #[serde(default)]
+    pub test: bool,
     #[serde(default)]
     pub name: String,
     #[serde(default)]
@@ -627,5 +658,25 @@ mod tests {
         // an empty answer is an answer; none is not sent
         assert_eq!(serde_json::to_value(DataStartRoomApp { consents: Some(vec![]), ..Default::default() }).unwrap(), json!({"consents": []}));
         assert_eq!(serde_json::to_value(DataStartRoomApp::default()).unwrap(), json!({}));
+    }
+
+    #[test]
+    fn a_yes_to_the_published_one_is_none_to_its_test_version() {
+        let known = |v: Value| serde_json::from_value::<Vec<RoomAppAllowed>>(v).unwrap();
+        let card = |v: Value| serde_json::from_value::<RoomAppCard>(v).unwrap();
+        let both = || known(json!([{"app_id": "A", "allowed": ["voice.read"], "signed_in": ["identify"]}, {"app_id": "A", "test": true, "allowed": ["place.read", "voice.read"]}, {"app_id": "B"}]));
+        let published = card(json!({"app_id": "A", "name": "Draw", "can_test": true}));
+        assert_eq!(RoomAppAllowed::of(both(), &published, false).unwrap().allowed, [RoomAppPermission::VoiceRead]);
+        assert!(RoomAppAllowed::of(both(), &published, true).unwrap().test);
+        let one = || known(json!([{"app_id": "A", "allowed": ["voice.read"]}]));
+        assert_eq!(RoomAppAllowed::of(one(), &published, true), None);
+        // the card of the test version, as the launch shows it
+        assert_eq!(RoomAppAllowed::of(one(), &card(json!({"app_id": "A", "name": "Draw", "can_test": true, "test": true})), true), None);
+        // never published: an answer from before still counts
+        assert!(RoomAppAllowed::of(one(), &card(json!({"app_id": "A", "name": "Draw", "test": true})), false).is_some());
+        let rows = RoomAppAllowed::by_app(both());
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].allowed.len(), 2);
+        assert_eq!((rows[0].test, rows[0].signed_in.len()), (false, 1));
     }
 }

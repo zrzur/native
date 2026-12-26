@@ -4,7 +4,7 @@
 
 use gpui::{App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px};
 use gpui_component::v_flex;
-use zrzur_core::room_app::{DataStartRoomApp, RoomAppCard, RoomAppPermission, RoomAppPlatform, RoomAppStarted};
+use zrzur_core::room_app::{DataStartRoomApp, RoomAppAllowed, RoomAppCard, RoomAppPermission, RoomAppPlatform, RoomAppStarted};
 use zrzur_i18n::t;
 
 use super::{error_text, made_by, permission_name};
@@ -51,7 +51,7 @@ pub fn ask(state: &Entity<AppState>, room: &str, app: &str, session: &str, wante
         let got = crate::runtime::run(async move { Ok::<_, zrzur_core::ApiError>((api.room_apps(&place).await?, api.allowed_room_apps().await?)) }).await;
         let Ok(Ok((list, known))) = got else { return };
         let Some(app) = list.apps.into_iter().find(|a| a.app_id == app) else { return };
-        let allowed = known.into_iter().find(|k| k.app_id == app.app_id).map(|k| k.allowed).unwrap_or_default();
+        let allowed = RoomAppAllowed::of(known, &app, here.test).map(|k| k.allowed).unwrap_or_default();
         let asks = open_questions(&app, &allowed, &wanted);
         let _ = cx.update(|cx| {
             // left meanwhile, or the person turned to something else

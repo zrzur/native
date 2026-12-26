@@ -103,7 +103,7 @@ fn ask(state: Entity<AppState>, places: Vec<String>, app: String, test: bool, cx
                 // hung up, or in another room meanwhile
                 Ok(Ok((room, ..))) if !activity::stands_in(&state, &room, cx) => {}
                 Ok(Ok((room, list, known))) => {
-                    let known = known.into_iter().find(|k| k.app_id == app);
+                    let known = list.apps.iter().find(|a| a.app_id == app).and_then(|card| RoomAppAllowed::of(known, card, test));
                     show(&state, &room, &app, test, list, known, cx)
                 }
                 Ok(Err(e)) => {

@@ -36,7 +36,7 @@ impl AllowedActivities {
         }
         call(&self.state.clone(), window, cx, |api| async move { api.allowed_room_apps().await }, |this: &mut Self, r, _, cx| {
             match r {
-                Ok(l) => this.list = Some(l),
+                Ok(l) => this.list = Some(RoomAppAllowed::by_app(l)),
                 Err((e, _)) => this.error = Some(e),
             }
             cx.notify();
