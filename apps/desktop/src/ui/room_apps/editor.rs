@@ -13,7 +13,7 @@ use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_core::models::RelationshipStatus;
-use zrzur_core::room_app::{RoomAppAge, RoomAppMapping, RoomAppOrientation, RoomAppOwned, RoomAppPermission, RoomAppPermissionAsk, RoomAppPlatform};
+use zrzur_core::room_app::{RoomAppAge, RoomAppMapping, RoomAppOrientation, RoomAppOwned, RoomAppPermission, RoomAppPermissionAsk, RoomAppPlace, RoomAppPlatform};
 use zrzur_i18n::{t, t_args, t_ctx};
 
 use super::rules::{self, Draft, MAX_ADDRESSES, MAX_DESCRIPTION, MAX_DEVELOPER, MAX_PEOPLE, MAX_REASON, MAX_TESTERS, PERMISSIONS, STEPS, Step};
@@ -553,6 +553,10 @@ impl Editor {
             .into_any_element()
     }
 
+    fn chats(&self, cx: &App) -> bool {
+        self.state.read(cx).config.as_ref().is_some_and(|c| c.feature("room_activity_chats"))
+    }
+
     fn places(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
         let d = &self.draft.data;
@@ -580,6 +584,36 @@ impl Editor {
                 },
             )));
         }
+        // which conversations have it: a choice where chats can have one at all
+        let rooms = self.chats(cx).then(|| {
+            let mut list = parts::untitled();
+            for (id, what, icon, word) in [
+                ("room-app-in-voice", RoomAppPlace::Voice, L::Volume2, t("Voice rooms")),
+                ("room-app-in-chat", RoomAppPlace::Chat, L::Hash, t("Text channels")),
+                ("room-app-in-private", RoomAppPlace::Private, L::Users, t("Direct messages and groups")),
+            ] {
+                let me = me.clone();
+                list = list.row(parts::row(id, word.into_owned()).icon(icon).control(parts::toggle(
+                    p,
+                    SharedString::from(format!("{id}-toggle")),
+                    d.places.contains(&what),
+                    move |on, _, cx| {
+                        let _ = me.update(cx, |this, cx| {
+                            let l = &mut this.draft.data.places;
+                            l.retain(|x| *x != what);
+                            if on {
+                                l.push(what);
+                                // off and on again is no change
+                                l.sort_by_key(|x| *x as u8);
+                            }
+                            this.error = None;
+                            cx.notify();
+                        });
+                    },
+                )));
+            }
+            list
+        });
         let half = event_parts::half();
         let mut sizes = vec![1, 2, 4, 6, 8, 10, 12, 16, 20, 25, 50, MAX_PEOPLE];
         if !sizes.contains(&d.max_people) {
@@ -593,6 +627,7 @@ impl Editor {
         v_flex()
             .w_full()
             .gap(px(20.))
+            .children(rooms.map(|l| l.render(p)))
             .child(list.render(p))
             .child(
                 hrow()
@@ -904,6 +939,7 @@ impl Render for Editor {
             Step::About => (t("What is your activity?"), t("People read this before they open it.")),
             Step::Sort => (t("What kind is it?"), t("So that people find it in the list.")),
             Step::Address => (t("Where is your page?"), t("Zrzur stands between, so your server never sees anyone's IP address.")),
+            Step::Places if self.chats(cx) => (t("Where does it run?"), t("On a server only where it is allowed.")),
             Step::Places => (t("Where does it run?"), t("In voice rooms of servers that allow it.")),
             Step::Asks => (t("What does it ask for?"), t("Everyone decides for themselves; at first all of it is off.")),
             Step::Looks => (t("What does it look like?"), t("A wide picture, at least 1280 × 720. People see it like this.")),

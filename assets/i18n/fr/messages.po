@@ -53039,3 +53039,11 @@ msgstr "La version de test ne peut pas être ouverte pour le moment."
 #: apps/desktop/src/ui/room_apps
 msgid "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."
 msgstr "Tout le monde peut l'ouvrir là où un serveur l'autorise. Ta version de test est à côté, seulement pour toi et tes testeurs."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Direct messages and groups"
+msgstr "Messages privés et groupes"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On a server only where it is allowed."
+msgstr "Sur un serveur, seulement là où c'est autorisé."

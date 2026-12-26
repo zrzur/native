@@ -53039,3 +53039,11 @@ msgstr "现在无法打开测试版。"
 #: apps/desktop/src/ui/room_apps
 msgid "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."
 msgstr "只要服务器允许，所有人都能打开。你的测试版与它并存，只有你和你的测试者能用。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Direct messages and groups"
+msgstr "私信和群组"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On a server only where it is allowed."
+msgstr "在服务器中仅限允许的地方。"

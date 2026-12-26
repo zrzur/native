@@ -54881,3 +54881,11 @@ msgstr "لا يمكن فتح النسخة التجريبية الآن."
 #: apps/desktop/src/ui/room_apps
 msgid "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."
 msgstr "يمكن للجميع فتحه حيث يسمح السيرفر بذلك. ونسختك التجريبية بجانبه، لك ولمختبريك فقط."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Direct messages and groups"
+msgstr "الرسائل الخاصة والمجموعات"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On a server only where it is allowed."
+msgstr "في السيرفر فقط حيث يُسمح به."

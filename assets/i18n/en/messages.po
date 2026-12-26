@@ -54718,3 +54718,11 @@ msgstr "The test version can't be opened now."
 #: apps/desktop/src/ui/room_apps
 msgid "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."
 msgstr "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Direct messages and groups"
+msgstr "Direct messages and groups"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On a server only where it is allowed."
+msgstr "On a server only where it is allowed."

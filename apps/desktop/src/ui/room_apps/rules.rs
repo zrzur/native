@@ -3,7 +3,7 @@
 //! server checks all of it again.
 
 use url::{Host, Url};
-use zrzur_core::room_app::{DataRoomApp, RoomApp, RoomAppMapping, RoomAppPermission, RoomAppPlatform, RoomAppState};
+use zrzur_core::room_app::{DataRoomApp, RoomApp, RoomAppMapping, RoomAppPermission, RoomAppPlace, RoomAppPlatform, RoomAppState};
 use zrzur_i18n::{t, t_args};
 
 pub const MAX_ADDRESSES: usize = 10;
@@ -183,7 +183,7 @@ impl Draft {
                     test_target: None,
                     testers: vec![],
                     platforms: vec![RoomAppPlatform::Desktop],
-                    places: vec![zrzur_core::room_app::RoomAppPlace::Voice],
+                    places: vec![RoomAppPlace::Voice],
                     orientation: Default::default(),
                     permissions: vec![],
                     age: Default::default(),
@@ -214,7 +214,7 @@ impl Draft {
                 testers: a.testers.clone(),
                 platforms: a.platforms.clone(),
                 // other places were chosen elsewhere: they stay
-                places: if a.places.is_empty() { vec![zrzur_core::room_app::RoomAppPlace::Voice] } else { a.places.clone() },
+                places: if a.places.is_empty() { vec![RoomAppPlace::Voice] } else { a.places.clone() },
                 orientation: a.orientation,
                 permissions: a.permissions.clone(),
                 age: a.age,
@@ -256,7 +256,7 @@ impl Draft {
                 }
                 None
             }
-            Step::Places => (d.platforms.is_empty() || !(1..=MAX_PEOPLE).contains(&d.max_people)).then(|| told("places")).flatten(),
+            Step::Places => (d.platforms.is_empty() || d.places.is_empty() || !(1..=MAX_PEOPLE).contains(&d.max_people)).then(|| told("places")).flatten(),
             Step::Asks => d
                 .permissions
                 .iter()
@@ -312,7 +312,10 @@ pub fn needs_review_again(old: &RoomApp, new: &DataRoomApp) -> bool {
     let mut now = new.mappings.clone();
     before.sort_by(|a, b| a.prefix.cmp(&b.prefix));
     now.sort_by(|a, b| a.prefix.cmp(&b.prefix));
-    public && (before != now || old.permissions != new.permissions || old.age != new.age
+    public && (before != now || old.places != new.places
+            || old.description != new.description
+            || cover_id(old) != new.cover
+            || old.permissions != new.permissions || old.age != new.age
             || old.developer != new.developer
             || (&old.colour, &old.kind, &old.tags) != (&new.colour, &new.kind, &new.tags)
             || file_id(old.preview.as_ref()) != new.preview
@@ -417,6 +420,8 @@ mod tests {
         assert_eq!(d.wrong_until(Step::Looks, false).unwrap().step, Step::Asks);
         // a step that comes later does not stop an earlier one
         assert_eq!(d.wrong_until(Step::Places, false), None);
+        d.data.places.clear();
+        assert_eq!(d.wrong(Step::Places, false), told("places"));
     }
 
     #[test]
@@ -425,6 +430,7 @@ mod tests {
             mappings: vec![RoomAppMapping { prefix: "/api".into(), target: "a".into() }, RoomAppMapping { prefix: "/".into(), target: "b".into() }],
             cover: Some(serde_json::json!({"_id": "C1"})),
             max_people: 4,
+            places: vec![RoomAppPlace::Voice],
             state: RoomAppState::Published,
             ..Default::default()
         };
@@ -432,6 +438,15 @@ mod tests {
         assert_eq!((d.data.mappings[0].target.as_str(), d.data.cover.as_deref()), ("b", Some("C1")));
         // the order alone is no change
         assert!(!needs_review_again(&app, &d.data));
+        for change in [
+            (|n| n.places.push(RoomAppPlace::Chat)) as fn(&mut DataRoomApp),
+            |n| n.description = "Something else".into(),
+            |n| n.cover = Some("C2".into()),
+        ] {
+            let mut new = d.data.clone();
+            change(&mut new);
+            assert!(needs_review_again(&app, &new), "{new:?}");
+        }
         let mut other = d.data.clone();
         other.max_people = 5;
         assert!(!needs_review_again(&app, &other));
