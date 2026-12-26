@@ -38,6 +38,33 @@ use gpui::http_client::{
 /// is refused instead of filling memory
 const MAX_BODY: u64 = 100 << 20;
 
+/// A picture an activity wants to share, from its own address with its seat.
+/// No redirect: it would take the seat's cookie along
+pub async fn activity_picture(to: url::Url, seat: String, wait: std::time::Duration, limit: u64) -> Option<Vec<u8>> {
+    static CLIENT: std::sync::OnceLock<Option<reqwest::Client>> = std::sync::OnceLock::new();
+    let client = CLIENT.get_or_init(|| reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).connect_timeout(wait).build().ok()).as_ref()?;
+    let mut cookie = reqwest::header::HeaderValue::from_str(&seat).ok()?;
+    cookie.set_sensitive(true);
+    let asked = client.get(to).header("cookie", cookie).header("sec-fetch-site", "same-origin").header("sec-fetch-mode", "no-cors").header("sec-fetch-dest", "image");
+    let mut r = asked.send().await.ok()?;
+    if r.status() != reqwest::StatusCode::OK || r.content_length().is_some_and(|n| n > limit) {
+        return None;
+    }
+    let mut body = vec![];
+    while let Some(part) = r.chunk().await.ok()? {
+        if (body.len() + part.len()) as u64 > limit {
+            return None;
+        }
+        body.extend_from_slice(&part);
+    }
+    Some(body)
+}
+
+/// A page only reads with this verb: nothing is sent along
+pub fn only_reads(verb: &str) -> bool {
+    verb == "GET"
+}
+
 /// GPUI's HTTP client (avatars, icons, attachments) on reqwest.
 pub struct ReqwestHttp {
     follow: reqwest::Client,

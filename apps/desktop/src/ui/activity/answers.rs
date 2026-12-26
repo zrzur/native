@@ -333,7 +333,7 @@ async fn picture_of(url: &str, cx: &mut gpui::AsyncApp) -> Option<Picture> {
     } else {
         let (base, seat) = seat().await?;
         let to = own_address(url, &base)?;
-        crate::runtime::run(async move { tokio::time::timeout(WAIT, get(to, seat)).await.ok()? }).await.ok()??
+        crate::runtime::run(async move { tokio::time::timeout(WAIT, crate::runtime::activity_picture(to, seat, WAIT, READ)).await.ok()? }).await.ok()??
     };
     cx.background_executor().spawn(async move { made_anew(&bytes) }).await
 }
@@ -369,27 +369,6 @@ async fn seat() -> Option<(String, String)> {
         base
     };
     Some((base, got.await.ok()?))
-}
-
-/// No redirect: it would take the seat's cookie along
-async fn get(to: url::Url, seat: String) -> Option<Vec<u8>> {
-    static CLIENT: std::sync::OnceLock<Option<reqwest::Client>> = std::sync::OnceLock::new();
-    let client = CLIENT.get_or_init(|| reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).connect_timeout(WAIT).build().ok()).as_ref()?;
-    let mut cookie = reqwest::header::HeaderValue::from_str(&seat).ok()?;
-    cookie.set_sensitive(true);
-    let asked = client.get(to).header("cookie", cookie).header("sec-fetch-site", "same-origin").header("sec-fetch-mode", "no-cors").header("sec-fetch-dest", "image");
-    let mut r = asked.send().await.ok()?;
-    if r.status() != reqwest::StatusCode::OK || r.content_length().is_some_and(|n| n > READ) {
-        return None;
-    }
-    let mut body = vec![];
-    while let Some(part) = r.chunk().await.ok()? {
-        if (body.len() + part.len()) as u64 > READ {
-            return None;
-        }
-        body.extend_from_slice(&part);
-    }
-    Some(body)
 }
 
 /// "Choose a picture for the activity"

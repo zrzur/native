@@ -336,7 +336,7 @@ impl Render for NativePage {
                     .icon(L::Gamepad2)
                     .description(t("Large activities keep files on this computer, so that they open faster the next time."))
                     .control(
-                        gpui_component::h_flex()
+                        crate::ui::kit::hrow()
                             .gap(gpui::px(12.))
                             .child(format!("\u{2066}{}\u{2069}", crate::ui::composer_files::human_size(size)))
                             .when(size > 0, |d| {

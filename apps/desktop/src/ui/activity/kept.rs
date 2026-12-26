@@ -407,7 +407,7 @@ impl Desk {
             let Some(path) = cache::path_of(&self.origin, &address).filter(|p| shelf.has(p)) else { return Ok(()) };
             let mut kind = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
             a.ResourceContext(&mut kind)?;
-            if kind == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT || read(|p| request.Method(p)) != "GET" {
+            if kind == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT || !crate::runtime::only_reads(&read(|p| request.Method(p))) {
                 return Ok(());
             }
             // a part, or the page wants to hear the server
@@ -494,7 +494,7 @@ impl Desk {
         let (cache_control, vary) = (says("cache-control"), says("vary"));
         let answered = Answer { status, cache_control: &cache_control, vary: &vary, content_type: &kind, sets_cookie: !says("set-cookie").is_empty() };
         let Some(seconds) = cache::lasts(&answered) else { return Ok(()) };
-        if self.shelf.get().is_some_and(|s| s.has(path)) || read(|p| unsafe { request.Method(p) }) != "GET" {
+        if self.shelf.get().is_some_and(|s| s.has(path)) || !crate::runtime::only_reads(&read(|p| unsafe { request.Method(p) })) {
             return Ok(());
         }
         let Some((weight, length)) = weight(&says("content-length"), &says("content-encoding")) else { return Ok(()) };
