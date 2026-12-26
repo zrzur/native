@@ -4996,8 +4996,8 @@
     },
     {
       "path": "apps/desktop/src/runtime.rs",
-      "sha256": "4f0f5356f913128998498cc05a0d6b2ce0f65daf6547c5f0871c4030fbb8dd8e",
-      "bytes": 12344,
+      "sha256": "d72d7d1f282a11e16cb99d5318f00e40fea2c243694d1846d443b01b99f13128",
+      "bytes": 13635,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5038,8 +5038,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/answers.rs",
-      "sha256": "bcb33226e1bbe6e8f6a9bbcaca4f595df4bf09fac386574a2662d1a408a88ea6",
-      "bytes": 23952,
+      "sha256": "3e443297519c9687dfbbcfd6050fdb946ca5e5e69d6704f8c3f7c9b97287ddc2",
+      "bytes": 22959,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5092,8 +5092,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/kept.rs",
-      "sha256": "58182b1a175c4fc8d1f2534d501e5ccd72dab5f873b26f2324026b7c267fbf82",
-      "bytes": 26850,
+      "sha256": "11563685ade730fcb06d0a101e72acbd2176b982a2cf69e1790cf646e3948770",
+      "bytes": 26892,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6970,8 +6970,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/native.rs",
-      "sha256": "3fd8a553519c0adb72b9a0416335086aab7525ad5f5ae3ba6fb3b86757dcbd8b",
-      "bytes": 21069,
+      "sha256": "efad08546c72eb447c580f4b63d5a7379b263f179539c7356f70e5c8a89c131b",
+      "bytes": 21067,
       "category": "product-source-or-build-manifest"
     },
     {
