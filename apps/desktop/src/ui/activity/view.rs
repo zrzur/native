@@ -369,6 +369,10 @@ pub fn to_report(state: &Entity<AppState>, cx: &App) -> Option<(String, impl Fn(
 
 /// In the call's small card while you look at something else.
 pub fn small_page(vs: &VoiceState) -> Option<AnyElement> {
+    // an activity of a chat has its own card, also when its call is in the same chat
+    if ui(|u| u.session.as_ref().is_some_and(|s| s.chat)) {
+        return None;
+    }
     small_page_of(vs.channel.as_deref()?)
 }
 
