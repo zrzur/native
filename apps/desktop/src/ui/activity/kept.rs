@@ -47,9 +47,13 @@ const TIRED: u32 = 3;
 /// Copied at once on the app's own thread
 const PART: usize = 2 << 20;
 /// Files the engine was asked for that are not copied yet: so many, and so
-/// much memory. What does not fit any more is kept at a later start.
+/// many bytes of files. What does not fit any more is kept at a later start.
+/// The engine hands a file over whole, not piece by piece, and that costs this
+/// process about seven times its size for a moment (measured 2026-12-26: 25 MB
+/// 175 MB more, 50 MB 350, 75 MB 530). From 90 MB on it refuses. So at worst
+/// it is about 600 MB for a second.
 const LINE: usize = 3000;
-const HELD: u64 = 128 << 20;
+const HELD: u64 = 90 << 20;
 /// The gateway's rules for what the page may do, taken over as they are now
 const RULES: [&str; 9] = [
     "content-security-policy",
@@ -360,9 +364,8 @@ fn whole(all: &[(String, String)], name: &str) -> String {
     all.iter().filter(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str()).collect::<Vec<_>>().join(", ")
 }
 
-/// One file is never too much on its own: it is below the limit for files
 fn fits(coming: &HashMap<String, u64>, path: &str, weight: u64) -> bool {
-    coming.len() < LINE && !coming.contains_key(path) && (coming.is_empty() || coming.values().sum::<u64>().saturating_add(weight) <= HELD)
+    coming.len() < LINE && !coming.contains_key(path) && coming.values().sum::<u64>().saturating_add(weight) <= HELD
 }
 
 /// The rules for the page out of an answer of the server; `None`: it had none,
@@ -383,10 +386,16 @@ fn head(rules: &str, says: &[(String, String)]) -> String {
     out + "\r\ncache-control: no-store"
 }
 
-/// How large a file is that may be kept. One that comes packed or does not say
-/// its length may become any size in memory: it is not kept.
-fn known_size(length: &str, encoding: &str) -> Option<u64> {
-    length.parse().ok().filter(|l| encoding.is_empty() && *l <= cache::LIMITS.file)
+/// What a file counts in [`HELD`], and its length if that is known; `None`: too
+/// large to be kept. One that comes packed or does not say its length may be as
+/// large as the engine hands over (0.1 MB that unpack to 75 MB cost 530 MB), so
+/// it counts as everything: it is copied when nothing else is.
+fn weight(length: &str, encoding: &str) -> Option<(u64, Option<u64>)> {
+    match length.parse::<u64>() {
+        Ok(l) if l > cache::LIMITS.file => None,
+        Ok(l) if encoding.is_empty() => Some((l, Some(l))),
+        _ => Some((HELD, None)),
+    }
 }
 
 impl Desk {
@@ -488,13 +497,12 @@ impl Desk {
         if self.shelf.get().is_some_and(|s| s.has(path)) || read(|p| unsafe { request.Method(p) }) != "GET" {
             return Ok(());
         }
-        let Some(size) = known_size(&says("content-length"), &says("content-encoding")) else { return Ok(()) };
-        let length = Some(size);
-        if !fits(&self.coming.borrow(), path, size) {
+        let Some((weight, length)) = weight(&says("content-length"), &says("content-encoding")) else { return Ok(()) };
+        if !fits(&self.coming.borrow(), path, weight) {
             return Ok(());
         }
         let file = File { path: path.to_owned(), seconds, says: cache::OF_FILE.iter().map(|n| ((*n).to_owned(), says(n))).filter(|(_, v)| !v.is_empty()).collect(), length };
-        self.coming.borrow_mut().insert(path.to_owned(), size);
+        self.coming.borrow_mut().insert(path.to_owned(), weight);
         // now or never: asked for its content later, when the page has it
         // already, the engine refuses (E_FAIL)
         let (me, mut file) = (Rc::downgrade(self), Some(file));
@@ -601,12 +609,14 @@ mod tests {
     }
 
     #[test]
-    fn only_a_file_of_a_known_size_is_kept() {
-        assert_eq!(known_size("5000", ""), Some(5000));
-        assert_eq!(known_size(&cache::LIMITS.file.to_string(), ""), Some(cache::LIMITS.file));
-        for (length, encoding) in [("5000", "br"), ("5000", "gzip"), ("", ""), ("-1", ""), ("", "zstd"), (&*(cache::LIMITS.file + 1).to_string(), "")] {
-            assert_eq!(known_size(length, encoding), None, "{length} {encoding}");
+    fn a_file_of_an_unknown_size_counts_as_everything() {
+        let (most, more) = (&*(75 << 20).to_string(), &*((75 << 20) + 1).to_string());
+        assert_eq!(weight("5000", ""), Some((5000, Some(5000))));
+        assert_eq!(weight(most, ""), Some((75 << 20, Some(75 << 20))));
+        for (length, encoding) in [("5000", "br"), ("5000", "gzip"), ("", ""), ("-1", ""), ("", "zstd")] {
+            assert_eq!(weight(length, encoding), Some((90 << 20, None)), "{length} {encoding}");
         }
+        assert_eq!((weight(more, ""), weight(more, "gzip")), (None, None));
     }
 
     #[test]
@@ -627,8 +637,15 @@ mod tests {
     #[test]
     fn the_engine_does_not_hold_everything_at_once() {
         let mut coming = HashMap::new();
-        assert!(fits(&coming, "/big", 2 * HELD), "alone");
-        coming.insert("/a".to_owned(), HELD - 10);
+        assert!(fits(&coming, "/big", HELD) && !fits(&coming, "/big", HELD + 1));
+        // two of 50 MB side by side: one now, one at the next start
+        coming.insert("/one".to_owned(), 50 << 20);
+        assert!(!fits(&coming, "/two", 50 << 20) && fits(&coming, "/small", 1 << 20));
+        // a packed one beside any other, and the other way round
+        assert!(!fits(&coming, "/packed", HELD));
+        let packed = HashMap::from([("/packed".to_owned(), HELD)]);
+        assert!(!fits(&packed, "/b", 1));
+        coming = HashMap::from([("/a".to_owned(), HELD - 10)]);
         assert!(!fits(&coming, "/a", 1), "twice");
         assert!(fits(&coming, "/b", 10) && !fits(&coming, "/b", 11));
         let many = (0..LINE).map(|i| (i.to_string(), 0)).collect();
