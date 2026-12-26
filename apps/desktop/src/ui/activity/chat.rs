@@ -307,6 +307,14 @@ fn holds(view: EntityId, now: Instant) -> bool {
 /// (`true`), or the line that says what runs, with "Join".
 pub fn above(state: &Entity<AppState>, channel: &str, view: EntityId, window: &mut Window, cx: &mut App) -> Option<(AnyElement, bool)> {
     let here = ui(|u| u.session.as_ref().is_some_and(|s| s.chat && s.channel == channel));
+    let shown = above_in(state, channel, here, view, window, cx);
+    if shown.is_none() && !here {
+        TOP.with(|t| drop(t.borrow_mut().take_if(|(chat, _)| chat == channel)));
+    }
+    shown
+}
+
+fn above_in(state: &Entity<AppState>, channel: &str, here: bool, view: EntityId, window: &mut Window, cx: &mut App) -> Option<(AnyElement, bool)> {
     if !here && !may_be_here(state.read(cx), channel) {
         return None;
     }
@@ -323,7 +331,7 @@ pub fn above(state: &Entity<AppState>, channel: &str, view: EntityId, window: &m
     }
     let p = crate::ui::colors(cx);
     let line = view::banner_in(state, channel, None, &p, cx)?;
-    Some((div().flex_none().w_full().px(px(16.)).py(px(8.)).flex().flex_col().child(line).into_any_element(), false))
+    Some((div().flex_none().w_full().px(px(16.)).py(px(8.)).flex().flex_col().child(v_flex().relative().self_center().max_w_full().child(line).child(top_probe(channel))).into_any_element(), false))
 }
 
 /// The activity in its place, as high as the person made it
@@ -350,19 +358,7 @@ fn stage(state: &Entity<AppState>, channel: &str, window: &Window, cx: &App) -> 
             .relative()
             .flex_none()
             .w_full()
-            .child(
-                gpui::canvas(
-                    |b, window, _| {
-                        let now = Some(((f32::from(b.origin.x), f32::from(b.origin.y)), (f32::from(b.size.width), f32::from(b.size.height))));
-                        if STAGE.replace(now) != now {
-                            window.refresh();
-                        }
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
+            .child(top_probe(channel))
             .child(
                 v_flex()
                     .w_full()
@@ -395,8 +391,33 @@ thread_local! {
     static PLACE: RefCell<Option<float::Place>> = const { RefCell::new(None) };
     static DRAG: Cell<Option<Drag>> = const { Cell::new(None) };
     static DRAGGED: Cell<bool> = const { Cell::new(false) };
-    /// Where the activity above the messages stands, in the window
-    static STAGE: Cell<Option<((f32, f32), (f32, f32))>> = const { Cell::new(None) };
+    /// What stands above the messages of which chat, in the window: the
+    /// activity, or the line with "Join"
+    static TOP: RefCell<Option<(String, ((f32, f32), (f32, f32)))>> = const { RefCell::new(None) };
+}
+
+/// Notes where it stands. Split view's side has no call's card over it.
+fn top_probe(chat: &str) -> impl gpui::IntoElement + use<> {
+    let chat = chat.to_owned();
+    gpui::canvas(
+        move |b, window, cx| {
+            // the card is in the main window
+            if crate::redraw::main_handle(cx).is_none_or(|m| m.window_id() != window.window_handle().window_id()) {
+                return;
+            }
+            let at = ((f32::from(b.origin.x), f32::from(b.origin.y)), (f32::from(b.size.width), f32::from(b.size.height)));
+            let (origin, view) = float::area(window);
+            let middle = at.0.0 + at.1.0 / 2. - origin.0;
+            let now = Some((chat, at));
+            if (0. ..view.0).contains(&middle) && TOP.with(|t| *t.borrow() != now) {
+                TOP.with(|t| *t.borrow_mut() = now);
+                window.refresh();
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// Beside the call's card, not over it: under it, else above it
@@ -411,8 +432,8 @@ fn clear_of(at: (f32, f32), size: (f32, f32), other: Option<((f32, f32), (f32, f
     (at.0, if under + size.1 + GAP <= view.1 { under } else { (o.1 - size.1 - GAP).max(0.) })
 }
 
-/// The call's card lies below an activity that is open above the messages, not
-/// over its buttons. On a low window the message box stays free instead.
+/// The call's card lies below an activity that is open above the messages, or
+/// the line with "Join", not over their buttons. On a low window the message box stays free instead.
 fn below(at: (f32, f32), size: (f32, f32), stage: ((f32, f32), (f32, f32)), view: (f32, f32)) -> (f32, f32) {
     const WRITE: f32 = 72.;
     let (o, os) = stage;
@@ -421,8 +442,7 @@ fn below(at: (f32, f32), size: (f32, f32), stage: ((f32, f32), (f32, f32)), view
 }
 
 pub fn off_the_activity(route: &Route, at: (f32, f32), size: (f32, f32), window: &Window) -> (f32, f32) {
-    let here = ui(|u| u.session.as_ref().is_some_and(|s| s.chat && shows(route, &s.channel)));
-    let Some((o, os)) = STAGE.get().filter(|_| here) else { return at };
+    let Some((o, os)) = TOP.with(|t| t.borrow().as_ref().filter(|(chat, _)| shows(route, chat)).map(|t| t.1)) else { return at };
     let (origin, view) = float::area(window);
     below(at, size, ((o.0 - origin.0, o.1 - origin.1), os), view)
 }
