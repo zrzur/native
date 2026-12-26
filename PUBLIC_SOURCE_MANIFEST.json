@@ -5086,8 +5086,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/kept.rs",
-      "sha256": "c9bceabfde5c5bb3deac59fb8cf440d40e712d2f0b927c83a5fbebb9d85894f5",
-      "bytes": 19064,
+      "sha256": "0b8ec27b56c4521794946bb83977997ad074ce6a3132eeb557c0ca4822eec776",
+      "bytes": 22430,
       "category": "product-source-or-build-manifest"
     },
     {
