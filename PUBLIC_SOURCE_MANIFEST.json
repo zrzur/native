@@ -5050,8 +5050,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/cache.rs",
-      "sha256": "1b1bbf6fe9ccab455a70c5956bcd07ff7bc74b4e6bb1b2b4e34efc5099b0050e",
-      "bytes": 41884,
+      "sha256": "69e4b7b1638147e90b6dd68efc0c7fcad9ef2a4d626a20f61f64916b191ab3fa",
+      "bytes": 41883,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5092,8 +5092,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/kept.rs",
-      "sha256": "a159d651d845637e382ac7291dc7d875acdc178ae24bf956d0068f244b868209",
-      "bytes": 26167,
+      "sha256": "58182b1a175c4fc8d1f2534d501e5ccd72dab5f873b26f2324026b7c267fbf82",
+      "bytes": 26850,
       "category": "product-source-or-build-manifest"
     },
     {
