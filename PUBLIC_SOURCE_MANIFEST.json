@@ -5074,8 +5074,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/host.rs",
-      "sha256": "f5908552a8fcf4e2ac129cf4069f3acb185a39a1f02c228dfd031e9e9422d4a2",
-      "bytes": 59633,
+      "sha256": "2a52f0caf647dbd8e646ee6e7a124c7c0418bc28e2751df208853e64dfb15435",
+      "bytes": 61442,
       "category": "product-source-or-build-manifest"
     },
     {
