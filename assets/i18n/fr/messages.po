@@ -53047,3 +53047,7 @@ msgstr "Messages privés et groupes"
 #: apps/desktop/src/ui/room_apps
 msgid "On a server only where it is allowed."
 msgstr "Sur un serveur, seulement là où c'est autorisé."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This version has not been reviewed yet."
+msgstr "Cette version n'a pas encore été vérifiée."

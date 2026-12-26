@@ -54728,3 +54728,7 @@ msgstr "Direktnachrichten und Gruppen"
 #: apps/desktop/src/ui/room_apps
 msgid "On a server only where it is allowed."
 msgstr "Auf einem Server nur dort, wo er es erlaubt."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This version has not been reviewed yet."
+msgstr "Diese Version wurde noch nicht geprüft."

@@ -53047,3 +53047,7 @@ msgstr "私信和群组"
 #: apps/desktop/src/ui/room_apps
 msgid "On a server only where it is allowed."
 msgstr "在服务器中仅限允许的地方。"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This version has not been reviewed yet."
+msgstr "此版本尚未经过审核。"

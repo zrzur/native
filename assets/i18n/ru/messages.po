@@ -53047,3 +53047,7 @@ msgstr "Личные сообщения и группы"
 #: apps/desktop/src/ui/room_apps
 msgid "On a server only where it is allowed."
 msgstr "На сервере только там, где это разрешено."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This version has not been reviewed yet."
+msgstr "Эта версия ещё не прошла проверку."

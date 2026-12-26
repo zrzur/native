@@ -54889,3 +54889,7 @@ msgstr "الرسائل الخاصة والمجموعات"
 #: apps/desktop/src/ui/room_apps
 msgid "On a server only where it is allowed."
 msgstr "في السيرفر فقط حيث يُسمح به."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This version has not been reviewed yet."
+msgstr "لم تُراجَع هذه النسخة بعد."
