@@ -191,7 +191,7 @@ el=d.on?(asked||was):null;if(el!==was){if(was)was.removeAttribute('data-zrzur-fu
 for(const [y,n] of q)d.refused?n(new TypeError('Full screen needs a press of the person')):y();if(d.refused&&q.length)fire('fullscreenerror',asked)},true);\
 try{delete Keyboard.prototype.lock}catch(e){}\
 let typed=0;const path=Event.prototype.composedPath,clock=Date.now,tag=got(E,'tagName'),edits=got(HTMLElement.prototype,'isContentEditable'),field=n=>{try{const t=R(tag,n,[]);return t==='INPUT'||t==='TEXTAREA'||R(edits,n,[])}catch(e){return false}};\
-const types=e=>{const now=clock();if(el&&now-typed>1000&&field(R(path,e,[])[0])){typed=now;send({zrzur:'types'},'*')}};addEventListener('focusin',types,true);addEventListener('input',types,true);\
+const types=e=>{const now=clock();if(fast&&now-typed>1000&&field(R(path,e,[])[0])){typed=now;send({zrzur:'types'},'*')}};addEventListener('focusin',types,true);addEventListener('input',types,true);\
 const held=new Map();addEventListener('keydown',e=>{if(e.isTrusted)held.set(e.code,[e.key,e.keyCode,e.target])},true);addEventListener('keyup',e=>{if(e.isTrusted)held.delete(e.code)},true);\
 addEventListener('blur',()=>{const a=[...held];held.clear();for(const [code,[key,keyCode,t]] of a)(t&&t.isConnected?t:document).dispatchEvent(new KeyboardEvent('keyup',{key,code,keyCode,which:keyCode,bubbles:true,cancelable:true,composed:true}))})})();\
 (()=>{const s=DataTransfer.prototype.setData,L=String.prototype.toLowerCase;DataTransfer.prototype.setData=function(t,v){t=''+t;if(R(L,t,[])!=='downloadurl')return R(s,this,[t,v])};\
@@ -330,6 +330,8 @@ mod tests {
     #[test]
     fn a_field_being_filled_in_is_no_wish() {
         assert!(types(r#"{"zrzur":"types"}"#) && wish(r#"{"zrzur":"types"}"#).is_none());
+        // also when the person made it large, not the page
+        assert!(FIRST.contains("if(fast&&now-typed>1000&&field("));
         for other in [r#"{"zrzur":"full","on":true}"#, r#"[1,{"zrzur":"types"}]"#, "", "types"] {
             assert!(!types(other), "{other}");
         }
