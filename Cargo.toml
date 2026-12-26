@@ -111,6 +111,11 @@ opt-level = 2
 [profile.dev.package.zrzur-voice]
 opt-level = 2
 
+# The files kept of an activity are encrypted: unoptimised, 50 MB took 5.8 s to
+# read back (slower than from the server), so 0.09 s.
+[profile.dev.package.zrzur-cache]
+opt-level = 2
+
 # Release code with the debug-only test hooks (dev token, dev commands), to
 # measure memory and speed the way people get it. Never shipped.
 [profile.measure]

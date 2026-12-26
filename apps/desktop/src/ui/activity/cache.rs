@@ -12,6 +12,7 @@
 //! Nothing in here may stop a game: every fault is the answer "not kept".
 #![cfg_attr(not(windows), allow(dead_code))]
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read as _, Write as _};
@@ -167,6 +168,13 @@ struct Head {
     says: Vec<(String, String)>,
 }
 
+/// What a kept file says about itself ([`OF_FILE`]), and its content
+pub type Whole = (Vec<(String, String)>, Vec<u8>);
+
+/// Given up while it was read: the server is quicker
+#[derive(Debug, PartialEq)]
+pub struct Slow;
+
 /// The files of one activity and one account, for one start of it
 pub struct Shelf {
     root: PathBuf,
@@ -258,15 +266,33 @@ impl Shelf {
         self.known("", |_, _| ()).is_some() && self.alive()
     }
 
+    #[cfg(test)]
+    pub fn read(&self, path: &str) -> Option<Whole> {
+        self.read_while(path, |_| true).unwrap()
+    }
+
     /// What it says about itself, and its content; whole and unchanged, or
-    /// `None` (then it is gone too).
-    pub fn read(&self, path: &str) -> Option<(Vec<(String, String)>, Vec<u8>)> {
+    /// `None` (then it is gone too). `go_on` hears after each piece how many
+    /// bytes were read; at its no the reading ends with [`Slow`] and the file stays.
+    pub fn read_while(&self, path: &str, go_on: impl Fn(u64) -> bool) -> Result<Option<Whole>, Slow> {
+        let stopped = Cell::new(false);
+        let got = self.look(path, |read| {
+            stopped.set(!go_on(read));
+            !stopped.get()
+        }, &stopped);
+        if stopped.get() { Err(Slow) } else { Ok(got) }
+    }
+
+    fn look(&self, path: &str, go_on: impl Fn(u64) -> bool, stopped: &Cell<bool>) -> Option<Whole> {
         if !self.alive() {
             return None;
         }
         let name = self.known(path, |name, all| all.contains(&name).then_some(name))??;
         let place = self.home.join(&name);
-        let got = self.whole(&place, &name);
+        let got = self.whole(&place, &name, go_on);
+        if stopped.get() {
+            return None;
+        }
         if got.is_some() {
             // the one used last goes last
             let _ = fs::OpenOptions::new().write(true).open(&place).and_then(|f| f.set_modified(SystemTime::now()));
@@ -278,7 +304,7 @@ impl Shelf {
         got.filter(|_| self.alive())
     }
 
-    fn whole(&self, place: &Path, name: &str) -> Option<(Vec<(String, String)>, Vec<u8>)> {
+    fn whole(&self, place: &Path, name: &str, go_on: impl Fn(u64) -> bool) -> Option<Whole> {
         let mut from = fs::File::open(place).ok()?;
         let size = from.metadata().ok()?.len();
         if size > self.limits.file.saturating_mul(2) {
@@ -315,6 +341,9 @@ impl Shelf {
             count += 1;
             if last == 1 {
                 break;
+            }
+            if !go_on(body.len() as u64) {
+                return None;
             }
         }
         // nothing behind the last one
@@ -679,6 +708,21 @@ mod tests {
             let (says, got) = next.read("/big.wasm").unwrap();
             assert_eq!((says, got == body), (vec![("content-type".to_owned(), "application/wasm".to_owned())], true), "{size}");
         }
+    }
+
+    #[test]
+    fn a_slow_file_is_given_up_and_stays() {
+        let r = Room::new();
+        let s = r.started("a", "game");
+        let body = vec![7; 3 * PIECE + 5];
+        assert!(put(&s, "/x", &body));
+        let heard = std::cell::RefCell::new(vec![]);
+        let half = s.read_while("/x", |read| {
+            heard.borrow_mut().push(read);
+            read < 2 * PIECE as u64
+        });
+        assert_eq!((half.err(), heard.into_inner()), (Some(Slow), vec![0, PIECE as u64, 2 * PIECE as u64]));
+        assert!(s.has("/x") && s.read("/x").unwrap().1 == body);
     }
 
     // C1
