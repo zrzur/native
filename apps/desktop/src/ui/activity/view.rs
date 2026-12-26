@@ -43,17 +43,23 @@ const SMALL_RADIUS: f32 = 8.;
 /// Faces beside the name of what others play
 const MOST_FACES: usize = 5;
 
-/// The activity's name; a bot's has the developer's name after it
+/// [`named`], and that it is a test
 pub(super) fn title(a: &RoomActivity) -> String {
+    if is_test(a) { format!("{} · {}", named(a), t("In testing")) } else { named(a) }
+}
+
+fn is_test(a: &RoomActivity) -> bool {
+    a.kind == Kind::App && a.app.as_ref().is_some_and(|app| app.test)
+}
+
+/// The activity's name; a bot's has the developer's name after it
+fn named(a: &RoomActivity) -> String {
     match &a.app {
         Some(app) if a.kind == Kind::App => {
             // each part by itself: names of another script keep their order
             let mut s = apart(&app.name);
             if !app.developer.is_empty() {
                 s = format!("{s} · {}", apart(&app.developer));
-            }
-            if app.test {
-                s = format!("{s} · {}", t("In testing"));
             }
             s
         }
@@ -153,7 +159,9 @@ fn running(state: &Entity<AppState>, channel: &str, vs: Option<&VoiceState>, a: 
     let full = super::shown::full(a);
     let may = vs.is_some() || super::chat::may_join(s, channel);
     row.child(sign(a.kind, 20., p.fg_primary))
-        .child(div().min_w_0().truncate().font_weight(gpui::FontWeight::SEMIBOLD).child(says_line(title(a))))
+        .child(div().min_w_0().truncate().font_weight(gpui::FontWeight::SEMIBOLD).child(says_line(named(a))))
+        // stays when the name has no room
+        .when(is_test(a), |d| d.child(div().flex_none().whitespace_nowrap().text_size(px(13.)).text_color(p.fg_secondary).child(says_line(t("In testing")))))
         // the last one went out: it waits a moment for somebody
         .when(a.people.is_empty(), |d| d.child(div().min_w_0().truncate().text_color(p.fg_secondary).child(says_line(t("Nobody is in it now")))))
         .child(faces(s, a, server.as_deref(), p))

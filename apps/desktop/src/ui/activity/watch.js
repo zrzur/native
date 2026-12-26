@@ -63,6 +63,17 @@
   function fresh() { told = {}; asked = ''; askedAt = -9; settled = false; lead = 0; jumpAt = -9; jumps = 0; wrong = 0 }
   const ask = what => { if (asked !== what || now() - askedAt > 2) { asked = what; askedAt = now(); player[what]() } };
 
+  // The engine stops a film without sound while the page is covered, and goes
+  // on with it afterwards: neither is the person's doing.
+  let seen = now();
+  const engines = () => document.hidden || now() - seen < 2;
+  document.addEventListener('visibilitychange', () => {
+    seen = now();
+    // back in sight: where the room is by now
+    settled = false; asked = ''; wrong = 1; jumps = 0; jumpAt = -9;
+    if (!document.hidden) tick();
+  });
+
   function tick() {
     if (!on || !player) return;
     player.volume(volume);
@@ -83,7 +94,9 @@
           player.seek(Math.max(0, want + lead));
         }
         if (now() - lastDrift > 5) { lastDrift = now(); say('drift', { s: off }) }
-      } else if (st === 'pause' && settled && quiet && len - t > 1.5) {
+      } else if (st === 'pause' && document.hidden) {
+        // it waits until it is seen
+      } else if (st === 'pause' && settled && quiet && !engines() && len - t > 1.5) {
         // the person stopped the video itself
         settled = false;
         may ? say('pause', { s: Math.max(0, t) }) : ask('play');
@@ -93,7 +106,7 @@
         settled = true;
         if (Math.abs(want - t) > 0.5 && now() - jumpAt > 1) { jumpAt = now(); player.seek(want) }
       } else if (st === 'play') {
-        if (settled && quiet) { settled = false; may ? say('play', { s: Math.max(0, t) }) : ask('pause') } else ask('pause');
+        if (settled && quiet && !engines()) { settled = false; may ? say('play', { s: Math.max(0, t) }) : ask('pause') } else ask('pause');
       }
     }
   }

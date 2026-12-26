@@ -103,6 +103,7 @@ pub fn lift() -> Vec<BoxShadow> {
 /// 1px `--z-popover-border`, `--z-shape-dialog` corners and the popover lift.
 /// Every dialog opened here and through `modals::show` wears it.
 pub fn shell(dialog: gpui_component::dialog::Dialog, _cx: &App) -> gpui_component::dialog::Dialog {
+    let dialog = enter_answers_nothing(dialog);
     // Dialog.tsx `place-items: center`: every dialog sits in the middle of
     // the window, never pinned near the top (Maher, round 5)
     dialog
@@ -112,6 +113,16 @@ pub fn shell(dialog: gpui_component::dialog::Dialog, _cx: &App) -> gpui_componen
         .border_color(border())
         .rounded(px(dialog_radius()))
         .shadow(lift())
+}
+
+/// The component takes Enter for the box's OK and closes it, before a field or
+/// a button in it hears the key: the box was gone and nothing had happened.
+/// Here the key goes on to what is in the box.
+pub fn enter_answers_nothing(dialog: gpui_component::dialog::Dialog) -> gpui_component::dialog::Dialog {
+    dialog.on_ok(|_, _, cx| {
+        cx.propagate();
+        false
+    })
 }
 
 // ------------------------------------------------------------- open
@@ -174,7 +185,7 @@ pub fn open<V: Render>(window: &mut Window, cx: &mut App, size: Size, persistent
     // Dialog.tsx: MotionPresence area "modals" (off unless Animations are on)
     let entrance = crate::ui::kit::presence::dialog_entrance(cx);
     window.open_dialog(cx, move |dialog, window, _| {
-        dialog
+        enter_answers_nothing(dialog)
             .entrance(entrance)
             .centered()
             // (lane screens) never wider than the window less 16 px a side
@@ -213,7 +224,7 @@ pub fn open_dismissable<V: Render>(
     let on_dismiss = std::rc::Rc::new(on_dismiss);
     window.open_dialog(cx, move |dialog, window, _| {
         let on_dismiss = on_dismiss.clone();
-        dialog
+        enter_answers_nothing(dialog)
             .entrance(entrance)
             .centered()
             .w(px(crate::ui::screens::dialog_width(width, window)))
@@ -360,6 +371,41 @@ struct Held {
     _front: gpui::Subscription,
 }
 
+/// The component gives a new box's keys to the first thing Tab reaches. Without
+/// a field that was Cancel, and an Enter meant for nothing closed the box. So
+/// the box itself comes first; after that Tab goes through its buttons only.
+struct Stood {
+    focus: gpui::FocusHandle,
+    since: std::time::Instant,
+}
+
+/// Enter in a box nobody has touched yet: only a box whose one button closes it
+/// takes it, nothing is said yes or no to. A held key is none.
+fn untouched_enter_closes(only_closes: bool, kept_down: bool) -> bool {
+    only_closes && !kept_down
+}
+
+/// What Enter does in a box with [`Frame::enter_plays`]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Enter {
+    /// presses the main button
+    Main,
+    /// goes nowhere
+    Nothing,
+    /// belongs to the button or field that has the keys
+    Theirs,
+}
+
+/// `own`: the box itself has the keys, no button or field in it. `kept_down`:
+/// the key is still held, from the box before or in this one.
+fn enter(own: bool, kept_down: bool, ready: bool) -> Enter {
+    match (own, kept_down || !ready) {
+        (_, true) => Enter::Nothing,
+        (true, false) => Enter::Main,
+        (false, false) => Enter::Theirs,
+    }
+}
+
 // -------------------------------------------------------------- frame
 
 /// The dialog's chrome and layout. Render it from a dialog view.
@@ -384,6 +430,8 @@ pub struct Frame {
     /// a dialog of steps: their line stays over the scrolling body
     steps: Option<AnyElement>,
     held: Option<Hold>,
+    enter: Option<Hold>,
+    more_below: bool,
 }
 
 impl Frame {
@@ -421,6 +469,8 @@ impl Frame {
             scroll: None,
             steps: None,
             held: None,
+            enter: None,
+            more_below: false,
         }
     }
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
@@ -491,6 +541,18 @@ impl Frame {
     /// A page asked for this box: see [`Hold`]
     pub fn held(mut self, hold: Option<&Hold>) -> Self {
         self.held = hold.cloned();
+        self
+    }
+    /// Enter presses the last button once the box has stood a moment, with the
+    /// keys on the box itself. A key held since the box before does nothing.
+    pub fn enter_plays(mut self, hold: &Hold) -> Self {
+        self.enter = Some(hold.clone());
+        self
+    }
+    /// The body fades out at the bottom while there is more under it, for a
+    /// box whose text has to be seen before its button.
+    pub fn more_below(mut self) -> Self {
+        self.more_below = true;
         self
     }
     /// No padding: the body lays itself out edge to edge.
@@ -611,7 +673,9 @@ impl RenderOnce for Frame {
         let viewport = f32::from(window.viewport_size().height);
         let max_h = (viewport - 96.).min(self.max_height).max(160.);
         let held = self.held.clone();
-        let quiet = held.clone().map(|hold| {
+        let enters = self.enter.clone();
+        let main = enters.is_some().then(|| self.actions.last().filter(|a| !(a.disabled || a.loading || self.disabled)).and_then(|a| a.on_click.clone())).flatten();
+        let quiet = held.clone().or(enters.clone()).map(|hold| {
             hold.drawn(std::time::Instant::now());
             let own = window.use_keyed_state("dialog-held", cx, move |window, cx| {
                 let focus = cx.focus_handle();
@@ -627,6 +691,13 @@ impl RenderOnce for Frame {
         });
         let has_title = self.title.is_some();
         let n = self.actions.len();
+        let only_closes = n == 1 && self.actions[0].on_click.is_none();
+        let stood = (quiet.is_none() && n > 0).then(|| {
+            let own = window.use_keyed_state("dialog-stood", cx, |_, cx| Stood { focus: cx.focus_handle(), since: std::time::Instant::now() });
+            let own = own.read(cx);
+            // a stop for the component's first step only
+            own.focus.clone().tab_stop(!own.focus.is_focused(window) && own.since.elapsed() < Hold::LONG)
+        });
         // a button that closes the box takes the place of the X
         let leaves = self.actions.iter().any(|a| a.on_click.is_none());
         let cross = self.show_close && has_title && !leaves;
@@ -675,12 +746,42 @@ impl RenderOnce for Frame {
             (Some(handle.clone()), self.steps.is_some().then(|| fit_check(format!("{:?}", self.id), self.a11y_title.clone().unwrap_or_default(), handle)))
         };
         #[cfg(not(debug_assertions))]
-        let (body_scroll, fits) = (self.scroll.clone(), None::<AnyElement>);
+        let (body_scroll, fits) = {
+            let own = self.more_below.then(|| window.use_keyed_state("dialog-body-scroll", cx, |_, _| gpui::ScrollHandle::new()).read(cx).clone());
+            (self.scroll.clone().or(own), None::<AnyElement>)
+        };
+        let below = self.more_below.then(|| body_scroll.clone()).flatten().map(more_fade);
         v_flex()
             .id(self.id)
             // (lane infra) a dialog to screen readers, named by its title
             .role(gpui::Role::Dialog)
             .when_some(self.a11y_title.clone(), |d, l| d.aria_label(l))
+            .when_some(stood, |d, own| {
+                d.track_focus(&own).on_key_down(move |e: &gpui::KeyDownEvent, window, cx| {
+                    if e.keystroke.key != "enter" || !own.is_focused(window) {
+                        return;
+                    }
+                    cx.stop_propagation();
+                    if untouched_enter_closes(only_closes, e.is_held) {
+                        window.close_dialog(cx);
+                    }
+                })
+            })
+            .when_some(quiet.clone().zip(enters), |d, (own, hold)| {
+                d.track_focus(&own).capture_key_down(move |e: &gpui::KeyDownEvent, window, cx| {
+                    if e.keystroke.key != "enter" || e.keystroke.modifiers.modified() {
+                        return;
+                    }
+                    let what = enter(own.is_focused(window), e.is_held, hold.ready(window));
+                    if what != Enter::Theirs {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    }
+                    if what == Enter::Main && let Some(f) = &main {
+                        f(window, cx);
+                    }
+                })
+            })
             .when_some(quiet.zip(held.clone()), |d, (f, h)| {
                 let (keys, enter, own) = (h.clone(), h, f.clone());
                 d.track_focus(&f)
@@ -760,6 +861,7 @@ impl RenderOnce for Frame {
                     .text_color(p.fg_secondary)
                     .children(self.children),
             )
+            .children(below)
             .children(fits)
             .when_some(card_error, |d, e| d.child(error_line(e)))
             // (lane detailA) the footer stays pinned under the scrolling body
@@ -767,6 +869,32 @@ impl RenderOnce for Frame {
             .when_some(end_buttons, |d, b| d.child(actions_row(b).flex_none()))
             .when_some(bottom_buttons, |d, b| d.child(actions_row(b).flex_none()))
     }
+}
+
+/// Over the end of a body that goes on below: its last lines fade out
+fn more_fade(scroll: gpui::ScrollHandle) -> AnyElement {
+    const TALL: f32 = 36.;
+    gpui::canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            let body = scroll.bounds();
+            if !goes_on(f32::from(scroll.max_offset().y), f32::from(scroll.offset().y)) {
+                return;
+            }
+            let tall = px(TALL).min(body.size.height);
+            let at = gpui::Bounds::new(gpui::point(body.origin.x, body.bottom() - tall), gpui::size(body.size.width, tall));
+            let ground = surface();
+            window.paint_quad(gpui::fill(at, gpui::linear_gradient(180., gpui::linear_color_stop(ground.opacity(0.), 0.), gpui::linear_color_stop(ground, 1.))));
+        },
+    )
+    .absolute()
+    .size_0()
+    .into_any_element()
+}
+
+/// More than a hair of the body is still below; `offset` counts down from 0
+fn goes_on(most: f32, offset: f32) -> bool {
+    most + offset > 1.
 }
 
 /// Development builds say in the log how tall the body of each step came out,
@@ -968,6 +1096,29 @@ mod tests {
         hold.again(at(6000));
         assert!(!hold.over(at(6699), true));
         assert!(hold.over(at(6700), true));
+    }
+
+    #[test]
+    fn enter_never_says_yes_by_accident() {
+        assert_eq!(enter(true, false, true), Enter::Main);
+        assert_eq!(enter(true, false, false), Enter::Nothing, "the box has just come");
+        assert_eq!(enter(true, true, true), Enter::Nothing, "held since the box before");
+        assert_eq!(enter(false, true, true), Enter::Nothing, "held, on a button");
+        assert_eq!(enter(false, false, true), Enter::Theirs, "on Cancel it is Cancel's");
+    }
+
+    #[test]
+    fn enter_in_an_untouched_box_answers_nothing() {
+        assert!(!untouched_enter_closes(false, false), "neither yes nor Cancel");
+        assert!(untouched_enter_closes(true, false), "its one button closes it");
+        assert!(!untouched_enter_closes(true, true), "held since the box before");
+    }
+
+    #[test]
+    fn a_body_fades_only_while_more_is_below() {
+        assert!(!goes_on(0., 0.) && !goes_on(0.6, 0.));
+        assert!(goes_on(120., 0.) && goes_on(120., -80.));
+        assert!(!goes_on(120., -120.));
     }
 
     /// A step's content and what is around it are never taller than the card.

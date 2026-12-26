@@ -253,6 +253,32 @@ pub fn on_key(ev: &KeyDownEvent, cx: &mut App) -> bool {
     true
 }
 
+/// What stands before and after the name in the sentence, and whether a space
+/// parts them
+fn around(sentence: &str) -> [(String, bool); 2] {
+    let (before, after) = sentence.split_once(NAME).unwrap_or(("", sentence));
+    [(before.trim().to_owned(), before.ends_with(char::is_whitespace)), (after.trim().to_owned(), after.starts_with(char::is_whitespace))]
+}
+
+/// Stands for the name while the sentence is taken apart
+const NAME: char = '\u{1}';
+
+/// "… is in full screen. Press Escape to leave.": the way out is always whole,
+/// a long name gives way
+fn way_out(name: &str) -> impl IntoElement + use<> {
+    let [(before, gap), (after, gap2)] = around(&zrzur_i18n::t_args("{0} is in full screen. Press Escape to leave.", &[("0", NAME.to_string().into())]));
+    let part = |s: String| div().flex_none().whitespace_nowrap().child(crate::ui::dir_text::says_line(s));
+    let space = || div().flex_none().w(px(4.));
+    hrow()
+        .w_full()
+        .overflow_hidden()
+        .when(!before.is_empty(), |d| d.child(part(before)))
+        .when(gap, |d| d.child(space()))
+        .child(div().min_w_0().truncate().child(crate::ui::dir_text::name_one(name)))
+        .when(gap2, |d| d.child(space()))
+        .when(!after.is_empty(), |d| d.child(part(after)))
+}
+
 /// All of the window while it is over the whole screen, instead of the app
 pub fn layer(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let (says, focus, gone) = FULL.with(|f| {
@@ -287,7 +313,7 @@ pub fn layer(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Opt
                 .child(
                     gpui_component::v_flex()
                         .min_w_0()
-                        .child(div().w_full().truncate().child(crate::ui::dir_text::says_line(&zrzur_i18n::t_args("{0} is in full screen. Press Escape to leave.", &[("0", name.into())]))))
+                        .child(way_out(&name))
                         // it could draw a box that looks like ours
                         .child(div().w_full().truncate().text_size(px(13.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says_line(&t("Zrzur never asks for your password in an activity.")))),
                 )
@@ -316,6 +342,14 @@ pub fn layer(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_way_out_stands_apart_from_the_name() {
+        assert_eq!(around("\u{1} is in full screen. Leave."), [(String::new(), false), ("is in full screen. Leave.".into(), true)]);
+        assert_eq!(around("«\u{1}» ist groß."), [("«".into(), false), ("» ist groß.".into(), false)]);
+        assert_eq!(around("ملء الشاشة: \u{1}. اضغط"), [("ملء الشاشة:".into(), true), (". اضغط".into(), false)]);
+        assert_eq!(around("no name"), [(String::new(), false), ("no name".into(), false)]);
+    }
 
     #[test]
     fn a_wish_is_only_that() {

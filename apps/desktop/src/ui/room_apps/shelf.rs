@@ -277,6 +277,8 @@ pub struct Shelf {
     ads_seen: bool,
     /// on the card: the whole text, why this ad
     pub(super) unfolded: bool,
+    /// its description is longer than what is shown at first
+    pub(super) folds: bool,
     pub(super) why: bool,
     pub(super) busy: bool,
     pub(super) error: Option<String>,
@@ -332,6 +334,7 @@ impl Shelf {
             ad_row: None,
             ads_seen: false,
             unfolded: false,
+            folds: false,
             why: false,
             busy: false,
             error: None,
@@ -1238,7 +1241,10 @@ impl Render for Shelf {
                     }
                     "enter" => {
                         cx.stop_propagation();
-                        this.press(false, window, cx)
+                        // still down from the search: this card was not answered
+                        if !e.is_held {
+                            this.press(false, window, cx)
+                        }
                     }
                     _ => {}
                 }))

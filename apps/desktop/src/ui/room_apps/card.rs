@@ -21,7 +21,7 @@ use super::shelf::{IN, Page, Shelf, Shows, ad_mark, big_button, face, icon_url, 
 use super::{link, local, made_by, words};
 use crate::media::{self, Kind as MediaKind, State as MediaState};
 use crate::theme::Palette;
-use crate::ui::dir_text::{name_one, says, says_line, says_one};
+use crate::ui::dir_text::{auto_wrap, has_rtl, name_one, says, says_line, says_one};
 use crate::ui::kit::hrow;
 use crate::ui::menus::{self, Item, Menu};
 use crate::ui::modals::moderation::{ReportTarget, open_report_content};
@@ -31,6 +31,12 @@ const BAND: f32 = 92.;
 const ICON: f32 = 72.;
 /// Two lines of the description before "Show more"
 const LINES: usize = 2;
+const LINE: f32 = 21.;
+
+/// A description this tall has more to say than its card shows at first
+fn folds(tall: f32) -> bool {
+    tall > LINE * LINES as f32 + 1.
+}
 
 /// Everything a card shows, whichever kind it is of
 struct Told<'a> {
@@ -268,12 +274,36 @@ impl Shelf {
             .children(t_.tags.iter().map(|w| chip(div().flex().items_center()).child(says_one(w.clone()))));
 
         let text = t_.text.trim().to_owned();
-        // about as many letters as two lines hold here
-        let long = text.chars().count() > 120 || text.lines().count() > LINES;
         let description = (!text.is_empty()).then(|| {
-            let body = div().w_full().text_size(px(15.)).line_height(px(21.)).text_color(p.fg_primary);
-            let body = if long && !self.unfolded { body.line_clamp(LINES).child(says(text.replace('\n', " "))) } else { body.child(says(text)) };
-            v_flex().w_full().gap(px(4.)).child(body).when(long, |d| {
+            let body = div().relative().w_full().overflow_hidden().text_size(px(15.)).line_height(px(LINE)).text_color(p.fg_primary);
+            // laid out once whole and unseen: only that says how tall it is
+            let me = cx.weak_entity();
+            let whole = div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .w_full()
+                .invisible()
+                .on_children_prepainted(move |bounds, window, cx| {
+                    let tall = bounds.iter().map(|b| f32::from(b.size.height)).sum::<f32>();
+                    let me = me.clone();
+                    window.defer(cx, move |_, cx| {
+                        let _ = me.update(cx, |this, cx| {
+                            if this.folds != folds(tall) {
+                                this.folds = folds(tall);
+                                cx.notify();
+                            }
+                        });
+                    });
+                })
+                .child(div().w_full().child(auto_wrap(&text)));
+            let seen = match self.unfolded {
+                true => div().w_full().child(auto_wrap(&text)),
+                // an ellipsis is only right where the text runs left to right
+                false if has_rtl(&text) || text.contains('\n') => div().w_full().max_h(px(LINE * LINES as f32)).overflow_hidden().child(auto_wrap(&text)),
+                false => div().w_full().line_clamp(LINES).child(auto_wrap(&text)),
+            };
+            v_flex().w_full().gap(px(4.)).child(body.child(seen).child(whole)).when(self.folds, |d| {
                 let word = if self.unfolded { t("Show less") } else { t("Show more") };
                 d.child(hrow().child(self.link_words("shelf-unfold", word.into_owned(), p).on_click(cx.listener(|this, _, _, cx| {
                     this.unfolded = !this.unfolded;

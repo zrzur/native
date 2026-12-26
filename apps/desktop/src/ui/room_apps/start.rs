@@ -33,6 +33,7 @@ pub struct StartCard {
     came: Came,
     busy: bool,
     error: Option<String>,
+    hold: frame::Hold,
 }
 
 /// Shows the card. `answered`: what the person was asked for and answered
@@ -51,7 +52,7 @@ pub fn open_card(
     let asking = rules::asks_new(&wanted, answered);
     let asks = wanted.into_iter().map(|p| (p, allowed.contains(&p))).collect();
     let came = came(room, &app.app_id);
-    let view = cx.new(|_| StartCard { state: state.clone(), room: room.to_owned(), app, asks, asking, join, came, busy: false, error: None });
+    let view = cx.new(|_| StartCard { state: state.clone(), room: room.to_owned(), app, asks, asking, join, came, busy: false, error: None, hold: frame::Hold::default() });
     frame::open(window, cx, frame::CARD, false, view.clone());
     crate::ui::modals::dev_view(cx, &view, StartCard::dev);
 }
@@ -187,7 +188,9 @@ impl Render for StartCard {
         let mut body = v_flex()
             .w_full()
             .gap(px(20.))
-            .child(cover(s, a.cover.as_ref(), &a.app_id, event_parts::INNER, if window.viewport_size().height >= px(860.) { event_parts::INNER * 9. / 16. } else { 168. }).w_full())
+            // in a low window the facts come first, the picture not at all
+            .when(a.test, |d| d.child(div().w_full().text_size(px(14.)).line_height(px(20.)).text_color(p.fg_primary).child(says(t("This version has not been reviewed yet.")))))
+            .when(window.viewport_size().height >= px(640.), |d| d.child(cover(s, a.cover.as_ref(), &a.app_id, event_parts::INNER, if window.viewport_size().height >= px(860.) { event_parts::INNER * 9. / 16. } else { 168. }).w_full()))
             .child(v_flex().w_full().gap(px(8.)).child(label(t("It sees your name and picture").into_owned())).child(sees).child(
                 // not a choice: every page gets both ids in its address
                 div()
@@ -235,7 +238,6 @@ impl Render for StartCard {
                 .text_size(px(13.))
                 .line_height(px(18.))
                 .text_color(p.fg_secondary)
-                .when(a.test, |d| d.child(div().text_color(p.fg_primary).child(says(t("This version has not been reviewed yet.")))))
                 .child(says(t("It runs on the developer's server and is not part of Zrzur. What you do in it is not end-to-end encrypted.")))
                 .when(encrypted, |d| d.child(div().text_color(p.fg_primary).child(says(t("The activity is not part of the encryption.")))))
                 .child(says(t("Zrzur never asks for your password in an activity.")))
@@ -261,6 +263,8 @@ impl Render for StartCard {
             .description_el(by)
             .show_close(false)
             .actions_at_end()
+            .enter_plays(&self.hold)
+            .more_below()
             .error(self.error.clone())
             .action(Action::cancel())
             .action(Action::new(word).loading(self.busy).on_click(move |window, cx| {

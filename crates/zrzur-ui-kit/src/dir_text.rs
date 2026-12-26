@@ -258,6 +258,17 @@ pub fn auto(s: impl AsRef<str>) -> AnyElement {
     BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Auto { fallback }).align(Some(fallback)).into_any_element()
 }
 
+/// [`auto`] for a text of several lines: also one in Arabic alone starts on the
+/// interface's side and may be cut after any line.
+pub fn auto_wrap(s: impl AsRef<str>) -> AnyElement {
+    let s = s.as_ref();
+    if !has_rtl(s) {
+        return auto(s);
+    }
+    let fallback = if is_rtl() { Direction::Rtl } else { Direction::Ltr };
+    BidiText::new(id_of(s), s.to_owned()).base(BaseDirection::Auto { fallback }).align(Some(fallback)).into_any_element()
+}
+
 /// [`auto`] in a card that starts on one side (`rtl`): ordered in its own
 /// direction, every line on the card's side (put it in a box aligned to
 /// that side: a plain string takes the box's `text_right`).

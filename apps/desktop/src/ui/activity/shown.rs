@@ -100,9 +100,11 @@ pub fn called(state: &Entity<AppState>, a: &RoomActivity, p: &Palette, cx: &App)
         .tooltip(crate::ui::kit::tooltip::tooltip(view::title(a)))
         .child(face(state.read(cx), a, 24.))
         .child(div().min_w_0().truncate().text_color(p.fg_primary).child(name_one(name(a))))
-        .children(app.filter(|x| x.test || !x.developer.is_empty()).map(|x| {
-            // what has no room goes to the next line, which is not seen: first
-            // who makes it, then that it is a test, the name last
+        // that it is a test always stays: the name gives way
+        .children(app.filter(|x| x.test).map(|_| quiet(t("In testing").into_owned()).whitespace_nowrap()))
+        .children(app.filter(|x| !x.developer.is_empty()).map(|x| {
+            // who makes it goes to the next line, which is not seen, when it
+            // has no room
             let rtl = crate::ui::is_rtl();
             let part = |s: String| quiet(s).line_height(px(20.)).whitespace_nowrap();
             div()
@@ -114,12 +116,7 @@ pub fn called(state: &Entity<AppState>, a: &RoomActivity, p: &Palette, cx: &App)
                 .h(px(20.))
                 .overflow_hidden()
                 .child(div().w(px(0.)).h(px(20.)))
-                .children(x.test.then(|| part(t("In testing").into_owned())))
-                .children((!x.developer.is_empty()).then(|| {
-                    let line = crate::ui::room_apps::made_by(&x.developer);
-                    let line = if x.test { format!("· {line}") } else { line };
-                    part(line).when(x.test, |d| if rtl { d.pr(px(6.)) } else { d.pl(px(6.)) })
-                }))
+                .child(part(crate::ui::room_apps::made_by(&x.developer)))
         }))
         .into_any_element()
 }
