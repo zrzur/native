@@ -432,7 +432,7 @@ impl Desk {
             return Ok(());
         }
         let file = File { path: path.to_owned(), seconds, says: cache::OF_FILE.iter().map(|n| ((*n).to_owned(), says(n))).filter(|(_, v)| !v.is_empty()).collect(), length };
-        self.coming.borrow_mut().insert(path.to_owned(), weight);
+        self.coming.borrow_mut().insert(path.to_owned(), size);
         // now or never: asked for its content later, when the page has it
         // already, the engine refuses (E_FAIL)
         let (me, mut file) = (Rc::downgrade(self), Some(file));
