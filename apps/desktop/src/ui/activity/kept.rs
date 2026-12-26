@@ -328,6 +328,12 @@ fn head(rules: &str, says: &[(String, String)]) -> String {
     out + "\r\ncache-control: no-store"
 }
 
+/// How large a file is that may be kept. One that comes packed or does not say
+/// its length may become any size in memory: it is not kept.
+fn size_of(length: &str, encoding: &str) -> Option<u64> {
+    length.parse().ok().filter(|l| encoding.is_empty() && *l <= cache::LIMITS.file)
+}
+
 impl Desk {
     fn asked(&self, a: ICoreWebView2WebResourceRequestedEventArgs) -> windows_core::Result<()> {
         let Some(shelf) = self.shelf.get().filter(|_| self.rules.borrow().is_some()) else { return Ok(()) };
@@ -420,16 +426,9 @@ impl Desk {
         if self.shelf.get().is_some_and(|s| s.has(path)) || read(|p| unsafe { request.Method(p) }) != "GET" {
             return Ok(());
         }
-        // of a packed one it is the packed length
-        let sent: Option<u64> = says("content-length").parse().ok();
-        let packed = !says("content-encoding").is_empty();
-        let length = sent.filter(|_| !packed);
-        if length.is_some_and(|l| l > cache::LIMITS.file) {
-            return Ok(());
-        }
-        // about what the engine holds for it
-        let weight = sent.map_or(4 << 20, |l| if packed { l.saturating_mul(4) } else { l });
-        if !fits(&self.coming.borrow(), path, weight) {
+        let Some(size) = size_of(&says("content-length"), &says("content-encoding")) else { return Ok(()) };
+        let length = Some(size);
+        if !fits(&self.coming.borrow(), path, size) {
             return Ok(());
         }
         let file = File { path: path.to_owned(), seconds, says: cache::OF_FILE.iter().map(|n| ((*n).to_owned(), says(n))).filter(|(_, v)| !v.is_empty()).collect(), length };
@@ -536,6 +535,15 @@ mod tests {
         assert_eq!(whole(&all, "vary"), "accept-encoding, cookie");
         assert_eq!(whole(&all, "set-cookie"), "");
         assert!(rules_of(|n| whole(&all, n)).unwrap().contains("camera=(), microphone=()"));
+    }
+
+    #[test]
+    fn only_a_file_of_a_known_size_is_kept() {
+        assert_eq!(size_of("5000", ""), Some(5000));
+        assert_eq!(size_of(&cache::LIMITS.file.to_string(), ""), Some(cache::LIMITS.file));
+        for (length, encoding) in [("5000", "br"), ("5000", "gzip"), ("", ""), ("-1", ""), ("", "zstd"), (&*(cache::LIMITS.file + 1).to_string(), "")] {
+            assert_eq!(size_of(length, encoding), None, "{length} {encoding}");
+        }
     }
 
     #[test]
