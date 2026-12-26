@@ -28,7 +28,7 @@ use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_MESSAGE, KillTimer, PostMessageW, RegisterClassExW, SetTimer, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_TIMER, WNDCLASSEXW,
 };
-use windows_core::{BOOL, HSTRING, Interface as _, PCWSTR, PWSTR, w};
+use windows_core::{BOOL, HSTRING, Interface as _, PCWSTR, w};
 
 use super::cache::{self, Answer, Owner, Shelf, Writing};
 use super::host::read;
@@ -39,8 +39,10 @@ const CLOCK: usize = 1;
 const PATIENCE: Duration = Duration::from_secs(4);
 /// Copied at once on the app's own thread
 const PART: usize = 2 << 20;
-/// Files waiting to be copied
+/// Files the engine was asked for that are not copied yet: so many, and so
+/// much memory. What does not fit any more is kept at a later start.
 const LINE: usize = 3000;
+const HELD: u64 = 128 << 20;
 /// The gateway's rules for what the page may do, taken over as they are now
 const RULES: [&str; 9] = [
     "content-security-policy",
@@ -97,10 +99,13 @@ struct Desk {
     rules: RefCell<Option<String>>,
     waiting: RefCell<HashMap<u64, Waits>>,
     count: Cell<u64>,
-    line: RefCell<VecDeque<(ICoreWebView2WebResourceResponseView, File)>>,
+    /// asked for: which, and how much together
+    coming: RefCell<HashMap<String, u64>>,
+    /// here, one is copied after the other
+    line: RefCell<VecDeque<(IStream, File)>>,
     /// being copied
     from: RefCell<Option<IStream>>,
-    busy: Cell<bool>,
+    busy: RefCell<Option<String>>,
     reads: Sender<(u64, String)>,
     writes: Sender<Write>,
     news: Receiver<News>,
@@ -176,9 +181,10 @@ pub fn start(core: &ICoreWebView2, env: &ICoreWebView2Environment, origin: &str,
         rules: RefCell::new(None),
         waiting: Default::default(),
         count: Cell::new(0),
+        coming: Default::default(),
         line: Default::default(),
         from: RefCell::new(None),
-        busy: Cell::new(false),
+        busy: Default::default(),
         reads,
         writes,
         news,
@@ -267,6 +273,43 @@ fn write(shelf: &Shelf, jobs: Receiver<Write>, bell: &Bell) {
     }
 }
 
+/// All headers as the server sent them. The engine's `GetHeader` gives only
+/// what stands before the first comma: of `private, max-age=60` the `private`,
+/// of the closed browser features the first one.
+fn headers_of(headers: &ICoreWebView2HttpResponseHeaders) -> windows_core::Result<Vec<(String, String)>> {
+    let mut all = vec![];
+    unsafe {
+        let at = headers.GetIterator()?;
+        let mut more = BOOL::default();
+        at.HasCurrentHeader(&mut more)?;
+        while more.as_bool() {
+            let mut value = String::new();
+            let mut got = Ok(());
+            let name = read(|n| {
+                value = read(|v| {
+                    got = at.GetCurrentHeader(n, v);
+                    got.clone()
+                });
+                got.clone()
+            });
+            got?;
+            all.push((name, value));
+            at.MoveNext(&mut more)?;
+        }
+    }
+    Ok(all)
+}
+
+/// A header with all its values; empty if it is not there
+fn whole(all: &[(String, String)], name: &str) -> String {
+    all.iter().filter(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str()).collect::<Vec<_>>().join(", ")
+}
+
+/// One file is never too much on its own: it is below the limit for files
+fn fits(coming: &HashMap<String, u64>, path: &str, weight: u64) -> bool {
+    coming.len() < LINE && !coming.contains_key(path) && (coming.is_empty() || coming.values().sum::<u64>().saturating_add(weight) <= HELD)
+}
+
 /// The rules for the page out of an answer of the server; `None`: it had none,
 /// so it is not the activity's page
 fn rules_of(says: impl Fn(&str) -> String) -> Option<String> {
@@ -348,8 +391,8 @@ impl Desk {
         let (request, answer) = unsafe { (a.Request()?, a.Response()?) };
         let address = read(|p| unsafe { request.Uri(p) });
         let Some(rest) = address.strip_prefix(&self.origin) else { return Ok(()) };
-        let headers = unsafe { answer.Headers()? };
-        let says = |name: &str| read(|p: *mut PWSTR| unsafe { headers.GetHeader(&HSTRING::from(name), p) });
+        let all = headers_of(&unsafe { answer.Headers()? })?;
+        let says = |name: &str| whole(&all, name);
         let mut status = 0;
         unsafe { answer.StatusCode(&mut status)? };
         let kind = says("content-type");
@@ -378,49 +421,59 @@ impl Desk {
             return Ok(());
         }
         // of a packed one it is the packed length
-        let length = says("content-encoding").is_empty().then(|| says("content-length").parse().ok()).flatten();
-        if length.is_some_and(|l: u64| l > cache::LIMITS.file) {
+        let sent: Option<u64> = says("content-length").parse().ok();
+        let packed = !says("content-encoding").is_empty();
+        let length = sent.filter(|_| !packed);
+        if length.is_some_and(|l| l > cache::LIMITS.file) {
+            return Ok(());
+        }
+        // about what the engine holds for it
+        let weight = sent.map_or(4 << 20, |l| if packed { l.saturating_mul(4) } else { l });
+        if !fits(&self.coming.borrow(), path, weight) {
             return Ok(());
         }
         let file = File { path: path.to_owned(), seconds, says: cache::OF_FILE.iter().map(|n| ((*n).to_owned(), says(n))).filter(|(_, v)| !v.is_empty()).collect(), length };
-        {
-            let mut line = self.line.borrow_mut();
-            if line.len() >= LINE || line.iter().any(|(_, f)| f.path == file.path) {
-                return Ok(());
-            }
-            line.push_back((answer, file));
-        }
-        self.next();
-        Ok(())
-    }
-
-    /// One at a time: the engine holds a whole file until it is copied
-    fn next(self: &Rc<Self>) {
-        while !self.busy.get() {
-            let Some((answer, file)) = self.line.borrow_mut().pop_front() else { return };
-            self.busy.set(true);
-            let me = Rc::downgrade(self);
-            let done = WebResourceResponseViewGetContentCompletedHandler::create(Box::new(move |r, body: Option<IStream>| {
-                if let Some(me) = me.upgrade() {
-                    match body.filter(|_| r.is_ok()) {
-                        Some(body) => {
-                            *me.from.borrow_mut() = Some(body);
-                            me.tell(Write::Begin(file));
-                        }
-                        None => me.done(),
+        self.coming.borrow_mut().insert(path.to_owned(), weight);
+        // now or never: asked for its content later, when the page has it
+        // already, the engine refuses (E_FAIL)
+        let (me, mut file) = (Rc::downgrade(self), Some(file));
+        let done = WebResourceResponseViewGetContentCompletedHandler::create(Box::new(move |r, body: Option<IStream>| {
+            if let (Some(me), Some(file)) = (me.upgrade(), file.take()) {
+                match body.filter(|_| r.is_ok()) {
+                    Some(body) => {
+                        me.line.borrow_mut().push_back((body, file));
+                        me.next();
+                    }
+                    None => {
+                        me.coming.borrow_mut().remove(&file.path);
                     }
                 }
-                Ok(())
-            }));
-            if unsafe { answer.GetContent(&done) }.is_err() {
-                self.busy.set(false);
             }
+            Ok(())
+        }));
+        let asked = unsafe { answer.GetContent(&done) };
+        if asked.is_err() {
+            self.coming.borrow_mut().remove(path);
         }
+        asked
     }
 
-    fn done(self: &Rc<Self>) {
+    /// One after the other goes to the disk
+    fn next(&self) {
+        if self.busy.borrow().is_some() {
+            return;
+        }
+        let Some((body, file)) = self.line.borrow_mut().pop_front() else { return };
+        *self.busy.borrow_mut() = Some(file.path.clone());
+        *self.from.borrow_mut() = Some(body);
+        self.tell(Write::Begin(file));
+    }
+
+    fn done(&self) {
         self.from.borrow_mut().take();
-        self.busy.set(false);
+        if let Some(path) = self.busy.borrow_mut().take() {
+            self.coming.borrow_mut().remove(&path);
+        }
         self.next();
     }
 
@@ -445,7 +498,7 @@ impl Desk {
         });
     }
 
-    fn hear(self: &Rc<Self>) {
+    fn hear(&self) {
         // one ring, one piece of news: the app stays quick
         match self.news.try_recv() {
             Ok(News::Read(id, got)) => self.give(id, got),
@@ -472,6 +525,28 @@ mod tests {
         assert_eq!(rules, "content-security-policy: default-src 'self'; sandbox allow-scripts\r\npermissions-policy: camera=()");
         let kept = [("content-type", "text/javascript"), ("content-security-policy", "old"), ("set-cookie", "a=1"), ("content-language", "x\r\nset-cookie: a=1")].map(|(n, v)| (n.to_owned(), v.to_owned()));
         assert_eq!(head(&rules, &kept), format!("{rules}\r\ncontent-type: text/javascript\r\ncache-control: no-store"));
+    }
+
+    /// The words behind the first comma count too, and so does a second line
+    #[test]
+    fn headers_are_whole() {
+        let all = [("Cache-Control", "private, max-age=31536000, immutable"), ("vary", "accept-encoding"), ("Vary", "cookie"), ("permissions-policy", "camera=(), microphone=()"), ("content-security-policy", "default-src 'self'")];
+        let all = all.map(|(n, v)| (n.to_owned(), v.to_owned()));
+        assert_eq!(whole(&all, "cache-control"), "private, max-age=31536000, immutable");
+        assert_eq!(whole(&all, "vary"), "accept-encoding, cookie");
+        assert_eq!(whole(&all, "set-cookie"), "");
+        assert!(rules_of(|n| whole(&all, n)).unwrap().contains("camera=(), microphone=()"));
+    }
+
+    #[test]
+    fn the_engine_does_not_hold_everything_at_once() {
+        let mut coming = HashMap::new();
+        assert!(fits(&coming, "/big", 2 * HELD), "alone");
+        coming.insert("/a".to_owned(), HELD - 10);
+        assert!(!fits(&coming, "/a", 1), "twice");
+        assert!(fits(&coming, "/b", 10) && !fits(&coming, "/b", 11));
+        let many = (0..LINE).map(|i| (i.to_string(), 0)).collect();
+        assert!(!fits(&many, "/b", 0));
     }
 
     #[test]
