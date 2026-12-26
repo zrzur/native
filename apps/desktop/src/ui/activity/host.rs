@@ -59,10 +59,10 @@ const FIRST: &str = "(()=>{for(const k of ['RTCPeerConnection','webkitRTCPeerCon
 'showOpenFilePicker','showSaveFilePicker','showDirectoryPicker','print','EyeDropper','documentPictureInPicture','PaymentRequest','PresentationRequest'])try{delete window[k]}catch(e){}\
 for(const k of ['share','canShare','credentials','usb','hid','serial','bluetooth','clipboard','registerProtocolHandler'])try{delete Navigator.prototype[k]}catch(e){}\
 try{delete HTMLVideoElement.prototype.requestPictureInPicture}catch(e){}\
-try{const x=document.execCommand,A=Reflect.apply,ok={__proto__:null,selectAll:1,insertText:1,insertHTML:1,insertParagraph:1,delete:1,bold:1,italic:1,underline:1,undo:1,redo:1};\
-Object.defineProperty(Document.prototype,'execCommand',{value:function(c,_,v){return ok[c=''+c]===1?A(x,this,[c,false,v]):false}})}catch(e){}\
-const r=requestAnimationFrame.bind(window),c=cancelAnimationFrame.bind(window),m=new Map();let id=0,t0=0,q=0,p=0,dt=16.6;const step=t=>{const d=t-p;p=t;if(d>2&&d<20)dt=d<dt?d:dt+(d-dt)*.02;\
-if(!fast&&!wide()&&!document.pointerLockElement&&t-t0<dt*(Math.max(1,Math.floor(16.7/dt+.3))-.5)){q=r(step);return}t0=t;q=0;const a=[...m.values()];m.clear();for(const f of a)try{f(t)}catch(e){reportError(e)}};\
+try{const x=document.execCommand,ok={__proto__:null,selectAll:1,insertText:1,insertHTML:1,insertParagraph:1,delete:1,bold:1,italic:1,underline:1,undo:1,redo:1};\
+Object.defineProperty(Document.prototype,'execCommand',{value:function(c,_,v){return ok[c=''+c]===1?R(x,this,[c,false,v]):false}})}catch(e){}\
+const big=Math.max,low=Math.floor,locked=got(Document.prototype,'pointerLockElement'),r=requestAnimationFrame.bind(window),c=cancelAnimationFrame.bind(window),m=new Map();let id=0,t0=0,q=0,p=0,dt=16.6;const step=t=>{const d=t-p;p=t;if(d>2&&d<20)dt=d<dt?d:dt+(d-dt)*.02;\
+if(!fast&&!wide()&&!R(locked,document,[])&&t-t0<dt*(big(1,low(16.7/dt+.3))-.5)){q=r(step);return}t0=t;q=0;const a=[...m.values()];m.clear();for(const f of a)try{f(t)}catch(e){reportError(e)}};\
 window.requestAnimationFrame=f=>{m.set(++id,f);if(!q)q=r(step);return id};window.cancelAnimationFrame=i=>{m.delete(i);if(!m.size&&q){c(q);q=0}};\
 const G=getComputedStyle.bind(window),T=setTimeout.bind(window);let hid=false,busy=false;const look=e=>{const n=e.target;if(busy||!(n instanceof Element))return;const s=G(n).cursor,was=hid;hid=s==='none';if(!was||hid)return;\
 busy=true;const d=new CSSStyleSheet(),D=document;d.replaceSync('*{cursor:'+(s==='default'||s==='auto'?'pointer':'default')+'!important}');D.adoptedStyleSheets=[...D.adoptedStyleSheets,d];\
@@ -73,9 +73,10 @@ const o={capture:true,passive:true};addEventListener('pointerover',look,o);addEv
 /// the whole screen it goes by our own button.
 fn first_script(page: &Page) -> String {
     // our own way to hear the mouse has no acceleration at all
-    let mouse = if super::pane::own_mouse() { "{const r=Element.prototype.requestPointerLock;Element.prototype.requestPointerLock=function(){return r.call(this)}}" } else { "" };
-    let (wide, full) = if matches!(page, Page::Remote { .. }) { ("innerWidth>420", super::full::FIRST) } else { ("false", "") };
-    format!("(()=>{{let fast=false;const wide=()=>{wide};{FIRST};{full}{mouse}}})()")
+    let mouse = if super::pane::own_mouse() { "{const r=Element.prototype.requestPointerLock;Element.prototype.requestPointerLock=function(){return R(r,this,[])}}" } else { "" };
+    let (wide, full) = if matches!(page, Page::Remote { .. }) { ("R(inner,window,[])>420", super::full::FIRST) } else { ("false", "") };
+    // kept before the page runs: it may replace all of these, also `call`
+    format!("(()=>{{const R=Reflect.apply,got=(o,k)=>(Object.getOwnPropertyDescriptor(o,k)||{{}}).get||(()=>0),inner=got(window,'innerWidth');let fast=false;const wide=()=>{wide};{FIRST};{full}{mouse}}})()")
 }
 
 use super::pane::{Pane, Start};
@@ -1347,6 +1348,23 @@ pub mod dev {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A page may replace what the first script calls later: it would get the
+    /// original in its hands, or say what a type is called
+    #[test]
+    fn nothing_the_page_may_replace_is_called_later() {
+        let page = Page::Remote { start: "https://a.example/s".into(), origin: "https://a.example".into() };
+        let script = first_script(&page);
+        assert!(script.starts_with("(()=>{const R=Reflect.apply,") && script.contains("R(L,t,[])!=='downloadurl'"));
+        for later in [".call(", ".apply(", ".toLowerCase(", ".composedPath(", "Date.now(", "Math.max(", "Math.floor(", "innerWidth>", "!document.pointerLockElement"] {
+            assert!(!script.contains(later), "{later}");
+        }
+        // one missing word of the engine does not take the rest with it
+        assert!(script.contains("||{}).get||(()=>0)"));
+        if let Ok(to) = std::env::var("ZRZUR_FIRST_SCRIPT") {
+            std::fs::write(to, script).unwrap();
+        }
+    }
 
     #[test]
     fn a_box_only_for_a_page_the_person_is_in() {
