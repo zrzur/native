@@ -47,7 +47,11 @@ const TIRED: u32 = 3;
 /// Copied at once on the app's own thread
 const PART: usize = 2 << 20;
 /// Files the engine was asked for that are not copied yet: so many, and so
-/// much memory. What does not fit any more is kept at a later start.
+/// many bytes of files. What does not fit any more is kept at a later start.
+/// The engine hands a file over whole, not piece by piece, and that costs this
+/// process about seven times its size for a moment (measured 2026-12-26: 25 MB
+/// 175 MB more, 50 MB 350, 75 MB 530). From 90 MB on it refuses: those files
+/// come from the server every time.
 const LINE: usize = 3000;
 const HELD: u64 = 128 << 20;
 /// The gateway's rules for what the page may do, taken over as they are now
@@ -384,7 +388,8 @@ fn head(rules: &str, says: &[(String, String)]) -> String {
 }
 
 /// How large a file is that may be kept. One that comes packed or does not say
-/// its length may become any size in memory: it is not kept.
+/// its length may become any size in memory, here in this process: 0.1 MB that
+/// unpack to 75 MB cost 530 MB. So it is not kept.
 fn known_size(length: &str, encoding: &str) -> Option<u64> {
     length.parse().ok().filter(|l| encoding.is_empty() && *l <= cache::LIMITS.file)
 }
