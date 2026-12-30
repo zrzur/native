@@ -821,11 +821,14 @@ impl Render for ProfileView {
                 }));
             }
             let (st, u, sv) = (state.clone(), uid.clone(), server.clone());
-            actions = actions.child(edge_button("more", "dots-three", t("More").into_owned(), move |ev, window, cx| {
+            let more = edge_button("more", "dots-three", t("More").into_owned(), move |ev, window, cx| {
                 let target = UserMenuTarget { user: u.clone(), server: sv.clone(), from_profile: true, ..Default::default() };
                 crate::ui::menus::look::tint_next(menu_tint);
                 open_user_menu(&st, target, ev.position(), window, cx);
-            }));
+            });
+            // long words (German, Russian, Spanish) take a second line; the
+            // "…" button stays on the first instead of standing alone below
+            actions = crate::ui::kit::hrow().items_start().gap(px(8.)).child(actions.min_w_0()).child(more);
         }
         // the card's edge has Add friend alone (`ProfileAddFriend`); the rest
         // is in its corner and its foot

@@ -410,7 +410,7 @@ fn member_row(
     let faded = if light { 0.8 } else { 0.6 };
     let colour = match role {
         Some(c) if is_online => c,
-        Some(c) => c.opacity(faded),
+        Some(c) => crate::ui::profile::tone::faded_on_page(c, faded),
         None if is_online => p.fg_primary,
         None => p.fg_muted,
     };

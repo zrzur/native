@@ -190,7 +190,9 @@ fn banner_or_header(banner: Option<String>, row: impl IntoElement) -> AnyElement
     let Some(url) = banner else { return header().child(row).into_any_element() };
     use gpui::StyledImage as _;
     let base = tok::bg_sidebar();
-    let (light, mid) = (base.opacity(0.15), base.opacity(if tok::current().dark { 0.70 } else { 0.85 }));
+    // a light veil over a dark picture turned it muddy grey: on a light
+    // theme the picture stays clear above the name
+    let (light, mid) = if tok::current().dark { (base.opacity(0.15), base.opacity(0.70)) } else { (base.opacity(0.), base.opacity(0.85)) };
     div()
         .relative()
         .flex_none()
@@ -443,7 +445,7 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
             let partner = s.store.dm_partner(channel);
             let name = partner.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
             let url = partner.and_then(|u| user_avatar(s, &u.id, None));
-            let line = partner.map(|u| crate::ui::dir_text::auto_line(status_text(u)).to_string()).unwrap_or_default();
+            let line = partner.map(status_text).unwrap_or_default();
             (id.clone(), name, url, Some(presence_of(&p, partner)), line, false)
         }
         v0::Channel::Group { id, name, icon, recipients, .. } => {
@@ -525,7 +527,7 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
                         .when(official, |d| d.child(crate::ui::profile::official_label())),
                 )
                 .when(!line.is_empty(), |d| {
-                    d.child(div().truncate().text_size(px(12.)).line_height(px(18.)).font_weight(FontWeight::NORMAL).child(line))
+                    d.child(div().truncate().text_size(px(12.)).line_height(px(18.)).font_weight(FontWeight::NORMAL).child(crate::ui::dir_text::name_one(&line)))
                 })
                 .children(activity),
         )

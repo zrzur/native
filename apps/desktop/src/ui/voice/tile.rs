@@ -134,7 +134,9 @@ pub fn user_icons(d: &TileData, color: gpui::Hsla) -> Vec<AnyElement> {
         out.push(icon("video-camera", 16., color).into_any_element());
     }
     if d.sharing {
-        out.push(icon("monitor-arrow-up", 16., color).into_any_element());
+        // one more small grey icon was not seen among the others
+        let live = zrzur_i18n::t_ctx("tournament status", "Live").into_owned();
+        out.push(crate::ui::pages::tournaments::parts::live_badge(live, true).into_any_element());
     }
     out
 }
@@ -240,7 +242,7 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         .rounded(px(12.))
         .cursor_pointer()
         .text_color(tok::fg_primary())
-        .bg(if d.screen_full { gpui::black() } else { tok::bg_sidebar() })
+        .bg(if d.screen_full { gpui::black() } else { tok::bg_raised() })
         .border_1()
         .border_color(tok::border_subtle())
         .when(video, |s| s.bg(gpui::black()))

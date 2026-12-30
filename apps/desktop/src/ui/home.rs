@@ -941,7 +941,7 @@ impl HomeView {
                     .pb(px(6.))
                     .rounded(px(12.))
                     .bg(if is_today { tok::accent() } else { tok::nav_hover() })
-                    .when(past, |d| d.opacity(0.55))
+                    .when(past, |d| d.opacity(0.75))
                     .child(
                         div()
                             .text_size(px(11.))
