@@ -718,6 +718,15 @@ impl AppState {
                 // (settings changed on another device: the core applies them to
                 // the stores, SyncWorker REMOTE->LOCAL)
                 let typing = matches!(*e, zrzur_core::types::EventV1::ChannelStartTyping { .. });
+                // the channel on screen, if this may take it away
+                let shown = match e.as_ref() {
+                    zrzur_core::types::EventV1::ChannelDelete { id } | zrzur_core::types::EventV1::ChannelGroupLeave { id, .. }
+                        if self.current_channel().as_deref() == Some(id.as_str()) && self.store.channels.contains_key(id) =>
+                    {
+                        Some(id.clone())
+                    }
+                    _ => None,
+                };
                 let changes = self.store.apply(*e);
                 if typing {
                     crate::wake::started();
@@ -731,6 +740,21 @@ impl AppState {
                     && !self.store.servers.contains_key(&server)
                 {
                     self.navigate(Route::Friends, cx);
+                }
+                // the same for one channel or group: someone else deleted it, or
+                // we lost it (it stayed open, loading for ever, and the
+                // placeholders kept most of a core busy)
+                if shown.is_some_and(|id| !self.store.channels.contains_key(&id)) {
+                    match self.current_server().map(str::to_owned) {
+                        Some(server) if self.store.servers.contains_key(&server) => {
+                            self.last_channel.remove(&server);
+                            self.open_server(&server, cx);
+                        }
+                        Some(_) => {}
+                        None => {
+                            self.navigate(Route::Friends, cx);
+                        }
+                    }
                 }
                 if changes.all {
                     self.connection = Connection::Online;
