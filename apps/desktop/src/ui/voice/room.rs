@@ -7,13 +7,11 @@
 //!
 //! Used by the voice channel page and by a direct message or group call.
 
-use std::cell::Cell;
-
 use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, Window, canvas, div, prelude::FluentBuilder, px,
 };
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 use zrzur_voice::{Signal, VideoSource};

@@ -26,9 +26,9 @@ use gpui_component::{
 };
 use serde_json::{Value, json};
 use zrzur_core::models as v0;
-use zrzur_i18n::{RichNode, t, t_args};
+use zrzur_i18n::{t, t_args};
 
-use super::frame::{self, Action, ActionVariant, Frame, Size};
+use super::frame::{self, Action, ActionVariant, Frame};
 use super::call;
 use crate::state::{AppState, Route};
 use crate::ui::home_kit::tok;
