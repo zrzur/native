@@ -1495,7 +1495,6 @@ impl Render for DiscoverView {
                 let lit = teams.read(cx).lit();
                 let height: f32 = if pane_w < 600. { 280. } else { 340. };
                 let top = pad_top + bar_h + gap - if pane_w < 600. { 68. } else { 104. };
-                hero_h = (height + top).max(0.);
                 hero_block = Some(
                     div()
                         .relative()
@@ -1518,7 +1517,6 @@ impl Render for DiscoverView {
                     let lit = list.read(cx).live_now();
                     let height: f32 = if pane_w < 600. { 280. } else { 340. };
                     let top = pad_top + bar_h + gap - if pane_w < 600. { 68. } else { 104. };
-                    hero_h = (height + top).max(0.);
                     hero_block = Some(
                         div()
                             .relative()

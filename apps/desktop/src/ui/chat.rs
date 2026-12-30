@@ -154,13 +154,9 @@ pub mod tokens {
         t.nav_hover
     }
 
-    /// `var(--z-float-sheen), base`: the light top fading into the base
-    /// (linear-gradient(180deg, rgb(255 255 255 / .025), transparent)).
+    /// The fill of a floating box: one flat colour (docs/design)
     pub fn sheen(base: Hsla) -> gpui::Background {
-        let b: Rgba = base.into();
-        let k = 0.025;
-        let top = Rgba { r: b.r + (1. - b.r) * k, g: b.g + (1. - b.g) * k, b: b.b + (1. - b.b) * k, a: b.a };
-        gpui::linear_gradient(180., gpui::linear_color_stop(top, 0.), gpui::linear_color_stop(base, 1.))
+        base.into()
     }
 }
 

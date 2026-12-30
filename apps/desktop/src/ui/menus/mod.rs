@@ -116,12 +116,9 @@ pub mod look {
     pub fn tint() -> Option<Tint> { NOW.with(|c| c.get()) }
     /// The next menu opened (by `open_at`) wears `tint`
     pub fn tint_next(tint: Option<Tint>) { NEXT.with(|c| c.set(tint)) }
-    /// `--z-float-sheen` over the popover colour: 2.5 % white at the top
+    /// The fill of a menu: the popover colour, flat
     pub fn sheen() -> gpui::Background {
-        let base: gpui::Rgba = popover_bg().into();
-        let k = 0.025;
-        let top = gpui::Rgba { r: base.r + (1. - base.r) * k, g: base.g + (1. - base.g) * k, b: base.b + (1. - base.b) * k, a: 1. };
-        gpui::linear_gradient(180., gpui::linear_color_stop(top, 0.), gpui::linear_color_stop(base, 1.))
+        popover_bg().into()
     }
     /// `0 18px 40px -12px rgb(0 0 0 / .6), 0 2px 6px rgb(0 0 0 / .25)`
     /// (the inset light edge is drawn as a 1 px line inside the top)

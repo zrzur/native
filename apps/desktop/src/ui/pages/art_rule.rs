@@ -5,7 +5,7 @@
 //! `gameBanner`): the game's own hue and its short name, never a generic
 //! icon in a box.
 
-use gpui::{AnyElement, FontWeight, Hsla, IntoElement, ParentElement, Styled, div, hsla, linear_color_stop, linear_gradient, px};
+use gpui::{AnyElement, FontWeight, Hsla, IntoElement, ParentElement, Styled, div, hsla, px};
 use gpui_component::v_flex;
 
 use crate::ui::home_kit::{hrow, tok};
@@ -77,8 +77,7 @@ fn hsl(h: f32, s: f32, l: f32, a: f32) -> Hsla {
     hsla((h.rem_euclid(360.)) / 360., s, l, a)
 }
 
-/// `Mark[data-initials]`: a deep tone of the hue from the top corner, a
-/// faint inner ring, the short name in a light tone of the same hue
+/// `Mark[data-initials]`: a deep tone of the hue, a faint inner ring, the short name in a light tone of the same hue
 pub fn initials_mark(name: &str, size: f32, radius: f32) -> AnyElement {
     let h = hue(name);
     let letters = initials(name);
@@ -91,7 +90,7 @@ pub fn initials_mark(name: &str, size: f32, radius: f32) -> AnyElement {
         .flex()
         .items_center()
         .justify_center()
-        .bg(linear_gradient(145., linear_color_stop(hsl(h, 0.48, 0.38, 1.), 0.), linear_color_stop(hsl(h, 0.44, 0.22, 1.), 1.)))
+        .bg(hsl(h, 0.46, 0.30, 1.))
         .border_1()
         .border_color(hsl(h, 0.70, 0.80, 0.18))
         .text_size(px(font))
@@ -102,10 +101,10 @@ pub fn initials_mark(name: &str, size: f32, radius: f32) -> AnyElement {
         .into_any_element()
 }
 
-/// `gameBanner`: two stops of the game's hue, for a band without a picture
+/// `gameBanner`: the game's hue, for a band without a picture
 pub fn banner_fill(name: &str) -> gpui::Background {
     let h = hue(name);
-    linear_gradient(135., linear_color_stop(hsl(h, 0.46, 0.32, 1.), 0.), linear_color_stop(hsl(h + 24., 0.42, 0.17, 1.), 1.))
+    hsl(h, 0.44, 0.25, 1.).into()
 }
 
 /// The checklist under a form: "Required", then one row per piece of art, a
