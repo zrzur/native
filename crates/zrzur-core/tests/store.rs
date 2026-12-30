@@ -131,6 +131,24 @@ fn voice_join_move_leave() {
 }
 
 #[test]
+fn a_rooms_status_goes_with_its_last_person() {
+    let mut s = ready();
+    let state = |id: &str| json!({"id": id, "joined_at": "2026-01-01T00:00:00Z", "is_receiving": true, "is_publishing": true, "screensharing": false, "camera": false});
+    for who in ["BOB", "ME"] {
+        s.apply(ev(json!({"type": "VoiceChannelJoin", "id": "C2", "state": state(who)})));
+    }
+    s.apply(ev(json!({"type": "VoiceStatusUpdate", "id": "C2", "status": "Ranked", "user": "BOB"})));
+    s.apply(ev(json!({"type": "VoiceChannelLeave", "id": "C2", "user": "BOB"})));
+    assert_eq!(s.voice_status["C2"], "Ranked");
+    s.apply(ev(json!({"type": "VoiceChannelMove", "user": "ME", "from": "C2", "to": "C3", "state": state("ME")})));
+    assert!(s.voice_status.is_empty());
+    // cleared by hand
+    s.apply(ev(json!({"type": "VoiceStatusUpdate", "id": "C3", "status": "Film", "user": "ME"})));
+    s.apply(ev(json!({"type": "VoiceStatusUpdate", "id": "C3", "user": "ME"})));
+    assert!(s.voice_status.is_empty());
+}
+
+#[test]
 fn a_new_role_from_its_update_event() {
     let mut s = ready();
     // what the server sends when a role is created: a partial with no `_id`

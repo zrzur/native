@@ -91,6 +91,17 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
         out.push(Entry::Divider);
     }
 
+    if crate::ui::voice_channel::may_set_status(s, &id) {
+        let (st, c) = (state.clone(), id.clone());
+        out.push(
+            Item::new("voice-status", t("Set room status").into_owned())
+                .icon("edit")
+                .on(move |w, cx| hooks::open(Dialog::VoiceStatus { channel: c.clone() }, w, cx, &st))
+                .into(),
+        );
+        out.push(Entry::Divider);
+    }
+
     out.extend(notification_entries(state, &channel, cx));
     out.push(Entry::Divider);
 

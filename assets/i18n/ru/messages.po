@@ -51763,3 +51763,15 @@ msgstr "Этот адрес не подходит: {0}. Используйте h
 #: apps/desktop/src/ui/voice/tile.rs
 msgid "Watching: {0}"
 msgstr "Смотрят: {0}"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Set room status"
+msgstr "Задать статус комнаты"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "What are you doing in here?"
+msgstr "Чем вы здесь заняты?"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Everyone who sees the room reads it. It goes when the last person leaves."
+msgstr "Его видят все, кому видна комната. Он исчезает, когда выходит последний."

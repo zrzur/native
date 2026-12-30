@@ -51763,3 +51763,15 @@ msgstr "Cette redirection ne convient pas : {0}. Utilisez https sans # ni espace
 #: apps/desktop/src/ui/voice/tile.rs
 msgid "Watching: {0}"
 msgstr "Regarde : {0}"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Set room status"
+msgstr "Définir le statut du salon"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "What are you doing in here?"
+msgstr "Que faites-vous ici ?"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Everyone who sees the room reads it. It goes when the last person leaves."
+msgstr "Tous ceux qui voient le salon le lisent. Il disparaît quand la dernière personne part."

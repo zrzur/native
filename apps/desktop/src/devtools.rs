@@ -246,6 +246,18 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                                 crate::ui::voice::reactions::show(&channel, &who, &emoji, cx);
                             }
                         }
+                        // `voice-status <text>`: shown for every room with
+                        // people in it, here only; nothing is sent
+                        "voice-status" => {
+                            let text = rest.clone();
+                            state.update(cx, |s, cx| {
+                                let rooms: Vec<String> = s.store.voice.iter().filter(|(_, l)| !l.is_empty()).map(|(id, _)| id.clone()).collect();
+                                for room in rooms {
+                                    s.store.voice_status.insert(room, text.clone());
+                                }
+                                cx.notify();
+                            });
+                        }
                         "voice-others" => crate::voice::toggle_show_bar(cx),
                         "voice-focus" => {
                             let mut it = rest.split_whitespace();

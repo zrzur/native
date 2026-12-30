@@ -51763,3 +51763,15 @@ msgstr "这个重定向地址不可用：{0}。请使用不含 # 和空格的 ht
 #: apps/desktop/src/ui/voice/tile.rs
 msgid "Watching: {0}"
 msgstr "正在观看：{0}"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Set room status"
+msgstr "设置房间状态"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "What are you doing in here?"
+msgstr "你们在这里做什么？"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Everyone who sees the room reads it. It goes when the last person leaves."
+msgstr "能看到房间的人都会看到。最后一人离开后消失。"

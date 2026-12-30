@@ -53605,3 +53605,15 @@ msgstr "رابط العودة هذا لا يصلح: {0}. استخدم https بل
 #: apps/desktop/src/ui/voice/tile.rs
 msgid "Watching: {0}"
 msgstr "يشاهد الآن: {0}"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Set room status"
+msgstr "تعيين حالة الغرفة"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "What are you doing in here?"
+msgstr "ماذا تفعلون هنا؟"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Everyone who sees the room reads it. It goes when the last person leaves."
+msgstr "يقرؤها كل من يرى الغرفة، وتختفي عند خروج آخر شخص."

@@ -138,6 +138,8 @@ pub struct Store {
     pub typing: HashMap<String, HashMap<String, Instant>>,
     /// voice channel → people in it
     pub voice: HashMap<String, Vec<UserVoiceState>>,
+    /// voice channel → what its people say they are doing; gone with the last
+    pub voice_status: HashMap<String, String>,
     /// synced settings, key → (timestamp, JSON string)
     pub settings: UserSettings,
     /// Event types we received but do not keep yet (parity tracking).
@@ -469,6 +471,7 @@ impl Store {
                     self.emojis.insert(e.id.clone(), e);
                 }
                 for v in voice_states.unwrap_or_default() {
+                    self.set_voice_status(&v.id, v.status);
                     self.voice.insert(v.id.clone(), v.participants);
                 }
                 if let Some(s) = user_settings {
@@ -691,6 +694,7 @@ impl Store {
                     self.emojis.insert(e.id.clone(), e);
                 }
                 for v in voice_states {
+                    self.set_voice_status(&v.id, v.status);
                     self.voice.insert(v.id.clone(), v.participants);
                 }
                 self.servers.insert(id, server);
@@ -834,12 +838,18 @@ impl Store {
             EventV1::VoiceChannelLeave { id, user } => {
                 if let Some(list) = self.voice.get_mut(&id) {
                     list.retain(|s| s.id != user);
+                    if list.is_empty() {
+                        self.voice_status.remove(&id);
+                    }
                 }
                 ch.voice = true;
             }
             EventV1::VoiceChannelMove { user, from, to, state } => {
                 if let Some(list) = self.voice.get_mut(&from) {
                     list.retain(|s| s.id != user);
+                    if list.is_empty() {
+                        self.voice_status.remove(&from);
+                    }
                 }
                 let list = self.voice.entry(to).or_default();
                 list.retain(|s| s.id != user);
@@ -853,6 +863,11 @@ impl Store {
                 }
             }
 
+            EventV1::VoiceStatusUpdate { id, status, .. } => {
+                self.set_voice_status(&id, status);
+                ch.voice = true;
+            }
+
             EventV1::Logout => ch.logged_out = true,
 
             other => {
@@ -860,6 +875,13 @@ impl Store {
             }
         }
         ch
+    }
+
+    fn set_voice_status(&mut self, channel: &str, status: Option<String>) {
+        match status.filter(|s| !s.is_empty()) {
+            Some(status) => self.voice_status.insert(channel.to_owned(), status),
+            None => self.voice_status.remove(channel),
+        };
     }
 
     fn find_message(&mut self, channel: &str, id: &str) -> Option<&mut Message> {
