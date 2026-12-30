@@ -527,7 +527,7 @@ impl Api {
     /// `PUT /channels/:id/voice_status`: the room's status line; empty clears it
     pub async fn set_voice_status(&self, channel: &str, status: &str) -> Result<()> {
         let path = format!("/channels/{}/voice_status", seg(channel));
-        self.send_empty(reqwest::Method::PUT, &path, Some(&serde_json::json!({ "status": status }))).await
+        self.send_empty(reqwest::Method::PUT, &path, Some(serde_json::json!({ "status": status }))).await
     }
 
     /// `PATCH /channels/:id` with the caller's body (the answer as sent)
