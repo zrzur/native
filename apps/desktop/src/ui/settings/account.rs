@@ -6,7 +6,7 @@
 
 use gpui::{StatefulInteractiveElement, 
     AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
-    linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Icon, WindowExt as _,
@@ -396,8 +396,8 @@ impl Render for AccountPage {
         // lane setx: `ChangeRequests` under the summary
         let requests = super::account_notices::change_requests(&self.state, window, cx);
         parts::page()
-            .child(summary)
-            .child(requests)
+            // one child: with no requests there is no gap for them
+            .child(v_flex().w_full().child(summary).child(requests))
             .child(info.render(&p))
             .child(streamer.render(&p))
             .child(security.render(&p))
@@ -419,8 +419,9 @@ pub fn user_summary<V: 'static>(p: &crate::theme::Palette, state: &Entity<AppSta
     let since = me.map(|u| time::timestamp(time::ulid_ms(&u.id) / 1000, zrzur_markdown::TimestampStyle::LongDate)).unwrap_or_default();
     let st = state.clone();
     let rtl = is_rtl();
-    // color-mix(accent 32%, #191B2A) → color-mix(accent 10%, #11121C)
-    let banner = linear_gradient(120., linear_color_stop(gpui::rgb(0x59 << 16 | 0x1A << 8 | 0x3B), 0.), linear_color_stop(gpui::rgb(0x261323), 1.));
+    // the accent, about a quarter, in the dark page
+    // (one flat colour, as everywhere: docs/design)
+    let banner = gpui::rgb(0x4A1933);
     v_flex()
         .w_full()
         .overflow_hidden()

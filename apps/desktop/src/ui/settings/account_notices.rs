@@ -143,7 +143,8 @@ impl Render for ChangeRequests {
         if let Some(e) = &self.error {
             sec = sec.child(start(div().px(px(16.)).pb(px(12.)).text_size(px(13.)).text_color(p.danger)).child(e.clone()));
         }
-        sec.render(&p).into_any_element()
+        // the page's own gap: with no requests nothing is left between its parts
+        div().w_full().pt(px(32.)).child(sec.render(&p)).into_any_element()
     }
 }
 

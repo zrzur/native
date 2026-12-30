@@ -168,25 +168,26 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
 
     // the name plate
     let weak = !screen && matches!(d.quality, Some(Signal::Poor) | Some(Signal::Lost));
-    let mut row = crate::ui::kit::hrow().gap(px(8.)).items_center();
+    let mut row: Vec<AnyElement> = Vec::new();
     if weak {
         let lost = d.quality == Some(Signal::Lost);
         let label = if lost { t("Connection lost") } else { t("Weak connection") }.into_owned();
-        row = row.child(
+        row.push(
             div()
                 .id(SharedString::from(format!("vc-weak:{}", d.key.0)))
                 .child(icon(if lost { "wifi-slash" } else { "warning" }, 16., tok::status_warning()))
-                .tooltip(crate::ui::kit::tooltip::tooltip(label.clone())),
+                .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
+                .into_any_element(),
         );
     }
     if let Some(live) = &d.live {
-        row = row.child(div().text_size(px(11.)).font_weight(FontWeight::MEDIUM).opacity(0.85).whitespace_nowrap().child(live.clone()));
+        row.push(div().text_size(px(11.)).font_weight(FontWeight::MEDIUM).opacity(0.85).whitespace_nowrap().child(live.clone()).into_any_element());
     }
     if screen {
         if !d.me && d.stream_audio {
             let who = d.key.0.clone();
             let label = if d.stream_muted { t("Unmute stream sound") } else { t("Mute stream sound") }.into_owned();
-            row = row.child(plate_button(
+            row.push(plate_button(
                 SharedString::from(format!("vc-sound:{}", d.key.0)),
                 if d.stream_muted { "speaker-slash" } else { "speaker-high" },
                 label,
@@ -196,7 +197,7 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         }
         let label = if d.screen_full { t("Exit full screen") } else { t("Full screen") }.into_owned();
         let k = key.clone();
-        row = row.child(plate_button(
+        row.push(plate_button(
             SharedString::from(format!("vc-full:{}", d.key.0)),
             if d.screen_full { "arrows-in" } else { "arrows-out" },
             label,
@@ -204,7 +205,7 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
             move |cx| voice::toggle_screen_full(Some(k.clone()), cx),
         ));
     } else {
-        row = row.children(user_icons(d, gpui::white()));
+        row.extend(user_icons(d, gpui::white()));
     }
     let plate = crate::ui::kit::hrow()
         .min_w_0()
@@ -218,13 +219,16 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         .text_color(gpui::white())
         .bg(rgba(0x000000a6))
         .child(div().min_w_0().truncate().child(d.name.clone()))
-        .child(row);
+        // nothing to show, nothing there: an empty row left a gap after the name
+        .when(!row.is_empty(), |d| d.child(crate::ui::kit::hrow().flex_none().gap(px(8.)).items_center().children(row)));
     let overlay = div()
         .absolute()
         .inset_0()
         .p(px(if h < 110. { 5. } else { 10. }))
         .flex()
         .items_end()
+        // the side the interface reads from
+        .when(crate::ui::is_rtl(), |d| d.justify_end())
         .child(plate)
         // a shared screen shows its plate on hover only
         .when(screen, |o| o.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.)));

@@ -368,6 +368,11 @@ pub fn empty_state(art: Art, title: impl Into<SharedString>, description: Option
         .when_some(action, |d, a| d.child(div().mt(px(12.)).child(a)))
 }
 
+/// An empty state in the middle of a page that shows nothing else
+pub fn centered(d: gpui::Div) -> gpui::Div {
+    v_flex().w_full().flex_1().min_h(px(360.)).justify_center().child(d)
+}
+
 /// Equal columns that start on the reading side: in Arabic the first item
 /// stands on the right (the engine's own grid always fills from the left).
 pub struct Cells {

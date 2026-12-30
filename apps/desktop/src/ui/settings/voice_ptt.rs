@@ -24,7 +24,7 @@ pub fn rows(p: &Palette, state: &gpui::Entity<AppState>, cx: &App) -> Vec<Row> {
     let mode = row("vs-mode", t("Input mode"))
         .icon(L::Mic)
         .description(if ptt { t("Others hear you only while you hold the key.") } else { t("Your microphone sends whenever you speak.") })
-        .control(select(p, "vs-mode-s", if ptt { t("Push to talk") } else { t("Voice activity") }, 220., move |mut m, _, _| {
+        .control(select(p, "vs-mode-s", if ptt { t("Push to talk") } else { t("Voice activity") }, 280., move |mut m, _, _| {
             for (value, label) in [("voice", t("Voice activity")), ("ptt", t("Push to talk"))] {
                 m = m.item(SelectItem::new(label.into_owned()).checked((value == "ptt") == ptt).on_click(move |_, _, cx| {
                     voice_prefs::update(|p| p.input_mode = value.into());

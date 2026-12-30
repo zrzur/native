@@ -210,7 +210,7 @@ impl Render for CameraPage {
         let shown = if chosen.is_empty() { t("Default").into_owned() } else { chosen.clone() };
         let device_select = {
             let view = view.clone();
-            select(&p, "cam-device-s", shown, 220., move |mut menu, _, _| {
+            select(&p, "cam-device-s", shown, 280., move |mut menu, _, _| {
                 let v = view.clone();
                 menu = menu.item(SelectItem::new(t("Default").into_owned()).checked(chosen.is_empty()).on_click(move |_, _, cx| {
                     voice_prefs::update(|p| p.preferred_video_device.clear());

@@ -550,7 +550,7 @@ impl Render for Shell {
         let folded = !phone
             && !tall
             && (matches!(route_now, Route::Video { .. })
-                || (!full_page && !matches!(route_now, Route::Badges) && !(list_shown && !crate::ui::screen_parts::list_in_parts())));
+                || (!full_page && !(list_shown && !crate::ui::screen_parts::list_in_parts())));
         let main = div()
             .relative()
             .flex_1()
@@ -568,7 +568,7 @@ impl Render for Shell {
         // the channel list is folded away or a full page has none: one
         // straight 1 px divider down the whole height, at every width
         let list_beside = !full_page && list_shown && !crate::ui::screen_parts::list_in_parts();
-        let divider = (!phone && !tall && !list_beside && !folded && !matches!(route_now, Route::Badges))
+        let divider = (!phone && !tall && !list_beside && !folded)
             .then(|| div().flex_none().w(px(1.)).h_full().bg(super::frame::tok::border_subtle()));
         let ringing = crate::ui::voice::ringing::render(&self.state, window, cx);
         div()
@@ -621,8 +621,7 @@ impl Render for Shell {
                     .size_full()
                     .bg(super::frame::tok::bg_frame())
                     // (lane screens) phones: the menu or the page, not both
-                    // (lane badges) `/badges` sits outside the app (app.tsx): no rail
-                    .when((!phone || menu) && !tall && !matches!(route_now, Route::Badges), |d| d.child(main_bar))
+                    .when((!phone || menu) && !tall, |d| d.child(main_bar))
                     .children(divider)
                     .when(!phone || !menu, |d| d.child(main))
                     .when(!phone, |d| d.children(members)),

@@ -341,7 +341,7 @@ impl Render for GameKeysPage {
                 &p,
                 "gk-delay-s",
                 delay_label(delay),
-                220.,
+                280.,
                 move |mut menu, _, _| {
                     for ms in RELEASE_DELAYS {
                         let v = delay_view.clone();

@@ -116,6 +116,8 @@ pub mod light {
     pub const SLATE3: u32 = 0xC5C8DB;
     pub const SUPPORT: u32 = 0x8A8EA5;
     pub const SLATE5: u32 = 0x6C7088;
+    /// under a row the pointer is on, and the chosen one
+    pub const NAV_TINT: u32 = 0x2E3566;
     pub const ACCENT_FILL: u32 = 0xC8155A;
     pub const ACCENT_HOVER: u32 = 0xB0124F;
     pub const ACCENT_PRESSED: u32 = 0x9C0F46;
@@ -1009,7 +1011,8 @@ impl Tokens {
                 white.opacity(0.06)
             }
         } else {
-            black.opacity(0.045)
+            // the page's own blue, not black: black made a dull grey patch
+            hex(l::NAV_TINT).opacity(0.06)
         };
         let nav_selected = if is_dark {
             if brand {
@@ -1018,7 +1021,7 @@ impl Tokens {
                 white.opacity(0.09)
             }
         } else {
-            black.opacity(0.065)
+            hex(l::NAV_TINT).opacity(0.10)
         };
         let dialog_bg = bg_chat; // --z-bg-shell
         let bg_popover = if brand { bg_floating } else { dialog_bg };
@@ -1180,7 +1183,8 @@ impl Tokens {
             } else if is_dark {
                 bg_raised
             } else {
-                mix(bg_raised, fg_primary, 0.88)
+                // white, lifted off a tinted box, was lost on a white page
+                hex(l::SLATE2)
             },
             header_primary: hex(if is_dark {
                 d::HEADER_PRIMARY

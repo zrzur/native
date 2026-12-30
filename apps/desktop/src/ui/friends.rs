@@ -384,7 +384,7 @@ impl Render for FriendsView {
         match self.page {
             Page::Online => {
                 results = if online.is_empty() {
-                    results.child(centered(if searching {
+                    results.child(kit::centered(if searching {
                         kit::empty_state(Art::Search, no_match(), None, None)
                     } else {
                         kit::empty_state(
@@ -400,7 +400,7 @@ impl Render for FriendsView {
             }
             Page::All => {
                 results = if friends.is_empty() {
-                    results.child(centered(if searching {
+                    results.child(kit::centered(if searching {
                         kit::empty_state(Art::Search, no_match(), None, None)
                     } else {
                         kit::empty_state(
@@ -447,7 +447,7 @@ impl Render for FriendsView {
                         .into_any_element()
                 };
                 if incoming.is_empty() && outgoing.is_empty() && !(self.show_spam && !spam.is_empty()) {
-                    results = results.child(centered(kit::empty_state(
+                    results = results.child(kit::centered(kit::empty_state(
                         Art::Pending,
                         t("No pending requests").into_owned(),
                         Some(t("Friend requests you send or receive wait here.").into_owned()),
@@ -470,7 +470,7 @@ impl Render for FriendsView {
             }
             Page::Blocked => {
                 results = if blocked.is_empty() {
-                    results.child(centered(kit::empty_state(
+                    results.child(kit::centered(kit::empty_state(
                         Art::Blocked,
                         t("You haven't blocked anyone").into_owned(),
                         Some(t("Blocked people can't message you or send requests.").into_owned()),
@@ -503,10 +503,6 @@ impl Render for FriendsView {
 }
 
 /// Keeps an empty place in the middle of what is left of the page.
-fn centered(d: gpui::Div) -> gpui::Div {
-    v_flex().w_full().flex_1().min_h(px(360.)).justify_center().child(d)
-}
-
 impl FriendsView {
     /// `Group`: "Title — N", then the people as rows on one card.
     fn group(&self, title: String, users: &[&User], kind: Kind, cx: &Context<Self>) -> AnyElement {

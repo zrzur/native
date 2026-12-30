@@ -1141,6 +1141,7 @@ impl Page {
                     t("Pick a bird. Wear its colours.").into_owned(),
                     t("Every bird in this flock is a design for your Zrzur profile. Tap one and it lands on you.").into_owned(),
                     geo.cw,
+                    geo.pages_start(),
                     cx,
                 ))
         });

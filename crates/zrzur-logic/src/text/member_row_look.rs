@@ -85,10 +85,12 @@ pub const PLATE_FADE: [(f32, f32); 9] = [
     (0.5, 1.0),
 ];
 
-/// The fade on this page. On a light one the names are dark and most plates
-/// are too: the art comes in a third later, past an ordinary name.
+/// The fade on this page: a little later than the web's, so that the art is
+/// faint under an ordinary name (one written in grey over a bright plate was
+/// lost). On a light page the names are dark and most plates are too: the
+/// art comes in a third later.
 pub fn plate_fade(light: bool) -> [(f32, f32); 9] {
-    let stretch = if light { 1.36 } else { 1.0 };
+    let stretch = if light { 1.36 } else { 1.2 };
     PLATE_FADE.map(|(at, alpha)| (at * stretch, alpha))
 }
 
@@ -97,8 +99,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_light_page_keeps_the_art_off_the_name() {
-        assert_eq!(plate_fade(false), PLATE_FADE);
+    fn the_art_keeps_off_the_name() {
+        let dark = plate_fade(false);
+        assert!(dark.iter().filter(|s| s.0 <= 1. / 3.).all(|s| s.1 <= 0.27));
+        assert!(dark[8].0 <= 0.6 && dark[8].1 == 1.0);
         let light = plate_fade(true);
         // a third of the row: hardly any art yet; whole before the end
         assert!(light.iter().filter(|s| s.0 <= 1. / 3.).all(|s| s.1 <= 0.15));

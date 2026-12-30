@@ -410,7 +410,8 @@ pub fn body(id: &'static str, content: impl IntoElement) -> impl IntoElement {
         .min_h_0()
         .w_full()
         .overflow_y_scroll()
-        .child(v_flex().w_full().max_w(px(1008.)).mx_auto().p(px(24.)).gap(px(24.)).child(content))
+        // at least the whole height: an empty page can stand in the middle
+        .child(v_flex().w_full().min_h_full().max_w(px(1008.)).mx_auto().p(px(24.)).gap(px(24.)).child(content))
 }
 
 /// `Title` of a list page: the 18/650 heading (the page's icon is drawn by

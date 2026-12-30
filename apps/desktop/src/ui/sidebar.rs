@@ -190,9 +190,13 @@ fn banner_or_header(banner: Option<String>, row: impl IntoElement) -> AnyElement
     let Some(url) = banner else { return header().child(row).into_any_element() };
     use gpui::StyledImage as _;
     let base = tok::bg_sidebar();
-    // a light veil over a dark picture turned it muddy grey: on a light
-    // theme the picture stays clear above the name
-    let (light, mid) = if tok::current().dark { (base.opacity(0.15), base.opacity(0.70)) } else { (base.opacity(0.), base.opacity(0.85)) };
+    // on a light theme a light veil turned the picture muddy grey: there it
+    // keeps its own colours to its edge, with a dark foot under white words
+    let (light, mid, foot) = if tok::current().dark {
+        (base.opacity(0.15), base.opacity(0.70), base)
+    } else {
+        (gpui::black().opacity(0.), gpui::black().opacity(0.45), gpui::black().opacity(0.62))
+    };
     div()
         .relative()
         .flex_none()
@@ -237,7 +241,7 @@ fn banner_or_header(banner: Option<String>, row: impl IntoElement) -> AnyElement
                 .top(gpui::relative(0.78))
                 .w_full()
                 .h(gpui::relative(0.22))
-                .bg(gpui::linear_gradient(180., gpui::linear_color_stop(mid, 0.), gpui::linear_color_stop(base, 1.))),
+                .bg(gpui::linear_gradient(180., gpui::linear_color_stop(mid, 0.), gpui::linear_color_stop(foot, 1.))),
         )
         .child(crate::ui::kit::hrow().relative().w_full().child(row))
         .into_any_element()
@@ -797,8 +801,8 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
     // (lane features) `Header image`: the server's banner, 16:9, the name on its fade
     let banner = server.banner.as_ref().and_then(|f| super::avatar::file_url(s, f));
     let on_banner = banner.is_some();
-    // the fade ends in the list's colour: white words only on a dark one
-    let white_words = on_banner && tok::current().dark;
+    // the foot of the picture is dark on every theme
+    let white_words = on_banner;
     let white = gpui::white();
     let header_bounds = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<gpui::Pixels>>));
     v_flex()
