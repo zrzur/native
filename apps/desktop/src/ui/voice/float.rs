@@ -153,6 +153,47 @@ thread_local! {
     static AREA: RefCell<std::collections::HashMap<gpui::WindowId, ((f32, f32), (f32, f32))>> = RefCell::new(Default::default());
 }
 
+/// A box in window pixels: left, top, width, height
+type Rect = (f32, f32, f32, f32);
+
+thread_local! {
+    /// The strip of a call one can join above a conversation (its channel,
+    /// its window and its box), measured by [`strip_probe`]
+    static STRIP: RefCell<Option<(String, gpui::WindowId, Rect)>> = const { RefCell::new(None) };
+}
+
+/// Put inside a conversation's Join strip (a `relative` box): the card keeps
+/// clear of it, its Join button was under the card
+pub fn strip_probe(channel: &str) -> impl IntoElement {
+    let channel = channel.to_owned();
+    gpui::canvas(
+        move |b, window, _| {
+            let rect = (b.origin.x / px(1.), b.origin.y / px(1.), b.size.width / px(1.), b.size.height / px(1.));
+            let now = Some((channel, window.window_handle().window_id(), rect));
+            if STRIP.with(|s| *s.borrow() != now) {
+                STRIP.with(|s| *s.borrow_mut() = now);
+                // the card was laid out before the strip was measured
+                window.on_next_frame(|window, _| window.refresh());
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
+}
+
+/// Where a card at `at` goes when it would cover `strip` (both inside the
+/// area): right below it, or above it where there is no room below
+fn clear_of(at: (f32, f32), card: (f32, f32), strip: Rect, view: (f32, f32)) -> (f32, f32) {
+    let (x, y, w, h) = strip;
+    if at.0 >= x + w || at.0 + card.0 <= x || at.1 >= y + h || at.1 + card.1 <= y {
+        return at;
+    }
+    let below = y + h + EDGE_GAP;
+    let top = if below + card.1 + EDGE_GAP <= view.1 { below } else { y - EDGE_GAP - card.1 };
+    clamp_to_view((at.0, top), card, view)
+}
+
 /// Put inside the main content area (a `relative` box) next to the card:
 /// measures the area the card lives in, as the web keeps the card in the
 /// main content's top-end corner.
@@ -430,7 +471,19 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
     let drag = DRAG.with(|d| d.get());
     let at = match drag {
         Some(d) => d.pos,
-        None => position_of(saved().place.unwrap_or_else(|| default_place(crate::ui::is_rtl())), card, view),
+        None => {
+            let at = position_of(saved().place.unwrap_or_else(|| default_place(crate::ui::is_rtl())), card, view);
+            let here = window.window_handle().window_id();
+            let strip = STRIP.with(|s| s.borrow().clone()).filter(|(channel, on, _)| {
+                *on == here
+                    && matches!(&s.route, Route::Channel { channel: shown, .. } if shown == channel)
+                    && super::dm_call::joinable(s, channel, vs)
+            });
+            match strip {
+                Some((_, _, (x, y, w, h))) => clear_of(at, card, (x - origin.0, y - origin.1, w, h), view),
+                None => at,
+            }
+        }
     };
     let server = match vs.channel.as_deref().and_then(|c| s.store.channels.get(c)) {
         Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
@@ -675,6 +728,21 @@ mod tests {
         let card = CardSize::Small.dims();
         assert_eq!(position_of(default_place(false), card, VIEW), (1200. - 16. - card.0, 72.));
         assert_eq!(position_of(default_place(true), card, VIEW), (16., 72.));
+    }
+
+    #[test]
+    fn a_card_keeps_clear_of_the_join_strip() {
+        let card = CardSize::Small.dims();
+        let strip = (16., 64., 1168., 56.);
+        let at = position_of(default_place(true), card, VIEW);
+        assert_eq!(clear_of(at, card, strip, VIEW), (at.0, 128.));
+        // elsewhere it stays
+        let low = (at.0, 400.);
+        assert_eq!(clear_of(low, card, strip, VIEW), low);
+        // a strip at the bottom: above it
+        let strip = (16., 736., 1168., 56.);
+        let at = (at.0, VIEW.1 - card.1 - EDGE_GAP);
+        assert_eq!(clear_of(at, card, strip, VIEW), (at.0, 736. - EDGE_GAP - card.1));
     }
 
     #[test]

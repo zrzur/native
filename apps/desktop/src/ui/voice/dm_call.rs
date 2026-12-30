@@ -207,10 +207,17 @@ pub fn render(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: 
         voice::mark_seen(cx);
         return Some(if folded_now() { folded(state, channel, cx) } else { stage(state, channel, window, cx) });
     }
-    let s = state.read(cx);
-    let me = s.store.me.clone().unwrap_or_default();
-    let others = s.store.voice.get(channel).is_some_and(|l| l.iter().any(|v| v.id != me));
-    others.then(|| join_bar(state, channel, cx))
+    others_in_call(state.read(cx), channel).then(|| join_bar(state, channel, cx))
+}
+
+fn others_in_call(s: &AppState, channel: &str) -> bool {
+    let me = s.store.me.as_deref().unwrap_or_default();
+    s.store.voice.get(channel).is_some_and(|l| l.iter().any(|v| v.id != me))
+}
+
+/// Whether the conversation shows its Join strip while the call is `vs`
+pub fn joinable(s: &AppState, channel: &str, vs: &voice::VoiceState) -> bool {
+    !vs.in_call(channel) && others_in_call(s, channel)
 }
 
 /// Others are in a call here, this device is not
@@ -229,6 +236,7 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
     let (st, ch) = (state.clone(), channel.to_owned());
     let (st2, ch2) = (state.clone(), channel.to_owned());
     crate::ui::kit::hrow()
+        .relative()
         .flex_none()
         .min_h(px(56.))
         .mx(px(16.))
@@ -243,6 +251,7 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
         .border_1()
         .border_color(tok::border_subtle())
         .text_color(tok::fg_primary())
+        .child(super::float::strip_probe(channel))
         .child(faces)
         .child(
             v_flex()
