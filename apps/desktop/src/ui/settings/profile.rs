@@ -461,10 +461,9 @@ impl Render for ProfilePage {
                 .overflow_hidden()
                 .when(round, |d| d.rounded_full())
                 .when(!round, |d| d.rounded(px(crate::ui::kit::shape::field())))
-                .bg(p.bg_input)
-                .border_1()
-                .border_color(border_strong())
-                .when(!filled_now, |d| d.border_dashed())
+                // a line only round an empty one: inside it the round picture
+                // lost its top and bottom
+                .when(!filled_now, |d| d.bg(p.bg_input).border_1().border_color(border_strong()).border_dashed())
                 .flex()
                 .items_center()
                 .justify_center()
@@ -485,6 +484,8 @@ impl Render for ProfilePage {
                                 .id("pf-avatar-slot")
                                 .w(px(176.))
                                 .flex_none()
+                                .flex()
+                                .when(rtl, |d| d.justify_end())
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, window, cx| this.pick(false, window, cx)))
                                 .child(slot(
@@ -514,6 +515,8 @@ impl Render for ProfilePage {
                                 .id("pf-banner-slot")
                                 .w(px(176.))
                                 .flex_none()
+                                .flex()
+                                .when(rtl, |d| d.justify_end())
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, window, cx| this.pick(true, window, cx)))
                                 .child(slot(

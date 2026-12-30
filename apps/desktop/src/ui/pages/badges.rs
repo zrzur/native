@@ -106,38 +106,6 @@ fn long_date(y: i32, m: u32, d: u32) -> String {
 impl Render for BadgeGuide {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let ar = zrzur_i18n::locale().code() == "ar";
-        let st = self.state.clone();
-
-        // Top: the brand at the start, "Open Zrzur" at the end
-        let top = hrow()
-            .flex_none()
-            .h(px(64.))
-            .px(px(32.))
-            .items_center()
-            .justify_between()
-            .child(
-                hrow()
-                    .gap(px(8.))
-                    .items_center()
-                    .min_h(px(44.))
-                    .child(crate::ui::kit::icon::brand_mark(32.))
-                    .child(crate::ui::pages::design_bits::brand_name(tok::header_primary())),
-            )
-            .child(
-                div()
-                    .id("badges-open-zrzur")
-                    .flex()
-                    .items_center()
-                    .min_h(px(44.))
-                    .px(px(16.))
-                    .rounded(px(999.))
-                    .map(crate::ui::kit::button::filled_look)
-                    .cursor_pointer()
-                    .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Home, cx)))
-                    .child(t("Open Zrzur").into_owned()),
-            );
 
         let section_title =
             |s: String| start(div()).text_size(px(20.)).line_height(px(28.)).font_weight(FontWeight::SEMIBOLD).child(s);
@@ -165,7 +133,7 @@ impl Render for BadgeGuide {
             );
 
         let mut column =
-            v_flex().w_full().max_w(px(880.)).mx_auto().pt(px(16.)).px(px(32.)).pb(px(64.)).gap(px(32.)).child(head).child(rules);
+            v_flex().w_full().max_w(px(880.)).mx_auto().pt(px(40.)).px(px(32.)).pb(px(64.)).gap(px(32.)).child(head).child(rules);
 
         for (sid, title, entries) in SECTIONS {
             let mut list = v_flex().gap(px(12.));
@@ -259,7 +227,6 @@ impl Render for BadgeGuide {
             .size_full()
             .bg(super::super::frame::tok::bg_frame())
             .text_color(tok::fg_primary())
-            .child(top)
             .child(div().id("badge-guide-scroll").flex_1().min_h_0().overflow_y_scroll().child(column))
     }
 }

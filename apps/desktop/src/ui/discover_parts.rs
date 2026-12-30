@@ -39,7 +39,8 @@ pub mod dz {
     /// `--dz-glass-hover`: sidebar 90% with the text colour
     pub fn glass_hover() -> Hsla {
         let t = current();
-        mix(t.bg_sidebar, t.fg_primary, 0.9)
+        // a light page: the chosen row's blue, not a grey of the text
+        if t.dark { mix(t.bg_sidebar, t.fg_primary, 0.9) } else { t.nav_selected }
     }
     /// `--dz-edge` = `--z-nav-selected`
     pub fn edge() -> Hsla {
@@ -855,7 +856,7 @@ pub fn hero(lit: usize, title: String, line: String, width: f32) -> AnyElement {
                 .when(rtl, |d| d.items_end())
                 .child(
                     kit::start(div())
-                        .max_w(px(520.))
+                        .max_w(px(760.))
                         .text_size(px(size))
                         .line_height(px(size * if rtl { 1.25 } else { 1.15 }))
                         .font_weight(FontWeight::BOLD)

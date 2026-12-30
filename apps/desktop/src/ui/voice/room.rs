@@ -314,7 +314,9 @@ fn participants(list: &[TileData], gone: &[(String, TileData, f32)], vs: &VoiceS
             let w = w.max(160.).min(aw).max(1.).floor();
             let h = w * 9. / 16.;
             let grid_w = (cols as f32 * w + (cols as f32 - 1.) * gap + 1.).min(aw.max(1.));
-            let mut grid = crate::ui::kit::hrow().w(px(grid_w)).self_center().flex_wrap().justify_center().content_center().min_h_full().gap(px(gap));
+            // as high as the place, in px: `min_h_full` had no height to go by,
+            // and beside the chat the tiles stuck to the top
+            let mut grid = crate::ui::kit::hrow().w(px(grid_w)).self_center().flex_wrap().justify_center().content_center().min_h(px((ah - 1.).max(0.).floor())).gap(px(gap));
             for d in list {
                 grid = grid.child(tile::render(d, w, h, p));
             }

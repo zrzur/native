@@ -2118,20 +2118,20 @@ impl Render for MyEventsPage {
                             })
                             .into_any_element()
                     });
-                    kit::empty_state(
+                    kit::centered(kit::empty_state(
                         Art::Communities,
                         t("You are not taking part in any event yet").into_owned(),
                         Some(t("Answer Going or Maybe to an event in any of your servers and it is kept here.").into_owned()),
                         action,
-                    )
+                    ))
                     .into_any_element()
                 } else {
-                    kit::empty_state(
+                    kit::centered(kit::empty_state(
                         Art::Communities,
                         t("Nothing is planned in your servers").into_owned(),
                         Some(t("Events of the next 90 days in servers that use events show up here.").into_owned()),
                         None,
-                    )
+                    ))
                     .into_any_element()
                 }
             }

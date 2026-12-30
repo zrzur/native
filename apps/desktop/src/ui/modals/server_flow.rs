@@ -654,6 +654,9 @@ impl CreateServerFlow {
                     .child(div().child(t("Got an invite?").into_owned()))
                     .child(
                         parts::button(&p, "join-instead", t("Join with an invite").into_owned(), parts::Variant::Tonal)
+                            // as wide and high as the box's own buttons under it
+                            .min_w(px(100.))
+                            .h(px(40.))
                             .on_click(move |_, window, cx| {
                                 frame::close(window, cx);
                                 super::server::join_server(window, cx, &state);

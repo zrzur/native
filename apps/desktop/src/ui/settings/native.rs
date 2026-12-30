@@ -259,7 +259,7 @@ impl Render for NativePage {
         startup = startup.row(self.switch(
             &p,
             "native-crash-dumps",
-            L::Bug,
+            L::FileText,
             t("Keep a crash report").into_owned(),
             t("A small helper process watches Zrzur and saves a report on this computer if it crashes. It uses some memory. Changes after a restart.").into_owned(),
             c.crash_dumps,

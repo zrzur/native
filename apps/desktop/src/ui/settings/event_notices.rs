@@ -10,7 +10,7 @@ use gpui_kit_assets::IconName as L;
 use serde_json::{Map, Value, json};
 use zrzur_i18n::{t, t_ctx};
 
-use super::parts::{self, Variant, row, section};
+use super::parts::{self, Variant, row, row_button, section};
 use super::setx_kit::start;
 use crate::state::AppState;
 use crate::ui::colors;
@@ -104,8 +104,7 @@ impl Render for EventNotices {
             Data::Failed(e) => {
                 let view = cx.entity().downgrade();
                 section(title)
-                    .child(problem(e))
-                    .child(div().px(px(16.)).pb(px(12.)).child(parts::button(&p, "ev-retry", t("Try again"), Variant::Tonal).on_click(move |_, _, cx| {
+                    .row(row("ev-failed", e.clone()).icon(L::Calendar).control(row_button(&p, "ev-retry", t("Try again"), Variant::Tonal).on_click(move |_, _, cx| {
                         let _ = view.update(cx, |this, cx| {
                             this.saved = None;
                             this.fetch(cx);

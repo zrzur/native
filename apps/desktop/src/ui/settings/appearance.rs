@@ -140,7 +140,7 @@ impl Render for AppearancePage {
                 }
             }));
         }
-        let library = div().w_full().p(px(14.)).border_b_1().border_color(parts::border_subtle()).child(grid);
+        let library = div().w_full().p(px(14.)).child(grid);
         let mode = row("ap-mode", t("Mode")).icon(L::SunMoon).control(segmented(
             &p,
             "ap-mode-s",
@@ -256,13 +256,13 @@ impl Render for AppearancePage {
 
         // Fonts and Emoji
         let fonts = section(t("Fonts"))
-            .row(row("ap-font", t("Interface font")).icon(L::Type).control(parts::select(&p, "ap-font-s", "Inter", 240., |m, _, _| m)))
-            .row(row("ap-code", t("Code font")).icon(L::Code).control(parts::select(&p, "ap-code-s", "Fira Code", 240., |m, _, _| m)));
+            .row(row("ap-font", t("Interface font")).icon(L::Type).control(parts::select(&p, "ap-font-s", "Inter", 280., |m, _, _| m)))
+            .row(row("ap-code", t("Code font")).icon(L::Code).control(parts::select(&p, "ap-code-s", "Fira Code", 280., |m, _, _| m)));
         let emoji = section(t("Emoji")).row(
             row("ap-emoji", t("Emoji style"))
                 .icon(L::FaceSlightlySmiling)
                 .description("😀 ❤️ 👋🏽 🎮 🎉")
-                .control(parts::select(&p, "ap-emoji-s", t("System"), 240., |m, _, _| m)),
+                .control(parts::select(&p, "ap-emoji-s", t("System"), 280., |m, _, _| m)),
         );
 
         v_flex()

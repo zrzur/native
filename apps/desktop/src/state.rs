@@ -1225,8 +1225,13 @@ impl AppState {
             "server-settings" => {
                 let mut it = command.arg.split_whitespace();
                 if let Some(server) = it.next() {
+                    // `.`: the server on screen
+                    let server = match &self.route {
+                        Route::Channel { server: on, .. } if server == "." => on.clone(),
+                        _ => server.to_owned(),
+                    };
                     let page = it.next().unwrap_or("overview").to_owned();
-                    self.open_settings(SettingsTarget::Server { server: server.to_owned(), page }, cx);
+                    self.open_settings(SettingsTarget::Server { server, page }, cx);
                 }
             }
             "channel-settings" => {
