@@ -34,7 +34,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: System packages
         run: |
           sudo apt-get update
@@ -62,14 +62,14 @@ jobs:
         run: bash scripts/fetch-webrtc.sh
       - name: Rust (rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Check
         if: ${{ inputs.check }}
         run: bash scripts/build.sh --check
       - name: Build and package
         if: ${{ !inputs.check }}
         run: OUT=dist bash scripts/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !inputs.check }}
         with:
           name: zrzur-linux
@@ -84,7 +84,7 @@ jobs:
         os: [macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # LiveKit's prebuilt libwebrtc, fetched here with retries (webrtc-sys's
       # own download timed out on a macOS runner) and handed to webrtc-sys
       - name: WebRTC (prebuilt)
@@ -93,7 +93,7 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - name: CMake
         run: brew list cmake >/dev/null 2>&1 || brew install cmake
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Check
         if: ${{ inputs.check }}
         run: bash scripts/build.sh --check
@@ -115,13 +115,13 @@ jobs:
             kill "$pid"
             wait "$pid" 2>/dev/null || true
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !inputs.check && !cancelled() }}
         with:
           name: look-${{ matrix.os }}
           path: look
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !inputs.check }}
         with:
           name: zrzur-${{ matrix.os }}
@@ -134,10 +134,10 @@ jobs:
     if: ${{ !inputs.check }}
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Rust (rust-toolchain.toml)
         run: rustup show active-toolchain; if ($LASTEXITCODE -ne 0) { rustup toolchain install }
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: NSIS
         run: choco install nsis -y --no-progress
       - name: Build and package (unsigned)
@@ -145,7 +145,7 @@ jobs:
           New-Item -ItemType Directory -Force tools | Out-Null
           Copy-Item -Recurse "C:\Program Files (x86)\NSIS" tools\nsis
           powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Target "$PWD\target" -Out "$PWD\dist" -Nsis "$PWD\tools\nsis"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: zrzur-windows
           path: dist/*
