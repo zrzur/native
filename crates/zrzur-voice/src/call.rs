@@ -548,10 +548,16 @@ impl Call {
                             shared.add_call_peer(tag, &id, volumes.get(&id).copied().unwrap_or(1.0));
                             let s = shared.clone();
                             let who = id.clone();
+                            // a game or a film has two sides, a voice one
+                            let stereo = publication.source() == TrackSource::ScreenshareAudio;
                             let reader = tokio::spawn(async move {
-                                let mut stream = NativeAudioStream::new(track.rtc_track(), RATE as i32, 1);
+                                let mut stream = NativeAudioStream::new(track.rtc_track(), RATE as i32, if stereo { 2 } else { 1 });
                                 while let Some(frame) = stream.next().await {
-                                    s.push_peer(&who, &frame.data);
+                                    if stereo {
+                                        s.push_peer_stereo(&who, &frame.data);
+                                    } else {
+                                        s.push_peer(&who, &frame.data);
+                                    }
                                 }
                             });
                             if let Some(old) = readers.insert(id, reader) {

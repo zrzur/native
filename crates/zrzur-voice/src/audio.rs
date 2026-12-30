@@ -113,6 +113,10 @@ pub struct Peer {
     quiet: u32,
     /// Times the sound ran out while playing (each one a short silence)
     gaps: u32,
+    /// What makes the sound of a shared screen stereo: how far the left side
+    /// is from the middle (`buf`). It is as long as `buf` and plays by the
+    /// same rules, so both always do the same (none: one voice, one channel).
+    side: Option<Box<Peer>>,
 }
 
 /// A played frame louder than this (RMS, about -42 dBFS) has voice in it
@@ -133,7 +137,27 @@ impl Peer {
             last: 0.0,
             quiet: SPEAKING_HOLD,
             gaps: 0,
+            side: None,
         }
+    }
+
+    fn push(&mut self, samples: impl Iterator<Item = i16>) {
+        self.buf.extend(samples);
+        let over = self.buf.len().saturating_sub(MAX_PEER_BUFFER);
+        if over > 0 {
+            self.buf.drain(..over);
+        }
+    }
+
+    /// The side of a stereo sound, made with the first stereo block: silent
+    /// for what is waiting already, and exactly as far as the middle
+    fn side(&mut self) -> &mut Peer {
+        self.side.get_or_insert_with(|| {
+            let mut side = Peer::new(self.call, self.gain);
+            side.buf.resize(self.buf.len(), 0);
+            (side.playing, side.target, side.calm) = (self.playing, self.target, self.calm);
+            Box::new(side)
+        })
     }
 
     /// Is this person heard speaking now? Measured on what the speakers play,
@@ -145,8 +169,9 @@ impl Peer {
 
     /// Add this person's next 10 ms to `acc`. Starts only once `target`
     /// frames wait (fading in), fades out on a gap and waits again with a
-    /// longer delay, and catches up smoothly when too much is waiting.
-    fn play_into(&mut self, acc: &mut [f32; FRAME]) {
+    /// longer delay, and catches up smoothly when too much is waiting. The
+    /// side of a stereo sound goes to `wide`; true if there is one.
+    fn play_into(&mut self, acc: &mut [f32; FRAME], wide: &mut [f32; FRAME]) -> bool {
         // the frame about to be played: loud enough to be a voice?
         let plays = self.buf.len() >= FRAME && (self.playing || self.buf.len() >= self.target * FRAME);
         let loud = plays && {
@@ -155,6 +180,11 @@ impl Peer {
         };
         self.quiet = if loud { 0 } else { self.quiet.saturating_add(1) };
         self.play_frame(acc);
+        let gain = self.gain;
+        self.side.as_mut().map(|side| {
+            side.gain = gain;
+            side.play_frame(wide);
+        }).is_some()
     }
 
     fn play_frame(&mut self, acc: &mut [f32; FRAME]) {
@@ -541,11 +571,20 @@ impl Shared {
     pub fn push_peer(&self, id: &str, samples: &[i16]) {
         let mut peers = self.peers.lock();
         if let Some(p) = peers.get_mut(id) {
-            p.buf.extend(samples.iter().copied());
-            let over = p.buf.len().saturating_sub(MAX_PEER_BUFFER);
-            if over > 0 {
-                p.buf.drain(..over);
+            p.push(samples.iter().copied());
+            if let Some(side) = &mut p.side {
+                side.push(std::iter::repeat_n(0, samples.len()));
             }
+        }
+    }
+
+    /// The same for a sound with two sides (left, right, left, …): the sound
+    /// of a shared screen.
+    pub fn push_peer_stereo(&self, id: &str, samples: &[i16]) {
+        let middle = |s: &[i16]| ((s[0] as i32 + s[1] as i32) >> 1) as i16;
+        if let Some(p) = self.peers.lock().get_mut(id) {
+            p.side().push(samples.chunks_exact(2).map(|s| (s[0] as i32 - middle(s) as i32) as i16));
+            p.push(samples.chunks_exact(2).map(middle));
         }
     }
 
@@ -561,17 +600,28 @@ impl Shared {
     /// canceller takes it for an echo of itself and cuts the voice you are
     /// testing (measured: a sixth of the speech more than 10 dB down): the
     /// test would sound choppy while calls do not.
+    #[cfg(test)]
     fn mix_with_far(&self, out: &mut [i16; FRAME], far: &mut [i16; FRAME]) {
+        self.mix_wide(out, &mut [0i16; FRAME], far);
+    }
+
+    /// As `mix_with_far`, for speakers with two sides: `side` is what the
+    /// left has more than the middle (`out`) and the right less. True if
+    /// something in the mix is stereo.
+    fn mix_wide(&self, out: &mut [i16; FRAME], side: &mut [i16; FRAME], far: &mut [i16; FRAME]) -> bool {
         let mut acc = [0f32; FRAME];
         let mut own = [0f32; FRAME];
+        let mut wide = [0f32; FRAME];
+        let mut stereo = false;
         {
             let mut peers = self.peers.lock();
             for (id, p) in peers.iter_mut() {
-                p.play_into(if id == LOOPBACK { &mut own } else { &mut acc });
+                stereo |= p.play_into(if id == LOOPBACK { &mut own } else { &mut acc }, &mut wide);
             }
         }
         let master = f32::from_bits(self.out_gain.load(Ordering::Relaxed));
-        let peak = acc.iter().zip(own.iter()).fold(0f32, |m, (a, b)| m.max(((a + b) * master).abs()));
+        // (the louder side is as loud as the middle and the difference)
+        let peak = acc.iter().zip(own.iter()).zip(wide.iter()).fold(0f32, |m, ((a, b), w)| m.max(((a + b).abs() + w.abs()) * master));
         let from = f32::from_bits(self.limit.load(Ordering::Relaxed));
         let to = limit_step(from, peak);
         self.limit.store(to.to_bits(), Ordering::Relaxed);
@@ -580,7 +630,9 @@ impl Shared {
             let to_i16 = |v: f32| (v * g).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
             *o = to_i16(a + b);
             *f = to_i16(*a);
+            side[i] = to_i16(wide[i]);
         }
+        stereo
     }
 }
 
@@ -623,6 +675,11 @@ impl Resampler {
             .collect();
         // HALF samples of silence before the start: the first output needs them
         Self { step, pos: half, buf: vec![0.0; Self::HALF], table }
+    }
+
+    /// One for a second channel, from here on in step with this one
+    fn twin(&self) -> Self {
+        Self { step: self.step, pos: self.pos, buf: vec![0.0; self.buf.len()], table: self.table.clone() }
     }
 
     /// The filter at `t` samples from the centre
@@ -1338,15 +1395,19 @@ fn open_output(
     let mut resampled: Vec<f32> = Vec::with_capacity(4096);
     let mut block = [0i16; FRAME];
     let mut far_block = [0i16; FRAME];
+    let mut side_block = [0i16; FRAME];
+    let mut side_resampler: Option<Resampler> = None;
+    let mut side_ready: VecDeque<f32> = VecDeque::new();
     let mut block_f = [0f32; FRAME];
     let shared = shared.clone();
 
     let mut fill = move |out: &mut [f32]| {
         let need = out.len() / channels;
         while ready.len() < need {
-            shared.mix_with_far(&mut block, &mut far_block);
+            let stereo = shared.mix_wide(&mut block, &mut side_block, &mut far_block);
             if shared.deafened.load(Ordering::Relaxed) {
                 block.fill(0);
+                side_block.fill(0);
                 far_block.fill(0);
             }
             // to the echo canceller, without waiting (it runs on the
@@ -1355,13 +1416,29 @@ fn open_output(
             for (f, s) in block_f.iter_mut().zip(block.iter()) {
                 *f = *s as f32 / 32768.0;
             }
+            // the second side costs nothing until something stereo is played
+            if stereo && side_resampler.is_none() && channels > 1 {
+                side_resampler = Some(resampler.twin());
+                side_ready.resize(ready.len(), 0.0);
+            }
             resampled.clear();
             resampler.run(&block_f, &mut resampled);
             ready.extend(resampled.iter().copied());
+            if let Some(resampler) = &mut side_resampler {
+                for (f, s) in block_f.iter_mut().zip(side_block.iter()) {
+                    *f = *s as f32 / 32768.0;
+                }
+                resampled.clear();
+                resampler.run(&block_f, &mut resampled);
+                side_ready.extend(resampled.iter().copied());
+            }
         }
         for frame in out.chunks_mut(channels) {
             let s = ready.pop_front().unwrap_or(0.0);
             frame.fill(s);
+            if let (Some(side), [left, right, ..]) = (side_ready.pop_front(), frame) {
+                (*left, *right) = ((s + side).clamp(-1.0, 1.0), (s - side).clamp(-1.0, 1.0));
+            }
         }
     };
 
@@ -1610,6 +1687,32 @@ mod tests {
         shared.mix_with_far(&mut out, &mut far);
         assert!(out.iter().all(|s| *s == 1300));
         assert!(far.iter().all(|s| *s == 300));
+    }
+
+    /// The sound of a shared screen keeps its two sides, also when it plays a
+    /// little faster to catch up; a voice stays one channel
+    #[test]
+    fn a_shared_screen_is_heard_in_stereo() {
+        let shared = Shared::new();
+        shared.add_call_peer(1, "voice", 1.0);
+        shared.add_call_peer(1, "screen", 1.0);
+        let (mut out, mut side, mut far) = ([0i16; FRAME], [0i16; FRAME], [0i16; FRAME]);
+        shared.push_peer("voice", &[100i16; FRAME * MAX_PEER_BUFFER / FRAME]);
+        assert!(!shared.mix_wide(&mut out, &mut side, &mut far));
+        let block: Vec<i16> = [1000i16, 200].repeat(FRAME * 20);
+        shared.push_peer_stereo("screen", &block);
+        for n in 0..12 {
+            assert!(shared.mix_wide(&mut out, &mut side, &mut far));
+            // (the first frame fades in)
+            if n > 0 {
+                assert!(out.iter().zip(&side).all(|(m, s)| (m + s, m - s) == (1100, 300)), "block {n}");
+            }
+        }
+        // both sides are used up together
+        let peers = shared.peers.lock();
+        let screen = &peers["screen"];
+        assert_eq!(screen.buf.len(), screen.side.as_ref().unwrap().buf.len());
+        assert!(peers["voice"].side.is_none());
     }
 
     #[test]
