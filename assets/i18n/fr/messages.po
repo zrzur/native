@@ -17328,7 +17328,7 @@ msgstr "Invitations aux événements"
 #: components/modal/modals/CreateInvite.tsx
 #: src/interface/admin/labels.ts
 msgid "Invite"
-msgstr "Invitation"
+msgstr "Inviter"
 
 #: src/interface/tournaments/EntryPanel.tsx
 msgid "Invite a player"
