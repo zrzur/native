@@ -50687,7 +50687,6 @@ msgstr "欢迎使用全新的 Zrzur 应用"
 msgid "It replaces the old desktop app. Your settings came along; sign in once more to continue."
 msgstr "它取代了旧的桌面应用。你的设置已一并保留；请再登录一次以继续。"
 
-
 #: native/apps/desktop/src/ui
 msgid "Members with this role show this name style in this server instead of their own. Without a colour here, the role colour shows."
 msgstr "拥有此角色的成员在本服务器中显示此名称样式，而不是自己的。此处未选颜色时，显示角色颜色。"
@@ -51775,6 +51774,7 @@ msgstr "你们在这里做什么？"
 #: apps/desktop/src/ui/modals/manage.rs
 msgid "Everyone who sees the room reads it. It goes when the last person leaves."
 msgstr "能看到房间的人都会看到。最后一人离开后消失。"
+
 #: apps/desktop/src/ui/room_apps
 msgid "Where it runs"
 msgstr "在哪里运行"

@@ -52529,7 +52529,6 @@ msgstr "مرحبًا بك في تطبيق زرزور الجديد"
 msgid "It replaces the old desktop app. Your settings came along; sign in once more to continue."
 msgstr "يحلّ محلّ تطبيق سطح المكتب القديم. انتقلت إعداداتك معه؛ سجّل الدخول مرة واحدة أخرى للمتابعة."
 
-
 #: native/apps/desktop/src/ui
 msgid "Members with this role show this name style in this server instead of their own. Without a colour here, the role colour shows."
 msgstr "يظهر أعضاء هذا الدور بنمط الاسم هذا في هذا السيرفر بدل نمطهم. إن لم تختر لونًا هنا يظهر لون الدور."
@@ -53617,6 +53616,7 @@ msgstr "ماذا تفعلون هنا؟"
 #: apps/desktop/src/ui/modals/manage.rs
 msgid "Everyone who sees the room reads it. It goes when the last person leaves."
 msgstr "يقرؤها كل من يرى الغرفة، وتختفي عند خروج آخر شخص."
+
 #: apps/desktop/src/ui/room_apps
 msgid "Where it runs"
 msgstr "أين يعمل"

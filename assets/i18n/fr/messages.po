@@ -50687,7 +50687,6 @@ msgstr "Bienvenue dans la nouvelle app Zrzur"
 msgid "It replaces the old desktop app. Your settings came along; sign in once more to continue."
 msgstr "Elle remplace l’ancienne app de bureau. Tes réglages ont suivi ; reconnecte-toi une fois pour continuer."
 
-
 #: native/apps/desktop/src/ui
 msgid "Members with this role show this name style in this server instead of their own. Without a colour here, the role colour shows."
 msgstr "Les membres avec ce rôle affichent ce style de nom dans ce serveur au lieu du leur. Sans couleur ici, la couleur du rôle s'affiche."
@@ -51758,7 +51757,7 @@ msgstr "{0} redirections au maximum."
 
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
-msgstr "Cette redirection ne convient pas : {0}. Utilise https sans # ni espace, ou http://localhost pour tes essais."
+msgstr "Cette redirection ne convient pas : {0}. Utilisez https sans # ni espace, ou http://localhost pour vos essais."
 
 #: apps/desktop/src/ui/voice/tile.rs
 msgid "Watching: {0}"
@@ -51775,7 +51774,6 @@ msgstr "Que faites-vous ici ?"
 #: apps/desktop/src/ui/modals/manage.rs
 msgid "Everyone who sees the room reads it. It goes when the last person leaves."
 msgstr "Tous ceux qui voient le salon le lisent. Il disparaît quand la dernière personne part."
-msgstr "Cette redirection ne convient pas : {0}. Utilisez https sans # ni espace, ou http://localhost pour vos essais."
 
 #: apps/desktop/src/ui/room_apps
 msgid "Where it runs"

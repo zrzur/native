@@ -50687,7 +50687,6 @@ msgstr "Te damos la bienvenida a la nueva app de Zrzur"
 msgid "It replaces the old desktop app. Your settings came along; sign in once more to continue."
 msgstr "Sustituye a la antigua app de escritorio. Tus ajustes se han conservado; inicia sesión una vez más para continuar."
 
-
 #: native/apps/desktop/src/ui
 msgid "Members with this role show this name style in this server instead of their own. Without a colour here, the role colour shows."
 msgstr "Los miembros con este rol muestran este estilo de nombre en este servidor en lugar del suyo. Sin un color aquí, se muestra el color del rol."
@@ -51775,6 +51774,7 @@ msgstr "¿Qué hacéis aquí?"
 #: apps/desktop/src/ui/modals/manage.rs
 msgid "Everyone who sees the room reads it. It goes when the last person leaves."
 msgstr "Lo lee todo el que ve la sala. Desaparece cuando sale la última persona."
+
 #: apps/desktop/src/ui/room_apps
 msgid "Where it runs"
 msgstr "Dónde funciona"
