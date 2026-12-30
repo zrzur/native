@@ -1774,7 +1774,7 @@ msgstr "Serveur de {name}"
 
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
 msgid "{name}'s sign-in page did not open. If you use the Zrzur desktop app, install the latest version from <0>zrzur.com/download</0>, then try again."
-msgstr "La page de connexion de {name} ne s'est pas ouverte. Si vous utilisez l'application de bureau Zrzur, installez la dernière version depuis <0>zrzur.com/download</0>, puis réessayez."
+msgstr "La page de connexion de {name} ne s'est pas ouverte. Si tu utilises l'application de bureau Zrzur, installe la dernière version depuis <0>zrzur.com/download</0>, puis réessaie."
 
 #: components/app/interface/settings/user/voice/GameKeysOptions.tsx
 msgid "{other} already uses that. Press another key, or Esc to cancel."
@@ -2039,12 +2039,12 @@ msgstr "<0>{0}</0> perd immédiatement l’accès à ton compte."
 #. placeholder {1}: placed(item)
 #: src/interface/navigation/NotificationsPhone.tsx
 msgid "<0>{0}</0> mentioned you in <1>{1}</1>"
-msgstr "<0>{0}</0> vous a mentionné dans <1>{1}</1>"
+msgstr "<0>{0}</0> t'a mentionné dans <1>{1}</1>"
 
 #. placeholder {0}: user.displayName
 #: src/interface/navigation/NotificationsPhone.tsx
 msgid "<0>{0}</0> sent you a friend request."
-msgstr "<0>{0}</0> vous a envoyé une demande d'ami."
+msgstr "<0>{0}</0> t'a envoyé une demande d'ami."
 
 #. placeholder {0}: system()!.champion_name
 #. placeholder {1}: link()
@@ -2190,7 +2190,7 @@ msgstr "De 2 à 15 cartes, chacune une seule fois, 32 caractères au plus."
 
 #: components/modal/modals/EditUsername.tsx
 msgid "2 to 32 characters. You can change it twice a day."
-msgstr "De 2 à 32 caractères. Vous pouvez le changer deux fois par jour."
+msgstr "De 2 à 32 caractères. Tu peux le changer deux fois par jour."
 
 #: components/modal/modals/EditUsername.tsx
 #~ msgid "2 to 32 characters. Your number tag may change if this name is taken."
@@ -2740,7 +2740,7 @@ msgstr "Un nouveau secret arrête immédiatement l'ancien."
 
 #: src/interface/admin/serversView.tsx
 msgid "A new server with the usual channels and roles, owned by the person you choose."
-msgstr "Un nouveau serveur avec les salons et rôles habituels, appartenant à la personne de votre choix."
+msgstr "Un nouveau serveur avec les salons et rôles habituels, appartenant à la personne de ton choix."
 
 #: components/app/interface/settings/user/profile/studio/StudioDesign.tsx
 msgid "A new version is saved as a draft"
@@ -2812,7 +2812,7 @@ msgstr "une personne le vérifie, cela ne bloque jamais une demande"
 
 #: components/app/interface/settings/user/badges/useProgramText.ts
 msgid "A person on the team looks for the code on your channel after you send the application."
-msgstr "Une personne de l'équipe cherche le code sur votre salon après l'envoi de votre candidature."
+msgstr "Une personne de l'équipe cherche le code sur ta chaîne après l'envoi de ta candidature."
 
 #: components/app/interface/settings/user/bots/BotVerification.tsx
 msgid "A person on the Zrzur team will read your request. You'll get a message from Zrzur when it is decided. Until then you can still change the bot and this request."
@@ -2889,7 +2889,7 @@ msgstr "Un modérateur a demandé :"
 
 #: components/app/interface/settings/user/badges/useProgramText.ts
 msgid "A reviewer found your code on the channel"
-msgstr "Un examinateur a trouvé ton code sur le salon"
+msgstr "Un examinateur a trouvé ton code sur la chaîne"
 
 #: components/app/interface/settings/user/profile/studio/StudioEditor.tsx
 #~ msgid "A reviewer looks at it first. It goes live when they approve it."
@@ -3267,7 +3267,7 @@ msgstr "Au-dessus de la carte"
 
 #: components/modal/modals/UserProfileRoles.tsx
 msgid "Above your highest role"
-msgstr "Au-dessus de votre rôle le plus élevé"
+msgstr "Au-dessus de ton rôle le plus élevé"
 
 #: components/app/interface/safety/labels.tsx
 msgid "Abuses commands"
@@ -3585,7 +3585,7 @@ msgstr "Activité : {0} sur {1} messages de {2} sur {3} membres au cours des {4}
 
 #: components/app/interface/settings/user/activity/ActivitySettings.tsx
 msgid "Activity: kept only in memory while you are online, and never longer than 24 hours. We keep no history of what you did."
-msgstr "Activité : conservée uniquement en mémoire tant que vous êtes en ligne, et jamais plus de 24 heures. Nous ne gardons aucun historique de ce que vous avez fait."
+msgstr "Activité : conservée uniquement en mémoire tant que tu es en ligne, et jamais plus de 24 heures. Nous ne gardons aucun historique de ce que tu as fait."
 
 #: components/app/interface/settings/user/badges/BugReportDialog.tsx
 msgid "Actual"
@@ -4972,7 +4972,7 @@ msgstr "Un autre serveur utilise déjà ce nom de lien."
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "Another system's keys, to read. You change your own on this device's set."
-msgstr "Les raccourcis d'un autre système, en lecture. Vous modifiez les vôtres dans le jeu de cet appareil."
+msgstr "Les raccourcis d'un autre système, en lecture. Tu modifies les tiens dans le jeu de cet appareil."
 
 #: components/i18n/errors.tsx
 msgid "Another team already has this name or tag."
@@ -6181,7 +6181,7 @@ msgstr "Badges et programmes"
 
 #: components/app/interface/settings/user/badges/BadgeAdmin.tsx
 msgid "Badges are changed with a staff session, as in the admin console. Enter the code from your authenticator app."
-msgstr "Les badges se modifient avec une session staff, comme dans la console d'administration. Saisissez le code de votre appli d'authentification."
+msgstr "Les badges se modifient avec une session staff, comme dans la console d'administration. Saisis le code de ton appli d'authentification."
 
 #: components/app/interface/settings/user/badges/MyBadges.tsx
 msgid "Badges collected"
@@ -7229,7 +7229,7 @@ msgstr "Sur candidature, examiné par l'équipe Zrzur : ouvert à tous les bots,
 
 #: components/auth/src/invite/InvitePage.tsx
 msgid "By continuing you accept the <0>Terms</0> and the <1>Community Guidelines</1>, and have read the <2>Privacy Policy</2>. Zrzur is for people aged 16 and over."
-msgstr "En continuant, vous acceptez les <0>Conditions</0> et les <1>Règles de la communauté</1>, et confirmez avoir lu la <2>Politique de confidentialité</2>. Zrzur est réservé aux personnes de 16 ans et plus."
+msgstr "En continuant, tu acceptes les <0>Conditions</0> et les <1>Règles de la communauté</1>, et confirmes avoir lu la <2>Politique de confidentialité</2>. Zrzur est réservé aux personnes de 16 ans et plus."
 
 #: components/modal/modals/CreateBot.tsx
 #~ msgid "By creating this bot, you agree to the <0>Acceptable Use Policy</0>."
@@ -9752,12 +9752,12 @@ msgstr "{0, plural, one {Confirme dans {0} jour} other {Confirme dans les {0} jo
 #. placeholder {0}: left().count
 #: components/auth/src/invite/ConfirmEmailStrip.tsx
 msgid "Confirm your email within {0} days to keep this account."
-msgstr "Confirmez votre e-mail sous {0} jours pour garder ce compte."
+msgstr "Confirme ton e-mail sous {0} jours pour garder ce compte."
 
 #. placeholder {0}: left().count
 #: components/auth/src/invite/ConfirmEmailStrip.tsx
 msgid "Confirm your email within {0} hours to keep this account."
-msgstr "Confirmez votre e-mail sous {0} heures pour garder ce compte."
+msgstr "Confirme ton e-mail sous {0} heures pour garder ce compte."
 
 #: components/app/interface/settings/user/badges/BugReportDialog.tsx
 #: src/interface/admin/reviewViews.tsx
@@ -9793,7 +9793,7 @@ msgstr "Connecter {0}"
 
 #: components/i18n/errors.tsx
 msgid "Connect a ticket bot to use buttons and menus of your own."
-msgstr "Connectez un bot de tickets pour utiliser vos propres boutons et menus."
+msgstr "Connecte un bot de tickets pour utiliser tes propres boutons et menus."
 
 #: components/app/interface/settings/user/connections/Connections.tsx
 msgid "Connect Steam"
@@ -10191,7 +10191,7 @@ msgstr "Copier le nom d’utilisateur"
 
 #: components/modal/lib/ServerImportFlow.tsx
 msgid "Copy your server's channels and roles from Discord"
-msgstr "Copiez les salons et rôles de votre serveur depuis Discord"
+msgstr "Copie les salons et rôles de ton serveur depuis Discord"
 
 #: components/app/interface/safety/labels.tsx
 msgid "Copyright"
@@ -10239,7 +10239,7 @@ msgstr "Impossible d'ouvrir."
 
 #: components/modal/index.tsx
 msgid "Could not open. Check your connection and try again."
-msgstr "Impossible d'ouvrir. Vérifiez votre connexion et réessayez."
+msgstr "Impossible d'ouvrir. Vérifie ta connexion et réessaie."
 
 #: components/app/interface/settings/user/appearance/MyThemes.tsx
 #~ msgid "Could not save. Check browser storage and the limit of 32 themes."
@@ -13227,7 +13227,7 @@ msgstr "Saisis le code à 6 chiffres de ton application d’authentification."
 
 #: src/interface/admin/parts.tsx
 msgid "Enter the 6-digit code from your authenticator app. The session lasts ten minutes, and every change asks for a new code."
-msgstr "Saisissez le code à 6 chiffres de votre appli d'authentification. La session dure dix minutes, et chaque modification demande un nouveau code."
+msgstr "Saisis le code à 6 chiffres de ton appli d'authentification. La session dure dix minutes, et chaque modification demande un nouveau code."
 
 #: components/auth/src/flows/Form.tsx
 #: components/ui/components/design/BirthMonthField.tsx
@@ -13414,7 +13414,7 @@ msgstr "Chaque bouton doit avoir du texte ou un emoji."
 
 #: src/interface/admin/botsView.tsx
 msgid "Every change is written to the audit log with your reason. The bot's owner sees the new values at once."
-msgstr "Chaque modification est inscrite au journal d'audit avec votre raison. Le propriétaire du bot voit immédiatement les nouvelles valeurs."
+msgstr "Chaque modification est inscrite au journal d'audit avec ta raison. Le propriétaire du bot voit immédiatement les nouvelles valeurs."
 
 #: components/app/interface/settings/server/apps/RulesEditor.tsx
 msgid "Every channel"
@@ -14126,7 +14126,7 @@ msgstr "Remplissez le titre et le texte dans chaque langue (le point passe au ve
 
 #: components/app/interface/settings/server/tickets/MessageStudio.tsx
 msgid "Fill in when sent (click, then it goes where you type):"
-msgstr "Remplis à l’envoi (cliquez pour insérer là où vous écrivez) :"
+msgstr "Remplis à l’envoi (clique pour insérer là où tu écris) :"
 
 #: components/app/interface/settings/server/tickets/TicketRules.tsx
 msgid "Fill in:"
@@ -15315,7 +15315,7 @@ msgstr "Obtenir l'application de bureau"
 
 #: components/auth/src/AppUpsell.tsx
 msgid "Get the desktop app for Windows, macOS and Linux and keep your conversations one click away."
-msgstr "Téléchargez l'application de bureau pour Windows, macOS et Linux et accédez à vos conversations en un seul clic."
+msgstr "Télécharge l'application de bureau pour Windows, macOS et Linux et accède à tes conversations en un seul clic."
 
 #: src/interface/navigation/servers/ServerList.tsx
 #~ msgid "Get the Zrzur app"
@@ -15327,7 +15327,7 @@ msgstr "Prendre Zrzur Plus"
 
 #: components/auth/src/AppUpsell.tsx
 msgid "Get Zrzur for Android and keep up with your friends wherever you are."
-msgstr "Téléchargez Zrzur pour Android et restez en contact avec vos amis où que vous soyez."
+msgstr "Télécharge Zrzur pour Android et reste en contact avec tes amis où que tu sois."
 
 #: components/modal/modals/PlusCheckout.tsx
 #~ msgid "Get Zrzur Plus"
@@ -16343,7 +16343,7 @@ msgstr "Cacher ce salon à {role}"
 
 #: components/app/interface/settings/user/StreamerMode.tsx
 msgid "Hides your email, tag, invites and DM previews."
-msgstr "Masque votre e-mail, votre tag, vos invitations et les aperçus de MP."
+msgstr "Masque ton e-mail, ton tag, tes invitations et les aperçus de MP."
 
 #: components/app/interface/settings/user/StreamerMode.tsx
 #~ msgid "Hides your email, your tag, invite links and codes, and message previews from DMs in notifications, so they never show on stream."
@@ -18982,7 +18982,7 @@ msgstr "Les liens doivent commencer par https:// et mener à un site web public.
 
 #: src/interface/admin/botsView.tsx
 msgid "Links open in a new tab, without telling the site where you came from."
-msgstr "Les liens s'ouvrent dans un nouvel onglet, sans indiquer au site d'où vous venez."
+msgstr "Les liens s'ouvrent dans un nouvel onglet, sans indiquer au site d'où tu viens."
 
 #: src/interface/channels/text/ChannelDetailsPhone.tsx
 msgid "Links sent in this channel show here."
@@ -19593,7 +19593,7 @@ msgstr "Mots en minuscules avec des tirets, comme desert-night.png"
 
 #: components/app/interface/settings/user/voice/GameKeysOptions.tsx
 msgid "macOS asks for your permission first: allow Zrzur under Privacy & Security, Accessibility."
-msgstr "macOS demande d'abord votre autorisation : autorisez Zrzur dans Confidentialité et sécurité, Accessibilité."
+msgstr "macOS demande d'abord ton autorisation : autorise Zrzur dans Confidentialité et sécurité, Accessibilité."
 
 #: components/ui/components/features/profiles/plateNames.ts
 #~ msgid "Madagascar"
@@ -20067,7 +20067,7 @@ msgstr "Marquer {0} comme adulte vérifié"
 
 #: src/interface/admin/ranksView.tsx
 msgid "Mark a team member as checked once you have seen they are a real adult. Appointed ranks need it. You can't check yourself."
-msgstr "Marquez un membre de l'équipe comme vérifié une fois que vous avez constaté que c'est un vrai adulte. Les rangs nommés l'exigent. Vous ne pouvez pas vous vérifier vous-même."
+msgstr "Marque un membre de l'équipe comme vérifié une fois que tu as constaté que c'est un vrai adulte. Les rangs nommés l'exigent. Tu ne peux pas te vérifier toi-même."
 
 #: src/interface/admin/serversView.tsx
 msgid "Mark as 18+"
@@ -20805,7 +20805,7 @@ msgstr "Messages d’un jour donné"
 
 #: src/interface/You.tsx
 msgid "Messages that come back to you at a time you pick"
-msgstr "Des messages qui vous reviennent au moment choisi"
+msgstr "Des messages qui te reviennent au moment choisi"
 
 #: src/interface/channels/text/searchLabels.ts
 msgid "Messages that mention a member"
@@ -20825,7 +20825,7 @@ msgstr "Les messages dont tu as demandé un rappel."
 
 #: src/interface/You.tsx
 msgid "Messages you kept from any conversation"
-msgstr "Les messages que vous avez gardés de n'importe quelle conversation"
+msgstr "Les messages que tu as gardés de n'importe quelle conversation"
 
 #: components/modal/modals/CreateChannel.tsx
 msgid "Messages, images, GIFs and links"
@@ -21895,7 +21895,7 @@ msgstr "Nouveau salon"
 
 #: src/interface/admin/parts.tsx
 msgid "New code from your authenticator app"
-msgstr "Nouveau code de votre appli d'authentification"
+msgstr "Nouveau code de ton appli d'authentification"
 
 #: components/app/interface/settings/user/bots/CommandManager.tsx
 msgid "New command"
@@ -22512,7 +22512,7 @@ msgstr "Aucun contenu."
 
 #: src/interface/navigation/channels/HomeSidebarPhone.tsx
 msgid "No conversation matches your search."
-msgstr "Aucune conversation ne correspond à votre recherche."
+msgstr "Aucune conversation ne correspond à ta recherche."
 
 #: src/interface/designs/FrameGuide.tsx
 msgid "No copied art, including frames and stickers from other apps and games."
@@ -23536,7 +23536,7 @@ msgstr "Pas encore dans un serveur"
 
 #: src/interface/admin/usersView.tsx
 msgid "Not on your own account"
-msgstr "Pas sur votre propre compte"
+msgstr "Pas sur ton propre compte"
 
 #: components/app/interface/settings/user/connections/Connections.tsx
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
@@ -23619,7 +23619,7 @@ msgstr "Pas encore vérifié"
 
 #: src/interface/admin/badgesView.tsx
 msgid "Not yours to review"
-msgstr "Pas à vous de l'examiner"
+msgstr "Pas à toi de l'examiner"
 
 #: components/app/interface/settings/server/assistant/labels.ts
 #: components/ui/components/features/profiles/ProfileNote.tsx
@@ -23825,7 +23825,7 @@ msgstr "Rien à changer : c'est déjà le cas."
 
 #: src/interface/navigation/NotificationsPhone.tsx
 msgid "Nothing waits for you. New mentions and friend requests show here."
-msgstr "Rien ne vous attend. Les nouvelles mentions et demandes d'ami apparaissent ici."
+msgstr "Rien ne t'attend. Les nouvelles mentions et demandes d'ami apparaissent ici."
 
 #: src/interface/ServiceReturn.tsx
 msgid "Nothing was linked"
@@ -23863,7 +23863,7 @@ msgstr "Notifications"
 
 #: components/app/interface/settings/user/notifications/Notifications.tsx
 msgid "Notifications are blocked for Zrzur. Allow them in your browser's site settings (the icon next to the address) or in your system's settings, then try again."
-msgstr "Les notifications sont bloquées pour Zrzur. Autorisez-les dans les paramètres du site de votre navigateur (l'icône à côté de l'adresse) ou dans les réglages de votre système, puis réessayez."
+msgstr "Les notifications sont bloquées pour Zrzur. Autorise-les dans les paramètres du site de ton navigateur (l'icône à côté de l'adresse) ou dans les réglages de ton système, puis réessaie."
 
 #: components/client/NotificationsController.ts
 msgid "Notifications are on. A new message will look like this."
@@ -24196,7 +24196,7 @@ msgstr "Sur les serveurs gratuits, le commentaire dure jusqu'à {0, plural, one 
 
 #: components/ui/components/features/voice/callCard/IosShareNote.tsx
 msgid "On iPhone and iPad, sharing stops as soon as you leave the browser: Apple pauses web pages in the background. Keep Zrzur open while you share."
-msgstr "Sur iPhone et iPad, le partage s'arrête dès que vous quittez le navigateur : Apple met en pause les pages web en arrière-plan. Gardez Zrzur ouvert pendant le partage."
+msgstr "Sur iPhone et iPad, le partage s'arrête dès que tu quittes le navigateur : Apple met en pause les pages web en arrière-plan. Garde Zrzur ouvert pendant le partage."
 
 #: components/app/interface/settings/user/profile/CreatorStudio.tsx
 #~ msgid "On light"
@@ -24252,7 +24252,7 @@ msgstr "Sous Wayland, les touches ne sont détectées que dans les jeux qui pass
 
 #: components/app/interface/settings/user/activity/ActivitySettings.tsx
 msgid "On your computer: when sharing and \"Detect games and apps\" are on, the Zrzur desktop app reads the names of running programs every 15 seconds and compares them with its list and the programs you added. This happens only on your computer: only the name of a matched program is sent to Zrzur, the list of running programs never leaves your computer, and window titles, files and tabs are never read. Your choices (programs turned off, renamed or added, blocked apps, the paired browser extension) are stored only on your computer. Games, apps and the Zrzur extensions for browsers and VS Code report to the desktop app on your computer; they learn nothing about your account from Zrzur. With sharing off, the desktop app reads nothing and listens for nothing."
-msgstr "Sur votre ordinateur : quand le partage et « Détecter les jeux et applis » sont activés, l'appli de bureau Zrzur lit les noms des programmes en cours toutes les 15 secondes et les compare à sa liste et aux programmes que vous avez ajoutés. Cela se passe uniquement sur votre ordinateur : seul le nom d'un programme reconnu est envoyé à Zrzur, la liste des programmes en cours ne quitte jamais votre ordinateur, et les titres de fenêtres, fichiers et onglets ne sont jamais lus. Vos choix (programmes désactivés, renommés ou ajoutés, applis bloquées, extension de navigateur associée) sont stockés uniquement sur votre ordinateur. Les jeux, applis et extensions Zrzur pour navigateurs et VS Code communiquent avec l'appli de bureau sur votre ordinateur ; ils n'apprennent rien de votre compte auprès de Zrzur. Partage désactivé, l'appli de bureau ne lit rien et n'écoute rien."
+msgstr "Sur ton ordinateur : quand le partage et « Détecter les jeux et applis » sont activés, l'appli de bureau Zrzur lit les noms des programmes en cours toutes les 15 secondes et les compare à sa liste et aux programmes que tu as ajoutés. Cela se passe uniquement sur ton ordinateur : seul le nom d'un programme reconnu est envoyé à Zrzur, la liste des programmes en cours ne quitte jamais ton ordinateur, et les titres de fenêtres, fichiers et onglets ne sont jamais lus. Tes choix (programmes désactivés, renommés ou ajoutés, applis bloquées, extension de navigateur associée) sont stockés uniquement sur ton ordinateur. Les jeux, applis et extensions Zrzur pour navigateurs et VS Code communiquent avec l'appli de bureau sur ton ordinateur ; ils n'apprennent rien de ton compte auprès de Zrzur. Partage désactivé, l'appli de bureau ne lit rien et n'écoute rien."
 
 #: components/app/interface/settings/user/connections/Connections.tsx
 #: components/app/interface/settings/user/connections/ServiceCards.tsx
@@ -24438,7 +24438,7 @@ msgstr "Uniquement dans les salons réservés aux adultes"
 
 #: components/app/interface/settings/user/activity/ActivitySettings.tsx
 msgid "Only in memory while you are online, at most 24 hours."
-msgstr "Uniquement en mémoire tant que vous êtes en ligne, 24 heures au maximum."
+msgstr "Uniquement en mémoire tant que tu es en ligne, 24 heures au maximum."
 
 #: components/app/interface/settings/user/activity/ActivitySettings.tsx
 msgid "Only in the Zrzur desktop app."
@@ -24770,7 +24770,7 @@ msgstr "Seuls toi et les examinateurs sécurité de Zrzur peuvent le lire."
 
 #: components/ui/components/features/voice/dmCall/DmCallRoom.tsx
 msgid "Only you are here. The others can join while you stay in the call."
-msgstr "Vous êtes seul ici. Les autres peuvent rejoindre tant que vous restez dans l'appel."
+msgstr "Tu es seul ici. Les autres peuvent rejoindre tant que tu restes dans l'appel."
 
 #: components/app/interface/channels/text/interactions/EphemeralMessages.tsx
 msgid "Only you can see this"
@@ -27419,7 +27419,7 @@ msgstr "Protection"
 
 #: components/app/interface/settings/user/badges/ProgramDialog.tsx
 msgid "Prove you control the official domain"
-msgstr "Prouvez que vous contrôlez le domaine officiel"
+msgstr "Prouve que tu contrôles le domaine officiel"
 
 #: components/i18n/errors.tsx
 msgid "Provided email or password is wrong."
@@ -30622,7 +30622,7 @@ msgstr "Enregistre ces paramètres dans un fichier, ou recharge-les."
 
 #: src/interface/channels/text/Composition.tsx
 msgid "Save to your notes"
-msgstr "Enregistrer dans vos notes"
+msgstr "Enregistrer dans tes notes"
 
 #: components/modal/modals/EditUsername.tsx
 msgid "Save username"
@@ -30804,7 +30804,7 @@ msgstr "Arnaques"
 
 #: components/auth/src/AppUpsell.tsx
 msgid "Scan with your phone, or"
-msgstr "Scannez avec votre téléphone, ou"
+msgstr "Scanne avec ton téléphone, ou"
 
 #: components/app/interface/settings/user/plugins/DeveloperTab.tsx
 msgid "Scanner notes for the reviewer:"
@@ -32240,7 +32240,7 @@ msgstr "Partager ton activité"
 
 #: components/modal/modals/ScreenSharePicker.tsx
 msgid "Share your screen"
-msgstr "Partager votre écran"
+msgstr "Partager ton écran"
 
 #: components/app/interface/settings/user/Privacy.tsx
 msgid "Shared friends, servers and groups."
@@ -32252,7 +32252,7 @@ msgstr "Partagé avec tes amis et les membres des serveurs."
 
 #: components/app/interface/settings/user/Privacy.tsx
 msgid "Shared with your friends only."
-msgstr "Partagé uniquement avec vos amis."
+msgstr "Partagé uniquement avec tes amis."
 
 #: components/app/interface/safety/labels.tsx
 msgid "Shared without consent"
@@ -32747,7 +32747,7 @@ msgstr "Connexion"
 
 #: src/interface/tournaments/PublicTournament.tsx
 msgid "Sign in and join the server to take part."
-msgstr "Connectez-vous et rejoignez le serveur pour participer."
+msgstr "Connecte-toi et rejoins le serveur pour participer."
 
 #: src/interface/admin/parts.tsx
 msgid "Sign in to the admin panel"
@@ -33072,7 +33072,7 @@ msgstr "Solo"
 
 #: src/interface/admin/badgesView.tsx
 msgid "Some badges need two people: one asks, another approves. You can't approve your own request."
-msgstr "Certains badges nécessitent deux personnes : l'une demande, l'autre approuve. Vous ne pouvez pas approuver votre propre demande."
+msgstr "Certains badges nécessitent deux personnes : l'une demande, l'autre approuve. Tu ne peux pas approuver ta propre demande."
 
 #: components/app/interface/settings/category/CategoryPermissionsOverview.tsx
 msgid "Some channels here can be seen by people outside this category"
@@ -34029,7 +34029,7 @@ msgstr "Arrêté après des erreurs répétées."
 #. placeholder {0}: clock(session()!.recordingLeft() ?? 0)
 #: components/ui/components/features/voice/capture/CapturePanel.tsx
 msgid "Stops by itself in {0}. Keep this page open: the recording is made on your device."
-msgstr "S'arrête tout seul dans {0}. Gardez cette page ouverte : l'enregistrement se fait sur votre appareil."
+msgstr "S'arrête tout seul dans {0}. Garde cette page ouverte : l'enregistrement se fait sur ton appareil."
 
 #: components/app/interface/settings/server/assistant/labels.ts
 msgid "Stops raids and mass deletions, and locks the server in one step."
@@ -34565,11 +34565,11 @@ msgstr "Synchroniser les options d'apparence, telles que le pack d'émoticônes 
 
 #: components/app/interface/settings/user/Sync.tsx
 msgid "Sync your chosen theme, colours, and any custom CSS."
-msgstr "Synchroniser le thème, les couleurs et tout CSS personnalisé que vous avez choisis."
+msgstr "Synchroniser le thème, les couleurs et tout CSS personnalisé que tu as choisis."
 
 #: components/app/interface/settings/user/Sync.tsx
 msgid "Sync your currently chosen language."
-msgstr "Synchroniser la langue que vous avez actuellement sélectionnée."
+msgstr "Synchroniser la langue que tu as actuellement sélectionnée."
 
 #. placeholder {0}: current().title
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsOverview.tsx
@@ -34751,7 +34751,7 @@ msgstr "Prendre le ticket"
 
 #: components/auth/src/AppUpsell.tsx
 msgid "Take your communities <0>with you.</0>"
-msgstr "Emportez vos communautés <0>avec vous.</0>"
+msgstr "Emporte tes communautés <0>avec toi.</0>"
 
 #: components/app/interface/settings/server/TicketsSettings.tsx
 msgid "Taken"
@@ -35449,11 +35449,11 @@ msgstr "Impossible de joindre le panneau d'administration. Réessayez."
 
 #: src/interface/admin/Admin.tsx
 msgid "The admin panel is not open to your rank yet."
-msgstr "Le panneau d'administration n'est pas encore ouvert à votre rang."
+msgstr "Le panneau d'administration n'est pas encore ouvert à ton rang."
 
 #: src/interface/admin/Admin.tsx
 msgid "The admin panel is not open to your rank yet. The founder opens it rank by rank."
-msgstr "Le panneau d'administration n'est pas encore ouvert à votre rang. Le fondateur l'ouvre rang par rang."
+msgstr "Le panneau d'administration n'est pas encore ouvert à ton rang. Le fondateur l'ouvre rang par rang."
 
 #: src/interface/admin/Admin.tsx
 msgid "The admin panel opens on a computer only: in a browser or the desktop app."
@@ -35610,7 +35610,7 @@ msgstr "La description du bot n'est pas claire ou pas exacte."
 
 #: src/interface/OAuth.tsx
 msgid "The bot's permissions there, at most (only the ones you hold, with Manage Roles):"
-msgstr "Les permissions du bot là-bas, au maximum (uniquement celles que vous avez, avec Gérer les rôles) :"
+msgstr "Les permissions du bot là-bas, au maximum (uniquement celles que tu as, avec Gérer les rôles) :"
 
 #: src/interface/OAuth.tsx
 msgid "The bot's permissions there:"
@@ -36166,7 +36166,7 @@ msgstr "La suivante reste programmée."
 
 #: components/app/interface/settings/user/notifications/Notifications.tsx
 msgid "The notification could not be shown. Check that notifications are on for this browser in your system's settings."
-msgstr "La notification n'a pas pu s'afficher. Vérifiez que les notifications de ce navigateur sont activées dans les réglages de votre système."
+msgstr "La notification n'a pas pu s'afficher. Vérifie que les notifications de ce navigateur sont activées dans les réglages de ton système."
 
 #: src/interface/admin/overviewView.tsx
 msgid "The numbers could not be loaded."
@@ -36369,7 +36369,7 @@ msgstr "Les motifs n’ont pas pu être chargés."
 
 #: src/interface/admin/usersView.tsx
 msgid "The record does not back this badge yet. The Owner or Leadership gives it directly; it goes to the audit log with your reason."
-msgstr "Le dossier ne justifie pas encore ce badge. Le propriétaire ou la Direction l'attribue directement ; cela va au journal d'audit avec votre raison."
+msgstr "Le dossier ne justifie pas encore ce badge. Le propriétaire ou la Direction l'attribue directement ; cela va au journal d'audit avec ta raison."
 
 #: components/ui/components/features/voice/capture/CapturePanel.tsx
 msgid "The recording will be lost. Stop it?"
@@ -37214,11 +37214,11 @@ msgstr "Cette catégorie n'existe plus ici."
 
 #: src/interface/admin/kit.tsx
 msgid "This change is above what you may do."
-msgstr "Cette modification dépasse ce que vous êtes autorisé à faire."
+msgstr "Cette modification dépasse ce que tu es autorisé à faire."
 
 #: components/app/interface/settings/user/badges/BadgeAdmin.tsx
 msgid "This change is protected. Enter a new code from your authenticator app, then try again."
-msgstr "Cette modification est protégée. Saisissez un nouveau code de votre appli d'authentification, puis réessayez."
+msgstr "Cette modification est protégée. Saisis un nouveau code de ton appli d'authentification, puis réessaie."
 
 #: src/interface/channels/text/SearchFiltersSheet.tsx
 #: src/interface/channels/text/TextSearchSidebar.tsx
@@ -37260,7 +37260,7 @@ msgstr "Cette chaîne est à moi et tout ce que j'écris est vrai."
 
 #: src/interface/channels/AgeGateScreen.tsx
 msgid "This channel is not available in your region while we review options on legal compliance."
-msgstr "Ce salon n'est pas disponible dans votre pays pendant que nous examinons les options en matière de conformité légale."
+msgstr "Ce salon n'est pas disponible dans ton pays pendant que nous examinons les options en matière de conformité légale."
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsOverview.tsx
 msgid "This channel uses its own permissions."
@@ -37288,7 +37288,7 @@ msgstr "Cette commande n’existe plus."
 
 #: src/interface/channels/AgeGateScreen.tsx
 msgid "This content is not available in your region."
-msgstr "Ce contenu n'est pas disponible dans votre pays."
+msgstr "Ce contenu n'est pas disponible dans ton pays."
 
 #: components/i18n/errors.tsx
 msgid "This content is only for adults."
@@ -37470,7 +37470,7 @@ msgstr "Ce cadre contient trop d'images. La limite est de {0}."
 #. placeholder {0}: err.max
 #: components/i18n/errors.tsx
 msgid "This group is too large, you can have up to {0} users."
-msgstr "Ce groupe est trop grand, vous pouvez avoir jusqu'à {0} utilisateurs."
+msgstr "Ce groupe est trop grand, tu peux avoir jusqu'à {0} utilisateurs."
 
 #: components/i18n/errors.tsx
 msgid "This has already been sent."
@@ -37823,7 +37823,7 @@ msgstr "Les paramètres de confidentialité de cette personne ne te permettent p
 
 #: components/i18n/errors.tsx
 msgid "This person's privacy settings don't let you send them a friend request."
-msgstr "Les paramètres de confidentialité de cette personne ne vous permettent pas de lui envoyer une demande d'ami."
+msgstr "Les paramètres de confidentialité de cette personne ne te permettent pas de lui envoyer une demande d'ami."
 
 #. placeholder {0}: sizeLabel(size(), i18n().locale)
 #. placeholder {1}: sizeLabel(max(), i18n().locale)
@@ -38135,7 +38135,7 @@ msgstr "Ce serveur a utilisé son temps d'enregistrement pour ce mois-ci."
 
 #: components/i18n/errors.tsx
 msgid "This server's AutoMod blocked your message: {rule}"
-msgstr "L'AutoMod de ce serveur a bloqué votre message : {rule}"
+msgstr "L'AutoMod de ce serveur a bloqué ton message : {rule}"
 
 #: components/i18n/errors.tsx
 msgid "This server's AutoMod blocked your message."
@@ -38421,7 +38421,7 @@ msgstr "Trois étapes dans ton navigateur."
 
 #: components/auth/src/invite/InvitePage.tsx
 msgid "Three things and you're in."
-msgstr "Trois choses et vous y êtes."
+msgstr "Trois choses et tu y es."
 
 #: components/ui/components/features/profiles/badges/useBadgeText.ts
 msgid "Three Years on Zrzur"
@@ -38663,7 +38663,7 @@ msgstr "exclut temporairement"
 
 #: components/ui/components/features/messaging/composition/picker/EmojiPicker.tsx
 msgid "Tip: hold any emoji to add it to your favorites."
-msgstr "Astuce : maintenez un emoji pour l’ajouter à vos favoris."
+msgstr "Astuce : maintiens un emoji pour l’ajouter à tes favoris."
 
 #: components/ui/components/features/messaging/composition/picker/EmojiPicker.tsx
 msgid "Tip: right-click (or hold) any emoji to add it to your favorites."
@@ -39255,7 +39255,7 @@ msgstr "Active Afficher les repères, vérifie en sombre et en clair, réponds a
 
 #: src/interface/admin/Admin.tsx
 msgid "Turn on two-factor authentication (an authenticator app) in your account settings first. Without it the admin panel does not open."
-msgstr "Activez d'abord l'authentification à deux facteurs (une appli d'authentification) dans les paramètres de votre compte. Sans elle, le panneau d'administration ne s'ouvre pas."
+msgstr "Active d'abord l'authentification à deux facteurs (une appli d'authentification) dans les paramètres de ton compte. Sans elle, le panneau d'administration ne s'ouvre pas."
 
 #: components/app/interface/settings/user/StreamerMode.tsx
 msgid "Turn on while sharing your screen"
@@ -39283,7 +39283,7 @@ msgstr "Désactivé."
 
 #: components/app/interface/settings/server/EventsLobbySwitches.tsx
 msgid "Turning one off hides its row and keeps what you made: planned events, the lobby design and the ticket setup stay saved."
-msgstr "En désactiver un masque sa ligne et garde ce que vous avez créé : les événements prévus, le design du hall et la configuration des tickets restent enregistrés."
+msgstr "En désactiver un masque sa ligne et garde ce que tu as créé : les événements prévus, le design du hall et la configuration des tickets restent enregistrés."
 
 #: components/app/interface/settings/server/TournamentsSettings.tsx
 msgid "Turning tournaments off hides the Tournaments row and cancels tournaments still going; finished ones and trophies stay."
@@ -40027,7 +40027,7 @@ msgstr "Envoyer une image"
 
 #: components/modal/modals/ServerEventEditor.tsx
 msgid "Upload a picture of your own; it is cropped to 16:9. The ready covers are there if you have none."
-msgstr "Envoyez une image à vous ; elle est recadrée en 16:9. Les couvertures prêtes sont là si vous n'en avez pas."
+msgstr "Envoie une image à toi ; elle est recadrée en 16:9. Les couvertures prêtes sont là si tu n'en as pas."
 
 #: components/app/interface/teams/TeamForm.tsx
 msgid "Upload banner"
@@ -42138,7 +42138,7 @@ msgstr "Quand la carte a le focus."
 
 #: components/app/interface/settings/user/activity/ActivitySettings.tsx
 msgid "While you are online, Zrzur asks Steam (Valve, USA) about once a minute which game your linked account is playing, and shows it as your activity. Only games your Steam profile shows publicly. Turn it off and it stops at once. Works on the web and on phones too. Link Steam in Connections first."
-msgstr "Tant que vous êtes en ligne, Zrzur demande à Steam (Valve, États-Unis) environ une fois par minute à quel jeu joue votre compte lié, et l'affiche comme votre activité. Uniquement les jeux que votre profil Steam affiche publiquement. Désactivez-le et cela s'arrête immédiatement. Fonctionne aussi sur le web et sur téléphone. Liez d'abord Steam dans Connexions."
+msgstr "Tant que tu es en ligne, Zrzur demande à Steam (Valve, États-Unis) environ une fois par minute à quel jeu joue ton compte lié, et l'affiche comme ton activité. Uniquement les jeux que ton profil Steam affiche publiquement. Désactive-le et cela s'arrête immédiatement. Fonctionne aussi sur le web et sur téléphone. Lie d'abord Steam dans Connexions."
 
 #: src/interface/admin/manageViews.tsx
 msgid "Who (account id)"
@@ -42790,7 +42790,7 @@ msgstr "Écris d’abord ce dont tu as besoin de la part de l’auteur du signal
 #. placeholder {0}: who(item().user, item().user_id)
 #: src/interface/admin/ticketsView.tsx
 msgid "Write your answer to {0}"
-msgstr "Écrivez votre réponse à {0}"
+msgstr "Écris ta réponse à {0}"
 
 #: components/app/interface/settings/server/assistant/labels.ts
 msgid "Write, schedule and edit messages for the bot to post."
@@ -42926,7 +42926,7 @@ msgstr "Tu as déjà fait appel de cette décision."
 
 #: components/i18n/errors.tsx
 msgid "You already have an application waiting with this form."
-msgstr "Vous avez déjà une candidature en attente avec ce formulaire."
+msgstr "Tu as déjà une candidature en attente avec ce formulaire."
 
 #: components/app/interface/channels/text/interactions/MessageComponents.tsx
 #: components/modal/modals/OpenTicket.tsx
@@ -42935,7 +42935,7 @@ msgstr "Tu as déjà un ticket ouvert : le voici. Ferme-le pour en ouvrir un nou
 
 #: components/i18n/errors.tsx
 msgid "You already have an open ticket. Close it before you open another."
-msgstr "Vous avez déjà un ticket ouvert. Fermez-le avant d'en ouvrir un autre."
+msgstr "Tu as déjà un ticket ouvert. Ferme-le avant d'en ouvrir un autre."
 
 #: components/modal/modals/ReportContent.tsx
 msgid "You already reported this. Your earlier report is still being handled."
@@ -42973,7 +42973,7 @@ msgstr "Tu es banni de ce serveur."
 
 #: src/interface/admin/badgesView.tsx
 msgid "You are connected to this application, so another person from the team decides it."
-msgstr "Vous êtes lié à cette candidature, une autre personne de l'équipe décide donc."
+msgstr "Tu es lié à cette candidature, une autre personne de l'équipe décide donc."
 
 #: src/interface/events/EventCard.tsx
 msgid "You are going"
@@ -42985,7 +42985,7 @@ msgstr "Tu participes"
 #: components/app/interface/settings/user/profile/studio/StudioPack.tsx
 #: src/interface/designs/FrameGuide.tsx
 msgid "You are here"
-msgstr "Vous êtes ici"
+msgstr "Tu es ici"
 
 #: components/app/interface/settings/user/badges/useProgramText.ts
 msgid "You are its owner"
@@ -42994,7 +42994,7 @@ msgstr "Tu en es le propriétaire"
 #. placeholder {0}: nameOf(ownerId() ?? "")
 #: components/ui/components/features/voice/rooms/RoomControlsPanel.tsx
 msgid "You are moderating {0}'s room."
-msgstr "Vous modérez le salon de {0}."
+msgstr "Tu modères le salon de {0}."
 
 #: components/app/interface/channels/text/interactions/errorText.ts
 msgid "You are not allowed to do this."
@@ -43019,7 +43019,7 @@ msgstr "Tu es sur la liste d'attente"
 
 #: components/ui/components/features/messaging/composition/MessageBox.tsx
 msgid "You are timed out and can't send messages right now."
-msgstr "Vous êtes temporairement restreint et ne pouvez pas envoyer de messages pour le moment."
+msgstr "Tu es temporairement restreint et ne peux pas envoyer de messages pour le moment."
 
 #. placeholder {0}: TEAM_LIMITS.teamsPerUser
 #: components/app/interface/teams/TeamForm.tsx
@@ -43055,7 +43055,7 @@ msgstr "Tu pourras recandidater à partir du {0}."
 
 #: components/i18n/errors.tsx
 msgid "You can apply with this form again on {date}."
-msgstr "Vous pourrez postuler à nouveau avec ce formulaire le {date}."
+msgstr "Tu pourras postuler à nouveau avec ce formulaire le {date}."
 
 #. placeholder {0}: wait().hours
 #. placeholder {1}: wait().minutes
@@ -43132,7 +43132,7 @@ msgstr "Tu peux envoyer une nouvelle demande avec plus de détails."
 
 #: components/i18n/errors.tsx
 msgid "You can share {max} new designs a day. Try again tomorrow."
-msgstr "Vous pouvez partager {max} nouveaux designs par jour. Réessayez demain."
+msgstr "Tu peux partager {max} nouveaux designs par jour. Réessaie demain."
 
 #: components/i18n/errors.tsx
 msgid "You can share up to {max} designs. Remove one and try again."
@@ -43153,20 +43153,20 @@ msgstr "Tu peux toujours envoyer des émojis en attendant."
 
 #: components/i18n/errors.tsx
 msgid "You can't apply while you are timed out."
-msgstr "Vous ne pouvez pas postuler pendant une exclusion temporaire."
+msgstr "Tu ne peux pas postuler pendant une exclusion temporaire."
 
 #: components/i18n/errors.tsx
 msgid "You can't apply with this form again yet."
-msgstr "Vous ne pouvez pas encore postuler à nouveau avec ce formulaire."
+msgstr "Tu ne peux pas encore postuler à nouveau avec ce formulaire."
 
 #: components/i18n/errors.tsx
 msgid "You can't apply with this form."
-msgstr "Vous ne pouvez pas postuler avec ce formulaire."
+msgstr "Tu ne peux pas postuler avec ce formulaire."
 
 #. placeholder {0}: err.max
 #: components/i18n/errors.tsx
 msgid "You can't be in more than {0} servers, please leave one and try again."
-msgstr "Vous ne pouvez pas être présent sur plus de {0} serveurs, veuillez quitter l'un d'entre eux et réessayer."
+msgstr "Tu ne peux pas être présent sur plus de {0} serveurs, quitte l'un d'entre eux et réessaie."
 
 #: components/app/interface/settings/channel/permissions/VisibilityPeople.tsx
 msgid "You can't change access for someone ranked the same as you or above you."
@@ -43178,7 +43178,7 @@ msgstr "Tu ne peux pas modifier ce rôle"
 
 #: components/i18n/errors.tsx
 msgid "You can't decide your own application."
-msgstr "Vous ne pouvez pas décider de votre propre candidature."
+msgstr "Tu ne peux pas décider de ta propre candidature."
 
 #: components/app/interface/settings/user/profile/studio/StudioDesign.tsx
 msgid "You can't delete it while the review is on. It stays until a reviewer decides."
@@ -43211,12 +43211,12 @@ msgstr "Tu ne peux pas donner au bot des permissions que tu n’as pas sur ce se
 #. placeholder {0}: err.max
 #: components/i18n/errors.tsx
 msgid "You can't have more than {0} channels on this server."
-msgstr "Vous ne pouvez pas avoir plus de {0} salons sur ce serveur."
+msgstr "Tu ne peux pas avoir plus de {0} salons sur ce serveur."
 
 #. placeholder {0}: err.max
 #: components/i18n/errors.tsx
 msgid "You can't have more than {0} emojis on this server."
-msgstr "Vous ne pouvez pas avoir plus de {0} emojis sur ce serveur."
+msgstr "Tu ne peux pas avoir plus de {0} emojis sur ce serveur."
 
 #: src/interface/navigation/channels/ServerSidebar.tsx
 msgid "You can't join this voice channel"
@@ -43244,7 +43244,7 @@ msgstr "Tu ne peux pas te connecter tant que le support n'a pas réactivé ton c
 
 #: components/i18n/errors.tsx
 msgid "You can't start polls in this channel."
-msgstr "Vous ne pouvez pas lancer de sondage dans ce salon."
+msgstr "Tu ne peux pas lancer de sondage dans ce salon."
 
 #: components/i18n/errors.tsx
 #: src/interface/channels/forum/ForumChannel.tsx
@@ -43307,7 +43307,7 @@ msgstr "Tu as modifié ton nom d’utilisateur deux fois aujourd’hui. Réessai
 
 #: src/interface/admin/badgesView.tsx
 msgid "You check it"
-msgstr "Vous le vérifiez"
+msgstr "Tu le vérifies"
 
 #. placeholder {0}: props.display
 #: components/modal/modals/LinkWarning.tsx
@@ -43394,7 +43394,7 @@ msgstr "Tu as {max} amis, le maximum pour une personne. Retire d'abord un ami."
 
 #: components/i18n/errors.tsx
 msgid "You have {max} reminders waiting already. Cancel one first."
-msgstr "Vous avez déjà {max} rappels en attente. Annulez-en un d'abord."
+msgstr "Tu as déjà {max} rappels en attente. Annule-en un d'abord."
 
 #: components/app/interface/settings/user/badges/ProgramDialog.tsx
 msgid "You have a code. If you lost it, ask for a new one and replace it on the channel."
@@ -43471,7 +43471,7 @@ msgstr "Tu as Zrzur Plus"
 
 #: components/i18n/errors.tsx
 msgid "You haven't been in this server long enough to apply."
-msgstr "Vous n'êtes pas sur ce serveur depuis assez longtemps pour postuler."
+msgstr "Tu n'es pas sur ce serveur depuis assez longtemps pour postuler."
 
 #: components/app/interface/settings/user/BlockedUsers.tsx
 #: src/interface/Friends.tsx
@@ -43524,7 +43524,7 @@ msgstr "Tu as rejoint le vocal depuis un autre onglet ou appareil."
 
 #: components/i18n/errors.tsx
 msgid "You may not submit this item to discover."
-msgstr "Vous ne pouvez pas soumettre cette objet pour le Discover."
+msgstr "Tu ne peux pas soumettre cet objet pour Découvrir."
 
 #: components/ui/components/features/voice/VoiceStatefulUserIcons.tsx
 msgid "You muted this user."
@@ -43602,7 +43602,7 @@ msgstr "Tu l'as publié"
 #. placeholder {0}: Math.max(1, Math.ceil((fields.retry_after ?? 60) / 60))
 #: components/i18n/errors.tsx
 msgid "You refreshed a moment ago. {0, plural, one {Try again in # minute.} other {Try again in # minutes.}}"
-msgstr "Vous avez actualisé il y a un instant. {0, plural, one {Réessayez dans # minute.} other {Réessayez dans # minutes.}}"
+msgstr "Tu as actualisé il y a un instant. {0, plural, one {Réessaie dans # minute.} other {Réessaie dans # minutes.}}"
 
 #: src/interface/tournaments/MatchView.tsx
 msgid "You said you're ready. The match starts when both sides are."
@@ -43613,7 +43613,7 @@ msgstr "Tu es prêt. Le match commence quand les deux camps le sont."
 #: components/i18n/errors.tsx
 #: components/ui/components/features/voice/capture/CapturePanel.tsx
 msgid "You shared all {0} clips of this month. Feather gives you more."
-msgstr "Vous avez partagé les {0} clips de ce mois-ci. Plus vous en donne davantage."
+msgstr "Tu as partagé les {0} clips de ce mois-ci. Plus t'en donne davantage."
 
 #: src/interface/badgeGuide/useBadgeGuide.ts
 msgid "You show the channel is yours by placing a code in its description or a pinned post. A person on the team checks it and the follower number by hand; Zrzur does not connect to the platform."
@@ -43687,7 +43687,7 @@ msgstr "Tu ne pourras pas revenir à moins d'une nouvelle invitation."
 
 #: src/interface/navigation/channels/HomeSidebarPhone.tsx
 msgid "You: {text}"
-msgstr "Vous : {text}"
+msgstr "Toi : {text}"
 
 #. placeholder {0}: number(tier.projected_rank)
 #: components/modal/modals/PromoteServer.tsx
@@ -43700,7 +43700,7 @@ msgstr "Tu seras déconnecté sur tous les appareils. Tu pourras réactiver la d
 
 #: components/auth/src/invite/InvitePage.tsx
 msgid "You'll choose a password from the email we send you. Confirm it within 3 days to keep the account."
-msgstr "Vous choisirez un mot de passe depuis l'e-mail que nous vous envoyons. Confirmez-le sous 3 jours pour garder le compte."
+msgstr "Tu choisiras un mot de passe depuis l'e-mail que nous t'envoyons. Confirme-le sous 3 jours pour garder le compte."
 
 #: components/app/interface/discover/ServerPage.tsx
 msgid "You'll join as soon as a moderator approves it."
@@ -43708,7 +43708,7 @@ msgstr "Tu rejoindras dès qu’un modérateur l’approuvera."
 
 #: components/auth/src/invite/InvitePage.tsx
 msgid "You'll join this server as soon as someone who runs it approves you."
-msgstr "Vous rejoindrez ce serveur dès qu'une personne qui le gère vous aura approuvé."
+msgstr "Tu rejoindras ce serveur dès qu'une personne qui le gère t'aura approuvé."
 
 #. placeholder {0}: s().promoted_position
 #. placeholder {0}: tier.position
@@ -43752,7 +43752,7 @@ msgstr "Tu es enregistré"
 
 #: src/interface/tournaments/EntryPanel.tsx
 msgid "You're checked in. Be ready when play starts."
-msgstr "Vous êtes enregistré. Soyez prêt au début du jeu."
+msgstr "Tu es enregistré. Sois prêt au début du jeu."
 
 #: components/i18n/errors.tsx
 msgid "You're in as many teams as you can be."
@@ -43784,7 +43784,7 @@ msgstr "Tu ne participes pas à ce tournoi."
 
 #: src/interface/tournaments/EntryPanel.tsx
 msgid "You're not taking part in this tournament."
-msgstr "Vous ne participez pas à ce tournoi."
+msgstr "Tu ne participes pas à ce tournoi."
 
 #: components/app/interface/teams/TeamInviteNotices.tsx
 msgid "You're now in the team {name}."
@@ -43875,7 +43875,7 @@ msgstr "Tu as envoyé de nombreux signalements aujourd’hui. Réessaie demain."
 #. placeholder {0}: err.max
 #: components/i18n/errors.tsx
 msgid "You've sent too many friend requests, the maximum is {0}"
-msgstr "Vous avez envoyé trop de demandes d'amis, le maximum étant de {0}"
+msgstr "Tu as envoyé trop de demandes d'amis, le maximum étant de {0}"
 
 #: components/i18n/errors.tsx
 msgid "You've used all your Wings. You can give up to {max}."
@@ -43926,7 +43926,7 @@ msgstr "Ton compte existe depuis des années calendaires complètes, comptées e
 
 #: src/interface/admin/Admin.tsx
 msgid "Your account has no staff rank."
-msgstr "Votre compte n'a aucun rang staff."
+msgstr "Ton compte n'a aucun rang staff."
 
 #. placeholder {0}: number(min_account_age_days)
 #: src/interface/applications/labels.tsx
@@ -43947,7 +43947,7 @@ msgstr "Ton compte est limité"
 
 #: components/auth/src/invite/InvitePage.tsx
 msgid "Your account is ready, but you couldn't join"
-msgstr "Votre compte est prêt, mais vous n'avez pas pu rejoindre"
+msgstr "Ton compte est prêt, mais tu n'as pas pu rejoindre"
 
 #: components/auth/src/flows/FlowRestricted.tsx
 msgid "Your account is suspended"
@@ -43959,7 +43959,7 @@ msgstr "Ton compte est suspendu."
 
 #: components/i18n/errors.tsx
 msgid "Your account is too new to apply with this form."
-msgstr "Votre compte est trop récent pour postuler avec ce formulaire."
+msgstr "Ton compte est trop récent pour postuler avec ce formulaire."
 
 #: components/i18n/errors.tsx
 msgid "Your account is too new to take part in this tournament."
@@ -43975,7 +43975,7 @@ msgstr "Ton compte a été créé avant le 1er mars 2027, 00:00 UTC."
 
 #: components/app/interface/settings/user/activity/ActivitySettings.tsx
 msgid "Your activity is shown to the people who can see that you are online: your friends and people in your Servers, and bots with access to presence in those Servers. Nobody sees it while you are invisible or offline, and people you blocked never see it. On accounts of people aged 16 or 17, and accounts with no stated age, only friends see it."
-msgstr "Votre activité est visible par les personnes qui peuvent voir que vous êtes en ligne : vos amis et les gens de vos serveurs, ainsi que les bots ayant accès à la présence dans ces serveurs. Personne ne la voit quand vous êtes invisible ou hors ligne, et les personnes que vous avez bloquées ne la voient jamais. Sur les comptes de personnes de 16 ou 17 ans, et les comptes sans âge indiqué, seuls les amis la voient."
+msgstr "Ton activité est visible par les personnes qui peuvent voir que tu es en ligne : tes amis et les gens de tes serveurs, ainsi que les bots ayant accès à la présence dans ces serveurs. Personne ne la voit quand tu es invisible ou hors ligne, et les personnes que tu as bloquées ne la voient jamais. Sur les comptes de personnes de 16 ou 17 ans, et les comptes sans âge indiqué, seuls les amis la voient."
 
 #: components/i18n/errors.tsx
 #~ msgid "Your age can't be changed this way. If it is wrong, contact privacy@zrzur.com."
@@ -44012,7 +44012,7 @@ msgstr "Ta candidature a été envoyée. Tu recevras un message quand elle sera 
 
 #: components/modal/modals/MyApplications.tsx
 msgid "Your application was withdrawn."
-msgstr "Votre candidature a été retirée."
+msgstr "Ta candidature a été retirée."
 
 #: components/app/interface/settings/user/badges/MyApplications.tsx
 msgid "Your applications"
@@ -44064,7 +44064,7 @@ msgstr "Ton bot n’est pas dans Découvrir"
 
 #: components/app/interface/settings/user/notifications/Sounds.tsx
 msgid "Your browser blocked playback. Tap or click the page once, then try again."
-msgstr "Votre navigateur a bloqué la lecture. Touchez ou cliquez une fois sur la page, puis réessayez."
+msgstr "Ton navigateur a bloqué la lecture. Touche ou clique une fois sur la page, puis réessaie."
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "Your browser keeps <0>{keys}</0> for itself. Choose other keys."
@@ -44072,7 +44072,7 @@ msgstr "Ton navigateur garde <0>{keys}</0> pour lui. Choisis d’autres touches.
 
 #: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
 msgid "Your browser's own, lighter filter."
-msgstr "Le filtre plus léger de votre navigateur."
+msgstr "Le filtre plus léger de ton navigateur."
 
 #: components/ui/components/features/voice/connection/ConnectionDetailsPanel.tsx
 msgid "Your camera"
@@ -44093,7 +44093,7 @@ msgstr "Ta chaîne, son type de contenu et {0} œuvres récentes ou un rythme de
 
 #: components/app/interface/settings/server/tickets/MessageStudio.tsx
 msgid "Your choices"
-msgstr "Vos choix"
+msgstr "Tes choix"
 
 #. placeholder {0}: left().clips_left
 #. placeholder {1}: left().clips_per_month
@@ -44140,7 +44140,7 @@ msgstr "Ton accès de créateur est suspendu. Tes designs sont masqués pour tou
 
 #: src/interface/admin/badgesView.tsx
 msgid "Your decision"
-msgstr "Votre décision"
+msgstr "Ta décision"
 
 #: src/interface/tournaments/MatchView.tsx
 msgid "Your decision ends any dispute and is written in the tournament's log."
@@ -44180,15 +44180,15 @@ msgstr "Ton appareil demande à utiliser moins de données. Activer « Économis
 
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Your device's emoji"
-msgstr "Les emoji de votre appareil"
+msgstr "Les emoji de ton appareil"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Your discover request has been denied"
-msgstr "Ta demande à découvrir a été refusée"
+msgstr "Ta demande pour Découvrir a été refusée"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Your discover request has been removed"
-msgstr "Ta demande à découvrir a été supprimée"
+msgstr "Ta demande pour Découvrir a été supprimée"
 
 #: components/i18n/errors.tsx
 #~ msgid "Your discriminator change has been ratelimited, please try again later."
@@ -44212,7 +44212,7 @@ msgstr "Ton adresse e-mail est confirmée dès que tu choisis un mot de passe. T
 
 #: src/interface/tournaments/EntryPanel.tsx
 msgid "Your entry"
-msgstr "Votre inscription"
+msgstr "Ton inscription"
 
 #: src/interface/tournaments/EntryPanel.tsx
 msgid "Your entry waits for an organiser's approval."
@@ -44295,7 +44295,7 @@ msgstr "Ton message"
 
 #: src/interface/channels/text/Composition.tsx
 msgid "Your message is longer than the limit."
-msgstr "Votre message dépasse la limite."
+msgstr "Ton message dépasse la limite."
 
 #: components/i18n/errors.tsx
 msgid "Your message is too long, please remove some characters and try again."
@@ -44383,7 +44383,7 @@ msgstr "Tes plugins"
 
 #: components/app/interface/settings/user/activity/ActivitySettings.tsx
 msgid "Your privacy"
-msgstr "Votre confidentialité"
+msgstr "Ta confidentialité"
 
 #: src/interface/designs/Looks.tsx
 msgid "Your profile is updated."
@@ -44403,20 +44403,20 @@ msgstr "Ta question"
 
 #: src/interface/admin/usersView.tsx
 msgid "Your rank may not give it"
-msgstr "Votre rang ne permet peut-être pas de l'attribuer"
+msgstr "Ton rang ne permet peut-être pas de l'attribuer"
 
 #: src/interface/admin/kit.tsx
 msgid "Your rank may not make this change."
-msgstr "Votre rang ne permet pas cette modification."
+msgstr "Ton rang ne permet pas cette modification."
 
 #: src/interface/admin/kit.tsx
 #: src/interface/admin/manageViews.tsx
 msgid "Your rank may not see this."
-msgstr "Votre rang ne permet pas de voir ceci."
+msgstr "Ton rang ne permet pas de voir ceci."
 
 #: src/interface/admin/ticketsView.tsx
 msgid "Your rank may read tickets but not answer them."
-msgstr "Votre rang permet de lire les tickets, mais pas d'y répondre."
+msgstr "Ton rang permet de lire les tickets, mais pas d'y répondre."
 
 #: components/modal/modals/MFARecovery.tsx
 msgid "Your recovery codes"
@@ -44436,7 +44436,7 @@ msgstr "Ta demande"
 
 #: components/i18n/errors.tsx
 msgid "Your request failed. Please contact support."
-msgstr "Votre demande a échoué. Veuillez contacter le support."
+msgstr "Ta demande a échoué. Contacte le support."
 
 #. placeholder {0}: date(s().request!.created_at)
 #: components/app/interface/settings/user/bots/BotVerification.tsx
@@ -44470,7 +44470,7 @@ msgstr "Tes designs enregistrés"
 
 #: components/i18n/errors.tsx
 msgid "Your saved list is full ({max} messages). Remove one first."
-msgstr "Votre liste d'enregistrés est pleine ({max} messages). Retirez-en un d'abord."
+msgstr "Ta liste d'enregistrés est pleine ({max} messages). Retire-en un d'abord."
 
 #: components/ui/components/features/voice/connection/ConnectionDetailsPanel.tsx
 msgid "Your screen"
@@ -44539,7 +44539,7 @@ msgstr "Tes serveurs"
 
 #: src/interface/admin/Admin.tsx
 msgid "Your session ended after ten minutes. Sign in again to go on."
-msgstr "Votre session a pris fin après dix minutes. Reconnectez-vous pour continuer."
+msgstr "Ta session a pris fin après dix minutes. Reconnecte-toi pour continuer."
 
 #: components/auth/src/flows/FlowLogin.tsx
 msgid "Your session ended, possibly because you logged out on another device. Log in again to continue."
@@ -44604,7 +44604,7 @@ msgstr "Ton heure ({name})"
 
 #: components/modal/modals/RemindMessage.tsx
 msgid "Your time zone: {zone}"
-msgstr "Votre fuseau horaire : {zone}"
+msgstr "Ton fuseau horaire : {zone}"
 
 #: src/interface/tournaments/MatchExtras.tsx
 msgid "Your turn: ban a map."
@@ -44649,19 +44649,19 @@ msgstr "Ta voix"
 
 #: components/ui/components/features/voice/capture/CapturePanel.tsx
 msgid "Your voice is included."
-msgstr "Votre voix est incluse."
+msgstr "Ta voix est incluse."
 
 #: components/ui/components/features/voice/capture/CapturePanel.tsx
 msgid "Your voice is left out until you choose. Include it?"
-msgstr "Votre voix est exclue tant que vous ne choisissez pas. L'inclure ?"
+msgstr "Ta voix est exclue tant que tu ne choisis pas. L'inclure ?"
 
 #: components/ui/components/features/voice/capture/CapturePanel.tsx
 msgid "Your voice is left out."
-msgstr "Votre voix est exclue."
+msgstr "Ta voix est exclue."
 
 #: src/interface/tournaments/TournamentExtras.tsx
 msgid "Your vote"
-msgstr "Votre vote"
+msgstr "Ton vote"
 
 #: components/app/interface/settings/server/LobbySettings.tsx
 msgid "Your welcome text."
@@ -44898,7 +44898,7 @@ msgstr "Zrzur sur Android"
 
 #: src/interface/You.tsx
 msgid "Zrzur on your home screen, in full screen"
-msgstr "Zrzur sur votre écran d’accueil, en plein écran"
+msgstr "Zrzur sur ton écran d’accueil, en plein écran"
 
 #: components/app/interface/settings/user/Native.tsx
 msgid "Zrzur opens by itself after you sign in to your computer."
@@ -45038,7 +45038,7 @@ msgstr "Zrzur fonctionne mieux en tant qu'application"
 
 #: components/auth/src/AppUpsell.tsx
 msgid "Zrzur, right on <0>your desktop.</0>"
-msgstr "Zrzur, directement sur <0>votre ordinateur.</0>"
+msgstr "Zrzur, directement sur <0>ton ordinateur.</0>"
 
 #. placeholder {0}: chosen()
 #: components/app/interface/settings/user/bots/OfficialServer.tsx
@@ -47689,7 +47689,7 @@ msgstr "Emojis ajoutés : {0}"
 
 #: components/modal/lib/ServerImportFlow.tsx
 msgid "Messages, members, bots and files. A template has no emoji: you add your own once the server is built."
-msgstr "Messages, membres, bots et fichiers. Un modèle ne contient aucun emoji : vous ajoutez les vôtres une fois le serveur créé."
+msgstr "Messages, membres, bots et fichiers. Un modèle ne contient aucun emoji : tu ajoutes les tiens une fois le serveur créé."
 
 #: components/modal/lib/ServerImportFlow.tsx
 msgid "No room left for more emoji: {names}"
@@ -47801,7 +47801,7 @@ msgstr "Envoyer maintenant"
 
 #: components/i18n/errors.tsx
 msgid "You have reached the limit of {max} scheduled messages. Cancel one or try again later."
-msgstr "Vous avez atteint la limite de {max} messages programmés. Annulez-en un ou réessayez plus tard."
+msgstr "Tu as atteint la limite de {max} messages programmés. Annule-en un ou réessaie plus tard."
 
 #: src/interface/navigation/channels/ServerSidebar.tsx
 msgid "Pinned"
@@ -48073,7 +48073,7 @@ msgstr "Les ligues sont désactivées pour le moment."
 
 #: components/app/interface/settings/user/Privacy.tsx
 msgid "Friends can ask to join the game you are playing, when the game allows it."
-msgstr "Vos amis peuvent demander à rejoindre le jeu auquel vous jouez, si le jeu le permet."
+msgstr "Tes amis peuvent demander à rejoindre le jeu auquel tu joues, si le jeu le permet."
 
 #: components/app/interface/settings/user/Privacy.tsx
 msgid "Who can ask to join the game you are playing, when the game allows it. You say yes or no each time."
@@ -48125,11 +48125,11 @@ msgstr "Lancez {0} et rejoignez via sa liste d’amis."
 
 #: components/app/interface/channels/text/gameInvite/GameInviteCard.tsx
 msgid "Open Zrzur on your computer to join {0}."
-msgstr "Ouvrez Zrzur sur votre ordinateur pour rejoindre {0}."
+msgstr "Ouvre Zrzur sur ton ordinateur pour rejoindre {0}."
 
 #: components/app/interface/channels/text/gameInvite/GameInviteCard.tsx
 msgid "Join puts people straight into your game."
-msgstr "Rejoindre fait entrer les autres directement dans votre partie."
+msgstr "Rejoindre fait entrer les autres directement dans ta partie."
 
 #: components/ui/components/features/activity/ProfileActivity.tsx
 msgid "Asked. Waiting for an answer…"
@@ -48248,11 +48248,11 @@ msgstr "Image sensible masquée"
 
 #: components/i18n/errors.tsx
 msgid "This file was removed earlier for breaking the rules and can't be uploaded again. This was checked automatically; if you think it's a mistake, contact support."
-msgstr "Ce fichier a déjà été retiré pour non-respect des règles et ne peut pas être envoyé à nouveau. La vérification est automatique ; si vous pensez qu'il s'agit d'une erreur, contactez l'assistance."
+msgstr "Ce fichier a déjà été retiré pour non-respect des règles et ne peut pas être envoyé à nouveau. La vérification est automatique ; si tu penses qu'il s'agit d'une erreur, contacte l'assistance."
 
 #: components/ui/components/features/messaging/elements/ShieldedMedia.tsx
 msgid "This picture may be sensitive. Your device checked it; nothing was sent anywhere."
-msgstr "Cette image peut être sensible. Votre appareil l'a vérifiée ; rien n'a été envoyé."
+msgstr "Cette image peut être sensible. Ton appareil l'a vérifiée ; rien n'a été envoyé."
 
 #: components/app/interface/settings/user/Privacy.tsx
 msgid "Under 18, flagged pictures are always blurred or hidden."
@@ -48260,7 +48260,7 @@ msgstr "Avant 18 ans, les images signalées sont toujours floutées ou masquées
 
 #: components/app/interface/settings/user/Privacy.tsx
 msgid "Your device checks pictures and covers the ones that may be sexual. Nothing is sent anywhere."
-msgstr "Votre appareil vérifie les images et masque celles qui peuvent être à caractère sexuel. Rien n'est envoyé."
+msgstr "Ton appareil vérifie les images et masque celles qui peuvent être à caractère sexuel. Rien n'est envoyé."
 #: src/interface/navigation/channels/SpamFolder.tsx
 msgid "Spam requests"
 msgstr "Demandes indésirables"
@@ -48279,15 +48279,15 @@ msgstr "Masquer les demandes indésirables"
 
 #: components/i18n/errors.tsx
 msgid "You've sent a lot of requests in a short time. Wait a little, then try again."
-msgstr "Vous avez envoyé beaucoup de demandes en peu de temps. Patientez un peu, puis réessayez."
+msgstr "Tu as envoyé beaucoup de demandes en peu de temps. Patiente un peu, puis réessaie."
 
 #: components/i18n/errors.tsx
 msgid "You sent too many message or friend requests in a short time, so new requests are paused until {date}. Your friends and conversations still work. You can appeal in Settings > Reports & standing."
-msgstr "Vous avez envoyé trop de demandes de message ou d'ami en peu de temps : les nouvelles demandes sont donc suspendues jusqu'au {date}. Vos amis et vos conversations fonctionnent toujours. Vous pouvez faire appel dans Paramètres > Signalements et sanctions."
+msgstr "Tu as envoyé trop de demandes de message ou d'ami en peu de temps : les nouvelles demandes sont donc suspendues jusqu'au {date}. Tes amis et tes conversations fonctionnent toujours. Tu peux faire appel dans Paramètres > Signalements et sanctions."
 
 #: components/i18n/errors.tsx
 msgid "You sent too many message or friend requests in a short time, so new requests are paused for a while. Your friends and conversations still work."
-msgstr "Vous avez envoyé trop de demandes de message ou d'ami en peu de temps : les nouvelles demandes sont donc suspendues pour un moment. Vos amis et vos conversations fonctionnent toujours."
+msgstr "Tu as envoyé trop de demandes de message ou d'ami en peu de temps : les nouvelles demandes sont donc suspendues pour un moment. Tes amis et tes conversations fonctionnent toujours."
 
 #: components/app/interface/safety/labels.tsx
 msgid "New requests paused"
@@ -48656,7 +48656,7 @@ msgstr "Avancer"
 
 #: components/i18n/errors.tsx
 msgid "You keep {0} notes about people already. Remove one first."
-msgstr "Vous avez déjà {0} notes sur des personnes. Supprimez-en une d'abord."
+msgstr "Tu as déjà {0} notes sur des personnes. Supprime-en une d'abord."
 
 #: components/i18n/errors.tsx
 msgid "This game isn't in the game list."
@@ -49299,7 +49299,7 @@ msgstr "Un endroit à elle"
 
 #: components/app/interface/settings/user/appearance/ScreenLayoutSettings.tsx
 msgid "Channel list, where you are, members"
-msgstr "Liste des salons, là où vous êtes, membres"
+msgstr "Liste des salons, là où tu es, membres"
 
 #: components/app/interface/settings/user/appearance/ScreenLayoutSettings.tsx
 msgid "Two places"
@@ -49307,7 +49307,7 @@ msgstr "Deux endroits"
 
 #: components/app/interface/settings/user/appearance/ScreenLayoutSettings.tsx
 msgid "Where you are, a second place under it, members"
-msgstr "Là où vous êtes, un second endroit dessous, membres"
+msgstr "Là où tu es, un second endroit dessous, membres"
 
 #: components/app/interface/settings/user/appearance/ScreenLayoutSettings.tsx
 msgid "Members, the call in the middle, a channel under it"
@@ -49323,7 +49323,7 @@ msgstr "Parties superposées"
 
 #: components/app/interface/settings/user/appearance/ScreenLayoutSettings.tsx
 msgid "For a screen turned on its side or a tall window: the window in parts on top of each other, each showing what you choose. Saved on this device only."
-msgstr "Pour un écran tourné à la verticale ou une fenêtre haute : la fenêtre en parties superposées, chacune montrant ce que vous choisissez. Enregistré sur cet appareil uniquement."
+msgstr "Pour un écran tourné à la verticale ou une fenêtre haute : la fenêtre en parties superposées, chacune montrant ce que tu choisis. Enregistré sur cet appareil uniquement."
 
 #: components/app/interface/settings/user/appearance/ScreenLayoutSettings.tsx
 msgid "When the screen is tall"
@@ -49355,7 +49355,7 @@ msgstr "Des parties superposées pour un écran vertical, chacune montrant ce qu
 
 #: src/interface/channels/text/Composition.tsx
 msgid "You are writing to this channel in the other view."
-msgstr "Vous écrivez dans ce salon dans l’autre vue."
+msgstr "Tu écris dans ce salon dans l’autre vue."
 
 #: src/interface/screenLayout/CallPane.tsx
 msgid "You are not in a call"
@@ -49578,11 +49578,11 @@ msgstr "Regarder les liens dans Zrzur"
 
 #: components/app/interface/settings/user/Advanced.tsx
 msgid "Video and live links (YouTube, Kick, Twitch and more) open inside Zrzur, in a sealed box: it cannot reach Zrzur, your camera or your microphone, and it forgets everything when the app closes. Other links open in your browser."
-msgstr "Les liens vidéo et de direct (YouTube, Kick, Twitch et d’autres) s’ouvrent dans Zrzur, dans une boîte isolée : elle n’a accès ni à Zrzur, ni à votre caméra, ni à votre micro, et oublie tout à la fermeture de l’appli. Les autres liens s’ouvrent dans votre navigateur."
+msgstr "Les liens vidéo et de direct (YouTube, Kick, Twitch et d’autres) s’ouvrent dans Zrzur, dans une boîte isolée : elle n’a accès ni à Zrzur, ni à ta caméra, ni à ton micro, et oublie tout à la fermeture de l’appli. Les autres liens s’ouvrent dans ton navigateur."
 
 #: src/interface/browse/BrowsePage.tsx
 msgid "<0>{0}</0> opens in your browser."
-msgstr "<0>{0}</0> s’ouvre dans votre navigateur."
+msgstr "<0>{0}</0> s’ouvre dans ton navigateur."
 
 #: src/interface/browse/BrowsePage.tsx
 msgctxt "link"
