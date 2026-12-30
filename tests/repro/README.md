@@ -10,7 +10,7 @@ Dev commands exist only in debug builds (`apps/desktop/src/devtools.rs`,
 1. Start a debug build with a commands file and, for a test account, its own
    data folder:
    `ZRZUR_DEV_COMMANDS=/path/cmd.txt ZRZUR_DATA_DIR=/path/data RUST_LOG=<filter> zrzur`
-   (the filter for the area is in `BUILDING.md` › *Debugging*; each file
+   (the filter for the area is in `docs/BUILDING.md` › *Debugging*; each file
    names its own on top).
 2. Sign in by hand (never put a token or password in a repro file).
 3. `tests/repro/run.sh tests/repro/<file>.txt /path/cmd.txt`
