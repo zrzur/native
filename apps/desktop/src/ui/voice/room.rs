@@ -72,6 +72,11 @@ fn member_of<'a>(s: &'a AppState, server: Option<&str>, user: &str) -> Option<&'
 }
 
 pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileData> {
+    view_options(everyone(state, vs, cx), vs.hide_own_camera, vs.hide_without_video)
+}
+
+/// Everybody in the call, whatever the call's menu leaves out
+pub fn everyone(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileData> {
     let s = state.read(cx);
     let Some(channel) = vs.channel.clone() else { return Vec::new() };
     let server = match s.store.channels.get(&channel) {
@@ -115,6 +120,7 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
             live: None,
             watchers: Vec::new(),
             joined: true,
+            ask: None,
             menu: Some((state.clone(), channel.clone())),
         };
         let screen = media.screen.then(|| {
@@ -139,6 +145,7 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
                 watchers: watchers(s.store.voice.get(&channel).map(Vec::as_slice).unwrap_or_default(), &id)
                     .map(|v| crate::ui::people::name_in(&s.store, v, server.as_deref()))
                     .collect(),
+                ask: vs.unwatched(&id).then(|| crate::ui::activity::shown::on_tile(&channel).unwrap_or_else(|| (zrzur_i18n::t("Activities").into_owned(), false))),
                 speaking: false,
                 ..person.clone()
             }
@@ -146,7 +153,7 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
         out.push(person);
         out.extend(screen);
     }
-    view_options(out, vs.hide_own_camera, vs.hide_without_video)
+    out
 }
 
 /// Who has `sharer`'s screen open, as each one's app told the server
@@ -183,7 +190,7 @@ pub(crate) fn more_menu(state: &Entity<AppState>, at: gpui::Point<gpui::Pixels>,
         let vs = v.read(cx);
         let (grid, own, without) = (vs.focus.is_none(), !vs.hide_own_camera, !vs.hide_without_video);
         let check = |item: Item, on: bool| if on { item.action("check") } else { item };
-        let st = st.clone();
+        let (st, st2) = (st.clone(), st.clone());
         let mut menu = Menu::new(vec![
             Entry::from(check(
                 Item::new("vc-more-grid", t("Grid view").into_owned()).keep_open().on(|_, cx| {
@@ -212,6 +219,9 @@ pub(crate) fn more_menu(state: &Entity<AppState>, at: gpui::Point<gpui::Pixels>,
                 .on(move |_, cx| st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User("voice".into()), cx)))
                 .into(),
         ]);
+        if let Some((name, report)) = crate::ui::activity::to_report(&st2, cx) {
+            menu.entries.push(Item::new("vc-more-report", zrzur_i18n::t_args("Report {0}", &[("0", name.into())])).icon("flag").on(report).into());
+        }
         menu.min_w = 260.;
         menu
     });
@@ -463,6 +473,12 @@ pub fn status(vs: &VoiceState, notices_only: bool, state: &Entity<AppState>) -> 
     row.into_any_element()
 }
 
+/// Beside more buttons there may be no room for this one: then it goes
+/// whole (it wraps out of sight), not a slice of it.
+fn whole_or_none(button: AnyElement) -> gpui::Div {
+    div().flex().flex_wrap().w(px(36.)).h(px(36.)).min_w_0().overflow_hidden().child(div().w(px(0.)).h(px(36.))).child(button)
+}
+
 /// `IconButton size="sm" variant="toolbar"` (36 px, toolbar colours)
 /// (fixL) `on` gets the window the click came from: a handler that asked
 /// `cx.active_window()` for it and called `update` got nothing back, as that
@@ -644,6 +660,8 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
             !connected || vs.share_busy,
             move |cx| super::screen::toggle(&st3, cx),
         ))
+        // (0067) only where activities are switched on, ours or of bots
+        .children(crate::ui::room_apps::button(state, vs, cx))
         // (lane buttons, Maher) no soundboard here: it is in the voice panel
         // on the left already, so it never shows twice
         // your own temporary room (or one you moderate): its controls
@@ -680,8 +698,71 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
             let st = state.clone();
             control_in("vc-react", "call-react", t("React").into_owned(), Tone::Neutral, !connected, move |window, cx| super::reactions::open(&st, window, cx))
         })
-        .child(control("vc-leave", "call-end", t("Disconnect").into_owned(), Tone::Danger, false, |cx| voice::leave(cx)))
+        .child(leave_control("vc-leave", state))
         .into_any_element()
+}
+
+/// The red button: out of the activity while you are in one, the call goes on
+/// (0072); else out of the call
+pub(crate) fn leave_control(id: &'static str, state: &Entity<AppState>) -> AnyElement {
+    if crate::ui::activity::joined::inside() {
+        let st = state.clone();
+        return control(id, "sign-out", t("Leave the activity").into_owned(), Tone::Danger, false, move |cx| crate::ui::activity::leave(&st, cx));
+    }
+    // a second press on "Leave the activity" must not hang up
+    let settling = crate::ui::activity::just_left();
+    control(id, "call-end", t("Disconnect").into_owned(), Tone::Danger, settling, |cx| {
+        if !crate::ui::activity::just_left() {
+            voice::leave(cx)
+        }
+    })
+}
+
+/// (0072) Alone in the call: whom to bring and what to do, two words under
+/// the one tile
+fn alone(state: &Entity<AppState>, vs: &VoiceState, may_invite: bool, cx: &App) -> Option<AnyElement> {
+    let room = vs.channel.clone()?;
+    if vs.phase != Phase::Connected || !vs.people.is_empty() || vs.sharing() || crate::ui::activity::shown::runs_in(&room).is_some() {
+        return None;
+    }
+    let choose = crate::ui::room_apps::press(state, vs, cx).map(|(_, press)| press);
+    if !may_invite && choose.is_none() {
+        return None;
+    }
+    let word = |id: &'static str, glyph: &'static str, label: String| {
+        crate::ui::kit::hrow()
+            .id(id)
+            .role(gpui::Role::Button)
+            .aria_label(label.clone())
+            .h(px(40.))
+            .px(px(16.))
+            .gap(px(8.))
+            .rounded(px(12.))
+            .bg(tok::bg_raised())
+            .cursor_pointer()
+            .hover(|d| d.bg(tok::nav_hover()))
+            .text_size(px(14.))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(tok::fg_primary())
+            .child(crate::ui::kit::icon(glyph, 20., tok::fg_primary()))
+            .child(crate::ui::dir_text::says_line(label))
+    };
+    Some(
+        crate::ui::kit::hrow()
+            .flex_none()
+            .w_full()
+            .flex_wrap()
+            .justify_center()
+            .gap(px(8.))
+            .when(may_invite, |r| {
+                let (st, room) = (state.clone(), room.clone());
+                r.child(word("vc-alone-invite", "user-plus", t("Invite to voice").into_owned()).on_click(move |_, window, cx| {
+                    crate::ui::modals::create_invite(window, cx, &st, &room);
+                }))
+            })
+            .children(choose.map(|press| word("vc-alone-activity", crate::ui::room_apps::SIGN, t("Choose an activity").into_owned()).on_click(move |_, _, cx| press(cx))))
+            .into_any_element(),
+    )
 }
 
 /// Which of the call's button rows goes under the call (one at most, so
@@ -779,6 +860,8 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
             crate::ui::modals::create_invite(window, cx, &st, &ch);
         })
     });
+    let invite = invite.map(whole_or_none).map(IntoElement::into_any_element);
+    let invite = if screen_focus { invite.and_then(|i| crate::ui::screens::call_bar::faded(i, fade)) } else { invite };
     // (fixS) in the tall layout the call sits in a part: the call in its
     // own window and full screen (which filled only the part) are not
     // designed there yet, so they wait (Maher 2026-12-19)
@@ -797,19 +880,33 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
         .map(crate::ui::kit::justify_row_end)
         .child(more)
         .children(popout)
-        .when(!in_parts || fullscreen, |r| r.child(toolbar_button("vc-fullscreen", if fullscreen { "arrows-in" } else { "arrows-out" }, full_label, |_, cx| voice::toggle_fullscreen(cx))))
+        // what you play has its own, for the whole screen, in its head
+        .when(fullscreen || !in_parts && !vs.channel.as_deref().is_some_and(crate::ui::activity::inside), |r| r.child(toolbar_button("vc-fullscreen", if fullscreen { "arrows-in" } else { "arrows-out" }, full_label, |_, cx| voice::toggle_fullscreen(cx))))
         .into_any_element();
     let end = if screen_focus { crate::ui::screens::call_bar::faded(end, fade) } else { Some(end) };
+    // (0067) the activity you are in takes the large place, in the call's own
+    // window while there is one; notices lie over it and move nothing
+    let mut notes: Vec<AnyElement> = weak_network(vs).into_iter().chain(crate::ui::activity::banner(state, vs, p, cx)).collect();
+    let whole = fullscreen && !own_window;
+    let activity = (own_window == crate::parity::popout::is_open())
+        .then(|| crate::ui::activity::stage(state, vs, &list, &mut notes, (own_window, whole), p, window, cx))
+        .flatten();
+    let playing = activity.is_some();
     v_flex()
         .size_full()
         .min_h_0()
         .justify_center()
         .gap(px(8.))
-        .p(px(8.))
+        .map(|v| match (playing, whole) {
+            // under the head of the room: no gap twice
+            (true, false) => v.px(px(16.)).pb(px(8.)),
+            (true, true) => v,
+            _ => v.p(px(8.)),
+        })
         .when(screen_focus, |v| v.on_mouse_move(|_, _, cx| crate::ui::screens::call_bar::touch(cx)))
         .children(super::stage::render(state, vs, p, cx))
-        .children(weak_network(vs))
-        .child({
+        .children(notes)
+        .child(activity.unwrap_or_else(|| {
             // (lane motion) someone leaving fades out in place (220 ms) before the
             // grid closes up (kit/pop.rs exit hold); joining plays in tile.rs
             let gone = crate::ui::kit::pop::keep_leaving(
@@ -822,7 +919,9 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
                 crate::ui::kit::pop::forget("vc-tiles", k);
             }
             participants(&list, &gone, vs, p, window)
-        })
+        }))
+        // (its head invites; the row would push the place when somebody comes)
+        .children((!phone && !playing).then(|| alone(state, vs, can_invite, cx)).flatten())
         .when(vs.soundboard_open && (fullscreen || screen_focus) && server_call, |v| {
             v.children(channel.as_ref().map(|c| super::soundboard::render(&st, c, cx)))
         })

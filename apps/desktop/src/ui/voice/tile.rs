@@ -51,6 +51,9 @@ pub struct TileData {
     pub watchers: Vec<String>,
     /// In the call (the menu needs it)
     pub joined: bool,
+    /// A streamed activity you have not asked for yet: its name, and
+    /// whether there is a place in it
+    pub ask: Option<(String, bool)>,
     /// For the participant menu (`VoiceParticipantContextMenu`): the app
     /// and the call's channel
     pub menu: Option<(gpui::Entity<crate::state::AppState>, String)>,
@@ -86,6 +89,7 @@ impl TileData {
             live: None,
             watchers: Vec::new(),
             joined: true,
+            ask: None,
             menu: None,
         }
     }
@@ -162,7 +166,9 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
     let key = d.key.clone();
     // (lane callvideo) on screen at this size: the layer it is received at
     // (your own tiles too: they keep the "drawn now" clock going)
-    super::views::shown(&d.key, w, h);
+    if d.ask.is_none() {
+        super::views::shown(&d.key, w, h);
+    }
     let id = SharedString::from(format!("vc-tile:{}:{:?}", d.key.0, d.key.1));
     let group = SharedString::from(format!("vc-group:{}:{:?}", d.key.0, d.key.1));
 
@@ -176,7 +182,10 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
             // clear of the name beneath it
             let low = h < 110.;
             let size = if low { (h * 0.4).clamp(20., 40.) } else { (h * 0.3).min(112.).max(48.) };
-            div().size_full().flex().items_center().justify_center().when(low, |d| d.items_start().pt(px(h * 0.12))).child(avatar(d.avatar.clone(), size, p, None)).into_any_element()
+            // over it who plays what, and two buttons: the picture stays above them
+            let words = d.ask.is_some() && h >= WORDS;
+            let size = if words { size.min(h - 124.) } else { size };
+            div().size_full().flex().items_center().justify_center().when(low, |d| d.items_start().pt(px(h * 0.12))).when(words, |d| d.pb(px(92.))).child(avatar(d.avatar.clone(), size, p, None)).into_any_element()
         }
     };
 
@@ -232,7 +241,10 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
             move |cx| voice::toggle_screen_full(Some(k.clone()), cx),
         ));
     } else {
-        row.extend(user_icons(d, gpui::white()));
+        // who hears nothing says nothing: one sign is enough where there is
+        // hardly room for the name
+        let quiet = TileData { muted: d.muted && !(h < 110. && d.deafened), ..d.clone() };
+        row.extend(user_icons(&quiet, gpui::white()));
     }
     let plate = crate::ui::kit::hrow()
         .min_w_0()
@@ -261,6 +273,10 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         // while somebody watches
         .when(screen && !(d.me && !d.watchers.is_empty()), |o| o.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.)));
 
+    let overlay = match &d.ask {
+        Some((name, place)) => ask(d, name, *place, h),
+        None => overlay,
+    };
     let speaking = !screen && d.speaking;
     let online = tok::presence_online();
     let tile = div()
@@ -282,7 +298,7 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         .child(overlay)
         // the emoji they just sent (their own tile, not their screen's)
         .children(d.menu.as_ref().filter(|_| !screen).and_then(|(_, channel)| super::reactions::on_tile(channel, &d.key.0, h)))
-        .on_click({
+        .when(d.ask.is_none(), |tile| tile.on_click({
             let key = key.clone();
             let (screen, focused, full) = (screen, d.focused, d.screen_full);
             move |_, _, cx| {
@@ -297,7 +313,7 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
                 }
                 voice::toggle_focus(key.clone(), cx);
             }
-        });
+        }));
     // the speaking ring lights at once (90 ms) and fades slowly (300 ms)
     let ring_id = SharedString::from(format!("vc-ring:{}:{:?}", d.key.0, d.key.1));
     // (lane motion) someone joining fades in and settles (kit/pop.rs live_enter)
@@ -313,6 +329,49 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         crate::ui::menus::open_voice_participant_menu(&state, &channel, &who, screen, ev.position, window, cx);
     });
     crate::ui::kit::pop::live_enter(crate::ui::kit::presence::ring(border_hover(tile, &ring_id), ring_id, speaking, 12., online), "vc-tiles", &join_key)
+}
+
+/// So high has a streamed activity room for words over its buttons
+const WORDS: f32 = 172.;
+
+/// Over a streamed activity until "Watch": who plays what, and the way in.
+/// Nothing of it is asked of the voice server before.
+fn ask(d: &TileData, name: &str, place: bool, h: f32) -> gpui::Div {
+    use crate::ui::kit::button::{Button, ButtonSize, ButtonVariant};
+    let low = h < WORDS;
+    let who = d.key.0.clone();
+    let size = if low { ButtonSize::Xs } else { ButtonSize::Sm };
+    let join = d.menu.clone().filter(|_| place).map(|(state, room)| {
+        Button::new(SharedString::from(format!("vc-join:{}", d.key.0)))
+            .label(t("Join").into_owned())
+            .variant(ButtonVariant::Tonal)
+            .size(size)
+            .on_click(move |_, _, cx| crate::ui::activity::shown::join_shown(&state, &room, cx))
+    });
+    let line = zrzur_i18n::t_args("{0} is playing {1}", &[("0", d.name.clone().into()), ("1", name.to_owned().into())]);
+    // no room for the words there: they would lie under the sign
+    let line = (!low).then_some(line);
+    let live = crate::ui::pages::tournaments::parts::live_badge(zrzur_i18n::t_ctx("tournament status", "Live").into_owned(), true);
+    div()
+        .absolute()
+        .inset_0()
+        .p(px(if low { 6. } else { 16. }))
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_end()
+        .gap(px(if low { 4. } else { 12. }))
+        .bg(rgba(0x00000066))
+        .text_color(gpui::white())
+        .child(div().absolute().top(px(8.)).left(px(8.)).child(live))
+        .children(line.map(|line| div().max_w_full().truncate().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(crate::ui::dir_text::says_one(line))))
+        .child(
+            crate::ui::kit::hrow()
+                .flex_none()
+                .gap(px(8.))
+                .child(Button::new(SharedString::from(format!("vc-watch:{}", d.key.0))).label(t("Watch").into_owned()).size(size).on_click(move |_, _, cx| voice::watch(&who, cx)))
+                .children(join),
+        )
 }
 
 /// (lane motion) `transition: border-color .3s ease`: the tile's border

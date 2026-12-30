@@ -77,12 +77,13 @@ pub fn dm_commands(commands: Vec<v0::ApplicationCommand>) -> Vec<v0::Application
 }
 
 /// `usable`: the commands typed as `/name` here, one copy each; an
-/// age-restricted one only in a channel marked as mature.
+/// age-restricted one only in a channel marked as mature. The ones that open
+/// an activity are not commands for people: the launcher shows activities.
 pub fn usable(commands: &[v0::ApplicationCommand], nsfw_channel: bool) -> Vec<v0::ApplicationCommand> {
     dedupe(
         commands
             .iter()
-            .filter(|c| matches!(c.kind, v0::ApplicationCommandType::ChatInput))
+            .filter(|c| matches!(c.kind, v0::ApplicationCommandType::ChatInput) && !zrzur_core::room_app::is_entry(&c.id))
             .filter(|c| !c.nsfw || nsfw_channel)
             .cloned()
             .collect(),
@@ -707,6 +708,16 @@ mod tests {
         assert_eq!(command_start(&c, &[], &en()), "/play game:");
         let plain = cmd("2", "a", "ping", vec![]);
         assert_eq!(command_start(&plain, &[], &en()), "/ping ");
+    }
+
+    #[test]
+    fn what_opens_an_activity_is_no_command() {
+        zrzur_core::room_app::note_entry("open-1");
+        let list = [cmd("open-1", "a", "launch", vec![]), cmd("say-1", "a", "draw", vec![])];
+        let left: Vec<_> = usable(&list, true).into_iter().map(|c| c.name).collect();
+        assert_eq!(left, ["draw"], "the bot's own command stays");
+        assert!(typed_in_full("/launch", &usable(&list, true), &en()).is_none());
+        assert!(typed_with_space("/launch ", &usable(&list, true), &en()).is_none());
     }
 
     #[test]

@@ -290,6 +290,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         include_str!("../../../apps/desktop/assets/hugeicons/funnel.svg"),
     ),
     (
+        "activities",
+        include_str!("../../../apps/desktop/assets/hugeicons/activities.svg"),
+    ),
+    (
         "game-controller",
         include_str!("../../../apps/desktop/assets/hugeicons/game-controller.svg"),
     ),

@@ -204,7 +204,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .border_1()
         .border_color(tok::dock_border())
         .bg(tok::bg_dock())
-        .children(super::voice_panel::render(state, cx))
+        // (0072) without a call an activity of a chat has its line here
+        .children(super::voice_panel::render(state, cx).or_else(|| super::activity::chat::dock(state, &super::colors(cx), cx)))
         // AccountRow: 54 px (the bar less its border), 8 px at the start and 6 at the end
         .child(
             crate::ui::kit::hrow()

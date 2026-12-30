@@ -1,0 +1,864 @@
+{
+  "ready": [
+    1,
+    {
+      "cmd": "DISPATCH",
+      "evt": "READY",
+      "data": {
+        "v": 1,
+        "config": {
+          "cdn_host": "",
+          "api_endpoint": "",
+          "environment": "production"
+        },
+        "user": {
+          "id": "1",
+          "username": "Lina",
+          "global_name": "Lina",
+          "discriminator": "0",
+          "bot": false,
+          "avatar_decoration_data": null,
+          "flags": 0,
+          "public_flags": 0
+        },
+        "zrzur": {
+          "language": "en",
+          "participants": [
+            {
+              "id": "1",
+              "username": "Lina",
+              "global_name": "Lina",
+              "discriminator": "0",
+              "avatar": null,
+              "avatar_decoration_data": null,
+              "flags": 0,
+              "public_flags": 0,
+              "bot": false
+            },
+            {
+              "id": "2",
+              "username": "Omar",
+              "global_name": "Omar",
+              "discriminator": "0",
+              "avatar": null,
+              "avatar_decoration_data": null,
+              "flags": 0,
+              "public_flags": 0,
+              "bot": false,
+              "avatar_url": "/.zrzur/avatar/2"
+            }
+          ],
+          "launch_token": "T",
+          "permissions": [
+            "voice.read",
+            "place.read",
+            "presence.write",
+            "friends.read"
+          ]
+        }
+      },
+      "nonce": null
+    }
+  ],
+  "answers": [
+    [
+      1,
+      {
+        "cmd": "AUTHENTICATE",
+        "evt": null,
+        "data": {
+          "access_token": "zat_1",
+          "user": {
+            "id": "01L",
+            "username": "lina",
+            "global_name": null,
+            "discriminator": "0001",
+            "avatar": null,
+            "avatar_decoration_data": null,
+            "flags": 0,
+            "public_flags": 0,
+            "bot": false,
+            "activity_user_id": "1"
+          },
+          "scopes": [
+            "identify"
+          ],
+          "expires": "2026-12-25T12:00:00.000Z",
+          "application": {
+            "id": "draw",
+            "name": "Sketch",
+            "description": "",
+            "icon": null,
+            "rpc_origins": []
+          }
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_ACTIVITY_INSTANCE_CONNECTED_PARTICIPANTS",
+        "evt": null,
+        "data": {
+          "participants": [
+            {
+              "id": "1",
+              "username": "Lina",
+              "global_name": "Lina",
+              "discriminator": "0",
+              "avatar": null,
+              "avatar_decoration_data": null,
+              "flags": 0,
+              "public_flags": 0,
+              "bot": false
+            },
+            {
+              "id": "2",
+              "username": "Omar",
+              "global_name": "Omar",
+              "discriminator": "0",
+              "avatar": null,
+              "avatar_decoration_data": null,
+              "flags": 0,
+              "public_flags": 0,
+              "bot": false,
+              "avatar_url": "/.zrzur/avatar/2"
+            }
+          ]
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_PLATFORM_BEHAVIORS",
+        "evt": null,
+        "data": {
+          "iosKeyboardResizesView": false
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "USER_SETTINGS_GET_LOCALE",
+        "evt": null,
+        "data": {
+          "locale": "en"
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "ENCOURAGE_HW_ACCELERATION",
+        "evt": null,
+        "data": {
+          "enabled": true
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "SET_ORIENTATION_LOCK_STATE",
+        "evt": null,
+        "data": null,
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "SET_CONFIG",
+        "evt": null,
+        "data": {
+          "use_interactive_pip": false
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "CAPTURE_LOG",
+        "evt": null,
+        "data": null,
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_CHANNEL",
+        "evt": null,
+        "data": {
+          "id": "ROOM",
+          "guild_id": "SERVER",
+          "name": "Games",
+          "type": 2,
+          "topic": "Fridays",
+          "voice_states": [
+            {
+              "mute": false,
+              "nick": "Lina",
+              "user": {
+                "id": "1",
+                "username": "Lina",
+                "global_name": "Lina",
+                "discriminator": "0",
+                "avatar": null,
+                "avatar_decoration_data": null,
+                "flags": 0,
+                "public_flags": 0,
+                "bot": false
+              },
+              "volume": 100,
+              "pan": {
+                "left": 1.0,
+                "right": 1.0
+              },
+              "voice_state": {
+                "mute": false,
+                "deaf": false,
+                "self_mute": false,
+                "self_deaf": false,
+                "suppress": false
+              }
+            },
+            {
+              "mute": false,
+              "nick": "Omar",
+              "user": {
+                "id": "2",
+                "username": "Omar",
+                "global_name": "Omar",
+                "discriminator": "0",
+                "avatar": null,
+                "avatar_decoration_data": null,
+                "flags": 0,
+                "public_flags": 0,
+                "bot": false,
+                "avatar_url": "/.zrzur/avatar/2"
+              },
+              "volume": 100,
+              "pan": {
+                "left": 1.0,
+                "right": 1.0
+              },
+              "voice_state": {
+                "mute": false,
+                "deaf": false,
+                "self_mute": true,
+                "self_deaf": false,
+                "suppress": false
+              }
+            }
+          ],
+          "messages": []
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_CHANNELS",
+        "evt": null,
+        "data": {
+          "channels": [
+            {
+              "id": "ROOM",
+              "name": "Games",
+              "type": 2
+            }
+          ]
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_CHANNEL_PERMISSIONS",
+        "evt": null,
+        "data": {
+          "permissions": "2097152"
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_GUILD",
+        "evt": null,
+        "data": {
+          "id": "SERVER",
+          "name": "Friends",
+          "icon_url": null,
+          "vanity_url_code": null
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_CURRENT_USER",
+        "evt": null,
+        "data": {
+          "id": "01L",
+          "username": "lina",
+          "global_name": null,
+          "discriminator": "0001",
+          "avatar": null,
+          "avatar_decoration_data": null,
+          "flags": 0,
+          "public_flags": 0,
+          "bot": false,
+          "activity_user_id": "1"
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_CURRENT_USER_GUILD_MEMBER",
+        "evt": null,
+        "data": {
+          "user_id": "01L",
+          "guild_id": "SERVER",
+          "nick": "Lin",
+          "avatar": null,
+          "avatar_decoration_data": null,
+          "banner": null,
+          "roles": [],
+          "joined_at": null,
+          "premium_since": null,
+          "communication_disabled_until": null,
+          "pending": false,
+          "flags": 0
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_GUILD_MEMBER",
+        "evt": null,
+        "data": {
+          "user_id": "2",
+          "guild_id": "SERVER",
+          "nick": "Omar",
+          "avatar": null,
+          "avatar_decoration_data": null,
+          "banner": null,
+          "roles": [],
+          "joined_at": null,
+          "premium_since": null,
+          "communication_disabled_until": null,
+          "pending": false,
+          "flags": 0
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_USER",
+        "evt": null,
+        "data": {
+          "id": "2",
+          "username": "Omar",
+          "global_name": "Omar",
+          "discriminator": "0",
+          "avatar": null,
+          "avatar_decoration_data": null,
+          "flags": 0,
+          "public_flags": 0,
+          "bot": false,
+          "avatar_url": "/.zrzur/avatar/2"
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_CONTEXT",
+        "evt": null,
+        "data": {
+          "surface": {
+            "type": 2,
+            "channel_id": "ROOM",
+            "guild_id": "SERVER"
+          },
+          "launch": {},
+          "platform": "desktop"
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_SKUS_EMBEDDED",
+        "evt": null,
+        "data": {
+          "skus": []
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_ENTITLEMENTS_EMBEDDED",
+        "evt": null,
+        "data": {
+          "entitlements": []
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_QUEST_ENROLLMENT_STATUS",
+        "evt": null,
+        "data": {
+          "quest_id": "7",
+          "is_enrolled": false,
+          "enrolled_at": null
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "QUEST_START_TIMER",
+        "evt": null,
+        "data": {
+          "success": false
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "REQUEST_PROXY_TICKET_REFRESH",
+        "evt": null,
+        "data": {
+          "ticket": "not-needed"
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "SET_ACTIVITY",
+        "evt": null,
+        "data": {
+          "name": "Sketch",
+          "type": 0,
+          "application_id": "draw",
+          "details": "Level 3",
+          "party": {
+            "size": [
+              1,
+              4
+            ]
+          }
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "INITIATE_IMAGE_UPLOAD",
+        "evt": null,
+        "data": {
+          "image_url": "data:image/png;base64,AA=="
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "OPEN_SHARE_MOMENT_DIALOG",
+        "evt": null,
+        "data": null,
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "SHARE_LINK",
+        "evt": null,
+        "data": {
+          "success": true,
+          "didCopyLink": false,
+          "didSendMessage": true
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "OPEN_USER_PROFILE",
+        "evt": null,
+        "data": {
+          "opened": true
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "GET_RELATIONSHIPS",
+        "evt": null,
+        "data": {
+          "relationships": [
+            {
+              "type": 1,
+              "user": {
+                "id": "2",
+                "username": "Omar",
+                "global_name": "Omar",
+                "discriminator": "0",
+                "avatar": null,
+                "avatar_decoration_data": null,
+                "flags": 0,
+                "public_flags": 0,
+                "bot": false,
+                "avatar_url": "/.zrzur/avatar/2"
+              },
+              "here": true
+            },
+            {
+              "type": 1,
+              "user": {
+                "id": "3",
+                "username": "Sami",
+                "global_name": "Sami",
+                "discriminator": "0",
+                "avatar": null,
+                "avatar_decoration_data": null,
+                "flags": 0,
+                "public_flags": 0,
+                "bot": false
+              },
+              "here": false
+            }
+          ]
+        },
+        "nonce": "n"
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "OPEN_EXTERNAL_LINK",
+        "evt": null,
+        "data": {
+          "opened": true
+        },
+        "nonce": "n"
+      }
+    ]
+  ],
+  "events": [
+    [
+      1,
+      {
+        "cmd": "DISPATCH",
+        "evt": "VOICE_STATE_UPDATE",
+        "data": {
+          "mute": false,
+          "nick": "Lina",
+          "user": {
+            "id": "1",
+            "username": "Lina",
+            "global_name": "Lina",
+            "discriminator": "0",
+            "avatar": null,
+            "avatar_decoration_data": null,
+            "flags": 0,
+            "public_flags": 0,
+            "bot": false
+          },
+          "volume": 100,
+          "pan": {
+            "left": 1.0,
+            "right": 1.0
+          },
+          "voice_state": {
+            "mute": false,
+            "deaf": false,
+            "self_mute": false,
+            "self_deaf": false,
+            "suppress": false
+          }
+        },
+        "nonce": null
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "DISPATCH",
+        "evt": "VOICE_STATE_UPDATE",
+        "data": {
+          "mute": false,
+          "nick": "Omar",
+          "user": {
+            "id": "2",
+            "username": "Omar",
+            "global_name": "Omar",
+            "discriminator": "0",
+            "avatar": null,
+            "avatar_decoration_data": null,
+            "flags": 0,
+            "public_flags": 0,
+            "bot": false,
+            "avatar_url": "/.zrzur/avatar/2"
+          },
+          "volume": 100,
+          "pan": {
+            "left": 1.0,
+            "right": 1.0
+          },
+          "voice_state": {
+            "mute": false,
+            "deaf": false,
+            "self_mute": true,
+            "self_deaf": false,
+            "suppress": false
+          }
+        },
+        "nonce": null
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "DISPATCH",
+        "evt": "ORIENTATION_UPDATE",
+        "data": {
+          "screen_orientation": 1
+        },
+        "nonce": null
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "DISPATCH",
+        "evt": "THERMAL_STATE_UPDATE",
+        "data": {
+          "thermal_state": 0
+        },
+        "nonce": null
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "DISPATCH",
+        "evt": "CURRENT_GUILD_MEMBER_UPDATE",
+        "data": {
+          "user_id": "1",
+          "guild_id": "SERVER",
+          "nick": "Lin",
+          "avatar": null,
+          "avatar_decoration_data": null,
+          "banner": null,
+          "roles": [],
+          "joined_at": null,
+          "premium_since": null,
+          "communication_disabled_until": null,
+          "pending": false,
+          "flags": 0,
+          "color_string": "#ff8800"
+        },
+        "nonce": null
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "DISPATCH",
+        "evt": "ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE",
+        "data": {
+          "participants": [
+            {
+              "id": "1",
+              "username": "Lina",
+              "global_name": "Lina",
+              "discriminator": "0",
+              "avatar": null,
+              "avatar_decoration_data": null,
+              "flags": 0,
+              "public_flags": 0,
+              "bot": false
+            },
+            {
+              "id": "2",
+              "username": "Omar",
+              "global_name": "Omar",
+              "discriminator": "0",
+              "avatar": null,
+              "avatar_decoration_data": null,
+              "flags": 0,
+              "public_flags": 0,
+              "bot": false,
+              "avatar_url": "/.zrzur/avatar/2"
+            }
+          ]
+        },
+        "nonce": null
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "DISPATCH",
+        "evt": "CURRENT_USER_UPDATE",
+        "data": {
+          "id": "01L",
+          "username": "lina",
+          "global_name": null,
+          "discriminator": "0001",
+          "avatar": null,
+          "avatar_decoration_data": null,
+          "flags": 0,
+          "public_flags": 0,
+          "bot": false,
+          "activity_user_id": "1"
+        },
+        "nonce": null
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "DISPATCH",
+        "evt": "SPEAKING_START",
+        "data": {
+          "channel_id": "ROOM",
+          "user_id": "2"
+        },
+        "nonce": null
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "DISPATCH",
+        "evt": "SPEAKING_STOP",
+        "data": {
+          "channel_id": "ROOM",
+          "user_id": "2"
+        },
+        "nonce": null
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "DISPATCH",
+        "evt": "ACTIVITY_LAYOUT_MODE_UPDATE",
+        "data": {
+          "layout_mode": 1
+        },
+        "nonce": null
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "DISPATCH",
+        "evt": "ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE",
+        "data": {
+          "participants": [
+            {
+              "id": "1",
+              "username": "Lina",
+              "global_name": "Lina",
+              "discriminator": "0",
+              "avatar": null,
+              "avatar_decoration_data": null,
+              "flags": 0,
+              "public_flags": 0,
+              "bot": false
+            },
+            {
+              "id": "2",
+              "username": "Omar",
+              "global_name": "Omar",
+              "discriminator": "0",
+              "avatar": null,
+              "avatar_decoration_data": null,
+              "flags": 0,
+              "public_flags": 0,
+              "bot": false
+            }
+          ]
+        },
+        "nonce": null
+      }
+    ],
+    [
+      1,
+      {
+        "cmd": "DISPATCH",
+        "evt": "VOICE_STATE_UPDATE",
+        "data": {
+          "mute": false,
+          "nick": "Omar",
+          "user": {
+            "id": "2",
+            "username": "Omar",
+            "global_name": "Omar",
+            "discriminator": "0",
+            "avatar": null,
+            "avatar_decoration_data": null,
+            "flags": 0,
+            "public_flags": 0,
+            "bot": false
+          },
+          "volume": 100,
+          "pan": {
+            "left": 1.0,
+            "right": 1.0
+          },
+          "voice_state": {
+            "mute": false,
+            "deaf": false,
+            "self_mute": false,
+            "self_deaf": false,
+            "suppress": false
+          }
+        },
+        "nonce": null
+      }
+    ]
+  ]
+}

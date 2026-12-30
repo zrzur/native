@@ -50,7 +50,7 @@ use super::super::home_kit::{self as kit, hrow, js, tok};
 use super::super::settings::parts::{self, Row, Variant, row, section, untitled};
 use crate::state::{AppState, Route};
 
-const TABS: [&str; 7] = ["overview", "bot", "commands", "install", "oauth2", "verification", "discover"];
+const TABS: [&str; 8] = ["overview", "bot", "commands", "activity", "install", "oauth2", "verification", "discover"];
 const SCOPES: [&str; 4] = ["identify", "servers.read", "applications.commands", "bot.install"];
 /// view channels, read history, send messages, send embeds
 const DEFAULT_PERMISSIONS: i64 = (1 << 20) + (1 << 21) + (1 << 22) + (1 << 26);
@@ -96,6 +96,7 @@ fn tab_label(id: &str) -> String {
     match id {
         "bot" => t("Bot"),
         "commands" => t("Commands"),
+        "activity" => t("Activity"),
         "install" => t("Install"),
         "oauth2" => t("OAuth2"),
         "verification" => t("Verification"),
@@ -196,6 +197,8 @@ pub struct Page {
     verification: Option<Entity<verification::VerificationTab>>,
     intents: Option<Entity<intents::IntentsPanel>>,
     command_editor: Option<Entity<commands::CommandsTab>>,
+    /// made when its tab opens, only where the host offers activities
+    activity: Option<Entity<crate::ui::room_apps::tab::ActivityTab>>,
     setting_redirects: bool,
     /// (debug) the next redirects set counts as typed
     typed_next: bool,
@@ -269,6 +272,7 @@ impl Page {
             verification: None,
             intents: None,
             command_editor: None,
+            activity: None,
         }
     }
 
@@ -279,7 +283,13 @@ impl Page {
     pub fn dev(&mut self, name: &str, arg: &str, cx: &mut Context<Self>) -> bool {
         match name {
             "developers" => {
-                let path: Vec<String> = arg.split_whitespace().map(str::to_owned).collect();
+                let mut path: Vec<String> = arg.split_whitespace().map(str::to_owned).collect();
+                // `first`: whichever bot comes first
+                if let (Some("first"), Load::Done(bots)) = (path.first().map(String::as_str), &self.bots)
+                    && let Some(b) = bots.first()
+                {
+                    path[0] = b.id.clone();
+                }
                 self.state.update(cx, |s, cx| s.navigate(Route::Developers { path }, cx));
             }
             "dev-perm" => {
@@ -360,6 +370,7 @@ impl Page {
         self.general = Some(cx.new(|cx| general::GeneralTab::new(st.clone(), bid.clone(), bv, uv, on_saved, window, cx)));
         let (bv, uv) = (b.bot.clone(), b.user.clone());
         self.discover = Some(cx.new(|cx| discover::DiscoverTab::new(st, bid, bv, uv, window, cx)));
+        self.activity = None;
         self.secret = None;
         self.error = None;
         self.oauth_error = None;
@@ -571,7 +582,8 @@ impl Page {
                     .child(kit::start(div()).text_size(px(24.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(t("Build bots for Zrzur").into_owned()))
                     .child(secondary(
                         t("An application is a bot account. Create one, register slash commands, and answer them with buttons, menus, forms and private replies.").into_owned(),
-                    )),
+                    ))
+                    .child(secondary(t("It can also open a game or a tool in voice rooms.").into_owned())),
             )
             .child(docs)
             .child(
@@ -598,6 +610,9 @@ impl Page {
             }
             if let Some(d) = &self.discover {
                 d.update(cx, |d, cx| d.refresh(bot.bot.clone(), bot.user.clone(), cx));
+            }
+            if let Some(a) = &self.activity {
+                a.update(cx, |a, cx| a.refresh(&bot.bot, &bot.user, cx));
             }
         } else if self.open_tab != tab {
             // an intent switched on, or a profile saved, on another tab
@@ -650,7 +665,8 @@ impl Page {
                     .child(hrow().items_center().gap(px(6.)).child(public_line(&bot)).child(muted("·".into())).child(self.id_copy(&bot.id, cx))),
             );
         let mut tabs = hrow().gap(px(4.)).border_b_1().border_color(tok::border_subtle()).pb(px(6.));
-        for id in TABS {
+        let activities = crate::ui::room_apps::offered(self.state.read(cx));
+        for id in TABS.into_iter().filter(|id| activities || *id != "activity") {
             let st = self.state.clone();
             let bot_id = bot.id.clone();
             tabs = tabs.child(super::list_tab(format!("developers-tab-{id}"), tab_label(id), tab == id).on_click(move |_, _, cx| {
@@ -661,6 +677,13 @@ impl Page {
         let body = match tab {
             "bot" => self.tab_access(&bot, cx),
             "commands" => self.command_editor.clone().map(|e| e.into_any_element()).unwrap_or_else(|| div().into_any_element()),
+            "activity" if activities => {
+                let st = self.state.clone();
+                self.activity
+                    .get_or_insert_with(|| cx.new(|cx| crate::ui::room_apps::tab::ActivityTab::new(st, &bot.id, &bot.bot, &bot.user, cx)))
+                    .clone()
+                    .into_any_element()
+            }
             "install" => self.tab_install(&bot, cx),
             "oauth2" => self.tab_oauth(&bot, window, cx),
             "verification" => self.verification.clone().map(|e| e.into_any_element()).unwrap_or_else(|| div().into_any_element()),

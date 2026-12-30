@@ -535,6 +535,8 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
                 })
                 .children(activity),
         )
+        // (0072) somebody plays in this chat
+        .children(super::activity::shown::in_row(&id))
         .when(!active && unread, |d| d.child(alert(mentions)))
         // DM: the person's menu for this row; group: the channel's menu
         .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
@@ -1208,21 +1210,24 @@ fn channel_entry(
             .child(crate::ui::dir_text::auto_one(&name)),
     )
     // (fixK) Discord's call timer: how long the call has been going; the
-    // tools take its place too
-    .children(is_voice.then(|| super::voice::preview::call_timer(state, id, cx)).flatten().map(|timer| {
-        div().flex_none().when(tools && active, |d| d.opacity(0.)).group_hover(group.clone(), |d| d.opacity(0.)).child(timer)
+    // tools take its place too, all of it: the name gets that room
+    .children((is_voice && !(tools && active)).then(|| super::voice::preview::call_timer(state, id, cx)).flatten().map(|timer| {
+        div().flex_none().group_hover(group.clone(), move |d| if tools { d.absolute().opacity(0.) } else { d }).child(timer)
     }))
     // VoiceOccupancy: the people in it, and the limit; the tools take its place
-    .children(voice.as_ref().and_then(|info| {
+    .children(voice.as_ref().filter(|_| !(tools && active)).and_then(|info| {
         let count = s.store.voice.get(id).map(|l| l.len()).unwrap_or(0);
         occupancy(count, info.max_users.map(|m| m as usize).filter(|m| *m > 0), rtl).map(|pill| {
             div()
                 .flex_none()
-                .when(tools && active, |d| d.opacity(0.))
                 // `hover-hide`: gone while the row is hovered
-                .group_hover(group.clone(), |d| d.opacity(0.))
+                .group_hover(group.clone(), move |d| if tools { d.absolute().opacity(0.) } else { d })
                 .child(pill)
         })
+    }))
+    // (0072) somebody plays in this chat
+    .children((!is_voice && !(tools && active)).then(|| super::activity::shown::in_row(id)).flatten().map(|sign| {
+        div().flex_none().group_hover(group.clone(), move |d| if tools { d.absolute().opacity(0.) } else { d }).child(sign)
     }))
     .when(!active && unread && mentions > 0, |d| d.child(div().group_hover(group.clone(), |d| d.opacity(0.)).child(alert(mentions))))
     .when(!active && unread && mentions == 0, |d| d.child(div().group_hover(group.clone(), |d| d.opacity(0.)).child(alert(0))))
@@ -1267,6 +1272,8 @@ fn channel_entry(
         .flex_none()
         .gap(px(4.))
         .child(super::dnd::channels::face(id, div().group(group.clone()).relative().mx(px(8.)).child(row).children(tools_el)))
+        // (0072) what runs in the room, under its name
+        .children(is_voice.then(|| super::activity::shown::under_room(id)).flatten())
         .children(if is_voice { super::voice_channel::sidebar_participants(state, id, cx) } else { None })
         .into_any_element()
 }

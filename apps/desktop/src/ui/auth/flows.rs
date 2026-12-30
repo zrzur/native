@@ -21,8 +21,8 @@ use crate::ui::{arg, tf};
 
 const SUPPORT: &str = "support@zrzur.com";
 const GUIDELINES: &str = "https://zrzur.com/legal/community-guidelines";
-const TERMS: &str = "https://zrzur.com/legal/terms";
-const PRIVACY: &str = "https://zrzur.com/legal/privacy";
+pub const TERMS: &str = "https://zrzur.com/legal/terms";
+pub const PRIVACY: &str = "https://zrzur.com/legal/privacy";
 
 /// The flows' requests, typed in the core (lane core, step 9).
 pub(in crate::ui) use zrzur_core::routes_core::AuthRequest;

@@ -76,6 +76,16 @@ pub fn notes_key(user_id: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cac
     secret_key(&format!("notes-key/{user_id}"))
 }
 
+/// The key of the files kept of activities (`ui/activity/cache.rs`). It goes
+/// with the cache key.
+pub fn activity_key(user_id: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
+    secret_key(&activity_key_name(user_id))
+}
+
+fn activity_key_name(user_id: &str) -> String {
+    format!("activity-files-key/{user_id}")
+}
+
 fn secret_key(name: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
     let entry = keyring::Entry::new(SERVICE, name).ok()?;
     if let Ok(stored) = entry.get_password() {
@@ -96,8 +106,11 @@ fn secret_key(name: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KE
     (back.trim() == hex.as_str()).then_some((key, true))
 }
 
+/// Every way an account ends here comes by: the key of its cache goes, and
+/// the files kept of its activities with their key.
 pub fn delete_cache_key(user_id: &str) {
-    if let Ok(entry) = cache_key_entry(user_id) {
+    crate::ui::activity::cache::forget_account(user_id);
+    for entry in [cache_key_entry(user_id), keyring::Entry::new(SERVICE, &activity_key_name(user_id))].into_iter().flatten() {
         match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => {}
             Err(e) => log::warn!("cache key: {e}"),

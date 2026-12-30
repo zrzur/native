@@ -350,7 +350,7 @@ fn small(
 }
 
 /// Back to the call's page
-fn back_to_call(state: &Entity<AppState>, cx: &mut App) {
+pub fn back_to_call(state: &Entity<AppState>, cx: &mut App) {
     let Some(channel) = voice::current_channel(cx) else { return };
     let route = match state.read(cx).store.channels.get(&channel) {
         Some(v0::Channel::TextChannel { server, .. }) => Route::Channel { server: server.clone(), channel },
@@ -421,15 +421,25 @@ fn open_menu(state: &Entity<AppState>, at: Point<Pixels>, with_buttons: bool, wi
 /// room as a place), or split view's side is the room. The card would only
 /// repeat it then.
 pub fn call_shown_elsewhere(route: &Route, cx: &App) -> bool {
-    let Some(room) = voice::current_channel(cx) else { return false };
-    let is_room = |path: &str| matches!(crate::ui::tabs::path_route(path), Route::Channel { channel, .. } if channel == room);
+    voice::current_channel(cx).is_some_and(|room| beside(route, &room, true))
+}
+
+/// The same for the activity of a chat: its chat is a place of the layout, or
+/// split view's side
+pub fn shown_beside(route: &Route, chat: &str) -> bool {
+    beside(route, chat, false)
+}
+
+/// `call`: it is the call's room, which has parts of its own
+fn beside(route: &Route, room: &str, call: bool) -> bool {
+    let is_room = |path: &str| matches!(crate::ui::tabs::path_route(path), Route::Channel { channel, .. } | Route::Conversation(channel) if channel == room);
     if crate::ui::screen_parts::on_for(route) {
         if crate::ui::screen_parts::tower_on() {
             return false;
         }
         let side = crate::ui::tabs::side_path();
         return crate::ui::settings::screen_layout::get().parts.iter().filter(|p| !p.folded).any(|p| match p.kind.as_str() {
-            "call" | "stage" => true,
+            "call" | "stage" => call,
             "place" => p.path.as_deref().is_some_and(is_room) || side.as_deref().is_some_and(is_room),
             _ => false,
         });
@@ -456,17 +466,36 @@ pub fn render(state: &Entity<AppState>, on_call_page: bool, window: &mut Window,
     Some(card(state, v.read(cx), window, cx))
 }
 
+/// Where cards lie in this window: the area's origin and its size
+pub fn area(window: &Window) -> ((f32, f32), (f32, f32)) {
+    let vp = window.viewport_size();
+    AREA.with(|a| a.borrow().get(&window.window_handle().window_id()).copied()).unwrap_or(((0., 0.), (vp.width / px(1.), vp.height / px(1.))))
+}
+
+/// The call's card as it lies now without a page in it: its corner and size
+pub fn rect(window: &Window) -> ((f32, f32), (f32, f32)) {
+    let (_, view) = area(window);
+    let (w, h) = card_size().dims();
+    let card = (w.min(view.0 - 2. * EDGE_GAP).max(0.), h.min(view.1 - 2. * EDGE_GAP).max(0.));
+    let at = match DRAG.with(|d| d.get()) {
+        Some(d) => d.pos,
+        None => position_of(saved().place.unwrap_or_else(|| default_place(crate::ui::is_rtl())), card, view),
+    };
+    (at, card)
+}
+
 /// The card for the call `vs` (also drawn by the dev-only `voice-fake …
 /// float`, where its buttons reach no call)
 pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Window, cx: &App) -> AnyElement {
     let p = colors(cx);
     let s = state.read(cx);
-    let vp = window.viewport_size();
     // positions are local to the main area (the card is drawn inside it);
     // pointer positions come in window pixels, less the area's origin
-    let (origin, view) = AREA.with(|a| a.borrow().get(&window.window_handle().window_id()).copied()).unwrap_or(((0., 0.), (vp.width / px(1.), vp.height / px(1.))));
-    let size = card_size();
-    let (w, h) = size.dims();
+    let (origin, view) = area(window);
+    let page = crate::ui::activity::small_page(vs);
+    // (0067) an activity is worth looking at: 16:9 above the largest buttons
+    let size = if page.is_some() { CardSize::Large } else { card_size() };
+    let (w, h) = if page.is_some() { (320., 236.) } else { size.dims() };
     let card = (w.min(view.0 - 2. * EDGE_GAP).max(0.), h.min(view.1 - 2. * EDGE_GAP).max(0.));
     let drag = DRAG.with(|d| d.get());
     let at = match drag {
@@ -479,10 +508,11 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
                     && matches!(&s.route, Route::Channel { channel: shown, .. } if shown == channel)
                     && super::dm_call::joinable(s, channel, vs)
             });
-            match strip {
+            let at = match strip {
                 Some((_, _, (x, y, w, h))) => clear_of(at, card, (x - origin.0, y - origin.1, w, h), view),
                 None => at,
-            }
+            };
+            crate::ui::activity::chat::off_the_activity(&s.route, at, card, window)
         }
     };
     let server = match vs.channel.as_deref().and_then(|c| s.store.channels.get(c)) {
@@ -498,6 +528,8 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
     }
     let face = size.avatar();
     let inner: AnyElement = match video {
+        // (0067) the activity you are in, only to look at
+        _ if page.is_some() => div().relative().size_full().children(page).into_any_element(),
         Some(image) => img(image).size_full().rounded(px(8.)).object_fit(ObjectFit::Contain).into_any_element(),
         None => {
             let me = vs.me.clone().unwrap_or_default();
@@ -638,6 +670,8 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
     let pad = if size == CardSize::Small { 6. } else { 8. };
     v_flex()
             .id("voice-pip")
+            // nothing behind it takes a press or a hover
+            .occlude()
             .absolute()
             .left(px(at.0))
             .top(px(at.1))

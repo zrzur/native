@@ -22,3 +22,4 @@ These files in this folder are Zrzur's own drawings, not from Hugeicons, and fal
 - `call-*.svg`: the solid icons of the call (microphone, headphones, camera, screen, answer, hang up, lock), one family with one line weight; the "off" twins are the same drawing with a slash cut through it.
 - `house.svg`: a house with a round-topped door, for Home; the drawing without a door read as a plain pentagon.
 - `chart-bar.svg`: three upright bars, for a server's insights; the sound wave there read as audio.
+- `activities.svg`: a game controller with a round stick and two buttons, for activities in a voice room; `game-controller` has a cross as its direction pad, and we draw no crosses.

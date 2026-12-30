@@ -58,6 +58,11 @@ impl View {
 /// this server it is the mentions alone. A press anywhere outside closes it,
 /// like every other box (without the dim layer nothing heard that press).
 pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, view: View) {
+    #[cfg(windows)]
+    if crate::ui::activity::full::here(window) {
+        let state = state.clone();
+        return crate::ui::activity::full::leave_first(window, cx, move |window, cx| open(window, cx, &state, view));
+    }
     // the button's own tooltip goes
     crate::ui::kit::tooltip::note_overlay(window);
     let panel = cx.new(|cx| Inbox::new(state.clone(), view, window, cx));

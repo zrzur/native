@@ -77,8 +77,9 @@ pub enum CallEvent {
     Rights { speak: bool, hear: bool },
     /// A device stopped or came back (`audio::MIC_DOWN` / `SPEAKERS_DOWN` bits)
     Devices(u8),
-    /// Someone's camera and shared screen are on or off (yours too)
-    Media { id: String, camera: bool, screen: bool, screen_audio: bool },
+    /// Someone's camera and shared screen are on or off (yours too);
+    /// `playing`: the screen is a streamed activity, not their computer's
+    Media { id: String, camera: bool, screen: bool, screen_audio: bool, playing: bool },
     /// Someone else's connection quality
     Quality { id: String, signal: Signal },
     /// (security M1) How the call's end-to-end encryption stands
@@ -142,14 +143,14 @@ impl DecryptWatch {
 }
 
 /// Who has a camera or a screen on now, and the screen's sound
-fn media_of(pubs: &HashMap<TrackSid, RemoteTrackPublication>) -> (bool, bool, bool) {
+fn media_of(pubs: &HashMap<TrackSid, RemoteTrackPublication>) -> (bool, bool, bool, bool) {
     let on = |src: TrackSource| pubs.values().any(|t| t.source() == src && !t.is_muted());
-    (on(TrackSource::Camera), on(TrackSource::Screenshare), on(TrackSource::ScreenshareAudio))
+    (on(TrackSource::Camera), on(TrackSource::Screenshare), on(TrackSource::ScreenshareAudio), pubs.values().any(|t| t.source() == TrackSource::Screenshare && t.name() == "activity"))
 }
 
 fn media_event(p: &RemoteParticipant) -> CallEvent {
-    let (camera, screen, screen_audio) = media_of(&p.track_publications());
-    CallEvent::Media { id: p.identity().as_str().to_owned(), camera, screen, screen_audio }
+    let (camera, screen, screen_audio, playing) = media_of(&p.track_publications());
+    CallEvent::Media { id: p.identity().as_str().to_owned(), camera, screen, screen_audio, playing }
 }
 
 /// The peer key of a person's shared screen sound in the mixer
@@ -517,7 +518,7 @@ impl Call {
                             } else if let Participant::Local(p) = &participant {
                                 let pubs = p.track_publications();
                                 let on = |src| pubs.values().any(|t| t.source() == src && !t.is_muted());
-                                let _ = events.send(CallEvent::Media { id, camera: on(TrackSource::Camera), screen: on(TrackSource::Screenshare), screen_audio: false });
+                                let _ = events.send(CallEvent::Media { id, camera: on(TrackSource::Camera), screen: on(TrackSource::Screenshare), screen_audio: false, playing: false });
                             }
                         }
                         RoomEvent::ConnectionQualityChanged { quality, participant: Participant::Remote(p) } => {
@@ -796,7 +797,7 @@ impl Call {
     /// Share a screen or window in this call. Run on the call's runtime.
     #[cfg(feature = "screen")]
     pub async fn share_screen(&self, kind: screen::Kind, id: Option<u64>, limit: screen::Limit, content: screen::Content) -> anyhow::Result<screen::Share> {
-        screen::start(&self.room, kind, id, limit, content, Some((self.videos.clone(), self.me.clone()))).await
+        screen::start(&self.room, screen::What::Screen(kind, id), limit, content, Some((self.videos.clone(), self.me.clone()))).await
     }
 
     /// Put the camera in the call (`device`: its name; empty: the first)

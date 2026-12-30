@@ -622,6 +622,25 @@ pub enum EventV1 {
         /// Who changed it
         user: String,
     },
+    /// (0067) the activity in a voice room changed (the whole state; none: over)
+    RoomActivityUpdate {
+        id: String,
+        #[serde(default)]
+        activity: Option<crate::room_activity::RoomActivity>,
+        #[serde(default)]
+        now: u64,
+    },
+    /// The test version of a published activity in a room: only its owner and
+    /// testers hear it (none: over). A room can have one of each app, beside
+    /// the public activity
+    RoomTestActivityUpdate {
+        id: String,
+        app_id: String,
+        #[serde(default)]
+        activity: Option<crate::room_activity::RoomActivity>,
+        #[serde(default)]
+        now: u64,
+    },
     /// Clips or recording in a voice room changed (the whole state)
     VoiceCaptureUpdate {
         id: String,
@@ -689,6 +708,13 @@ pub enum EventV1 {
         id: String,
         channel_id: String,
         modal: revolt_models::v0::Modal,
+    },
+    /// A bot answered this person's press with its activity (proposal 0067):
+    /// the app shows its start card, nothing starts by itself
+    InteractionLaunchActivity {
+        interaction_id: String,
+        channel_id: String,
+        app_id: String,
     },
     /// Suggestions for the option being typed into (sent to the invoking user only)
     InteractionAutocompleteResult {

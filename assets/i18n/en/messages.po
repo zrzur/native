@@ -53454,3 +53454,1306 @@ msgstr "What are you doing in here?"
 #: apps/desktop/src/ui/modals/manage.rs
 msgid "Everyone who sees the room reads it. It goes when the last person leaves."
 msgstr "Everyone who sees the room reads it. It goes when the last person leaves."
+#: apps/desktop/src/ui/room_apps
+msgid "Where it runs"
+msgstr "Where it runs"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it asks for"
+msgstr "What it asks for"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Why? People read this line"
+msgstr "Why? People read this line"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This picture can't be read. Choose a PNG, JPEG, WebP or GIF."
+msgstr "This picture can't be read. Choose a PNG, JPEG, WebP or GIF."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This picture is too large."
+msgstr "This picture is too large."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Who makes it"
+msgstr "Who makes it"
+
+#: apps/desktop/src/ui/room_apps
+msgid "One line about it"
+msgstr "One line about it"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address of your page"
+msgstr "Address of your page"
+
+#: apps/desktop/src/ui/room_apps
+msgid "An https address of a folder. You prove later that it is yours."
+msgstr "An https address of a folder. You prove later that it is yours."
+
+#: apps/desktop/src/ui/room_apps
+msgid "More addresses"
+msgstr "More addresses"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your page may load nothing from elsewhere. Give each other server a path here."
+msgstr "Your page may load nothing from elsewhere. Give each other server a path here."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Add address"
+msgstr "Add address"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On the computer"
+msgstr "On the computer"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On the phone"
+msgstr "On the phone"
+
+#: apps/desktop/src/ui/room_apps
+msgid "In the browser"
+msgstr "In the browser"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For whom"
+msgstr "For whom"
+
+#: apps/desktop/src/ui/room_apps
+msgid "How the phone is held"
+msgstr "How the phone is held"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address while testing"
+msgstr "Address while testing"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Used instead of your page for you and your testers. This computer works too."
+msgstr "Used instead of your page for you and your testers. This computer works too."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Testers ({0} of {1})"
+msgstr "Testers ({0} of {1})"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Testers have to be your friends on Zrzur."
+msgstr "Testers have to be your friends on Zrzur."
+
+#: apps/desktop/src/ui/room_apps
+msgid "From 16"
+msgstr "From 16"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Adults, in age-restricted rooms"
+msgstr "Adults, in age-restricted rooms"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Either way"
+msgstr "Either way"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Upright"
+msgstr "Upright"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Sideways"
+msgstr "Sideways"
+
+#: apps/desktop/src/ui/room_apps
+msgid "People read this before they open it."
+msgstr "People read this before they open it."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where is your page?"
+msgstr "Where is your page?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Zrzur stands between, so your server never sees anyone's IP address."
+msgstr "Zrzur stands between, so your server never sees anyone's IP address."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where does it run?"
+msgstr "Where does it run?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "In voice rooms of servers that allow it."
+msgstr "In voice rooms of servers that allow it."
+
+#: apps/desktop/src/ui/room_apps
+msgid "What does it ask for?"
+msgstr "What does it ask for?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone decides for themselves; at first all of it is off."
+msgstr "Everyone decides for themselves; at first all of it is off."
+
+#: apps/desktop/src/ui/room_apps
+msgid "What does it look like?"
+msgstr "What does it look like?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A wide picture, at least 1280 × 720. People see it like this."
+msgstr "A wide picture, at least 1280 × 720. People see it like this."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Who tries it first?"
+msgstr "Who tries it first?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Only you and your testers can open it until it is published."
+msgstr "Only you and your testers can open it until it is published."
+
+#: apps/desktop/src/ui/room_apps
+msgid "After this change it goes back to your testers and needs a new review."
+msgstr "After this change it goes back to your testers and needs a new review."
+
+#: apps/desktop/src/ui/room_apps
+msgid "When you are speaking"
+msgstr "When you are speaking"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The names of this room and server"
+msgstr "The names of this room and server"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show on your profile that you are playing"
+msgstr "Show on your profile that you are playing"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Up to {0} people"
+msgstr "Up to {0} people"
+
+#: apps/desktop/src/ui/room_apps
+msgid "by {0}"
+msgstr "by {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities are off here"
+msgstr "Activities are off here"
+
+#: apps/desktop/src/ui/room_apps
+msgid "You are not old enough for this activity."
+msgstr "You are not old enough for this activity."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened here any more."
+msgstr "This activity can't be opened here any more."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Search activities"
+msgstr "Search activities"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} playing now"
+msgstr "{0} playing now"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Find activities"
+msgstr "Find activities"
+
+#: apps/desktop/src/ui/room_apps
+msgid "No activities on this server yet"
+msgstr "No activities on this server yet"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Name of the record"
+msgstr "Name of the record"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address of the file"
+msgstr "Address of the file"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it says"
+msgstr "What it says"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Is this address yours?"
+msgstr "Is this address yours?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Put this line at {0}. It can stay there."
+msgstr "Put this line at {0}. It can stay there."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This developer name can't be used."
+msgstr "This developer name can't be used."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The line about it can't be used as it is."
+msgstr "The line about it can't be used as it is."
+
+#: apps/desktop/src/ui/room_apps
+msgid "A path is used twice or can't be used."
+msgstr "A path is used twice or can't be used."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Enter the address of your page."
+msgstr "Enter the address of your page."
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} addresses."
+msgstr "At most {0} addresses."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose at least one place, and 1 to 99 people."
+msgstr "Choose at least one place, and 1 to 99 people."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Say in one line why your activity asks for this."
+msgstr "Say in one line why your activity asks for this."
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} testers."
+msgstr "At most {0} testers."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove first that the addresses are yours."
+msgstr "Prove first that the addresses are yours."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The proof was not found there yet. A new DNS record can take a while."
+msgstr "The proof was not found there yet. A new DNS record can take a while."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Use an https address of a folder, for example https://draw.example.com."
+msgstr "Use an https address of a folder, for example https://draw.example.com."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Enter who makes it."
+msgstr "Enter who makes it."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This text is too long."
+msgstr "This text is too long."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Use an https address, or http://localhost with its port."
+msgstr "Use an https address, or http://localhost with its port."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It sees your name and picture"
+msgstr "It sees your name and picture"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It also asks for"
+msgstr "It also asks for"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It runs on the developer's server and is not part of Zrzur. What you do in it is not end-to-end encrypted."
+msgstr "It runs on the developer's server and is not part of Zrzur. What you do in it is not end-to-end encrypted."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Join a voice room first, on a server that has activities switched on."
+msgstr "Join a voice room first, on a server that has activities switched on."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your bot can open a page inside voice rooms"
+msgstr "Your bot can open a page inside voice rooms"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A game or a tool that people use together. You need a web page of your own."
+msgstr "A game or a tool that people use together. You need a web page of your own."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Set up an activity"
+msgstr "Set up an activity"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team paused it. You can change it; only they can start it again."
+msgstr "The Zrzur team paused it. You can change it; only they can start it again."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove that the addresses are yours, then your testers can open it."
+msgstr "Prove that the addresses are yours, then your testers can open it."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nobody can open it yet."
+msgstr "Nobody can open it yet."
+
+#: apps/desktop/src/ui/room_apps
+msgid "You and your testers can open it."
+msgstr "You and your testers can open it."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at it. You and your testers can still open it."
+msgstr "The Zrzur team looks at it. You and your testers can still open it."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone can open it where a server allows it."
+msgstr "Everyone can open it where a server allows it."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nobody can open it until you go on."
+msgstr "Nobody can open it until you go on."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Let testers in"
+msgstr "Let testers in"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Go on"
+msgstr "Go on"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open in my room"
+msgstr "Open in my room"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your activity"
+msgstr "Your activity"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nothing"
+msgstr "Nothing"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your own picture"
+msgstr "Your own picture"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The drawn picture of your bot"
+msgstr "The drawn picture of your bot"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Addresses to prove"
+msgstr "Addresses to prove"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove"
+msgstr "Prove"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The addresses are proved to be yours"
+msgstr "The addresses are proved to be yours"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page with your terms"
+msgstr "A page with your terms"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page about privacy"
+msgstr "A page about privacy"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A cover"
+msgstr "A cover"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A person of the Zrzur team looks at it before everyone can open it."
+msgstr "A person of the Zrzur team looks at it before everyone can open it."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Send to review"
+msgstr "Send to review"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Delete activity"
+msgstr "Delete activity"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The bot stays. Rooms where it is open close it at once."
+msgstr "The bot stays. Rooms where it is open close it at once."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Delete the activity of {0}?"
+msgstr "Delete the activity of {0}?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Its addresses, testers and what people allowed it are gone. This can't be undone."
+msgstr "Its addresses, testers and what people allowed it are gone. This can't be undone."
+
+#: apps/desktop/src/ui/room_apps
+msgid "In testing"
+msgstr "In testing"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What is your activity?"
+msgstr "What is your activity?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities of bots"
+msgstr "Activities of bots"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Bots can open games and tools in voice rooms. Everyone is asked before one opens. Off closes what is open."
+msgstr "Bots can open games and tools in voice rooms. Everyone is asked before one opens. Off closes what is open."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Allowed here"
+msgstr "Allowed here"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Another activity is open in your room."
+msgstr "Another activity is open in your room."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened in your voice room."
+msgstr "This activity can't be opened in your voice room."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Play"
+msgstr "Play"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Test"
+msgstr "Test"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "About"
+msgstr "About"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Everyone"
+msgstr "Everyone"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Remove"
+msgstr "Remove"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "For one person"
+msgstr "For one person"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "People at most"
+msgstr "People at most"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Watch together"
+msgstr "Watch together"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Draw and guess"
+msgstr "Draw and guess"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Leave the activity"
+msgstr "Leave the activity"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "One video at the same moment for everyone in it."
+msgstr "One video at the same moment for everyone in it."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "One draws, the others guess, each in their own language."
+msgstr "One draws, the others guess, each in their own language."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Do something together in this room. Only those who join take part."
+msgstr "Do something together in this room. Only those who join take part."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "This video can't be played here. The others may still see it."
+msgstr "This video can't be played here. The others may still see it."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Nothing is on. Add a video."
+msgstr "Nothing is on. Add a video."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Nothing is on. The host adds a video."
+msgstr "Nothing is on. The host adds a video."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Pause for everyone"
+msgstr "Pause for everyone"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Play for everyone"
+msgstr "Play for everyone"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Sound on"
+msgstr "Sound on"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Sound off"
+msgstr "Sound off"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Hide the list"
+msgstr "Hide the list"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Play now"
+msgstr "Play now"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Only the host controls what plays"
+msgstr "Only the host controls what plays"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "YouTube link, or a video sent in a message"
+msgstr "YouTube link, or a video sent in a message"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Another activity is already running in this room"
+msgstr "Another activity is already running in this room"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "This link doesn't work here. Use a YouTube link or a video sent in a message you can read."
+msgstr "This link doesn't work here. Use a YouTube link or a video sent in a message you can read."
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "The list is full"
+msgstr "The list is full"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "This file is not a video"
+msgstr "This file is not a video"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "The activity does not answer"
+msgstr "The activity does not answer"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Windows needs a newer WebView2 for activities"
+msgstr "Windows needs a newer WebView2 for activities"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "The activity stopped by itself"
+msgstr "The activity stopped by itself"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Closed: it used too much memory"
+msgstr "Closed: it used too much memory"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Closed: it sent far too many requests"
+msgstr "Closed: it sent far too many requests"
+
+#: apps/desktop/src/ui/settings/server/features.rs
+msgid "Watch videos together and play in voice rooms. A button for them shows in the call."
+msgstr "Watch videos together and play in voice rooms. A button for them shows in the call."
+
+#: apps/desktop/src/ui/activity/link.rs
+msgid "Open this address in your browser?"
+msgstr "Open this address in your browser?"
+
+#: apps/desktop/src/ui/activity/link.rs
+msgid "The activity asks for this, not Zrzur."
+msgstr "The activity asks for this, not Zrzur."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
+msgstr "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your name and picture"
+msgstr "Your name and picture"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities by Zrzur"
+msgstr "Activities by Zrzur"
+
+msgid "It always learns which room and server it runs in, as numbers, not names."
+msgstr "It always learns which room and server it runs in, as numbers, not names."
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Sent to {0}"
+msgstr "Sent to {0}"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Invite to the activity"
+msgstr "Invite to the activity"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "They get a card with the room. Only who may enter the room can join."
+msgstr "They get a card with the room. Only who may enter the room can join."
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Joining puts you in the call"
+msgstr "Joining puts you in the call"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Not open now"
+msgstr "Not open now"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Something else is open there"
+msgstr "Something else is open there"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "This activity is not open any more."
+msgstr "This activity is not open any more."
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Sign in to {0}"
+msgstr "Sign in to {0}"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "You sign in as"
+msgstr "You sign in as"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "It gets"
+msgstr "It gets"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "It never gets"
+msgstr "It never gets"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Your name, username and picture, and the number of your account"
+msgstr "Your name, username and picture, and the number of your account"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "The list of your servers, and which of them you own or manage"
+msgstr "The list of your servers, and which of them you own or manage"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Your password, your e-mail address or your messages"
+msgstr "Your password, your e-mail address or your messages"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "You can take this back at any time in Settings, Connected apps."
+msgstr "You can take this back at any time in Settings, Connected apps."
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "Signed in with your Zrzur account"
+msgstr "Signed in with your Zrzur account"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "The list of your servers"
+msgstr "The list of your servers"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "Taking it back closes the activity where you have it open and signs you out of it. You are asked again the next time."
+msgstr "Taking it back closes the activity where you have it open and signs you out of it. You are asked again the next time."
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Activities and apps"
+msgstr "Activities and apps"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Search activities and apps"
+msgstr "Search activities and apps"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Search apps"
+msgstr "Search apps"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Commands: {0}"
+msgstr "Commands: {0}"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Choose a voice room"
+msgstr "Choose a voice room"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Nothing to start here yet"
+msgstr "Nothing to start here yet"
+
+#: apps/desktop/src/ui/room_apps/link.rs
+msgid "One video for everyone"
+msgstr "One video for everyone"
+
+#: apps/desktop/src/ui/room_apps/mod.rs
+msgid "Start an activity"
+msgstr "Start an activity"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Any number"
+msgstr "Any number"
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is something to buy in it"
+msgstr "There is something to buy in it"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Runs on the developer's server"
+msgstr "Runs on the developer's server"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Why do I see this?"
+msgstr "Why do I see this?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Hide this ad"
+msgstr "Hide this ad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show in the list again"
+msgstr "Show in the list again"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Hide from the list"
+msgstr "Hide from the list"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This colour can't be used."
+msgstr "This colour can't be used."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This preview can't be used."
+msgstr "This preview can't be used."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose what kind of activity it is."
+msgstr "Choose what kind of activity it is."
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} words."
+msgstr "At most {0} words."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Search apps and commands"
+msgstr "Search apps and commands"
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is no voice room here where you can start it."
+msgstr "There is no voice room here where you can start it."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Recently used"
+msgstr "Recently used"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Ads"
+msgstr "Ads"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Ad"
+msgstr "Ad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For developers"
+msgstr "For developers"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} wants to use your Zrzur account"
+msgstr "{0} wants to use your Zrzur account"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Signed in as {0}"
+msgstr "Signed in as {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From the developer:"
+msgstr "From the developer:"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From Zrzur:"
+msgstr "From Zrzur:"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This lets the developer see:"
+msgstr "This lets the developer see:"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The developer never gets:"
+msgstr "The developer never gets:"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Paid by {0}, for {1}"
+msgstr "Paid by {0}, for {1}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Paid by {0}"
+msgstr "Paid by {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone sees the same ads, in turn. We do not choose them by your messages, servers, games or age; ads for people over 16 or 18 are only left out for younger people. We count how often an ad is seen and pressed, never by whom."
+msgstr "Everyone sees the same ads, in turn. We do not choose them by your messages, servers, games or age; ads for people over 16 or 18 are only left out for younger people. We count how often an ad is seen and pressed, never by whom."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Drawing"
+msgstr "Drawing"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Word games"
+msgstr "Word games"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Puzzles"
+msgstr "Puzzles"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Quizzes"
+msgstr "Quizzes"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Card games"
+msgstr "Card games"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Board games"
+msgstr "Board games"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Action"
+msgstr "Action"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Strategy"
+msgstr "Strategy"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Sport"
+msgstr "Sport"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Music"
+msgstr "Music"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Social"
+msgstr "Social"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Something else"
+msgstr "Something else"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Casual"
+msgstr "Casual"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Party"
+msgstr "Party"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Teams"
+msgstr "Teams"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Against each other"
+msgstr "Against each other"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "With each other"
+msgstr "With each other"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Alone"
+msgstr "Alone"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Quick"
+msgstr "Quick"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Long"
+msgstr "Long"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Creative"
+msgstr "Creative"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Learning"
+msgstr "Learning"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Story"
+msgstr "Story"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Relaxing"
+msgstr "Relaxing"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Return to the activity"
+msgstr "Return to the activity"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose an activity"
+msgstr "Choose an activity"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This file can't be used. Choose a PNG, JPEG, WebP, MP4 or WebM."
+msgstr "This file can't be used. Choose a PNG, JPEG, WebP, MP4 or WebM."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Not chosen yet"
+msgstr "Not chosen yet"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What kind it is"
+msgstr "What kind it is"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Words that fit, {0} at most"
+msgstr "Words that fit, {0} at most"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your own file"
+msgstr "Your own file"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A picture, or a video of up to 15 seconds without sound"
+msgstr "A picture, or a video of up to 15 seconds without sound"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Colour of its card"
+msgstr "Colour of its card"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What kind is it?"
+msgstr "What kind is it?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "So that people find it in the list."
+msgstr "So that people find it in the list."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "People at least"
+msgstr "People at least"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Stop streaming"
+msgstr "Stop streaming"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Stream {0}"
+msgstr "Stream {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} is playing {1}"
+msgstr "{0} is playing {1}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Others hear the activity, not the call."
+msgstr "Others hear the activity, not the call."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Stream"
+msgstr "Stream"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The preview can be 15 seconds long at most."
+msgstr "The preview can be 15 seconds long at most."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The size of the preview does not fit: a picture at least 1280 × 720, a video 640 to 1920 pixels wide."
+msgstr "The size of the preview does not fit: a picture at least 1280 × 720, a video 640 to 1920 pixels wide."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This video can't be used. Try an MP4 or WebM file."
+msgstr "This video can't be used. Try an MP4 or WebM file."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show everyone"
+msgstr "Show everyone"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity is full."
+msgstr "This activity is full."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Report {0}"
+msgstr "Report {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} is in full screen. Press Escape to leave."
+msgstr "{0} is in full screen. Press Escape to leave."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Zrzur never asks for your password in an activity."
+msgstr "Zrzur never asks for your password in an activity."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Needs a public https address. To try it on your own computer first, use the test room from the SDK."
+msgstr "Needs a public https address. To try it on your own computer first, use the test room from the SDK."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Used instead of your page for you and your testers."
+msgstr "Used instead of your page for you and your testers."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Guide: first game in five minutes"
+msgstr "Guide: first game in five minutes"
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "Choose a picture for {0}?"
+msgstr "Choose a picture for {0}?"
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "The activity and everybody in it can see this picture."
+msgstr "The activity and everybody in it can see this picture."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "This file doesn't work. Use a PNG, JPEG, WebP or GIF up to 16 MB."
+msgstr "This file doesn't work. Use a PNG, JPEG, WebP or GIF up to 16 MB."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "Share this picture"
+msgstr "Share this picture"
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Only the place you choose gets it. The activity doesn't learn who."
+msgstr "Only the place you choose gets it. The activity doesn't learn who."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Terms, Privacy and Support each need a link that starts with https://."
+msgstr "Terms, Privacy and Support each need a link that starts with https://."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address starts with http://. Your server needs https."
+msgstr "This address starts with http://. Your server needs https."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This is an IP address. Use a name with a certificate, like draw.example.com."
+msgstr "This is an IP address. Use a name with a certificate, like draw.example.com."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the port. Zrzur reaches your server only at the usual one of https, 443."
+msgstr "Leave out the port. Zrzur reaches your server only at the usual one of https, 443."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the file at the end. The folder it is in is enough."
+msgstr "Leave out the file at the end. The folder it is in is enough."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This file is too large. {0} MB at most."
+msgstr "This file is too large. {0} MB at most."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your testers were let in"
+msgstr "Your testers were let in"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It can also open a game or a tool in voice rooms."
+msgstr "It can also open a game or a tool in voice rooms."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Three pages of yours. They are needed before everyone can open it, not for testing."
+msgstr "Three pages of yours. They are needed before everyone can open it, not for testing."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The cover has to be a picture of at least 1280 × 720."
+msgstr "The cover has to be a picture of at least 1280 × 720."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The upload is no longer there. Choose the picture again."
+msgstr "The upload is no longer there. Choose the picture again."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It was changed somewhere else at the same moment. Open it again and repeat your change."
+msgstr "It was changed somewhere else at the same moment. Open it again and repeat your change."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address is not one of your activity. Save it there first."
+msgstr "This address is not one of your activity. Save it there first."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Add the pages with your terms, about privacy and for support."
+msgstr "Add the pages with your terms, about privacy and for support."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This bot is switched off or suspended. The message from Zrzur says why."
+msgstr "This bot is switched off or suspended. The message from Zrzur says why."
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is nothing new to look at. Change something first, or the bot's name or picture."
+msgstr "There is nothing new to look at. Change something first, or the bot's name or picture."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Let testers in first."
+msgstr "Let testers in first."
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page where people reach you"
+msgstr "A page where people reach you"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From the Zrzur team"
+msgstr "From the Zrzur team"
+
+#: apps/desktop/src/ui/room_apps
+msgid "How people sign in: only with Zrzur, never with a password"
+msgstr "How people sign in: only with Zrzur, never with a password"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it says about itself"
+msgstr "What it says about itself"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For whom it is"
+msgstr "For whom it is"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Its pages: terms, privacy, support"
+msgstr "Its pages: terms, privacy, support"
+
+#: apps/desktop/src/ui/room_apps
+msgid "People see the ones the Zrzur team has looked at. Send the new ones in."
+msgstr "People see the ones the Zrzur team has looked at. Send the new ones in."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at them. Until then people see the old ones."
+msgstr "The Zrzur team looks at them. Until then people see the old ones."
+
+#: apps/desktop/src/ui/room_apps
+msgid "New name or picture"
+msgstr "New name or picture"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Name and picture"
+msgstr "Name and picture"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Which of your friends play it too"
+msgstr "Which of your friends play it too"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The proof is gone. Put it back within a week, or the activity pauses."
+msgstr "The proof is gone. Put it back within a week, or the activity pauses."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Asks for your password"
+msgstr "Asks for your password"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Suggested by {0}"
+msgstr "Suggested by {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity can learn that this link is from you."
+msgstr "The activity can learn that this link is from you."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The names of your friends who allowed it too"
+msgstr "The names of your friends who allowed it too"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} has ended"
+msgstr "{0} has ended"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at them once you go on."
+msgstr "The Zrzur team looks at them once you go on."
+
+#: apps/desktop/src/ui/room_apps
+msgid "You can't have more bots of your own. Delete one you no longer need, then create this one."
+msgstr "You can't have more bots of your own. Delete one you no longer need, then create this one."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it. This computer works too."
+msgstr "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it. This computer works too."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it."
+msgstr "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it."
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Files of activities"
+msgstr "Files of activities"
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Large activities keep files on this computer, so that they open faster the next time."
+msgstr "Large activities keep files on this computer, so that they open faster the next time."
+
+#: apps/desktop/src/ui/activity
+msgid "You are not allowed to play here."
+msgstr "You are not allowed to play here."
+
+#: apps/desktop/src/ui/activity
+msgid "Too many tries. Try again in a minute."
+msgstr "Too many tries. Try again in a minute."
+
+#: apps/desktop/src/ui/activity
+msgid "Another activity is open here."
+msgstr "Another activity is open here."
+
+#: apps/desktop/src/ui/activity
+msgid "Nobody is in it now"
+msgstr "Nobody is in it now"
+
+#: apps/desktop/src/ui/activity
+msgid "They get a card with the channel. Only who can write there can join."
+msgstr "They get a card with the channel. Only who can write there can join."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened here."
+msgstr "This activity can't be opened here."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open a chat or join a voice room where activities are switched on."
+msgstr "Open a chat or join a voice room where activities are switched on."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It does not learn which chat it runs in, only a number made for it."
+msgstr "It does not learn which chat it runs in, only a number made for it."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity is not part of the encryption."
+msgstr "The activity is not part of the encryption."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Start test version"
+msgstr "Start test version"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Join test version"
+msgstr "Join test version"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open test version"
+msgstr "Open test version"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The test version can't be opened now."
+msgstr "The test version can't be opened now."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."
+msgstr "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Direct messages and groups"
+msgstr "Direct messages and groups"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On a server only where it is allowed."
+msgstr "On a server only where it is allowed."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This version has not been reviewed yet."
+msgstr "This version has not been reviewed yet."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your bot can open a page in voice rooms and chats"
+msgstr "Your bot can open a page in voice rooms and chats"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Watch videos together and play in voice rooms and text channels. A button for them shows in the call and beside the message box."
+msgstr "Watch videos together and play in voice rooms and text channels. A button for them shows in the call and beside the message box."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
+msgstr "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."

@@ -37,11 +37,15 @@ pub struct ConnectedAppsPage {
     busy: bool,
     /// (app, reason) of a revoke that failed
     error: Option<(String, String)>,
+    /// (0067) activities of bots, only where the host has them
+    activities: Option<Entity<crate::ui::room_apps::allowed::AllowedActivities>>,
 }
 
 impl ConnectedAppsPage {
     pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
-        let mut this = Self { state, apps: Load::Loading, confirming: None, busy: false, error: None };
+        let activities = crate::ui::room_apps::offered(state.read(cx))
+            .then(|| gpui::AppContext::new(cx, |_| crate::ui::room_apps::allowed::AllowedActivities::new(state.clone())));
+        let mut this = Self { state, apps: Load::Loading, confirming: None, busy: false, error: None, activities };
         this.load(cx);
         this
     }
@@ -75,6 +79,13 @@ impl ConnectedAppsPage {
 
 impl Render for ConnectedAppsPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let apps = self.apps_list(cx);
+        v_flex().w_full().gap(px(24.)).child(apps).children(self.activities.clone())
+    }
+}
+
+impl ConnectedAppsPage {
+    fn apps_list(&mut self, cx: &mut Context<Self>) -> gpui::Div {
         let p = colors(cx);
         let page = v_flex().w_full().gap(px(15.));
         let list = match &self.apps {

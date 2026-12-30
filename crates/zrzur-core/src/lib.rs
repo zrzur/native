@@ -83,6 +83,7 @@ pub mod codec;
 // (security M1) chats known to be encrypted: no plain send or call there
 pub mod known_encrypted;
 pub mod routes_core;
+pub mod routes_room_apps;
 pub mod routes_routes;
 pub mod routes_privacy;
 pub mod routes_studio;
@@ -110,6 +111,9 @@ pub use zrzur_types::models;
 pub use zrzur_types::embed_progress;
 /// Role name styles (proposal 0052)
 pub use zrzur_types::role_name_style;
+/// Activities of bots (proposal 0067)
+pub use zrzur_types::room_app;
+pub use zrzur_types::room_activity;
 
 /// The names most programs need: `use zrzur_core::prelude::*;`.
 pub mod prelude {

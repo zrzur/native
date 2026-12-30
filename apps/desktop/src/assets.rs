@@ -30,6 +30,7 @@ const FILES: &[(&str, &[u8])] = &[
     ("frame/avatars/avatar-18-berry.webp", include_bytes!("../assets/frame/avatars/avatar-18-berry.webp")),
     ("frame/avatars/avatar-19-slate.webp", include_bytes!("../assets/frame/avatars/avatar-19-slate.webp")),
     ("frame/avatars/avatar-20-midnight.webp", include_bytes!("../assets/frame/avatars/avatar-20-midnight.webp")),
+    ("frame/icons/activities.svg", include_bytes!("../assets/frame/icons/activities.svg")),
     ("frame/icons/at.svg", include_bytes!("../assets/frame/icons/at.svg")),
     ("frame/icons/caret-down.svg", include_bytes!("../assets/frame/icons/caret-down.svg")),
     ("frame/icons/caret-up.svg", include_bytes!("../assets/frame/icons/caret-up.svg")),

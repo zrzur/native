@@ -10,6 +10,7 @@ use zrzur_core::types::EventV1;
 
 /// Subscribes every socket follower to `state` (once, at start).
 pub fn subscribe(state: &Entity<AppState>, cx: &mut App) {
+    crate::ui::room_apps::link::connect();
     cx.subscribe(state, |state, event: &StateEvent, cx| {
         let StateEvent::Gateway(e) = event else { return };
         let e: &EventV1 = e;
@@ -35,6 +36,8 @@ pub fn subscribe(state: &Entity<AppState>, cx: &mut App) {
         crate::ui::voice::soundboard::on_gateway(e, files, cx);
         // an emoji someone in your call sent (ui/voice/reactions.rs)
         crate::ui::voice::reactions::on_gateway(e, cx);
+        // (0067) what runs in the voice rooms
+        crate::ui::activity::on_gateway(&state, e, cx);
         // (G-042) a reminder came due: the notice (and a system one when hidden)
         crate::ui::messages::reminders::on_gateway(e, &state, cx);
         // (G-039) the slowmode waits the server gives after a send

@@ -192,6 +192,7 @@ pub mod icons {
         drawing!("magnifying-glass"),
         drawing!("plus"),
         drawing!("poll"),
+        drawing!("activities"),
         drawing!("gif"),
         drawing!("sticker"),
         drawing!("smiley"),
@@ -2573,7 +2574,7 @@ impl ChatView {
         // other lanes' parts of a message: bot components, a game invite,
         // the thread started here, a bot answer's header, selection
         let components = crate::ui::interactions::message_components(&self.state, m, msg_rtl, cx);
-        let invite = crate::ui::message_extras::game_invite_card(&self.state, m, p, cx);
+        let invite = crate::ui::message_extras::game_invite_card(&self.state, m, p, cx).or_else(|| crate::ui::activity::invite_card(&self.state, m, p, cx));
         let thread = crate::ui::panels::threads::thread_chip(&self.state, &channel, &m.id, cx);
         let bot_header = crate::ui::interactions::message_header(&self.state, m, server.as_deref(), cx);
         let select = crate::ui::message_extras::select_overlay(&self.state, &channel, &m.id, cx);
@@ -3185,7 +3186,7 @@ impl ChatView {
             .into_any_element()
     }
 
-    fn render_composer(&self, p: &Palette, window: &mut Window, cx: &Context<Self>) -> AnyElement {
+    fn render_composer(&self, p: &Palette, dialog: bool, window: &mut Window, cx: &Context<Self>) -> AnyElement {
         let s = self.state.read(cx);
         let channel = self.channel.clone().unwrap_or_default();
         let can_send = can(&s.store, &channel, Permission::SendMessage);
@@ -3333,7 +3334,7 @@ impl ChatView {
                     // a narrow box: "+" offers what stepped out of the row
                     if compact {
                         let (w6, st6, ch6) = (w5.clone(), st5.clone(), ch5.clone());
-                        let build: crate::ui::menus::Build = std::rc::Rc::new(move |_, _| {
+                        let build: crate::ui::menus::Build = std::rc::Rc::new(move |_, cx| {
                             let (w7, st7, ch7) = (w6.clone(), st6.clone(), ch6.clone());
                             let (st8, ch8, st9, ch9, ch10) = (st6.clone(), ch6.clone(), st6.clone(), ch6.clone(), ch6.clone());
                             let mut entries: Vec<crate::ui::menus::Entry> = vec![
@@ -3494,6 +3495,15 @@ impl ChatView {
             } else {
                 emoji.tooltip(t("Open emoji picker").into_owned())
             };
+            // everything that can be started here: activities and apps
+            let launcher = crate::ui::room_apps::shelf::offers(self.state.read(cx), &channel).then(|| {
+                let open = crate::ui::room_apps::shelf::is_open(&channel, cx);
+                let words = crate::ui::room_apps::shelf::label(self.state.read(cx), &channel);
+                let button = IconBtn::new("composer-launcher", crate::ui::room_apps::SIGN, 40., 22.).feel(crate::ui::kit::alive::Feel::lift());
+                let button = if open { button.aria_label(words).colors(tokens::icon_active(), tokens::icon_active()) } else { button.tooltip(words) };
+                let (st, ch, back) = (self.state.clone(), channel.clone(), self.composer.read(cx).focus_handle(cx));
+                button.build().on_click(move |_, window, cx| crate::ui::room_apps::shelf::toggle(&st, &ch, back.clone(), window, cx))
+            });
             // SilentMark: `@silent` typed; pressing it takes the word out
             let text = self.composer.read(cx).value().to_string();
             let composer = self.composer.downgrade();
@@ -3544,6 +3554,7 @@ impl ChatView {
                 .child(emoji.build().on_click(move |_, window, cx| {
                     w.update(cx, |this, cx| this.toggle_picker(PickerTarget::Composer, window, cx)).ok();
                 }))
+                .children(launcher)
                 .when(!compact || !can_upload, |d| d.child(IconBtn::new("composer-mic", "microphone", 40., 22.).tooltip(t("Record a voice message").into_owned()).build().on_click({
                     // VoiceRecorder (messages/recorder.rs)
                     let ch = channel.clone();
@@ -3881,6 +3892,7 @@ impl ChatView {
             )
             .children(picker)
             .children(crate::ui::messages::media_picker::overlay(&channel, cx))
+            .children(crate::ui::room_apps::shelf::overlay(&channel, dialog, cx))
             .into_any_element()
     }
 }
@@ -4278,6 +4290,7 @@ fn system_text(s: &AppState, m: &v0::SystemMessage, server: Option<&str>) -> Str
 
 impl Render for ChatView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let dialog = gpui_component::WindowExt::has_active_dialog(window, cx);
         crate::ui::messages::scroll_perf::frame_start();
         // (scrolling) the scrollbar and the keys move the list without a wheel
         // event: near the top the older page loads, as when scrolled there
@@ -4393,7 +4406,7 @@ impl Render for ChatView {
             None if crate::ui::messages::recorder::is_open(&channel, cx) => {
                 crate::ui::messages::recorder::dock(&self.state, &channel, &p, cx).unwrap_or_else(|| div().into_any_element())
             }
-            None => self.render_composer(&p, window, cx),
+            None => self.render_composer(&p, dialog, window, cx),
         };
         // the bots' private answers and commands on their way are rows at the
         // end of the list (`Row::Interaction`): built again when they change
@@ -4434,7 +4447,11 @@ impl Render for ChatView {
             self.state.read(cx).store.channels.get(&channel),
             Some(v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. })
         );
-        let call = if dm_like { crate::ui::voice::dm_call::render(&self.state, &channel, window, cx) } else { None };
+        // (0072) an activity of this chat has the same fixed place, under the
+        // call where there is one: the stage of the one you are in, else the line
+        let playing = if self.bare { None } else { crate::ui::activity::chat::above(&self.state, &channel, cx.entity_id(), window, cx) };
+        let (activity, low) = playing.map_or((None, false), |(el, stage)| (Some(el), stage));
+        let call = if dm_like { crate::ui::voice::dm_call::render(&self.state, &channel, low, window, cx) } else { None };
         // JumpToBottom / NewMessages (messages/bars.rs)
         let (jump_bar, new_bar) = if is_forum || loading {
             (None, None)
@@ -4553,6 +4570,7 @@ impl Render for ChatView {
                             .min_w_0()
                             .h_full()
                             .children(call)
+                            .children(activity)
                             .children(new_bar)
                             .child(if let Some(forum) = forum {
                                 div().flex_1().min_h_0().w_full().child(forum).into_any_element()

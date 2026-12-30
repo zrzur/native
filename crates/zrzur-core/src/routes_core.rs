@@ -2,6 +2,7 @@
 //! core, step 9 of `native-test/inv/core-plan.md`): the path, the verb and
 //! the body live here, the UI only says which request it means.
 
+use crate::room_activity::{RoomActivities, RoomActivityInfo, RoomActivityKind};
 use serde_json::{Value, json};
 
 use crate::api::{Api, Result, seg};
@@ -231,6 +232,37 @@ impl Api {
     /// `PATCH /webhooks/:id` with the settings page's fields as they are
     pub async fn edit_webhook_raw(&self, id: &str, body: &Value) -> Result<Value> {
         self.patch(&format!("/webhooks/{}", seg(id)), body).await
+    }
+}
+
+/// Activities in voice rooms and chats (0067, 0072: `/channels/:id/activity`)
+impl Api {
+    pub async fn room_activity(&self, channel: &str) -> Result<RoomActivityInfo> {
+        self.get(&format!("/channels/{}/activity", seg(channel))).await
+    }
+
+    /// Start it, or join the one that runs
+    pub async fn join_room_activity(&self, channel: &str, kind: RoomActivityKind) -> Result<RoomActivityInfo> {
+        self.put(&format!("/channels/{}/activity/{}", seg(channel), kind.path()), &json!({})).await
+    }
+
+    pub async fn leave_room_activity(&self, channel: &str) -> Result<()> {
+        self.delete(&format!("/channels/{}/activity", seg(channel))).await
+    }
+
+    /// What runs in a server, by channel
+    pub async fn server_activities(&self, server: &str) -> Result<RoomActivities> {
+        self.get(&format!("/servers/{}/activities", seg(server))).await
+    }
+
+    /// What runs in the person's private chats and groups, by channel
+    pub async fn private_activities(&self) -> Result<RoomActivities> {
+        self.get("/users/@me/activities").await
+    }
+
+    /// One step of "watch together" (`{ "do": "pause", "position_ms": … }`)
+    pub async fn steer_watch(&self, channel: &str, step: &Value) -> Result<RoomActivityInfo> {
+        self.post(&format!("/channels/{}/activity/watch", seg(channel)), step).await
     }
 }
 

@@ -634,6 +634,11 @@ impl Render for MenuHost {
     }
 }
 
+/// Its outermost line as it looks on its own ground
+pub fn edge() -> gpui::Hsla {
+    look::popover_bg().blend(look::popover_border())
+}
+
 /// The `Base` box of `ContextMenu.tsx`.
 fn surface(min_w: &f32, max_w: Option<f32>) -> gpui::Div {
     v_flex()

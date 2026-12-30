@@ -21,6 +21,10 @@ pub fn start(state: Entity<AppState>, window: AnyWindowHandle, cx: &mut App) {
         match name.as_str() {
             // streamer mode's reach (ui/stream_privacy.rs `dev`)
             "cast" => crate::ui::stream_privacy::dev(&arg, cx),
+            #[cfg(debug_assertions)]
+            "room-app" => crate::ui::room_apps::dev::dev(&state, &arg, cx),
+            #[cfg(debug_assertions)]
+            "activity" => crate::ui::activity::dev(&state, &arg, cx),
             "key" => {
                 // (dev only) the parser wants a static text
                 let parsed: Option<Keystroke> = Keystroke::parse(Box::leak(arg.clone().into_boxed_str())).ok();

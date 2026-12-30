@@ -329,8 +329,8 @@ pub struct MediaPicker {
     _subs: Vec<Subscription>,
 }
 
-const WIDTH: f32 = 360.;
-const HEIGHT: f32 = 420.;
+pub(crate) const WIDTH: f32 = 360.;
+pub(crate) const HEIGHT: f32 = 420.;
 
 impl MediaPicker {
     fn new(state: Entity<AppState>, channel: String, side: Side, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -618,7 +618,7 @@ fn server_of(c: &zrzur_core::models::Channel) -> Option<String> {
 
 /// `PickerState`: the bare 30 px icon in a 48 px slot (no tile: Maher
 /// 2026-12-15; the web still draws one), the title, the words.
-fn picker_state(icon: &str, title: String, body: Option<String>, action: Option<AnyElement>, p: &crate::theme::Palette) -> AnyElement {
+pub(crate) fn picker_state(icon: &str, title: String, body: Option<String>, action: Option<AnyElement>, p: &crate::theme::Palette) -> AnyElement {
     v_flex()
         .flex_1()
         .min_h(px(140.))

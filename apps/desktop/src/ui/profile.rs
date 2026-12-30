@@ -18,7 +18,7 @@ pub mod activity;
 pub mod badges;
 mod bot;
 mod card;
-mod chip_row;
+pub(crate) mod chip_row;
 mod designs;
 #[cfg(debug_assertions)]
 pub mod dev_seed;
@@ -80,6 +80,11 @@ pub fn is_open_for(user: &str, _cx: &App) -> bool {
 
 /// Opens the profile of `user`, as a member of `server` when given.
 pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: &str, server: Option<String>) {
+    #[cfg(windows)]
+    if crate::ui::activity::full::here(window) {
+        let (state, user) = (state.clone(), user.to_owned());
+        return crate::ui::activity::full::leave_first(window, cx, move |window, cx| open(window, cx, &state, &user, server));
+    }
     crate::ui::menus::close(cx);
     card::close(cx);
     let view = cx.new(|cx| ProfileView::new(state.clone(), user.to_owned(), server, false, window, cx));
@@ -91,7 +96,7 @@ pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: &
         let (x, _, _) = view.read(cx).frame_room(cx);
         let room = if x > 0. { 2. * (x + 12.) } else { 0. };
         let width = px(full_width(f32::from(window.viewport_size().width), room));
-        dialog.entrance(motion_entrance).w(width).centered().p_0().close_button(false).child(view.clone())
+        crate::ui::modals::frame::enter_answers_nothing(dialog).entrance(motion_entrance).w(width).centered().p_0().close_button(false).child(view.clone())
     });
     // a dialog whose own handle has the focus moves it to its first field:
     // right for a form, but a profile opened with its note or message box
@@ -1155,6 +1160,21 @@ impl Render for ProfileView {
                     }
                     _ => {}
                 }
+            }
+            // (0067) its activity, in the voice room this person is in. Not in
+            // the foot: a long profile hides that in the small card
+            if bot && self.bot.activity {
+                let (st, u) = (state.clone(), uid.clone());
+                parts.push(
+                    text_button("play", Some(crate::ui::room_apps::SIGN), crate::ui::room_apps::play().into_owned(), tone::current().is_none(), move |_, window, cx| {
+                        close_profile(card, window, cx);
+                        crate::ui::room_apps::launch(&st, &u, cx);
+                    })
+                    .w_full()
+                    .min_h(px(36.))
+                    .justify_center()
+                    .into_any_element(),
+                );
             }
             if bot && let Some(commands) = bot::commands(&self.bot) {
                 parts.push(commands.into_any_element());

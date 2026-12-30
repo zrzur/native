@@ -177,6 +177,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
             live: None,
             watchers: Vec::new(),
             joined: false,
+            ask: None,
             menu: None,
         };
         let key = (channel.to_owned(), row.id.clone());
@@ -222,7 +223,20 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
                         .line_height(px(22.4))
                         .child(name.clone()),
                 )
-                .child(crate::ui::kit::hrow().flex_none().gap(px(4.)).children(user_icons(&icons, p.channels_default)))
+                .child(
+                    crate::ui::kit::hrow()
+                        .flex_none()
+                        .gap(px(4.))
+                        .children(user_icons(&icons, p.channels_default))
+                        // (0072) plays the room's activity
+                        .children(crate::ui::activity::shown::plays(channel, &row.id).then(|| {
+                            div()
+                                .id(SharedString::from(format!("vc-side-plays:{}", row.id)))
+                                .flex_none()
+                                .child(crate::ui::kit::icon(crate::ui::room_apps::SIGN, 16., p.channels_default))
+                                .tooltip(crate::ui::kit::tooltip::tooltip(crate::ui::activity::shown::runs_in(channel).unwrap_or_default()))
+                        })),
+                )
                 .on_hover(move |inside, _, cx| {
                     let changed = HOVER.with(|h| {
                         let mut h = h.borrow_mut();

@@ -146,6 +146,8 @@ pub enum OwnLink {
     Tournament(String),
     ServerTournaments { server: String, path: Vec<String> },
     DiscoverBot(String),
+    /// `/activities/:id`: the card of a bot's activity
+    Activity(String),
     VoiceSignIn(Option<String>),
     Friends,
     Home,
@@ -270,6 +272,7 @@ pub fn parse(href: &str) -> Option<OwnLink> {
         ["t", id] if is_id(id) => Some(OwnLink::Tournament(own(id))),
         // (lane gaps) `/discover/bots/:id`: that bot's listing page
         ["discover", "bots", id] if is_id(id) => Some(OwnLink::DiscoverBot(own(id))),
+        ["activities", id] if is_id(id) => Some(OwnLink::Activity(own(id))),
         // (lane gaps) `/voice-sign-in?code=…`
         ["voice-sign-in"] => Some(OwnLink::VoiceSignIn(crate::ui::modals::voice_sign_in::code_of(url.query().unwrap_or_default()))),
         ["friends"] => Some(OwnLink::Friends),
