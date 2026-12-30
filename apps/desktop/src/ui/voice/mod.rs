@@ -19,6 +19,7 @@ pub mod preview;
 pub mod ringing;
 pub mod room;
 pub mod screen;
+pub mod reactions;
 pub mod soundboard;
 pub mod streamer;
 pub mod stage;

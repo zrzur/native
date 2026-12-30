@@ -33,6 +33,8 @@ pub fn subscribe(state: &Entity<AppState>, cx: &mut App) {
         // soundboard sounds played in your call, and its list (ui/voice/soundboard.rs)
         let files = state.read(cx).config.as_ref().and_then(|c| c.files_url());
         crate::ui::voice::soundboard::on_gateway(e, files, cx);
+        // an emoji someone in your call sent (ui/voice/reactions.rs)
+        crate::ui::voice::reactions::on_gateway(e, cx);
         // (G-042) a reminder came due: the notice (and a system one when hidden)
         crate::ui::messages::reminders::on_gateway(e, &state, cx);
         // (G-039) the slowmode waits the server gives after a send

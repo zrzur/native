@@ -138,7 +138,7 @@ impl Opt {
 
 /// A unicode emoji as text, a custom emoji (its 26-letter id) as its
 /// picture, at `size` px.
-pub(super) fn emoji_element(e: &str, size: f32) -> Option<AnyElement> {
+pub(crate) fn emoji_element(e: &str, size: f32) -> Option<AnyElement> {
     let e = e.trim();
     if e.is_empty() {
         return None;

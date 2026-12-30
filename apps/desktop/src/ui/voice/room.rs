@@ -502,6 +502,18 @@ pub(crate) enum Tone {
 
 /// `ControlButton size="sm"`: a 48 px rounded square
 pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone: Tone, disabled: bool, on: impl Fn(&mut App) + 'static) -> AnyElement {
+    control_in(id, glyph, label, tone, disabled, move |_, cx| on(cx))
+}
+
+/// The same button for one that opens something in the window
+pub(crate) fn control_in(
+    id: &'static str,
+    glyph: &'static str,
+    label: String,
+    tone: Tone,
+    disabled: bool,
+    on: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
     let raised = tok::bg_raised();
     let (fg, bg, hover) = match tone {
         Tone::Neutral => (tok::fg_primary(), crate::ui::frame::mix(tok::fg_primary(), raised, 0.10), crate::ui::frame::mix(tok::fg_primary(), raised, 0.18)),
@@ -562,10 +574,10 @@ pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone
         }))
         .when(!disabled, |d| d.child(alive::sensor(id)))
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
-        .on_click(move |_, _, cx| {
+        .on_click(move |_, window, cx| {
             if !disabled {
                 log::info!("call bar: {id}");
-                on(cx)
+                on(window, cx)
             }
         })
         .into_any_element()
@@ -663,6 +675,10 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
                     .tooltip(crate::ui::kit::tooltip::tooltip(t("Room controls").into_owned()))
                     .on_click(move |_, window, cx| crate::ui::modals::voice_dialogs::open_call_room_controls(&st5, window, cx)),
             )
+        })
+        .child({
+            let st = state.clone();
+            control_in("vc-react", "smiley", t("React").into_owned(), Tone::Neutral, !connected, move |window, cx| super::reactions::open(&st, window, cx))
         })
         .child(control("vc-leave", "phone-disconnect", t("Disconnect").into_owned(), Tone::Danger, false, |cx| voice::leave(cx)))
         .into_any_element()

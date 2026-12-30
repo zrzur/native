@@ -232,6 +232,20 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         // shared screen's buttons show (ui/screens/call_bar.rs)
                         "voice-touch" => crate::ui::screens::call_bar::touch(cx),
                         "voice-full" => crate::voice::toggle_fullscreen(cx),
+                        // `voice-react <number of the person, 0 = you> <emoji>`: only drawn here
+                        "voice-react" => {
+                            let mut it = rest.split_whitespace();
+                            let n: usize = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+                            let emoji = it.next().unwrap_or("👍").to_owned();
+                            let seat = crate::voice::get(cx).and_then(|v| {
+                                let v = v.read(cx);
+                                let who = if n == 0 { v.me.clone() } else { v.people.get(n - 1).map(|p| p.id.clone()) };
+                                v.channel.clone().zip(who)
+                            });
+                            if let Some((channel, who)) = seat {
+                                crate::ui::voice::reactions::show(&channel, &who, &emoji, cx);
+                            }
+                        }
                         "voice-others" => crate::voice::toggle_show_bar(cx),
                         "voice-focus" => {
                             let mut it = rest.split_whitespace();

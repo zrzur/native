@@ -275,6 +275,8 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         .when(video, |s| s.bg(gpui::black()))
         .child(body)
         .child(overlay)
+        // the emoji they just sent (their own tile, not their screen's)
+        .children(d.menu.as_ref().filter(|_| !screen).and_then(|(_, channel)| super::reactions::on_tile(channel, &d.key.0, h)))
         .on_click({
             let key = key.clone();
             let (screen, focused, full) = (screen, d.focused, d.screen_full);
