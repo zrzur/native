@@ -62,7 +62,6 @@ enum Load {
 
 // ------------------------------------------------------------------ parts
 
-/// `BannerArea` with `ListingArt`: its own banner, or its portrait in birds.
 thread_local! {
     /// The window is a phone's (600 px or less) while a page draws
     static PHONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };

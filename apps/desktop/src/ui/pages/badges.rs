@@ -17,7 +17,7 @@ use zrzur_i18n::t;
 
 use super::super::home_kit::{hrow, start, tok};
 use super::badge_data::{ART, RULES, SECTIONS, TEXTS};
-use crate::state::{AppState, Route};
+use crate::state::AppState;
 
 pub struct BadgeGuide {
     state: Entity<AppState>,

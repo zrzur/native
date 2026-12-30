@@ -17,7 +17,7 @@ use gpui::{
     AnyElement, AppContext, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle, Focusable as _,
     FollowMode, FontWeight, Hsla, InteractiveElement, MouseButton, MouseDownEvent, Pixels, Point, IntoElement, ListAlignment, ListState, ObjectFit, ParentElement,
     PathPromptOptions, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription,
-    Task, WeakEntity, Window, deferred, div, img, list, point,
+    Task, WeakEntity, Window, deferred, div, img, list,
     prelude::FluentBuilder, px,
 };
 use gpui_component::{
