@@ -710,6 +710,12 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
             .filter(|c| crate::ui::voice_channel::is_voice(s, c) && zrzur_core::permissions::can(&s.store, c, zrzur_core::permissions::Permission::InviteOthers))
             .collect();
         ids.sort();
+        // the server whose members are loaded first: the call has people then
+        let known = |c: &String| match s.store.channels.get(c) {
+            Some(zrzur_core::models::Channel::TextChannel { server, .. }) => s.store.members.keys().filter(|(sv, _)| sv == server).count(),
+            _ => 0,
+        };
+        ids.sort_by_key(|c| std::cmp::Reverse(known(c)));
         channel = ids.first().map(|c| c.to_string()).unwrap_or_default();
         log::info!("voice-fake: channel {channel}");
     }
