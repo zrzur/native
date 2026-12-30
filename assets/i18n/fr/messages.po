@@ -34797,7 +34797,7 @@ msgstr "Discussion vocale, vidéo et partage d’écran"
 
 #: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
 msgid "Talking"
-msgstr "Parle"
+msgstr "Parole"
 
 #: components/ui/components/features/voice/callCard/VoiceCallCardStatus.tsx
 msgid "Talking (toggle on)"

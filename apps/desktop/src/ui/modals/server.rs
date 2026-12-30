@@ -1338,5 +1338,5 @@ fn invite_choice(
                 .text_color(p.fg_secondary)
                 .child(label),
         )
-        .child(crate::ui::settings::parts::select(p, id, value, 214., menu))
+        .child(crate::ui::settings::parts::select(p, id, value, 216., menu))
 }

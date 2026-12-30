@@ -432,7 +432,12 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     "friends" => s.navigate(Route::Friends, cx),
                     // `go <place>`: any place by its path (`go /designs`)
                     "go" => {
-                        s.navigate(crate::ui::tabs::path_route(&rest), cx)
+                        // `/server/./lobby`: the server on screen
+                        let path = match &s.route {
+                            Route::Channel { server, .. } => rest.replace("/./", &format!("/{server}/")),
+                            _ => rest.clone(),
+                        };
+                        s.navigate(crate::ui::tabs::path_route(&path), cx)
                     }
                     "dm" => s.navigate(Route::Conversation(rest), cx),
                     // `saved`: the Saved Notes conversation

@@ -3388,7 +3388,7 @@ msgstr "Доступ не отозван."
 
 #: components/app/interface/settings/user/plugins/text.ts
 msgid "Accessibility"
-msgstr "Специальные возможности"
+msgstr "Доступность"
 
 #: components/app/interface/settings/user/bots/ViewBot.tsx
 #: components/app/interface/settings/UserSettings.tsx
@@ -34797,7 +34797,7 @@ msgstr "Общение, видео и демонстрация экрана"
 
 #: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
 msgid "Talking"
-msgstr "Разговаривает"
+msgstr "Речь"
 
 #: components/ui/components/features/voice/callCard/VoiceCallCardStatus.tsx
 msgid "Talking (toggle on)"
