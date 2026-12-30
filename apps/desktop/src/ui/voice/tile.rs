@@ -134,7 +134,7 @@ pub fn user_icons(d: &TileData, color: gpui::Hsla) -> Vec<AnyElement> {
         out.push(icon("call-mic-off", 16., tok::danger()).into_any_element());
     }
     if d.server_deafened {
-        out.push(icon("speaker-slash", 16., tok::danger()).into_any_element());
+        out.push(icon("call-headphones-off", 16., tok::danger()).into_any_element());
     }
     if (d.muted || d.muted_by_you) && !d.server_muted {
         // "You muted this user." in the error colour
