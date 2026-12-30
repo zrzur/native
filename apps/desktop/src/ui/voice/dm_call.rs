@@ -276,7 +276,7 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                         .bg(tok::bg_raised())
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::nav_selected()))
-                        .child(icon("video-camera", 20., tok::fg_primary()))
+                        .child(icon("call-camera", 20., tok::fg_primary()))
                         .tooltip(crate::ui::kit::tooltip::tooltip(t("Join with video").into_owned()))
                         // joins, then the camera starts once the call is up
                         .on_click(move |_, _, cx| voice::join_with_video(&st, &ch, cx)),
@@ -284,7 +284,7 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                 .child(
                     Button::new("dm-join")
                         .primary()
-                        .child(crate::ui::kit::hrow().gap(px(6.)).child(icon("phone", 18., tok::on_accent())).child(t("Join").into_owned()))
+                        .child(crate::ui::kit::hrow().gap(px(6.)).child(icon("call-answer", 18., tok::on_accent())).child(t("Join").into_owned()))
                         .on_click(move |_, _, cx| voice::join(&st2, &ch2, cx)),
                 ),
         )
@@ -463,7 +463,7 @@ fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                 .gap(px(4.))
                 .child(small(
                     "dm-mic",
-                    if unmuted { "microphone" } else { "microphone-slash" },
+                    if unmuted { "call-mic" } else { "call-mic-off" },
                     if unmuted { t("Mute") } else { t("Unmute") }.into_owned(),
                     if unmuted { tok::fg_primary() } else { tok::danger() },
                     if unmuted { neutral } else { tok::danger_muted() },
@@ -479,7 +479,7 @@ fn folded(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                         set_folded(false, cx);
                     }),
                 ))
-                .child(small("dm-leave", "phone-disconnect", t("Disconnect").into_owned(), gpui::white(), tok::danger_strong(), Box::new(|cx| voice::leave(cx)))),
+                .child(small("dm-leave", "call-end", t("Disconnect").into_owned(), gpui::white(), tok::danger_strong(), Box::new(|cx| voice::leave(cx)))),
         )
         .into_any_element()
 }

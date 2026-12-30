@@ -128,7 +128,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .child(
                     control(
                         "call-part-mute",
-                        if unmuted { "microphone" } else { "microphone-slash" },
+                        if unmuted { "call-mic" } else { "call-mic-off" },
                         if unmuted { t("Mute") } else { t("Unmute") }.into_owned(),
                         false,
                         !unmuted,
@@ -139,7 +139,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .child(
                     control(
                         "call-part-deafen",
-                        if deaf { "headphones-slash" } else { "headphones" },
+                        if deaf { "call-headphones-off" } else { "call-headphones" },
                         if deaf { t("Undeafen") } else { t("Deafen") }.into_owned(),
                         false,
                         deaf,
@@ -174,7 +174,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::danger_strong().opacity(0.85)))
                         .tooltip(crate::ui::kit::tooltip::tooltip(t("Leave the call").into_owned()))
-                        .child(icon("phone-disconnect", 20., gpui::white()))
+                        .child(icon("call-end", 20., gpui::white()))
                         .on_click(|_, _, cx| crate::voice::leave(cx)),
                 ),
         );
@@ -247,7 +247,7 @@ fn people(state: &Entity<AppState>, channel: &str, server: Option<&str>, cx: &Ap
                                 div()
                                     .id(gpui::SharedString::from(format!("deaf-{id}")))
                                     .tooltip(crate::ui::kit::tooltip::tooltip(t("Does not hear").into_owned()))
-                                    .child(icon("headphones-slash", 18., tok::danger())),
+                                    .child(icon("call-headphones-off", 18., tok::danger())),
                             )
                         })
                         .when(muted && !deafened, |d| {
@@ -255,7 +255,7 @@ fn people(state: &Entity<AppState>, channel: &str, server: Option<&str>, cx: &Ap
                                 div()
                                     .id(gpui::SharedString::from(format!("mute-{id}")))
                                     .tooltip(crate::ui::kit::tooltip::tooltip(t("Muted").into_owned()))
-                                    .child(icon("microphone-slash", 18., tok::danger())),
+                                    .child(icon("call-mic-off", 18., tok::danger())),
                             )
                         }),
                 ),

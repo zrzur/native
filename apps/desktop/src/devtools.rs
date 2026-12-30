@@ -525,11 +525,11 @@ impl gpui::Render for AlivePreview {
             .gap(gpui::px(8.))
             .justify_center()
             .bg(crate::ui::voice::tok::bg_frame())
-            .child(control("vc-mic", "microphone", "Mute".into(), Tone::Neutral, false, none))
-            .child(control("vc-deafen", "headphones-slash", "Undeafen".into(), Tone::Off, false, none))
-            .child(control("vc-camera", "video-camera-slash", "Start camera".into(), Tone::Neutral, false, none))
-            .child(control("vc-share", "monitor-arrow-up", "Stop sharing".into(), Tone::On, false, none))
-            .child(control("vc-leave", "phone-disconnect", "Disconnect".into(), Tone::Danger, false, none))
+            .child(control("vc-mic", "call-mic", "Mute".into(), Tone::Neutral, false, none))
+            .child(control("vc-deafen", "call-headphones-off", "Undeafen".into(), Tone::Off, false, none))
+            .child(control("vc-camera", "call-camera-off", "Start camera".into(), Tone::Neutral, false, none))
+            .child(control("vc-share", "call-share", "Stop sharing".into(), Tone::On, false, none))
+            .child(control("vc-leave", "call-end", "Disconnect".into(), Tone::Danger, false, none))
     }
 }
 
@@ -737,7 +737,7 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
         log::info!("voice-fake: channel {channel}");
     }
     *FAKE_CALL.lock() = channel.clone();
-    let count: usize = words.next().and_then(|n| n.parse().ok()).unwrap_or(1).clamp(1, 12);
+    let count: usize = words.next().and_then(|n| n.parse().ok()).unwrap_or(1).clamp(1, 200);
     let third = words.next();
     let chat = third != Some("nochat");
     let float = third == Some("float");
@@ -750,6 +750,12 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
         };
         let mut ids: Vec<String> = s.store.members.keys().filter(|(sv, u)| *sv == server && *u != me).map(|(_, u)| u.clone()).collect();
         ids.sort();
+        // a full room: the same people again when the server has fewer (an
+        // unknown id draws as a person not loaded yet)
+        let real = ids.len();
+        for n in real..count - 1 {
+            ids.push(format!("{}-{n}", ids.get(n % real.max(1)).map(String::as_str).unwrap_or("person")));
+        }
         ids.truncate(count - 1);
         (me, ids)
     };

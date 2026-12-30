@@ -1056,7 +1056,8 @@ impl Render for CreateInvite {
             .gap(px(6.))
             .items_center()
             .justify_center()
-            .rounded(px(7.))
+            // the box's own corner, less its edge and the 4 px around the button
+            .rounded(px(frame::BOX_RADIUS - 5.))
             .text_size(px(14.))
             .font_weight(FontWeight::BOLD)
             .when(copied, |d| {
@@ -1067,14 +1068,17 @@ impl Render for CreateInvite {
                     .child(Icon::new(L::Check).size(px(16.)))
                     .child(t("Copied").into_owned())
             })
-            .when(!copied, move |d| {
-                // (lane kit, review item 4) the Filled look when it can be pressed
+            // no link yet: a quiet button, not a faded accent one
+            .when(!copied && !has_link, |d| d.text_color(p.fg_muted).bg(p.hover).child(t("Copy").into_owned()))
+            .when(!copied && has_link, move |d| {
+                // (lane kit, review item 4) the Filled look when it can be pressed;
+                // no glow: it sits inside the box
                 d.text_color(crate::ui::frame::tok::current().on_accent)
                     .bg(accent)
                     .child(t("Copy").into_owned())
-                    .when(has_link, crate::ui::kit::button::filled_look)
+                    .map(crate::ui::kit::button::filled_look)
+                    .shadow(vec![])
             })
-            .when(!has_link, |d| d.opacity(0.5))
             .when(has_link, move |d| {
                 d.cursor_pointer().on_click(move |_, window, cx| {
                     w_copy.update(cx, |v, cx| v.copy_link(window, cx)).ok();

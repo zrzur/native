@@ -36,6 +36,7 @@ const LUCIDE_TO_WEB: &[(&str, &str)] = &[
     ("cake", "cake"),
     ("calendar", "calendar"),
     ("case-sensitive", "text-aa"),
+    ("chart-column", "chart-bar"),
     ("check", "check"),
     ("chevron-down", "caret-down"),
     ("chevron-left", "caret-left"),
