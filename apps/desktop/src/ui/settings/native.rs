@@ -232,9 +232,9 @@ impl Render for NativePage {
         let c = self.config.clone();
         let mut window = window;
         for r in [
-            self.extra(&p, "native-remember", L::AppWindow, NATIVE_STRINGS[0], c.remember_window, |c| c.remember_window = !c.remember_window, cx),
+            self.extra(&p, "native-remember", L::Maximize, NATIVE_STRINGS[0], c.remember_window, |c| c.remember_window = !c.remember_window, cx),
             self.extra(&p, "native-flash", L::Bell, NATIVE_STRINGS[1], c.taskbar_flash, |c| c.taskbar_flash = !c.taskbar_flash, cx),
-            self.extra(&p, "native-badge", L::Inbox, NATIVE_STRINGS[2], c.taskbar_badge, |c| c.taskbar_badge = !c.taskbar_badge, cx),
+            self.extra(&p, "native-badge", L::MessageCircleMore, NATIVE_STRINGS[2], c.taskbar_badge, |c| c.taskbar_badge = !c.taskbar_badge, cx),
         ]
         .into_iter()
         .flatten()

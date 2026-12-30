@@ -673,7 +673,7 @@ pub fn confirm(
     window.open_dialog(cx, move |dialog, _, cx| {
         let dialog = dialog.entrance(motion_entrance);
         // (lane kit, review item 2) the web Dialog surface, in the theme in effect
-        crate::ui::modals::frame::shell(dialog.w(px(440.)).p_0().close_button(false), cx).child(v.clone())
+        crate::ui::modals::frame::shell(dialog.w(px(474.)).p_0().close_button(false), cx).child(v.clone())
     });
     view
 }
@@ -692,7 +692,7 @@ impl Render for Confirm {
             .w_full()
             .p(px(24.))
             .gap(px(16.))
-            .child(start(text(self.title.clone(), 20., 28., FontWeight::BOLD, p.fg_primary)))
+            .child(start(text(self.title.clone(), 24., 32., FontWeight::BOLD, p.fg_primary)))
             .when(!self.text.is_empty(), |d| d.child(start(text(self.text.clone(), 14., 20., FontWeight::NORMAL, p.fg_secondary))))
             .children(field_el)
             .when_some(self.error.clone(), |d, e| d.child(error_text(&p, e)))
@@ -703,11 +703,11 @@ impl Render for Confirm {
                     .gap(px(8.))
                     .child(
                         parts::button(&p, "confirm-cancel", t("Cancel").into_owned(), Variant::Text)
-                            .h(px(36.))
+                            .h(px(40.)).min_w(px(100.))
                             .on_click(|_, w, cx| w.close_dialog(cx)),
                     )
                     .child(
-                        parts::button(&p, "confirm-ok", self.action.clone(), variant).h(px(36.)).when(busy, |d| d.opacity(0.5)).when(
+                        parts::button(&p, "confirm-ok", self.action.clone(), variant).h(px(40.)).min_w(px(100.)).when(busy, |d| d.opacity(0.5)).when(
                             !busy,
                             |d| {
                                 d.on_click(move |_, w, cx| {

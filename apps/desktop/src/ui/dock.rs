@@ -6,7 +6,7 @@
 
 use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
@@ -203,21 +203,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> AnyElement {
         .rounded(px(12.))
         .border_1()
         .border_color(tok::dock_border())
-        // `--z-float-sheen` over `--z-dock-bg`
         .bg(tok::bg_dock())
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .rounded(px(12.))
-                .bg(linear_gradient(
-                    180.,
-                    linear_color_stop(gpui::white().opacity(0.025), 0.),
-                    linear_color_stop(gpui::white().opacity(0.), 1.),
-                )),
-        )
         .children(super::voice_panel::render(state, cx))
         // AccountRow: 54 px (the bar less its border), 8 px at the start and 6 at the end
         .child(
