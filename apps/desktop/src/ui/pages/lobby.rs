@@ -1515,7 +1515,9 @@ impl Render for Page {
                     )
                     .child(div().absolute().inset_0().bg(gpui::linear_gradient(
                         180.,
-                        gpui::linear_color_stop(tok::rgba(0, 0, 0, 0.), 0.4),
+                        // the page's own colour, clear: from clear black the
+                        // fade went through a muddy grey on a light theme
+                        gpui::linear_color_stop(tok::bg_page().opacity(0.), if crate::ui::frame::tok::current().dark { 0.4 } else { 0.6 }),
                         gpui::linear_color_stop(tok::bg_page(), 1.),
                     ))),
                 None => frame.bg(gpui::linear_gradient(
