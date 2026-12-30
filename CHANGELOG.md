@@ -1,0 +1,94 @@
+# Changelog
+
+Every version of Zrzur Desktop, newest first. The files of each version are on its [release page](https://github.com/zrzur/native/releases).
+
+## [27.0.3] - 2026-12-24
+
+Zrzur 27.0.3 for the desktop: fixes for the developer portal, for Windows, macOS and Linux. The server stays on 27.0.2 and the web app on 27.0.0.
+
+### Fixed
+
+- **Bot tokens with two-step sign-in.** Resetting a bot's token failed every time on accounts with two-step sign-in, because the app asked only for the password. It now asks for the code from your authenticator app, or the password on accounts without it. The same goes for deleting a bot and for the HTTP interactions secret and address.
+- **Clear reasons.** A wrong code, a refused change or a server problem is named where it happens, instead of "Something went wrong".
+- **Try again.** A page of the developer portal that could not load says so and offers another try, instead of looking empty.
+- **Bot details.** A new name shows everywhere at once, name, pronouns and description keep to the server's limits, and an OAuth2 redirect that cannot work is named before saving.
+- **Arabic.** Sentences with an English word in them no longer lose their order in settings and in the developer portal.
+
+### Known limits
+
+- The installers are not code-signed yet. Windows SmartScreen may warn: choose **More info → Run anyway**. On macOS, open it once from **System Settings → Privacy & Security → Open Anyway**.
+- Voice, video and screen sharing were tested on Windows; the computer's sound in a share, game keys and the overlay are Windows-only for now.
+- To update from an older version, download the installer for your system here and run it.
+
+New in 27.0.2: Zrzur Voice, a streamer mode that hides the whole app on Windows, and a design pass over every page. See its [release notes](https://github.com/zrzur/native/releases/tag/v27.0.2).
+
+## [27.0.2] - 2026-12-24
+
+Zrzur 27.0.2 for the desktop: Zrzur Voice, a streamer mode that hides the whole app, and a design pass over every page, for Windows, macOS and Linux. The server moves to 27.0.2 with it; the web app stays on 27.0.0.
+
+### New
+
+- **Streamer mode hides Zrzur (Windows).** You keep seeing the app; screen recordings and streams do not: every window, menu, dialog and notification. Turn it on in Settings or with Ctrl+Shift+L.
+- **Zrzur Voice.** A small window for talking only: your rooms, the call and its chat, with an arrow at the edge of the screen. Off until you turn it on in Settings › Desktop.
+- **Arrange Zrzur by hand.** Put the parts of the window where you want them, add widgets, or use the tall layout.
+- **One card for everything you create.** Servers, channels, events, teams and more open as the same short steps.
+- **Team crests.** Hundreds of new symbols, places and country names, in the language your team picks.
+- **Tabs, video and music.** Tabs have keys and history, videos play inside the app when you ask for it, and music links are a compact card.
+
+### Better
+
+- Every box, list and settings page was gone over: one design, nothing cut in narrow windows or long languages, and many right-to-left (Arabic) fixes.
+- At rest the app does nothing: no wake-ups, and memory is handed back while it is out of sight or while you play.
+- A lost graphics device is recovered instead of closing the app.
+- On macOS: the system's own window buttons, a menu bar, camera, keys and notifications.
+
+### Known limits
+
+- The installers are not code-signed yet. Windows SmartScreen may warn: choose **More info → Run anyway**. On macOS, open it once from **System Settings → Privacy & Security → Open Anyway**.
+- Streamer mode was checked on Windows with the system's own ways of recording the screen. It was not tried with every recording program: make a short test recording before you rely on it. It does not hide the app on Linux or on macOS 15 and newer; on older macOS it was not tried.
+- Voice, video and screen sharing were tested on Windows; the computer's sound in a share, game keys and the overlay are Windows-only for now.
+- To update from an older version, download the installer for your system here and run it.
+
+## [27.0.1] - 2026-12-21
+
+Zrzur 27.0.1 for the desktop: fixes and polish on top of 27.0.0, for Windows, macOS and Linux. The web app and the server stay on 27.0.0.
+
+### What changed
+
+- **Much less memory.** About 120 MB at rest instead of about 1 GB; memory is handed back while the window is out of sight. Pictures, animations, old messages, players and the screen-share picker no longer pile up. Optional features (web players, the crash monitor and others) are off until you turn them on in Settings.
+- **Calls.** Under a shared screen, people sit four in a row, with the rest beneath, and one button hides or shows them. Videos you do not see are not received. The speaking ring and the volume slider were fixed.
+- **Game overlay.** Redesigned: it stays in the same place in every language, the chat, the call and notices can be placed over the game, and it no longer closes the app.
+- **Commands.** Slash commands work as on the web: the list, sub-commands, value suggestions, bot autocomplete, files, buttons, select menus and forms, plus private bot answers in the chat.
+- **Looks.** Profile designs, frames and name styles move at the web's speed. Buttons have a finer edge, and many right-to-left (Arabic) fixes went in.
+- **Fixed.** The game overlay could close the app in some cases.
+
+### Known limits
+
+- The installers are not code-signed yet. Windows SmartScreen may warn: choose **More info → Run anyway**. On macOS, open it once from **System Settings → Privacy & Security → Open Anyway**.
+- Voice, video and screen sharing were tested on Windows; the camera, the computer's sound in a share, game keys and the overlay are Windows-only for now.
+- To update from 27.0.0, download the installer for your system here and run it.
+
+## [27.0.0] - 2026-12-19
+
+The new Zrzur desktop app, written in Rust. It is the only Zrzur desktop app from 27.0.0 on, for Windows, macOS and Linux. It replaces the older desktop app (Tauri), which gets no further releases: installing this one over it moves your sign-in and removes the old app.
+
+### What it has
+
+Servers with text and voice channels, direct messages and groups (end-to-end encrypted chats included), voice and video calls, screen sharing, roles and role name styles, teams and server tags, bots and slash commands, stickers, events and the settings of the web app, in seven languages with Arabic right to left. It starts fast and uses a fraction of the memory of a browser-based app.
+
+### Known limits
+
+- The installers are not code-signed yet. Windows SmartScreen may warn: choose **More info → Run anyway**. On macOS, open it once from **System Settings → Privacy & Security → Open Anyway** (or right-click → Open); see `BUILDING.md`.
+- Voice, video and screen sharing are built in on every system but were tested on Windows only. The camera, sharing the computer's sound, game keys and the in-game overlay are Windows-only for now.
+- The app updates itself on Windows. On macOS and Linux, download the next version from here.
+- Encrypted chats are new in this app and covered by automated tests.
+
+## [26.6.0-beta.1] - 2026-12-19
+
+
+
+[27.0.3]: https://github.com/zrzur/native/releases/tag/v27.0.3
+[27.0.2]: https://github.com/zrzur/native/releases/tag/v27.0.2
+[27.0.1]: https://github.com/zrzur/native/releases/tag/v27.0.1
+[27.0.0]: https://github.com/zrzur/native/releases/tag/v27.0.0
+[26.6.0-beta.1]: https://github.com/zrzur/native/releases/tag/v26.6.0-beta.1
