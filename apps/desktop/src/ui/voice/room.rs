@@ -115,6 +115,7 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
             focused: vs.focus.as_ref() == Some(&(id.clone(), VideoSource::Camera)),
             screen_full: false,
             live: None,
+            watchers: Vec::new(),
             joined: true,
             menu: Some((state.clone(), channel.clone())),
         };
@@ -137,6 +138,9 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
                 focused: vs.focus.as_ref() == Some(&key),
                 screen_full: vs.screen_full.as_ref() == Some(&key),
                 live,
+                watchers: watchers(s.store.voice.get(&channel).map(Vec::as_slice).unwrap_or_default(), &id)
+                    .map(|v| crate::ui::people::name_in(&s.store, v, server.as_deref()))
+                    .collect(),
                 speaking: false,
                 ..person.clone()
             }
@@ -145,6 +149,11 @@ pub fn tiles(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Vec<TileDat
         out.extend(screen);
     }
     view_options(out, vs.hide_own_camera, vs.hide_without_video)
+}
+
+/// Who has `sharer`'s screen open, as each one's app told the server
+fn watchers<'a>(seats: &'a [v0::UserVoiceState], sharer: &'a str) -> impl Iterator<Item = &'a str> {
+    seats.iter().filter(move |v| v.id != sharer && v.watching.iter().any(|w| w == sharer)).map(|v| v.id.as_str())
 }
 
 /// The call's "More" options on the tiles: your own camera shows your
@@ -914,6 +923,23 @@ mod tests {
         assert_eq!(kept, vec![("me".to_string(), false), ("b".to_string(), false), ("a".to_string(), true)]);
         // nobody with video: everyone stays rather than an empty call
         assert_eq!(view_options(vec![tile("a", false, false, false)], false, true).len(), 1);
+    }
+
+    #[test]
+    fn the_watchers_of_one_shared_screen() {
+        let seat = |id: &str, watching: &[&str]| -> super::v0::UserVoiceState {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "joined_at": "2026-12-01T12:00:00Z", "is_receiving": true, "is_publishing": true,
+                "screensharing": id == "s", "camera": false, "watching": watching,
+            }))
+            .unwrap()
+        };
+        let seats = [seat("s", &["s"]), seat("a", &["s", "x"]), seat("b", &[]), seat("c", &["x"]), seat("d", &["s"])];
+        assert_eq!(super::watchers(&seats, "s").collect::<Vec<_>>(), ["a", "d"]);
+        // an older server names nobody
+        let old: super::v0::UserVoiceState =
+            serde_json::from_value(serde_json::json!({"id": "a", "joined_at": "2026-12-01T12:00:00Z", "is_receiving": true, "is_publishing": true, "screensharing": false, "camera": false})).unwrap();
+        assert_eq!(super::watchers(&[old], "s").count(), 0);
     }
 
     #[test]

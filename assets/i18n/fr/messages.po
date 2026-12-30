@@ -51759,3 +51759,7 @@ msgstr "{0} redirections au maximum."
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
 msgstr "Cette redirection ne convient pas : {0}. Utilisez https sans # ni espace, ou http://localhost pour vos essais."
+
+#: apps/desktop/src/ui/voice/tile.rs
+msgid "Watching: {0}"
+msgstr "Regarde : {0}"

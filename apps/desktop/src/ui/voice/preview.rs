@@ -158,6 +158,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
             focused: false,
             screen_full: false,
             live: None,
+            watchers: Vec::new(),
             joined: false,
             menu: None,
         };

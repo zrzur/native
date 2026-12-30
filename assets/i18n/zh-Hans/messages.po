@@ -51759,3 +51759,7 @@ msgstr "最多 {0} 个重定向地址。"
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
 msgstr "这个重定向地址不可用：{0}。请使用不含 # 和空格的 https 地址，测试时可用 http://localhost。"
+
+#: apps/desktop/src/ui/voice/tile.rs
+msgid "Watching: {0}"
+msgstr "正在观看：{0}"

@@ -51759,3 +51759,7 @@ msgstr "Не более {0} адресов перенаправления."
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
 msgstr "Этот адрес не подходит: {0}. Используйте https без # и пробелов или http://localhost для проверки."
+
+#: apps/desktop/src/ui/voice/tile.rs
+msgid "Watching: {0}"
+msgstr "Смотрят: {0}"

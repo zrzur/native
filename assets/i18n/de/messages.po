@@ -53440,3 +53440,7 @@ msgstr "Höchstens {0} Weiterleitungen."
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
 msgstr "Diese Weiterleitung geht nicht: {0}. Nimm https ohne # und Leerzeichen oder http://localhost zum Testen."
+
+#: apps/desktop/src/ui/voice/tile.rs
+msgid "Watching: {0}"
+msgstr "Sieht zu: {0}"
