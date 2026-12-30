@@ -1176,7 +1176,7 @@ impl EventsPage {
             _ => {}
         }
 
-        let mut col = v_flex().w_full().flex_grow().gap(px(24.));
+        let mut col = v_flex().w_full().flex_grow(1.).gap(px(24.));
         if let Some(note) = &self.deleted_note {
             col = col.child(super::note(note.clone()));
         }
