@@ -28,6 +28,13 @@ pub fn track_at(v: f32, t: &crate::theme::Tokens) -> gpui::Div {
     let v = v.clamp(0., 1.);
     // LTR: 2 → 18 from the left; RTL: 18 → 2 (`translateX(-16px)`)
     let left = if super::rtl() { lerp(18., 2., v) } else { lerp(2., 18., v) };
+    // off on a light page: a white knob in a grey track. The dark knob in a
+    // pale one read as on
+    let (ground, edge, knob) = if t.dark {
+        (t.field_bg, t.field_border_hover, t.fg_secondary)
+    } else {
+        (t.support, gpui::transparent_black(), t.on_accent)
+    };
     div()
         .relative()
         .flex_none()
@@ -35,8 +42,8 @@ pub fn track_at(v: f32, t: &crate::theme::Tokens) -> gpui::Div {
         .h(px(22.))
         .rounded(px(11.))
         .border_1()
-        .bg(lerp_color(t.field_bg, t.accent_fill, v))
-        .border_color(lerp_color(t.field_border_hover, gpui::transparent_black(), v))
+        .bg(lerp_color(ground, t.accent_fill, v))
+        .border_color(lerp_color(edge, gpui::transparent_black(), v))
         .child(
             div()
                 .absolute()
@@ -44,7 +51,7 @@ pub fn track_at(v: f32, t: &crate::theme::Tokens) -> gpui::Div {
                 .left(px(left))
                 .size(px(16.))
                 .rounded_full()
-                .bg(lerp_color(t.fg_secondary, t.on_accent, v)),
+                .bg(lerp_color(knob, t.on_accent, v)),
         )
 }
 

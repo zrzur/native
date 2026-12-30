@@ -1176,7 +1176,7 @@ impl EventsPage {
             _ => {}
         }
 
-        let mut col = v_flex().w_full().gap(px(24.));
+        let mut col = v_flex().w_full().flex_grow().gap(px(24.));
         if let Some(note) = &self.deleted_note {
             col = col.child(super::note(note.clone()));
         }
@@ -1200,12 +1200,12 @@ impl EventsPage {
                         untitled().rows(rows).render(&p)
                     }
                     Load::Done(list) if !list.is_empty() => nothing_found(),
-                    Load::Done(_) => kit::empty_state(
+                    Load::Done(_) => kit::centered(kit::empty_state(
                         Art::Communities,
                         t("Nothing in the last three months").into_owned(),
                         Some(t("Events that are over or were called off show up here.").into_owned()),
                         None,
-                    )
+                    ))
                     .into_any_element(),
                 };
                 col = col.child(body);
@@ -1213,12 +1213,12 @@ impl EventsPage {
             Tab::Drafts => {
                 let drafts = store.drafts_for_server(server);
                 if drafts.is_empty() {
-                    col = col.child(kit::empty_state(
+                    col = col.child(kit::centered(kit::empty_state(
                         Art::Communities,
                         t("No drafts").into_owned(),
                         Some(t("Save an event as a draft to finish it later. Only organisers see drafts.").into_owned()),
                         None,
-                    ));
+                    )));
                 } else {
                     let rows: Vec<Row> = drafts.iter().map(|e| event_card(&st, store, e, now, false, cx)).collect();
                     col = col.child(untitled().rows(rows).render(&p));
@@ -1248,12 +1248,12 @@ impl EventsPage {
                         col = col.child(nothing_found());
                     }
                 } else if self.tab == Tab::Mine {
-                    col = col.child(kit::empty_state(
+                    col = col.child(kit::centered(kit::empty_state(
                         Art::Communities,
                         t("You have not answered any event here").into_owned(),
                         Some(t("Events you answer Going or Maybe to are kept here.").into_owned()),
                         Some(all_servers(&p).into_any_element()),
-                    ));
+                    )));
                 } else if !live_all {
                     let description = if manage {
                         t("Plan a game night, a tournament or a meetup. Members answer once and keep their place.")
@@ -1269,12 +1269,12 @@ impl EventsPage {
                             })
                             .into_any_element()
                     });
-                    col = col.child(kit::empty_state(
+                    col = col.child(kit::centered(kit::empty_state(
                         Art::Communities,
                         t("No events planned yet").into_owned(),
                         Some(description.into_owned()),
                         action,
-                    ));
+                    )));
                 }
             }
         }
@@ -1833,7 +1833,7 @@ impl Render for EventsPage {
                 .child(super::body(
                     "events-off",
                     // the same quiet page as a server's Tournaments when they are off
-                    kit::empty_state(
+                    kit::centered(kit::empty_state(
                         Art::Communities,
                         t("Events are off in this server.").into_owned(),
                         None,
@@ -1845,7 +1845,7 @@ impl Render for EventsPage {
                                 })
                                 .into_any_element()
                         }),
-                    ),
+                    )),
                 ))
                 .into_any_element();
         }
