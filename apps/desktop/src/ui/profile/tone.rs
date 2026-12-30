@@ -366,10 +366,10 @@ mod tests {
         let page: Hsla = gpui::rgb(0x12131c).into();
         for c in [0x000000, 0x2a2a2e, 0x3c3c44, 0x00007f] {
             let ink: Hsla = gpui::rgb(c).into();
-            assert!(contrast(rgb255(on(ink, page)), rgb255(page)) >= LARGE - 0.1, "{c:06x}");
+            assert!(contrast(rgb255(on(ink, page, LARGE)), rgb255(page)) >= LARGE - 0.1, "{c:06x}");
         }
         let red: Hsla = gpui::rgb(0xff4d6d).into();
-        assert_eq!(on(red, page), red);
+        assert_eq!(on(red, page, LARGE), red);
     }
 
     /// The status bubble's white words over any banner, a white one too
