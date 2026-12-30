@@ -4570,8 +4570,8 @@
     },
     {
       "path": "apps/desktop/src/accounts.rs",
-      "sha256": "defff16ec5ffa011129061a1351ead618ac04d44e53ed0328e4cb2ca72e9f897",
-      "bytes": 3138,
+      "sha256": "21ff841ce3f4baff830598a87ced954706fb237c43fb9bafe121463617a16b66",
+      "bytes": 3194,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5002,8 +5002,8 @@
     },
     {
       "path": "apps/desktop/src/state.rs",
-      "sha256": "6fcdea5a611ad46c25df07c5fff7878dcdd1be235e45bd195422492db4256cd8",
-      "bytes": 73947,
+      "sha256": "5eebf07b291ea85534da33dec08b5834907b5999c1696814f64f23b231f13357",
+      "bytes": 75250,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6544,8 +6544,8 @@
     },
     {
       "path": "apps/desktop/src/ui/screen_parts/widgets.rs",
-      "sha256": "50d99212a7d0028f4cf14660861670ec9cdd355480651fc8837bbdbe55ed1b33",
-      "bytes": 34708,
+      "sha256": "668ebcf93e09a7ee4f2e90a039aa7aa896726d4f72f54cc9cbae4bef3eb4add4",
+      "bytes": 35432,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6562,8 +6562,8 @@
     },
     {
       "path": "apps/desktop/src/ui/screens/monitors.rs",
-      "sha256": "3d6be1a82a94f5fb66f776407e4cdf51deb97dfa36a3620d8c1672a75a9ce2ec",
-      "bytes": 16898,
+      "sha256": "098911958f325c073daec9d7a4a821706db08b77c41cc480e8ef1c7be0a7f207",
+      "bytes": 17018,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -9220,8 +9220,8 @@
     },
     {
       "path": "crates/zrzur-ui-kit/src/skeleton.rs",
-      "sha256": "a995dfa10ea400aea013404f9b44f21fc8381e690aeb9206148faddca85deb07",
-      "bytes": 14434,
+      "sha256": "b06caeaa6024ec5be378a48896d9f5b4a7e575ad8b4bd13f1d86a021fc087d9f",
+      "bytes": 15951,
       "category": "product-source-or-build-manifest"
     },
     {
