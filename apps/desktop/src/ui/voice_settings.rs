@@ -54,13 +54,12 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
     let level = vs.map(|v| v.level()).unwrap_or(0.0);
     let hear = vs.is_some_and(|v| v.hear_yourself);
 
-    // `VoiceInputOptions`
+    // `VoiceInputOptions`: each device and how loud it is, in one box
     let devices = section(t("Devices"))
         .row(row("vs-mic", t("Microphone")).icon(L::Mic).control(device_select(&p, "vs-mic-s", &inputs, &settings.input, true)))
-        .row(row("vs-out", t("Speaker")).icon(L::Volume2).control(device_select(&p, "vs-out-s", &outputs, &settings.output, false)));
-    let volume = section(t("Volume"))
-        .row(row("vs-in-vol", t("Input volume")).icon(L::Mic).control(volume(&p, "vs-in-vol-s", settings.input_volume, true)))
-        .row(row("vs-out-vol", t("Output volume")).icon(L::Volume2).control(volume(&p, "vs-out-vol-s", settings.output_volume, false)));
+        .row(row("vs-in-vol", t("Input volume")).icon_el(gpui::div()).control(volume(&p, "vs-in-vol-s", settings.input_volume, true)))
+        .row(row("vs-out", t("Speaker")).icon(L::Volume2).control(device_select(&p, "vs-out-s", &outputs, &settings.output, false)))
+        .row(row("vs-out-vol", t("Output volume")).icon_el(gpui::div()).control(volume(&p, "vs-out-vol-s", settings.output_volume, false)));
     // `PushToTalkOptions` (lane setx: input mode, push-to-talk key, or the
     // input sensitivity under voice activity)
     let talking = section(t("Talking")).rows(super::settings::voice_ptt::rows(&p, _state, cx));
@@ -100,9 +99,8 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
     if in_call && !testing {
         test_button = test_button.opacity(0.5);
     }
-    let mut test = section(t("Microphone test"))
-        .description(t("Nothing is recorded or sent."))
-        .row(row("vs-hear", t("Hear yourself")).icon(L::Headphones).description(t("Live, as others hear you. Use headphones.")).control(test_button));
+    let mut test = section("")
+        .row(row("vs-hear", t("Microphone test")).icon(L::AudioLines).description(t("Nothing is recorded or sent.")).control(test_button));
     if testing {
         test = test
             .child(
@@ -116,7 +114,10 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
                 ),
             )
             .row(
-                row("vs-hear-loop", t("Hear yourself")).icon(L::Headphones).control(parts::toggle(&p, "vs-hear-t", hear, |v, _, cx| voice::set_hear_yourself(v, cx))),
+                row("vs-hear-loop", t("Hear yourself"))
+                    .icon(L::Headphones)
+                    .description(t("Live, as others hear you. Use headphones."))
+                    .control(parts::toggle(&p, "vs-hear-t", hear, |v, _, cx| voice::set_hear_yourself(v, cx))),
             );
     }
 
@@ -152,10 +153,9 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
 
     parts::page()
         .child(devices.render(&p))
-        .child(volume.render(&p))
+        .child(test.render(&p))
         .child(talking.render(&p))
         .child(processing.render(&p))
-        .child(test.render(&p))
         .child(soundboard.render(&p))
         .into_any_element()
 }
