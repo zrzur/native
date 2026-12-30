@@ -1266,16 +1266,16 @@ impl Render for RuleDialog {
                     .when(!self.is_new, |d| {
                         d.child(
                             parts::button(&p, "rule-delete", t("Delete").into_owned(), Variant::Danger)
-                                .h(px(36.))
+                                .h(px(40.)).min_w(px(100.))
                                 .when(self.saving, |d| d.opacity(0.5))
                                 .when(!self.saving, |d| d.on_click(cx.listener(|this, _, window, cx| this.ask_delete(window, cx)))),
                         )
                         .child(div().flex_1())
                     })
-                    .child(parts::button(&p, "rule-cancel", t("Cancel").into_owned(), Variant::Text).h(px(36.)).on_click(|_, w, cx| w.close_dialog(cx)))
+                    .child(parts::button(&p, "rule-cancel", t("Cancel").into_owned(), Variant::Text).h(px(40.)).min_w(px(100.)).on_click(|_, w, cx| w.close_dialog(cx)))
                     .child(
                         parts::button(&p, "rule-save", if self.saving { t("Saving…") } else { t("Save") }.into_owned(), Variant::Filled)
-                            .h(px(36.))
+                            .h(px(40.)).min_w(px(100.))
                             .when(blocked, |d| d.opacity(0.5))
                             .when(!blocked, |d| d.on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))),
                     ),

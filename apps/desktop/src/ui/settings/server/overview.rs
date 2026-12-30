@@ -977,7 +977,7 @@ impl Render for OwnerDialog {
             .w_full()
             .p(px(24.))
             .gap(px(16.))
-            .child(start(text(title, 20., 28., FontWeight::BOLD, p.fg_primary)))
+            .child(start(text(title, 24., 32., FontWeight::BOLD, p.fg_primary)))
             .child(body)
             .when_some(self.error.clone(), |d, e| d.child(error_text(&p, e)))
             .child(
@@ -985,10 +985,10 @@ impl Render for OwnerDialog {
                     .w_full()
                     .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
-                    .child(parts::button(&p, "owner-cancel", t("Cancel").into_owned(), Variant::Text).h(px(36.)).on_click(|_, w, cx| w.close_dialog(cx)))
+                    .child(parts::button(&p, "owner-cancel", t("Cancel").into_owned(), Variant::Text).h(px(40.)).min_w(px(100.)).on_click(|_, w, cx| w.close_dialog(cx)))
                     .child(
                         parts::button(&p, "owner-ok", action, Variant::Danger)
-                            .h(px(36.))
+                            .h(px(40.)).min_w(px(100.))
                             .when(!ok || busy, |d| d.opacity(0.5))
                             .when(ok && !busy, |d| d.on_click(cx.listener(|this, _, window, cx| this.confirm(window, cx)))),
                     ),

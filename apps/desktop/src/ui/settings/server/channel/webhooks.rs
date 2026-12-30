@@ -436,7 +436,7 @@ impl WebhooksPanel {
         window.open_dialog(cx, move |dialog, _, cx| {
             let dialog = dialog.entrance(motion_entrance);
             // (lane kit, review item 2) the web Dialog surface, in the theme in effect
-            crate::ui::modals::frame::shell(dialog.w(px(440.)).p_0().close_button(false), cx).child(view.clone())
+            crate::ui::modals::frame::shell(dialog.w(px(474.)).p_0().close_button(false), cx).child(view.clone())
         });
     }
 }
@@ -449,7 +449,7 @@ fn open_fresh(window: &mut Window, cx: &mut gpui::App, name: String, url: String
     window.open_dialog(cx, move |dialog, _, cx| {
         let dialog = dialog.entrance(motion_entrance);
         // (lane kit, review item 2) the web Dialog surface, in the theme in effect
-        crate::ui::modals::frame::shell(dialog.w(px(440.)).p_0().close_button(false), cx).child(view.clone())
+        crate::ui::modals::frame::shell(dialog.w(px(474.)).p_0().close_button(false), cx).child(view.clone())
     });
 }
 
@@ -480,7 +480,7 @@ impl Render for Fresh {
             .w_full()
             .p(px(24.))
             .gap(px(16.))
-            .child(layout::start(text(tf("Address of {0}", &[arg(self.name.clone())]), 20., 28., FontWeight::BOLD, p.fg_primary)))
+            .child(layout::start(text(tf("Address of {0}", &[arg(self.name.clone())]), 24., 32., FontWeight::BOLD, p.fg_primary)))
             .child(layout::start(text(
                 t("Copy it now: it is not shown again. Anyone who has it can post here, so keep it private.").into_owned(),
                 14.,
@@ -494,10 +494,11 @@ impl Render for Fresh {
                     .w_full()
                     .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
-                    .child(parts::button(&p, "fresh-done", t("Done").into_owned(), Variant::Text).h(px(36.)).on_click(|_, w, cx| w.close_dialog(cx)))
+                    .child(parts::button(&p, "fresh-done", t("Done").into_owned(), Variant::Text).h(px(40.)).min_w(px(100.)).on_click(|_, w, cx| w.close_dialog(cx)))
                     .child(
                         parts::button(&p, "fresh-copy", if self.copied { t("Copied") } else { t("Copy") }.into_owned(), Variant::Filled)
-                            .h(px(36.))
+                            .h(px(40.))
+                            .min_w(px(100.))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
                                 this.copied = true;
@@ -676,8 +677,8 @@ impl Render for EditWebhook {
             .gap(px(16.))
             .child(layout::start(text(
                 t("Edit webhook").into_owned(),
-                20.,
-                28.,
+                24.,
+                32.,
                 FontWeight::BOLD,
                 p.fg_primary,
             )))
@@ -752,7 +753,8 @@ impl Render for EditWebhook {
                             t("Cancel").into_owned(),
                             Variant::Text,
                         )
-                        .h(px(36.))
+                        .h(px(40.))
+                        .min_w(px(100.))
                         .on_click(|_, w, cx| w.close_dialog(cx)),
                     )
                     .child(
@@ -762,7 +764,8 @@ impl Render for EditWebhook {
                             t("Save").into_owned(),
                             Variant::Filled,
                         )
-                        .h(px(36.))
+                        .h(px(40.))
+                        .min_w(px(100.))
                         .when(blocked, |d| d.opacity(0.5))
                         .when(!blocked, |d| {
                             d.on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))
