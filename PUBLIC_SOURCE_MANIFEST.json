@@ -39,6 +39,12 @@
       "category": "public-documentation"
     },
     {
+      "path": "CHANGELOG.md",
+      "sha256": "a827ea7855fc8d2fa5272f5e4c727a15f97d2ed9bb4a8082499a0ea97b9081a3",
+      "bytes": 7589,
+      "category": "public-documentation"
+    },
+    {
       "path": "CONTRIBUTING.md",
       "sha256": "ed590f4d0e38247e448b1689985b68b19af09104839c4e3183c7b8e4caf80dd4",
       "bytes": 2678,
@@ -76,8 +82,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "cb8efb38a03b1a37e29b36d3a812af70d47a427b1deff1f76573dccfa3c2f4a5",
-      "bytes": 2740,
+      "sha256": "6c452375e95f2bed64201d5cf3f4a799188cf6d692a22a90cdcf2bd587e97268",
+      "bytes": 5586,
       "category": "public-documentation"
     },
     {
