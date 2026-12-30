@@ -482,7 +482,7 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
                                     .border_2()
                                     .border_color(tok::bg_raised())
                                     .bg(tok::danger_strong())
-                                    .child(icon("microphone-slash", badge - 6., gpui::white())),
+                                    .child(icon("call-mic-off", badge - 6., gpui::white())),
                             )
                         }),
                 );
@@ -525,7 +525,7 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
         .child(small(
             "pip-mic",
             size,
-            if unmuted { "microphone" } else { "microphone-slash" },
+            if unmuted { "call-mic" } else { "call-mic-off" },
             if unmuted { t("Mute") } else { t("Unmute") }.into_owned(),
             if unmuted { tok::fg_primary() } else { tok::danger() },
             if unmuted { neutral } else { tok::danger_muted() },
@@ -535,7 +535,7 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
         .child(small(
             "pip-deafen",
             size,
-            if deaf { "headphones-slash" } else { "speaker-high" },
+            if deaf { "call-headphones-off" } else { "call-headphones" },
             if vs.deafened() { t("Undeafen") } else { t("Deafen") }.into_owned(),
             if deaf { tok::danger() } else { tok::fg_primary() },
             if deaf { tok::danger_muted() } else { neutral },
@@ -546,7 +546,7 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
             r.child(small(
                 "pip-camera",
                 size,
-                if vs.camera_on() { "video-camera" } else { "video-camera-slash" },
+                if vs.camera_on() { "call-camera" } else { "call-camera-off" },
                 if vs.camera_on() { t("Stop camera") } else { t("Start camera") }.into_owned(),
                 if vs.camera_on() { tok::on_accent() } else { tok::fg_primary() },
                 if vs.camera_on() { tok::accent() } else { neutral },
@@ -556,7 +556,7 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
             .child(small(
                 "pip-share",
                 size,
-                "monitor-arrow-up",
+                "call-share",
                 if sharing { t("Stop sharing") } else { t("Share screen") }.into_owned(),
                 if sharing { tok::on_accent() } else { tok::fg_primary() },
                 if sharing { tok::accent() } else { neutral },
@@ -578,7 +578,7 @@ pub fn card(state: &Entity<AppState>, vs: &voice::VoiceState, window: &mut Windo
                 open_menu(&st, at, true, window, cx)
             }))
         })
-        .child(small("pip-leave", size, "phone-disconnect", t("Disconnect").into_owned(), gpui::white(), tok::danger_strong(), false, |_, _, cx| voice::leave(cx)));
+        .child(small("pip-leave", size, "call-end", t("Disconnect").into_owned(), gpui::white(), tok::danger_strong(), false, |_, _, cx| voice::leave(cx)));
 
     let dragging = drag.is_some_and(|d| d.moved);
     let st_menu = state.clone();

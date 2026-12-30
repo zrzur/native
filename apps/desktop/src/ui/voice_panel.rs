@@ -280,7 +280,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             .on_click(|_, _, cx| voice::leave(cx))
                             // (lane fixJ) Discord's hang up rocks as the pointer arrives
                             .child(crate::ui::kit::alive::layer("voice-disconnect", crate::ui::kit::alive::Feel::wiggle(), |pose| {
-                                icon("phone-disconnect-filled", 20.).transform(pose.transformation()).into_any_element()
+                                icon("call-end", 20.).transform(pose.transformation()).into_any_element()
                             }))
                             .child(crate::ui::kit::alive::sensor("voice-disconnect")),
                     ),
@@ -293,7 +293,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                     .child(
                         action(
                             "voice-camera",
-                            if camera { "video-camera" } else { "video-camera-slash" },
+                            if camera { "call-camera" } else { "call-camera-off" },
                             if camera { t("Stop camera") } else { t("Start camera") }.into_owned(),
                             camera_disabled,
                             camera,
@@ -307,7 +307,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                     .child(
                         action(
                             "voice-screen",
-                            "monitor-arrow-up",
+                            "call-share",
                             if sharing { t("Stop sharing") } else { t("Share screen") }.into_owned(),
                             screen_disabled,
                             sharing,
@@ -355,7 +355,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                         d.child(
                             action(
                                 "voice-room",
-                                if room_locked { "lock-simple" } else { "lock-simple-open" },
+                                if room_locked { "call-lock" } else { "call-lock-open" },
                                 t("Room controls").into_owned(),
                                 false,
                                 super::modals::voice_dialogs::room_panel_open(),

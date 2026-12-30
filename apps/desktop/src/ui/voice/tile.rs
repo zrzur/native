@@ -117,7 +117,7 @@ fn plate_button(id: SharedString, glyph: &'static str, label: String, off: bool,
 pub fn user_icons(d: &TileData, color: gpui::Hsla) -> Vec<AnyElement> {
     let mut out = Vec::new();
     if d.server_muted {
-        out.push(icon("microphone-slash", 16., tok::danger()).into_any_element());
+        out.push(icon("call-mic-off", 16., tok::danger()).into_any_element());
     }
     if d.server_deafened {
         out.push(icon("speaker-slash", 16., tok::danger()).into_any_element());
@@ -125,13 +125,13 @@ pub fn user_icons(d: &TileData, color: gpui::Hsla) -> Vec<AnyElement> {
     if (d.muted || d.muted_by_you) && !d.server_muted {
         // "You muted this user." in the error colour
         let c = if d.muted_by_you { tok::danger() } else { color };
-        out.push(icon("microphone-slash", 16., c).into_any_element());
+        out.push(icon("call-mic-off", 16., c).into_any_element());
     }
     if d.deafened && !d.server_deafened {
-        out.push(icon("headphones-slash", 16., color).into_any_element());
+        out.push(icon("call-headphones-off", 16., color).into_any_element());
     }
     if d.camera {
-        out.push(icon("video-camera", 16., color).into_any_element());
+        out.push(icon("call-camera", 16., color).into_any_element());
     }
     if d.sharing {
         // one more small grey icon was not seen among the others

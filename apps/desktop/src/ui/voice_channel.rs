@@ -443,7 +443,7 @@ fn action(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                         .shadow(crate::ui::kit::button::neutral_edge(None, &crate::ui::frame::tok::current()))
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::nav_hover()))
-                        .child(icon(if mic_on { "microphone" } else { "microphone-slash" }, 20., if mic_on { tok::fg_primary() } else { tok::danger() }))
+                        .child(icon(if mic_on { "call-mic" } else { "call-mic-off" }, 22., if mic_on { tok::fg_primary() } else { tok::danger() }))
                         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
                         .on_click(move |_, _, cx| voice::toggle_mute(&st2, cx)),
                 )

@@ -550,7 +550,7 @@ pub(crate) fn control(id: &'static str, glyph: &'static str, label: String, tone
                         .bg(crate::ui::kit::presence::lerp_color(bg, hover, pose.hover))
                         .shadow(edge),
                 )
-                .child(super::vector_icon(glyph, 22., fg).with_transformation(pose.transformation()))
+                .child(super::vector_icon(glyph, 24., fg).with_transformation(pose.transformation()))
                 .into_any_element()
         }))
         .when(!disabled, |d| d.child(alive::sensor(id)))
@@ -594,7 +594,7 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
         .flex_none()
         .child(control(
             "vc-mic",
-            if unmuted { "microphone" } else { "microphone-slash" },
+            if unmuted { "call-mic" } else { "call-mic-off" },
             mic_label.into_owned(),
             if unmuted { Tone::Neutral } else { Tone::Off },
             !vs.can_speak,
@@ -602,7 +602,7 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
         ))
         .child(control(
             "vc-deafen",
-            if deaf { "headphones-slash" } else { "speaker-high" },
+            if deaf { "call-headphones-off" } else { "call-headphones" },
             deaf_label.into_owned(),
             if deaf { Tone::Off } else { Tone::Neutral },
             !vs.can_hear,
@@ -611,7 +611,7 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
         // the camera (Media Foundation; none found: the start says so)
         .child(control(
             "vc-camera",
-            if vs.camera_on() { "video-camera" } else { "video-camera-slash" },
+            if vs.camera_on() { "call-camera" } else { "call-camera-off" },
             if vs.camera_on() { t("Stop camera") } else { t("Start camera") }.into_owned(),
             if vs.camera_on() { Tone::On } else { Tone::Neutral },
             !connected || vs.camera_busy,
@@ -619,7 +619,7 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
         ))
         .child(control(
             "vc-share",
-            "monitor-arrow-up",
+            "call-share",
             if sharing { t("Stop sharing") } else { t("Share screen") }.into_owned(),
             if sharing { Tone::On } else { Tone::Neutral },
             !connected || vs.share_busy,
@@ -648,7 +648,7 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
                     .bg(bg)
                     .cursor_pointer()
                     .child(alive::layer("vc-room", alive::Feel::lift(), move |pose| {
-                        super::vector_icon(if locked { "lock-simple" } else { "lock-simple-open" }, 22., fg)
+                        super::vector_icon(if locked { "call-lock" } else { "call-lock-open" }, 24., fg)
                             .with_transformation(pose.transformation())
                             .into_any_element()
                     }))
@@ -657,7 +657,7 @@ pub fn actions(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, cx:
                     .on_click(move |_, window, cx| crate::ui::modals::voice_dialogs::open_call_room_controls(&st5, window, cx)),
             )
         })
-        .child(control("vc-leave", "phone-disconnect", t("Disconnect").into_owned(), Tone::Danger, false, |cx| voice::leave(cx)))
+        .child(control("vc-leave", "call-end", t("Disconnect").into_owned(), Tone::Danger, false, |cx| voice::leave(cx)))
         .into_any_element()
 }
 

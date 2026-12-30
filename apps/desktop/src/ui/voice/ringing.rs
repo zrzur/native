@@ -86,14 +86,14 @@ fn card(state: &Entity<AppState>, ring: &Ring, cx: &App) -> Option<AnyElement> {
                 crate::ui::kit::hrow()
                     .flex_none()
                     .gap(px(4.))
-                    .child(answer(SharedString::from(format!("ring-decline:{id}")), "phone-disconnect", t("Decline").into_owned(), tok::danger_strong(), gpui::white(), move |cx| {
+                    .child(answer(SharedString::from(format!("ring-decline:{id}")), "call-end", t("Decline").into_owned(), tok::danger_strong(), gpui::white(), move |cx| {
                         voice::decline_ring(&st1, &c1, cx)
                     }))
-                    .child(answer(SharedString::from(format!("ring-video:{id}")), "video-camera", t("Accept with video").into_owned(), tok::bg_raised(), tok::fg_primary(), move |cx| {
+                    .child(answer(SharedString::from(format!("ring-video:{id}")), "call-camera", t("Accept with video").into_owned(), tok::bg_raised(), tok::fg_primary(), move |cx| {
                         accept(&st2, &c2, cx);
                         voice::want_video(&c2, cx);
                     }))
-                    .child(answer(SharedString::from(format!("ring-accept:{id}")), "phone", t("Accept").into_owned(), success, tok::bg_app(), move |cx| accept(&st3, &c3, cx))),
+                    .child(answer(SharedString::from(format!("ring-accept:{id}")), "call-answer", t("Accept").into_owned(), success, tok::bg_app(), move |cx| accept(&st3, &c3, cx))),
             )
             // `scrimFadeIn .2s ease-out`: the card's fill comes in (lane motion)
             .map(|d| {

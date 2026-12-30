@@ -169,8 +169,8 @@ pub fn page_stack() -> gpui::Div {
     v_flex().w_full().min_w_0().gap(px(32.))
 }
 
-/// `Anchor`: a section of a page. Head (18/24 600 title, 14/20 muted
-/// line, 2 apart), the read-only reason, then the body (16 apart; at 0.6
+/// `Anchor`: a section of a page. Head (the small 13/20 600 title every
+/// settings page has, yours and the server's, a 13/18 muted line, 2 apart), the read-only reason, then the body (16 apart; at 0.6
 /// and closed to the pointer when the person lacks the permission).
 pub fn anchor(
     p: &Palette,
@@ -184,8 +184,9 @@ pub fn anchor(
     let head = title.map(|title| {
         v_flex()
             .gap(px(2.))
-            .child(start(text(title, 18., 24., FontWeight::SEMIBOLD, p.fg_primary)))
-            .when_some(description, |d, s| d.child(start(text(parts::rtl_sentence(s), 14., 20., FontWeight::NORMAL, p.fg_muted))))
+            .px(px(2.))
+            .child(start(text(title, 13., 20., FontWeight::SEMIBOLD, p.fg_secondary)))
+            .when_some(description, |d, s| d.child(start(text(parts::rtl_sentence(s), 13., 18., FontWeight::NORMAL, p.fg_muted))))
     });
     let body = v_flex()
         .id(SharedString::from(format!("sec-{id}")))
@@ -201,7 +202,7 @@ pub fn anchor(
     v_flex()
         .w_full()
         .min_w_0()
-        .gap(px(12.))
+        .gap(px(8.))
         .children(head)
         .when_some(needs, |d, need| d.child(read_only_reason(p, need)))
         .child(body)
