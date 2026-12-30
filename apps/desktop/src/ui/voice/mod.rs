@@ -19,6 +19,7 @@ pub mod preview;
 pub mod ringing;
 pub mod room;
 pub mod screen;
+pub mod reactions;
 pub mod soundboard;
 pub mod streamer;
 pub mod stage;
@@ -76,6 +77,7 @@ const DRAWINGS: &[(&str, &str)] = &[
     ("call-lock-open", include_str!("../../../assets/hugeicons/call-lock-open.svg")),
     ("call-mic", include_str!("../../../assets/hugeicons/call-mic.svg")),
     ("call-mic-off", include_str!("../../../assets/hugeicons/call-mic-off.svg")),
+    ("call-react", include_str!("../../../assets/hugeicons/call-react.svg")),
     ("call-share", include_str!("../../../assets/hugeicons/call-share.svg")),
     ("arrow-square-out", include_str!("../../../assets/hugeicons/arrow-square-out.svg")),
     ("crown", include_str!("../../../assets/hugeicons/crown.svg")),

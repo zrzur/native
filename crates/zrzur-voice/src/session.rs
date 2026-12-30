@@ -426,6 +426,7 @@ impl VoiceSession {
         let data = v0::DataUpdateOwnVoiceState {
             muted: Some(self.voice.muted() || self.voice.deafened()),
             deafened: Some(self.voice.deafened()),
+            watching: None,
         };
         Some(async move {
             for wait in [0u64, 1, 2, 4] {
@@ -434,6 +435,18 @@ impl VoiceSession {
                     Ok(()) => return,
                     Err(e) => log::debug!("voice state: {e}"),
                 }
+            }
+        })
+    }
+
+    /// Tell the server whose shared screens are open here (the whole list),
+    /// so the person sharing sees who is watching; run it on the runtime.
+    pub fn watching_report(&self, api: Api, watching: Vec<String>) -> Option<impl std::future::Future<Output = ()> + Send + 'static + use<>> {
+        let channel = self.channel.clone()?;
+        let data = v0::DataUpdateOwnVoiceState { muted: None, deafened: None, watching: Some(watching) };
+        Some(async move {
+            if let Err(e) = api.update_voice_state(&channel, &data).await {
+                log::debug!("watching: {e}");
             }
         })
     }

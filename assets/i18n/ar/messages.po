@@ -53601,3 +53601,19 @@ msgstr "{0} روابط عودة كحد أقصى."
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
 msgstr "رابط العودة هذا لا يصلح: {0}. استخدم https بلا # ولا مسافات، أو http://localhost أثناء التجربة."
+
+#: apps/desktop/src/ui/voice/tile.rs
+msgid "Watching: {0}"
+msgstr "يشاهد الآن: {0}"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Set room status"
+msgstr "تعيين حالة الغرفة"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "What are you doing in here?"
+msgstr "ماذا تفعلون هنا؟"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Everyone who sees the room reads it. It goes when the last person leaves."
+msgstr "يقرؤها كل من يرى الغرفة، وتختفي عند خروج آخر شخص."

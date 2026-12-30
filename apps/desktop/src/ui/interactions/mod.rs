@@ -921,6 +921,8 @@ fn sendable_embed(e: &v0::SendableEmbed) -> v0::Embed {
         timestamp: e.timestamp.clone(),
         image_url: e.image_url.clone(),
         thumbnail_url: e.thumbnail_url.clone(),
+        // the progress bar, once the models know it
+        ..Default::default()
     })
 }
 

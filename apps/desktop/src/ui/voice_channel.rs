@@ -15,7 +15,7 @@ use std::cell::Cell;
 
 use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    Styled, Window, div, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{h_flex, v_flex};
 use zrzur_core::models as v0;
@@ -98,8 +98,32 @@ fn toggle_chat(cx: &mut App) {
 
 /// The room's header (the web's `ChannelHeader` on the call: no band, no
 /// line): the speaker, the name, and the room chat button
-fn header(name: &str) -> AnyElement {
+fn header(state: &Entity<AppState>, channel: &str, name: &str, cx: &App) -> AnyElement {
     let open = chat_open();
+    let s = state.read(cx);
+    let (now, may) = (s.store.voice_status.get(channel).cloned(), may_set_status(s, channel));
+    // the room's status after its name, as a channel's topic; a click changes it
+    let status = (now.is_some() || may).then(|| {
+        let (st, ch) = (state.clone(), channel.to_owned());
+        let text = now.clone().unwrap_or_else(|| t("Set room status").into_owned());
+        div()
+            .id("vc-room-status")
+            .min_w_0()
+            .truncate()
+            .px(px(8.))
+            .py(px(4.))
+            .rounded(px(8.))
+            .text_size(px(14.))
+            .font_weight(FontWeight::NORMAL)
+            .text_color(if now.is_some() { tok::fg_secondary() } else { tok::fg_muted() })
+            .child(crate::ui::dir_text::auto_one(&text))
+            .when_some(now, |d, now| d.tooltip(crate::ui::kit::tooltip::tooltip(now)))
+            .when(may, |d| {
+                d.cursor_pointer().hover(|d| d.bg(tok::nav_hover())).on_click(move |_, window, cx| {
+                    crate::ui::modals::manage::open_voice_status(window, cx, &st, &ch);
+                })
+            })
+    });
     crate::ui::kit::hrow()
         .h(px(sizes::HEADER))
         .flex_none()
@@ -108,7 +132,8 @@ fn header(name: &str) -> AnyElement {
         .text_color(tok::fg_primary())
         .font_weight(FontWeight::SEMIBOLD)
         .child(icon("speaker-high", 22., tok::icon_muted())) // (lane icons) ChannelHeader.tsx HeaderIcon: 22
-        .child(div().flex_1().min_w_0().truncate().child(name.to_owned()))
+        .child(div().flex_none().max_w(relative(0.5)).truncate().child(name.to_owned()))
+        .child(div().flex_1().min_w_0().flex().children(status))
         .child(
             div()
                 .id("vc-room-chat")
@@ -319,7 +344,7 @@ fn page(state: &Entity<AppState>, channel: &str, name: &str, stage: AnyElement, 
         .bg(tok::call_bg())
         .when(beside && !crate::ui::is_rtl(), |c| c.rounded_r(px(16.)).overflow_hidden())
         .when(beside && crate::ui::is_rtl(), |c| c.rounded_l(px(16.)).overflow_hidden())
-        .child(header(name))
+        .child(header(state, channel, name, cx))
         .children(strip)
         .child(div().relative().flex().flex_1().min_h_0().min_w_0().bg(tok::call_bg()).child(stage));
     crate::ui::kit::hrow()
@@ -456,6 +481,18 @@ fn action(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
 /// (nothing when nobody is there).
 pub fn sidebar_participants(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyElement> {
     super::voice::preview::render(state, channel, cx)
+}
+
+/// May you change the room's status line? The people in it who may speak
+/// there, and anyone with Manage Channel; a stage has a topic instead.
+pub fn may_set_status(s: &AppState, channel: &str) -> bool {
+    use zrzur_core::permissions::Permission as P;
+    let Some(people) = s.store.voice.get(channel).filter(|l| !l.is_empty()) else { return false };
+    if !is_voice(s, channel) || super::voice::stage::is_stage(s, channel) {
+        return false;
+    }
+    let here = s.store.me.as_ref().is_some_and(|me| people.iter().any(|p| &p.id == me));
+    crate::ui::menus::perm::channel(s, channel, P::ManageChannel) || (here && crate::ui::menus::perm::channel(s, channel, P::Speak))
 }
 
 /// Is this channel a voice channel? (the shell shows [`render`] for it)

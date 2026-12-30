@@ -47,6 +47,8 @@ pub struct TileData {
     pub screen_full: bool,
     /// The stream's size now: "1080p 60" style
     pub live: Option<String>,
+    /// The names of those who have this shared screen open
+    pub watchers: Vec<String>,
     /// In the call (the menu needs it)
     pub joined: bool,
     /// For the participant menu (`VoiceParticipantContextMenu`): the app
@@ -82,10 +84,22 @@ impl TileData {
             focused: false,
             screen_full: false,
             live: None,
+            watchers: Vec::new(),
             joined: true,
             menu: None,
         }
     }
+}
+
+/// The names in the watchers' tooltip: the first ten, then "+N"
+fn names_line(names: &[String]) -> String {
+    const MOST: usize = 10;
+    let comma = if zrzur_i18n::locale().code() == "ar" { "، " } else { ", " };
+    let mut line = names.iter().take(MOST).cloned().collect::<Vec<_>>().join(comma);
+    if names.len() > MOST {
+        line.push_str(&format!(" +{}", names.len() - MOST));
+    }
+    line
 }
 
 /// The plate's small round button (`StreamSoundButton`, 28 px)
@@ -183,6 +197,19 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
     if let Some(live) = &d.live {
         row.push(div().text_size(px(11.)).font_weight(FontWeight::MEDIUM).opacity(0.85).whitespace_nowrap().child(live.clone()).into_any_element());
     }
+    if screen && !d.watchers.is_empty() {
+        let label = crate::ui::tf("Watching: {0}", &[zrzur_i18n::Arg::Str(names_line(&d.watchers).into())]);
+        row.push(
+            crate::ui::kit::hrow()
+                .id(SharedString::from(format!("vc-watchers:{}", d.key.0)))
+                .gap(px(4.))
+                .items_center()
+                .child(icon("eye", 16., gpui::white()))
+                .child(div().text_size(px(11.)).font_weight(FontWeight::MEDIUM).child(d.watchers.len().to_string()))
+                .tooltip(crate::ui::kit::tooltip::tooltip(label))
+                .into_any_element(),
+        );
+    }
     if screen {
         if !d.me && d.stream_audio {
             let who = d.key.0.clone();
@@ -230,8 +257,9 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         // the side the interface reads from
         .when(crate::ui::is_rtl(), |d| d.justify_end())
         .child(plate)
-        // a shared screen shows its plate on hover only
-        .when(screen, |o| o.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.)));
+        // a shared screen shows its plate on hover only; your own keeps it
+        // while somebody watches
+        .when(screen && !(d.me && !d.watchers.is_empty()), |o| o.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.)));
 
     let speaking = !screen && d.speaking;
     let online = tok::presence_online();
@@ -252,6 +280,8 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
         .when(video, |s| s.bg(gpui::black()))
         .child(body)
         .child(overlay)
+        // the emoji they just sent (their own tile, not their screen's)
+        .children(d.menu.as_ref().filter(|_| !screen).and_then(|(_, channel)| super::reactions::on_tile(channel, &d.key.0, h)))
         .on_click({
             let key = key.clone();
             let (screen, focused, full) = (screen, d.focused, d.screen_full);

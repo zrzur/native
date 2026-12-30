@@ -121,6 +121,17 @@ enum NameKind {
     },
     /// `EditEmoji`
     Emoji { id: String },
+    /// The status line of a voice room; an empty one clears it
+    VoiceStatus { channel: String },
+}
+
+impl NameKind {
+    fn lengths(&self) -> std::ops::RangeInclusive<usize> {
+        match self {
+            NameKind::VoiceStatus { .. } => 0..=100,
+            _ => 1..=NAME_MAX,
+        }
+    }
 }
 
 /// `CreateCategory`, `CreateRole` and `EditEmoji`: one name field, 1 to 32.
@@ -149,7 +160,7 @@ fn open_name_form(
             window,
             |this: &mut NameForm, input, ev: &InputEvent, window, cx| match ev {
                 InputEvent::Change => {
-                    limit(input, NAME_MAX, window, cx);
+                    limit(input, *this.kind.lengths().end(), window, cx);
                     cx.notify();
                 }
                 InputEvent::PressEnter { .. } => this.submit(window, cx),
@@ -209,6 +220,12 @@ pub fn open_create_role(
     open_name_form(window, cx, state, kind, String::new())
 }
 
+/// "Set room status" of the voice room `channel`.
+pub fn open_voice_status(window: &mut Window, cx: &mut App, state: &Entity<AppState>, channel: &str) -> Entity<NameForm> {
+    let now = state.read(cx).store.voice_status.get(channel).cloned().unwrap_or_default();
+    open_name_form(window, cx, state, NameKind::VoiceStatus { channel: channel.to_owned() }, now)
+}
+
 /// "Rename emoji" for the custom emoji `emoji`.
 pub fn open_edit_emoji(
     window: &mut Window,
@@ -250,7 +267,7 @@ impl NameForm {
     /// `Form2.canSubmit`: required and within `minlength`/`maxlength`.
     fn can_submit(&self, cx: &App) -> bool {
         let n = self.name.read(cx).value().chars().count();
-        !self.busy && (1..=NAME_MAX).contains(&n)
+        !self.busy && self.kind.lengths().contains(&n)
     }
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -332,6 +349,16 @@ impl NameForm {
                     Self::done,
                 );
             }
+            NameKind::VoiceStatus { channel } => {
+                let channel = channel.clone();
+                call(
+                    &self.state,
+                    window,
+                    cx,
+                    move |api| async move { api.set_voice_status(&channel, name.trim()).await },
+                    Self::done,
+                );
+            }
         }
     }
 
@@ -369,17 +396,26 @@ impl Render for NameForm {
                 t("Change"),
                 false,
             ),
+            NameKind::VoiceStatus { .. } => (
+                "voice-status",
+                t("Set room status"),
+                t("What are you doing in here?"),
+                t("Save"),
+                true,
+            ),
         };
         let weak = cx.weak_entity();
         let line = match &self.kind {
             NameKind::Category { .. } => t("A place for channels that belong together."),
             NameKind::Role { .. } => t("Its colour and permissions come next, in the settings."),
             NameKind::Emoji { .. } => "".into(),
+            NameKind::VoiceStatus { .. } => t("Everyone who sees the room reads it. It goes when the last person leaves."),
         };
+        let most = *self.kind.lengths().end();
         let field = if creation {
-            frame::card_field(window, cx, label.into_owned(), &self.name, NAME_MAX)
+            frame::card_field(window, cx, label.into_owned(), &self.name, most)
         } else {
-            frame::text_field(window, cx, Some(label.into_owned().into()), &self.name, Some(NAME_MAX)).into_any_element()
+            frame::text_field(window, cx, Some(label.into_owned().into()), &self.name, Some(most)).into_any_element()
         };
         let frame = Frame::new(id)
             .title(title.into_owned())

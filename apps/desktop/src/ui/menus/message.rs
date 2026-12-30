@@ -100,7 +100,7 @@ fn notify(window: &mut Window, cx: &mut App, text: String) {
 }
 
 /// Runs a request; an error goes to the app's error line, `done` runs after.
-fn call<T: serde::de::DeserializeOwned + Send + 'static>(
+pub(crate) fn call<T: serde::de::DeserializeOwned + Send + 'static>(
     state: &Entity<AppState>,
     cx: &mut App,
     f: impl FnOnce(zrzur_core::Api) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send>>

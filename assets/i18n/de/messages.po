@@ -53440,3 +53440,19 @@ msgstr "Höchstens {0} Weiterleitungen."
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
 msgstr "Diese Weiterleitung geht nicht: {0}. Nimm https ohne # und Leerzeichen oder http://localhost zum Testen."
+
+#: apps/desktop/src/ui/voice/tile.rs
+msgid "Watching: {0}"
+msgstr "Sieht zu: {0}"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Set room status"
+msgstr "Raumstatus festlegen"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "What are you doing in here?"
+msgstr "Was macht ihr hier?"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Everyone who sees the room reads it. It goes when the last person leaves."
+msgstr "Alle, die den Raum sehen, lesen ihn. Er verschwindet, wenn die letzte Person geht."

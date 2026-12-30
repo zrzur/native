@@ -178,6 +178,9 @@ pub mod fields {
         match f {
             FieldsRole::Colour => &[Remove("colour")],
             FieldsRole::Icon => &[Remove("icon")],
+            // NameStyle, once the models know it
+            #[allow(unreachable_patterns)]
+            _ => &[Remove("name_style")],
         }
     }
 

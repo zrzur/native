@@ -37,6 +37,8 @@ pub enum Dialog {
     OpenTicket { server: String },
     /// `leave_server`
     LeaveServer { server: String },
+    /// The status line of a voice room
+    VoiceStatus { channel: String },
     /// `create_channel`
     CreateChannel { server: String, category: Option<String> },
     /// `create_category`
@@ -122,6 +124,9 @@ pub fn open(dialog: Dialog, window: &mut Window, cx: &mut App, state: &Entity<Ap
         }
         Dialog::CreateThread { channel, message, name } => {
             modals::manage::open_create_thread(window, cx, state, &channel, Some(message), Some(name));
+        }
+        Dialog::VoiceStatus { channel } => {
+            modals::manage::open_voice_status(window, cx, state, &channel);
         }
         Dialog::EndPoll { channel, message } => {
             modals::poll::open_end_poll(window, cx, state, &channel, &message);

@@ -341,6 +341,7 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
     ("call-lock-open", include_str!("../../../apps/desktop/assets/hugeicons/call-lock-open.svg")),
     ("call-mic", include_str!("../../../apps/desktop/assets/hugeicons/call-mic.svg")),
     ("call-mic-off", include_str!("../../../apps/desktop/assets/hugeicons/call-mic-off.svg")),
+    ("call-react", include_str!("../../../apps/desktop/assets/hugeicons/call-react.svg")),
     ("call-share", include_str!("../../../apps/desktop/assets/hugeicons/call-share.svg")),
     ("house", include_str!("../../../apps/desktop/assets/hugeicons/house.svg")),
     (

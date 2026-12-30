@@ -51759,3 +51759,19 @@ msgstr "Como máximo {0} redirecciones."
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
 msgstr "Esta redirección no sirve: {0}. Usa https sin # ni espacios, o http://localhost mientras pruebas."
+
+#: apps/desktop/src/ui/voice/tile.rs
+msgid "Watching: {0}"
+msgstr "Viendo: {0}"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Set room status"
+msgstr "Poner estado de la sala"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "What are you doing in here?"
+msgstr "¿Qué hacéis aquí?"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Everyone who sees the room reads it. It goes when the last person leaves."
+msgstr "Lo lee todo el que ve la sala. Desaparece cuando sale la última persona."

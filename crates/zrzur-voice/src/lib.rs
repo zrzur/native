@@ -36,6 +36,7 @@ pub mod screen;
 pub mod sound;
 pub mod stats;
 pub mod video;
+pub mod watching;
 
 use std::collections::HashMap;
 use std::sync::Arc;

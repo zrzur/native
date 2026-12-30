@@ -517,6 +517,19 @@ impl Api {
         self.send_empty(reqwest::Method::POST, &path, None).await
     }
 
+    /// `POST /channels/:id/call_reactions/:emoji`: an emoji shown to the call
+    /// for a moment
+    pub async fn react_in_call(&self, channel: &str, emoji: &str) -> Result<()> {
+        let path = format!("/channels/{}/call_reactions/{}", seg(channel), seg(emoji));
+        self.send_empty(reqwest::Method::POST, &path, None).await
+    }
+
+    /// `PUT /channels/:id/voice_status`: the room's status line; empty clears it
+    pub async fn set_voice_status(&self, channel: &str, status: &str) -> Result<()> {
+        let path = format!("/channels/{}/voice_status", seg(channel));
+        self.send_empty(reqwest::Method::PUT, &path, Some(serde_json::json!({ "status": status }))).await
+    }
+
     /// `PATCH /channels/:id` with the caller's body (the answer as sent)
     pub async fn edit_channel_json(&self, channel: &str, body: &Value) -> Result<Value> {
         self.patch(&format!("/channels/{}", seg(channel)), body).await

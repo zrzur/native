@@ -69,6 +69,8 @@ pub struct VoiceState {
     /// The videos as images to draw, by tile
     pub images: HashMap<VideoKey, Arc<RenderImage>>,
     video_serial: u64,
+    /// Whose shared screens are open here, as the server was told
+    watching: zrzur_voice::watching::Watching,
     /// The call view was drawn (videos are received only while it is)
     seen: Option<Instant>,
     /// The soundboard card is open
@@ -170,6 +172,7 @@ impl VoiceState {
             joined_at: None,
             images: HashMap::new(),
             video_serial: 0,
+            watching: Default::default(),
             seen: None,
             soundboard_open: false,
             hide_own_camera: false,
@@ -308,7 +311,28 @@ impl VoiceState {
         self.video_serial = 0;
     }
 
-    fn run_video(&mut self, cx: &mut Context<Self>) {
+    /// The shared screens drawn here now, told to the server when they change
+    fn report_watching(&mut self, app: &Entity<AppState>, shown: bool, cx: &mut Context<Self>) {
+        let mut open = Vec::new();
+        if shown {
+            let on = crate::ui::voice::views::on_screen(1.).unwrap_or_default();
+            open.extend(
+                self.images
+                    .keys()
+                    .filter(|k| k.1 == VideoSource::Screen && on.contains_key(*k) && self.me.as_ref() != Some(&k.0))
+                    .map(|k| k.0.clone()),
+            );
+        }
+        let Some(list) = self.watching.step(open, Instant::now()) else { return };
+        let Some(api) = app.read(cx).api.clone() else { return };
+        if let Some(report) = self.session.watching_report(api, list) {
+            crate::runtime::runtime().spawn(report);
+        }
+    }
+
+    fn run_video(&mut self, app: Entity<AppState>, cx: &mut Context<Self>) {
+        // a new seat in the call: the server knows of nothing open
+        self.watching = Default::default();
         self._video = Some(cx.spawn(async move |this, cx| {
             // 30 a second while a tile is drawn; twice a second while no
             // video is on screen (minimised, another page, a game in front)
@@ -318,6 +342,7 @@ impl VoiceState {
                 let go = this.update(cx, |vs, cx| {
                     let go = vs.pump_video(cx);
                     let shown = vs.seen.is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
+                    vs.report_watching(&app, shown, cx);
                     // a shared screen on screen: up to 60 a second (a "1080p
                     // 60" share was drawn at 30)
                     let screen = vs.images.keys().any(|(_, src)| *src == VideoSource::Screen);
@@ -467,6 +492,7 @@ impl VoiceState {
         self.soundboard_open = false;
         self.seen = None;
         self._video = None;
+        self.watching = Default::default();
         self._rejoin = None;
     }
 
@@ -881,7 +907,7 @@ fn join_with(state: &Entity<AppState>, channel: &str, how: How, cx: &mut App) {
                     // a rejoin after a drop is the same call: it keeps its start
                     vs.joined_at.get_or_insert_with(Instant::now);
                     vs.sync_ringer();
-                    vs.run_video(cx);
+                    vs.run_video(app.clone(), cx);
                     vs.report_state(&app, cx);
                     if std::mem::take(&mut vs.video_on_join) {
                         cx.defer(toggle_camera);
