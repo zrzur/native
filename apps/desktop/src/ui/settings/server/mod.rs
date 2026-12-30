@@ -107,7 +107,7 @@ pub fn groups_for(s: &AppState, server: &str) -> Vec<Group> {
     let _ = is_owner;
 
     let mut out = vec![];
-    let mut server_pages = vec![e("overview", L::IdCard, t("Overview").into(), "Name, picture, description and notifications.")];
+    let mut server_pages = vec![e("overview", L::Info, t("Overview").into(), "Name, picture, description and notifications.")];
     if have(s, server, bits::MANAGE_CHANNEL) {
         server_pages.push(e("channels", L::Hash, t("Channels").into(), "The channels and their categories."));
     }
@@ -161,7 +161,7 @@ pub fn groups_for(s: &AppState, server: &str) -> Vec<Group> {
         people.push(e("roles", L::Key, t("Roles").into(), "Groups of members and what they may do."));
         // (lane dmove) the owner's page, where the move is switched on
         if crate::ui::discord_move::settings::listed(s, server) {
-            people.push(e("discord", L::LogIn, t("Discord").into(), "Move a server from Discord, and the roles members get back."));
+            people.push(e("discord", L::CloudDownload, t("Discord").into(), "Move a server from Discord, and the roles members get back."));
         }
         out.push(Group { title: t_ctx("settings-group", "People").into_owned(), entries: people });
 
@@ -241,7 +241,7 @@ pub fn groups() -> Vec<Group> {
         Group {
             title: t_ctx("settings-group", "Server").into_owned(),
             entries: vec![
-                e("overview", L::IdCard, t("Overview").into(), "Name, picture, description and notifications."),
+                e("overview", L::Info, t("Overview").into(), "Name, picture, description and notifications."),
                 e("channels", L::Hash, t("Channels").into(), "The channels and their categories."),
                 e("features", L::SlidersHorizontal, t("Features").into(), "System messages, threads, and switching the server's features on."),
                 e("insights", L::ChartColumn, t_ctx("server insights", "Insights").into(), "Joins, messages and activity, day by day."),
