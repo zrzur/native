@@ -199,6 +199,17 @@ fn remote_muted(p: &RemoteParticipant) -> bool {
         .unwrap_or(true)
 }
 
+/// Whose microphone was last said to be muted or open
+#[derive(Default)]
+struct Mics(std::collections::HashMap<String, bool>);
+
+impl Mics {
+    /// Notes how it is now; true when that was not said yet
+    fn differs(&mut self, id: &str, muted: bool) -> bool {
+        self.0.insert(id.to_owned(), muted) != Some(muted)
+    }
+}
+
 pub struct Call {
     pub channel: String,
     /// The voice server's address (its node: "Voice server" in the
@@ -415,6 +426,9 @@ impl Call {
                 let encrypting = keys.is_some();
                 let mut decrypt = DecryptWatch::default();
                 let mut told = CallEncryption::Off;
+                // who was last said to be muted, and when all of them were last checked
+                let mut mics = Mics::default();
+                let mut checked = Instant::now();
                 loop {
                     // (security M1) a tick a second keeps the decryption
                     // warning current when no event comes
@@ -440,6 +454,20 @@ impl Call {
                             let _ = events.send(CallEvent::Encryption(now));
                         }
                     }
+                    // a mute that came while a microphone was only just being
+                    // published can pass without an event of its own, and then
+                    // the mark was missing for the whole call: once a second
+                    // everybody's is compared with what was said last
+                    if checked.elapsed() >= Duration::from_secs(1) {
+                        checked = Instant::now();
+                        for p in room.remote_participants().values() {
+                            let id = p.identity().as_str().to_owned();
+                            let muted = remote_muted(p);
+                            if mics.differs(&id, muted) {
+                                let _ = events.send(CallEvent::Muted { id, muted });
+                            }
+                        }
+                    }
                     let Some(event) = event else { continue };
                     match event {
                         RoomEvent::Connected { participants_with_tracks } => {
@@ -448,7 +476,9 @@ impl Call {
                             }
                         }
                         RoomEvent::ParticipantConnected(p) => {
-                            let _ = events.send(CallEvent::Joined(Person { id: p.identity().as_str().to_owned(), muted: remote_muted(&p) }));
+                            let (id, muted) = (p.identity().as_str().to_owned(), remote_muted(&p));
+                            mics.differs(&id, muted);
+                            let _ = events.send(CallEvent::Joined(Person { id, muted }));
                             let _ = events.send(media_event(&p));
                         }
                         RoomEvent::TrackPublished { publication, participant } => {
@@ -460,7 +490,9 @@ impl Call {
                             }
                             if publication.source() == TrackSource::Microphone {
                                 let id = participant.identity().as_str().to_owned();
-                                let _ = events.send(CallEvent::Muted { id, muted: publication.is_muted() });
+                                let muted = publication.is_muted();
+                                mics.differs(&id, muted);
+                                let _ = events.send(CallEvent::Muted { id, muted });
                             } else {
                                 let _ = events.send(media_event(&participant));
                             }
@@ -468,6 +500,7 @@ impl Call {
                         RoomEvent::TrackUnpublished { publication, participant } => {
                             if publication.source() == TrackSource::Microphone {
                                 let id = participant.identity().as_str().to_owned();
+                                mics.differs(&id, true);
                                 let _ = events.send(CallEvent::Muted { id, muted: true });
                             } else {
                                 let _ = events.send(media_event(&participant));
@@ -476,7 +509,9 @@ impl Call {
                         RoomEvent::TrackMuted { participant, publication } | RoomEvent::TrackUnmuted { participant, publication } => {
                             let id = participant.identity().as_str().to_owned();
                             if publication.source() == TrackSource::Microphone {
-                                let _ = events.send(CallEvent::Muted { id, muted: publication.is_muted() });
+                                let muted = publication.is_muted();
+                                mics.differs(&id, muted);
+                                let _ = events.send(CallEvent::Muted { id, muted });
                             } else if let Participant::Remote(p) = &participant {
                                 let _ = events.send(media_event(p));
                             } else if let Participant::Local(p) = &participant {
@@ -555,6 +590,7 @@ impl Call {
                             shared.remove_call_peer(tag, &screen_audio_key(&id));
                             videos.remove(&id, VideoSource::Camera);
                             videos.remove(&id, VideoSource::Screen);
+                            mics.0.remove(&id);
                             let _ = events.send(CallEvent::Left(id));
                         }
                         RoomEvent::ConnectionQualityChanged { quality, participant: Participant::Local(_) } => {
@@ -876,5 +912,21 @@ mod encryption_tests {
         assert!(w.failing(t0 + Duration::from_millis(3500)));
         // quiet for longer than the window: cleared
         assert!(!w.failing(t0 + Duration::from_secs(7)));
+    }
+}
+
+#[cfg(test)]
+mod mics_tests {
+    use super::Mics;
+
+    #[test]
+    fn a_mute_mark_is_said_once_and_again_when_it_changes() {
+        let mut m = Mics::default();
+        assert!(m.differs("a", false));
+        assert!(!m.differs("a", false));
+        // the mute that had no event of its own
+        assert!(m.differs("a", true));
+        assert!(!m.differs("a", true));
+        assert!(m.differs("b", true));
     }
 }
