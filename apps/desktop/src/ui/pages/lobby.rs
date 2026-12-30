@@ -188,7 +188,7 @@ pub fn lobby_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<An
     Some(
         pinned_row(
             SharedString::from(format!("lobby-link-{server}")),
-            kit::icon("house", 20., colour).into_any_element(),
+            kit::icon("hand-waving", 20., colour).into_any_element(),
             t("Lobby").into_owned(),
             current,
         )
@@ -1768,7 +1768,7 @@ impl Render for Page {
                     hrow()
                         .items_center()
                         .gap(px(8.))
-                        .child(kit::icon("house", 20., tok::fg_secondary()))
+                        .child(kit::icon("hand-waving", 20., tok::fg_secondary()))
                         .child(
                             kit::header_title(t("Lobby").into_owned(), 16.),
                         ),
