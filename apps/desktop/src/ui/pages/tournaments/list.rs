@@ -282,7 +282,7 @@ impl Render for TournamentList {
             new_button.into_iter().collect(),
         );
 
-        let mut body = v_flex().w_full().flex_grow().gap(px(20.));
+        let mut body = v_flex().w_full().flex_grow(1.).gap(px(20.));
         if organiser && at_limit {
             body = body.child(
                 parts::problem()
