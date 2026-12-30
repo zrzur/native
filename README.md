@@ -1,9 +1,60 @@
-# Zrzur native
+<p align="center">
+  <a href="https://zrzur.com"><img src="https://zrzur.com/brand/favicon.svg" alt="Zrzur" width="96"></a>
+</p>
 
-The native desktop app of [Zrzur](https://zrzur.com) (زرزور), the open-source group chat
-for friends and communities, and **Zrzur Core**, the Rust core it is built on. One Rust core
-is shared by every app; the desktop interface runs on the GPU with [GPUI](https://www.gpui.rs).
-Windows, Linux and macOS build from the same code. Seven languages, right to left included.
+<h1 align="center">Zrzur Desktop</h1>
+
+<p align="center">The Zrzur app for Windows, macOS and Linux, and the Rust core it is built on.</p>
+
+<p align="center">
+  <a href="https://github.com/zrzur/native/releases/latest"><img src="https://img.shields.io/github/v/release/zrzur/native?label=release" alt="Latest release"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/zrzur/native" alt="License: AGPL-3.0"></a>
+  <a href="https://github.com/zrzur/native/actions/workflows/native-build.yml"><img src="https://github.com/zrzur/native/actions/workflows/native-build.yml/badge.svg" alt="CI"></a>
+</p>
+
+<p align="center">
+  <a href="https://zrzur.com">Website</a> ·
+  <a href="https://zrzur.com/download">Download</a> ·
+  <a href="https://github.com/zrzur/native/releases">Every release</a> ·
+  <a href="https://zrzur.cc/zrzur">Official server</a> ·
+  <a href="https://github.com/zrzur">All projects</a>
+</p>
+
+## What is this
+
+This repository is the desktop app of [Zrzur](https://zrzur.com) (زرزور), the open-source group chat for friends and communities, and **Zrzur Core**, the Rust core it is built on. The app draws its own interface on the GPU with [GPUI](https://www.gpui.rs) instead of showing a web page in a window. Windows, Linux and macOS build from the same code.
+
+It took the place of the earlier app in [desktop](https://github.com/zrzur/desktop) with version 27.0.0.
+
+## Features
+
+- Servers, channels, threads, direct messages, roles and server settings
+- Voice, video and screen sharing
+- Light: about 120 MB of memory at rest, measured with 27.0.1
+- Split view, tabs, and layouts for tall screens
+- Zrzur Voice: a small window for talking only
+- On Windows: keys that work in a game, a game overlay, and a streamer mode that hides Zrzur from recordings
+- Seven languages, with Arabic from right to left
+
+## Download
+
+Get it from [zrzur.com/download](https://zrzur.com/download) or from the [newest release](https://github.com/zrzur/native/releases/latest), which also has the checksums.
+
+| System | File |
+|---|---|
+| Windows 10 and 11 | `Zrzur-<version>-native-windows-x64-setup.exe` |
+| macOS, Apple silicon | `Zrzur-<version>-macos-arm64.dmg` |
+| macOS, Intel | `Zrzur-<version>-macos-x86_64.dmg` |
+| Linux, Debian and Ubuntu | `zrzur_<version>_amd64.deb` |
+| Linux, without installing | `zrzur-<version>-linux-x86_64.tar.gz` |
+
+### Good to know before you start
+
+- The installers are not code-signed yet. On Windows choose **More info**, then **Run anyway**. On macOS open it once from **System Settings**, **Privacy & Security**, **Open Anyway**
+- The app does not update itself yet. Install a new version over the old one: your sign-in and settings stay
+- Voice, video and screen sharing were tested on Windows. The computer's sound in a share, game keys and the overlay are for Windows only for now
+
+## What is inside
 
 | Part | What it is |
 |---|---|
@@ -46,6 +97,10 @@ ZRZUR_STACK=http://127.0.0.1:54702 cargo test -p zrzur-core --test stack -- --no
 
 They sign up fresh accounts through the real sign-up and the mail catcher; no shared
 accounts or tokens are written anywhere.
+
+## Releases and changelog
+
+What changed in each version stands in [CHANGELOG.md](./CHANGELOG.md) and, with the files, on the [release pages](https://github.com/zrzur/native/releases). Tags are `v` plus the version, such as `v27.0.3`.
 
 ## Contributing and security
 
