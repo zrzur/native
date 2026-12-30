@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, AppContext, BoxShadow, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle, Focusable as _,
+    AnyElement, AppContext, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle, Focusable as _,
     FollowMode, FontWeight, Hsla, InteractiveElement, MouseButton, MouseDownEvent, Pixels, Point, IntoElement, ListAlignment, ListState, ObjectFit, ParentElement,
     PathPromptOptions, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription,
     Task, WeakEntity, Window, deferred, div, img, list, point,
@@ -4815,13 +4815,7 @@ fn message_toolbar(a: &MessageActions, p: &Palette) -> AnyElement {
         .border_1()
         .border_color(tokens::popover_border())
         .bg(tokens::sheen(tokens::popover_bg()))
-        .shadow(vec![BoxShadow {
-            color: tokens::rgba(0, 0, 0, 0.45),
-            offset: point(px(0.), px(12.)),
-            blur_radius: px(32.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
+        .shadow(crate::ui::frame::tok::current().popover_lift())
         .when(a.can_react, |d| {
             d.child(tool("react", "smiley", t("Add reaction").into_owned(), false).on_click(move |_, window, cx| a1.react(window, cx)))
         })

@@ -424,13 +424,7 @@ fn thumb_button(button: gpui::Stateful<gpui::Div>, window: &Window) -> AnyElemen
                 button
                     .w(px((vw - 32.).max(0.)))
                     .h(px(44.))
-                    .shadow(vec![gpui::BoxShadow {
-                        color: gpui::hsla(0., 0., 0., 0.45),
-                        offset: gpui::point(px(0.), px(12.)),
-                        blur_radius: px(32.),
-                        spread_radius: px(0.),
-                        inset: false,
-                    }]),
+                    .shadow(crate::ui::frame::tok::current().popover_lift()),
             ),
     )
     .with_priority(1)

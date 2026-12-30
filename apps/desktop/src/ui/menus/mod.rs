@@ -126,6 +126,10 @@ pub mod look {
     /// `0 18px 40px -12px rgb(0 0 0 / .6), 0 2px 6px rgb(0 0 0 / .25)`
     /// (the inset light edge is drawn as a 1 px line inside the top)
     pub fn shadow() -> Vec<BoxShadow> {
+        // on a light page the same black was a dirty cloud round the menu
+        if !crate::ui::frame::tok::current().dark {
+            return crate::ui::frame::tok::current().popover_lift();
+        }
         vec![
             BoxShadow { color: gpui::black().opacity(0.6), offset: point(px(0.), px(18.)), blur_radius: px(40.), spread_radius: px(-12.), inset: false },
             BoxShadow { color: gpui::black().opacity(0.25), offset: point(px(0.), px(2.)), blur_radius: px(6.), spread_radius: px(0.), inset: false },
