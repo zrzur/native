@@ -199,14 +199,15 @@ pub fn render(d: &TileData, w: f32, h: f32, p: &Palette) -> AnyElement {
     }
     if screen && !d.watchers.is_empty() {
         let label = crate::ui::tf("Watching: {0}", &[zrzur_i18n::Arg::Str(names_line(&d.watchers).into())]);
-        row = row.child(
+        row.push(
             crate::ui::kit::hrow()
                 .id(SharedString::from(format!("vc-watchers:{}", d.key.0)))
                 .gap(px(4.))
                 .items_center()
                 .child(icon("eye", 16., gpui::white()))
                 .child(div().text_size(px(11.)).font_weight(FontWeight::MEDIUM).child(d.watchers.len().to_string()))
-                .tooltip(crate::ui::kit::tooltip::tooltip(label)),
+                .tooltip(crate::ui::kit::tooltip::tooltip(label))
+                .into_any_element(),
         );
     }
     if screen {
