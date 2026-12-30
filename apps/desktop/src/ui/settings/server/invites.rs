@@ -738,6 +738,8 @@ impl InvitesPage {
                         div()
                             .relative()
                             .w_full()
+                            .flex()
+                            .when(is_rtl(), |d| d.justify_end())
                             .when(disabled, |d| d.opacity(0.5))
                             .child(parts::select(&p, "vanity-channel", label, 320., menu))
                             .when(disabled, |d| {
@@ -861,7 +863,9 @@ impl InvitesPage {
                 if focus { p.fg_primary } else { p.fg_secondary },
             )))
             .child(
-                hrow()
+                // a plain row: the address reads left to right in Arabic too
+                div()
+                    .flex()
                     .id("vanity-code")
                     .relative()
                     .w_full()
@@ -879,11 +883,11 @@ impl InvitesPage {
                     .when(disabled, |d| d.opacity(0.5))
                     .text_size(px(15.))
                     .text_color(p.fg_primary)
-                    // the address reads left to right in every language
                     .child(div().flex_none().text_color(p.fg_muted).child(prefix))
                     .child(
                         Input::new(&self.code)
                             .appearance(false)
+                            .text_align(gpui::TextAlign::Left)
                             .disabled(disabled)
                             .w_full(),
                     ),

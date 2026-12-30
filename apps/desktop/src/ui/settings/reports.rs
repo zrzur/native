@@ -66,7 +66,7 @@ fn target_kind(k: &str) -> String {
         "Application" => t("Application"),
         "CommunityItem" => t("Community design"),
         "Attachment" => t("Attachment"),
-        "Invite" => t("Invite"),
+        "Invite" => t("Invite link"),
         "Webhook" => t("Webhook"),
         "DiscoverServer" => t("Discover server listing"),
         "DiscoverBot" => t("Discover bot listing"),

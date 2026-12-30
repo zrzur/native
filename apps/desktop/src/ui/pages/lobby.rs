@@ -1790,6 +1790,8 @@ impl Render for Page {
                                 v_flex()
                                     .w_full()
                                     .max_w(px(1100.))
+                                    // under the name and the buttons, at the reading side
+                                    .when(crate::ui::is_rtl(), |d| d.self_end())
                                     .px(px(24.))
                                     .gap(px(16.))
                                     .children(greeting)

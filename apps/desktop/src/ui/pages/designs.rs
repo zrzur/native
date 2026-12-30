@@ -1023,6 +1023,7 @@ impl Page {
                 .child(
                     kit::start(div())
                         .max_w(px(640.))
+                        .when(crate::ui::is_rtl(), |d| d.self_end())
                         .text_size(px(14.))
                         .line_height(px(20.))
                         .text_color(tok::fg_secondary())
