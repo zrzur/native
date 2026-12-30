@@ -227,8 +227,30 @@ impl Peer {
     }
 }
 
+/// The loudest the mix may get: a little under full scale.
+const LIMIT_PEAK: f32 = 0.97 * i16::MAX as f32;
+/// Samples it takes to turn the mix down (1 ms: no click, hardly any
+/// sample is still cut)
+const LIMIT_RAMP: usize = FRAME / 10;
+
+/// The gain of the next 10 ms. Several people talking at once (or one at
+/// 200 %) add up to more than a sound card can play; cutting the tops off
+/// crackles. The whole mix is turned down instead, at once, and comes back
+/// over about a third of a second. One person at a normal volume never gets
+/// there: the gain is exactly 1 and the samples are untouched.
+fn limit_step(now: f32, peak: f32) -> f32 {
+    let fits = if peak > LIMIT_PEAK { LIMIT_PEAK / peak } else { 1. };
+    if fits <= now {
+        return fits;
+    }
+    let next = now + (fits - now) * 0.08;
+    if next > 0.999 { 1. } else { next }
+}
+
 /// State shared between the call, the UI and the audio callbacks.
 pub struct Shared {
+    /// How far the mix is turned down right now ([`limit_step`]), f32 bits
+    limit: AtomicU32,
     /// May the microphone be heard (not muted, and push-to-talk held if used)?
     pub transmit: AtomicBool,
     /// Push to talk: the microphone also needs the key held
@@ -272,6 +294,7 @@ pub struct Shared {
 impl Shared {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
+            limit: AtomicU32::new(1f32.to_bits()),
             transmit: AtomicBool::new(true),
             ptt_mode: AtomicBool::new(false),
             ptt_open: AtomicBool::new(false),
@@ -548,8 +571,13 @@ impl Shared {
             }
         }
         let master = f32::from_bits(self.out_gain.load(Ordering::Relaxed));
-        let to_i16 = |v: f32| (v * master).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
-        for ((o, f), (a, b)) in out.iter_mut().zip(far.iter_mut()).zip(acc.iter().zip(own.iter())) {
+        let peak = acc.iter().zip(own.iter()).fold(0f32, |m, (a, b)| m.max(((a + b) * master).abs()));
+        let from = f32::from_bits(self.limit.load(Ordering::Relaxed));
+        let to = limit_step(from, peak);
+        self.limit.store(to.to_bits(), Ordering::Relaxed);
+        for (i, ((o, f), (a, b))) in out.iter_mut().zip(far.iter_mut()).zip(acc.iter().zip(own.iter())).enumerate() {
+            let g = if from == 1. && to == 1. { master } else { master * (from + (to - from) * (i as f32 / LIMIT_RAMP as f32).min(1.)) };
+            let to_i16 = |v: f32| (v * g).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
             *o = to_i16(a + b);
             *f = to_i16(*a);
         }
@@ -1435,6 +1463,39 @@ mod tests {
         assert!(out[FRAME - 1] > 190);
         shared.mix(&mut out);
         assert!(out.iter().all(|s| *s == 200));
+    }
+
+    #[test]
+    fn one_voice_is_untouched_and_many_do_not_crackle() {
+        // one loud voice: exactly what arrived
+        assert_eq!(limit_step(1., 30_000.), 1.);
+        let shared = Shared::new();
+        let tone = |k: usize, f: f32| ((k as f32 * f * std::f32::consts::TAU / 48_000.).sin() * 20_000.) as i16;
+        for id in 0..10 {
+            shared.add_peer(&id.to_string(), 1.0);
+        }
+        let mut out = [0i16; FRAME];
+        let mut cut = 0;
+        for n in 0..100 {
+            for id in 0..10 {
+                let block: Vec<i16> = (0..FRAME).map(|i| tone(n * FRAME + i, 200. + 37. * id as f32)).collect();
+                shared.push_peer(&id.to_string(), &block);
+            }
+            shared.mix(&mut out);
+            cut += out.iter().filter(|s| s.unsigned_abs() >= i16::MAX as u16).count();
+        }
+        // ten at once are far over full scale; without the limiter a large
+        // part of the samples was cut
+        assert!(cut < FRAME * 100 / 200, "{cut} samples cut");
+        assert!(out.iter().any(|s| s.unsigned_abs() > 5_000));
+        // silence: back to the full volume in well under a second
+        let mut g = 0.1;
+        let mut blocks = 0;
+        while g < 1. {
+            g = limit_step(g, 0.);
+            blocks += 1;
+        }
+        assert!(blocks < 100, "{blocks}");
     }
 
     /// Audio that arrives unevenly (two frames, then none, as a busy
