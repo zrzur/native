@@ -2238,14 +2238,15 @@ impl ChatView {
                     cx.stop_propagation();
                     fa.open_menu(Some(crate::ui::menus::message::MenuFile::Attachment(file.clone())), ev.position, window, cx);
                 };
-                Some(div().flex_none().when(!msg_rtl, |d| d.self_start()).when(msg_rtl, |d| d.self_end()).flex().on_mouse_down(MouseButton::Right, on_menu).child(if matches!(f.metadata, v0::Metadata::Image { .. }) || f.content_type.starts_with("image/") {
+                Some(div().flex_none().max_w_full().when(!msg_rtl, |d| d.self_start()).when(msg_rtl, |d| d.self_end()).flex().on_mouse_down(MouseButton::Right, on_menu).child(if matches!(f.metadata, v0::Metadata::Image { .. }) || f.content_type.starts_with("image/") {
                     let (w, h) = fit_message_media(&f.metadata);
                     let viewer = viewer_for(s, f, &channel);
                     let picture = div()
                         .id(SharedString::from(format!("img:{id}:{ix}")))
                         .flex_none()
                         .w(px(w))
-                        .h(px(h))
+                        .max_w_full()
+                        .aspect_ratio(w / h)
                         .rounded(px(10.))
                         .overflow_hidden()
                         .cursor_pointer()
@@ -2272,7 +2273,7 @@ impl ChatView {
                     if matches!(f.metadata, v0::Metadata::Video { .. }) {
                         let (w, h) = fit_message_media(&f.metadata);
                         let player = if is_spoiler(f) {
-                            div().relative().child(player).child(spoiler_cover(&f.id, "Video", cx)).into_any_element()
+                            div().relative().max_w_full().child(player).child(spoiler_cover(&f.id, "Video", cx)).into_any_element()
                         } else {
                             player
                         };

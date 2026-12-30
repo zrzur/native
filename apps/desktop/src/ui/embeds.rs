@@ -379,8 +379,8 @@ fn video_box(cx: &EmbedCtx, id: String, link: String, (w, h): (f32, f32)) -> Any
         .id(SharedString::from(id))
         .flex_none()
         .w(px(fw))
-        .h(px(fh))
         .max_w_full()
+        .aspect_ratio(fw / fh)
         .rounded(px(10.))
         .overflow_hidden()
         .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
