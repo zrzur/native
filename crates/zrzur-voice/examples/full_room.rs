@@ -20,10 +20,11 @@ use zrzur_voice::{Call, Shared};
 
 const FRAME: usize = 480;
 
-async fn speak(url: String, token: String, n: usize, secs: u64) -> anyhow::Result<()> {
+/// One speaker in the room with a microphone, silent yet
+async fn join(url: &str, token: &str) -> anyhow::Result<(Room, NativeAudioSource)> {
     let mut options = RoomOptions::default();
     options.auto_subscribe = false;
-    let (room, mut events) = Room::connect(&url, &token, options).await?;
+    let (room, mut events) = Room::connect(url, token, options).await?;
     tokio::spawn(async move { while events.recv().await.is_some() {} });
     let source = NativeAudioSource::new(AudioSourceOptions::default(), 48_000, 1, 100);
     let mic = LocalAudioTrack::create_audio_track("microphone", RtcAudioSource::Native(source.clone()));
@@ -36,6 +37,10 @@ async fn speak(url: String, token: String, n: usize, secs: u64) -> anyhow::Resul
         ..Default::default()
     };
     room.local_participant().publish_track(LocalTrack::Audio(mic), publish).await?;
+    Ok((room, source))
+}
+
+async fn speak(room: Room, source: NativeAudioSource, n: usize, secs: u64) -> anyhow::Result<()> {
     let mut tick = tokio::time::interval(Duration::from_millis(10));
     let pitch = 110. + 7. * n as f32;
     for block in 0..secs * 100 {
@@ -89,7 +94,7 @@ async fn received(room: &Room) -> (usize, u64, u64, u64) {
     (people, bytes, made_up, all)
 }
 
-#[tokio::main(flavor = "multi_thread", worker_threads = 4)]
+#[tokio::main(flavor = "multi_thread", worker_threads = 8)]
 async fn main() -> anyhow::Result<()> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -97,16 +102,33 @@ async fn main() -> anyhow::Result<()> {
     let secs: u64 = secs.parse()?;
     let tokens: Vec<String> = std::fs::read_to_string(file)?.lines().map(str::to_owned).filter(|l| !l.is_empty()).collect();
     if role == "speakers" {
-        let mut all = Vec::new();
-        for (n, token) in tokens.into_iter().enumerate() {
-            all.push(tokio::spawn(speak(url.clone(), token, n, secs)));
-            tokio::time::sleep(Duration::from_millis(60)).await;
+        // eight at a time: a hundred at once choke this program, not the server
+        let mut inside = Vec::new();
+        for (group, tokens) in tokens.chunks(8).enumerate() {
+            let joining: Vec<_> = tokens
+                .iter()
+                .cloned()
+                .map(|token| {
+                    let url = url.clone();
+                    tokio::spawn(async move { join(&url, &token).await })
+                })
+                .collect();
+            for (k, one) in joining.into_iter().enumerate() {
+                match one.await? {
+                    Ok(speaker) => inside.push(speaker),
+                    Err(e) => println!("speaker {} did not get in: {e:#}", group * 8 + k),
+                }
+            }
         }
-        let mut failed = 0;
-        for a in all {
-            failed += !matches!(a.await, Ok(Ok(()))) as usize;
+        println!("speakers inside: {} of {}", inside.len(), tokens.len());
+        // the script starts the listener once everybody is there
+        std::fs::write(format!("{file}.ready"), inside.len().to_string())?;
+        let talking: Vec<_> = inside.into_iter().enumerate().map(|(n, (room, source))| tokio::spawn(speak(room, source, n, secs))).collect();
+        for one in talking {
+            if let Err(e) = one.await? {
+                println!("a speaker stopped: {e:#}");
+            }
         }
-        println!("speakers that failed: {failed}");
         return Ok(());
     }
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
