@@ -54,7 +54,10 @@ fn options() -> &'static usvg::Options<'static> {
                 monospaced: false,
             });
         }
-        usvg::Options { fontdb: Arc::new(db), ..usvg::Options::default() }
+        let mut options = usvg::Options { fontdb: Arc::new(db), ..usvg::Options::default() };
+        // a formula never opens a file
+        options.image_href_resolver.resolve_string = Box::new(|_, _| None);
+        options
     })
 }
 
@@ -113,6 +116,25 @@ mod tests {
         assert!(f.width > 20. && f.height > 15.);
         let svg = String::from_utf8_lossy(f.image.bytes());
         assert!(svg.contains("<path") && !svg.contains("<text"), "{svg}");
+    }
+
+    /// A drawing somebody posts may name a file; on Windows that can be
+    /// another computer. Neither the app's renderer nor ours looks there.
+    #[test]
+    fn a_drawing_never_opens_a_file() {
+        let picture = std::env::temp_dir().join(format!("zrzur-svg-{}.svg", std::process::id()));
+        std::fs::write(&picture, r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="red"/></svg>"#).unwrap();
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><image width="4" height="4" href="{}"/></svg>"#,
+            picture.display()
+        );
+        let seen = |options: &usvg::Options| usvg::Tree::from_data(svg.as_bytes(), options).unwrap().root().children().len();
+        // the library alone opens it: the test means something
+        assert_eq!(seen(&usvg::Options::default()), 1);
+        assert_eq!(seen(options()), 0);
+        let app = gpui::SvgRenderer::new(Arc::new(())).render_single_frame(svg.as_bytes(), 1.).unwrap();
+        assert!(app.as_bytes(0).unwrap().iter().all(|b| *b == 0));
+        std::fs::remove_file(picture).unwrap();
     }
 
     #[test]
