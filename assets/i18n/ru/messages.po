@@ -53379,3 +53379,8 @@ msgstr "Закрепить публикацию"
 
 msgid "Unpin post"
 msgstr "Открепить публикацию"
+
+#: apps/desktop/src/ui/forum.rs
+msgctxt "forum post"
+msgid "Author"
+msgstr "Автор"

@@ -55060,3 +55060,8 @@ msgstr "Beitrag anheften"
 
 msgid "Unpin post"
 msgstr "Beitrag lösen"
+
+#: apps/desktop/src/ui/forum.rs
+msgctxt "forum post"
+msgid "Author"
+msgstr "Autor"

@@ -53379,3 +53379,8 @@ msgstr "Fijar publicación"
 
 msgid "Unpin post"
 msgstr "Dejar de fijar publicación"
+
+#: apps/desktop/src/ui/forum.rs
+msgctxt "forum post"
+msgid "Author"
+msgstr "Autor"

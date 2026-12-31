@@ -179,6 +179,67 @@ fn tag_emoji(s: &AppState, e: &Option<String>) -> Option<AnyElement> {
     Some(crate::ui::poll::emoji(s, &e, 14.))
 }
 
+/// Who started the post `channel` is, and the tags it carries; `None` for
+/// anything else than a post of a forum.
+fn post_of<'a>(s: &'a AppState, channel: &str) -> Option<(&'a str, Vec<&'a v0::ForumTag>)> {
+    let Some(v0::Channel::TextChannel { thread: Some(thread), parent: Some(parent), .. }) = s.store.channels.get(channel) else {
+        return None;
+    };
+    let Some(v0::Channel::TextChannel { forum: Some(forum), .. }) = s.store.channels.get(parent) else {
+        return None;
+    };
+    Some((&thread.owner, thread.tags.iter().filter_map(|id| forum.tags.iter().find(|t| &t.id == id)).collect()))
+}
+
+/// Whether `user` started the post `channel` is.
+pub fn is_author(s: &AppState, channel: &str, user: &str) -> bool {
+    post_of(s, channel).is_some_and(|(owner, _)| owner == user)
+}
+
+/// The mark beside the name of who started a post.
+pub fn author_label() -> impl IntoElement {
+    row()
+        .flex_none()
+        .items_center()
+        .h(px(16.))
+        .px(px(5.))
+        .rounded(px(4.))
+        .bg(z::accent_muted())
+        .text_color(z::fg_primary())
+        .text_size(px(11.))
+        .line_height(px(11.))
+        .font_weight(FontWeight::BOLD)
+        .child(t_ctx("forum post", "Author").into_owned())
+}
+
+/// The tags of a post, for the top of its page; `None` for other channels.
+pub fn post_tags(s: &AppState, channel: &str) -> Option<AnyElement> {
+    let (_, tags) = post_of(s, channel)?;
+    Some(
+        row()
+            .flex_wrap()
+            .gap(px(6.))
+            .text_size(px(13.))
+            .line_height(px(20.))
+            .children(tags.into_iter().map(|tag| tag_label(s, tag)))
+            .into_any_element(),
+    )
+}
+
+/// A tag as it lies on a post.
+fn tag_label(s: &AppState, tag: &v0::ForumTag) -> gpui::Div {
+    row()
+        .items_center()
+        .gap(px(4.))
+        .px(px(8.))
+        .py(px(2.))
+        .rounded_full()
+        .bg(z::accent_muted())
+        .text_color(z::fg_primary())
+        .children(tag_emoji(s, &tag.emoji))
+        .child(tag.name.clone())
+}
+
 /// `Tag` of ForumTag.ts: a pill that switches on and off.
 fn tag_button(
     id: impl Into<SharedString>,
@@ -908,18 +969,7 @@ fn post_card(
                         .tags
                         .iter()
                         .filter_map(|id| tags.iter().find(|t| &t.id == id))
-                        .map(|tag| {
-                            row()
-                                .items_center()
-                                .gap(px(4.))
-                                .px(px(8.))
-                                .py(px(2.))
-                                .rounded_full()
-                                .bg(z::accent_muted())
-                                .text_color(z::fg_primary())
-                                .children(tag_emoji(s, &tag.emoji))
-                                .child(tag.name.clone())
-                        }),
+                        .map(|tag| tag_label(s, tag)),
                 )
                 .children(reaction)
                 .child(div().child(message_count(post.thread.message_count)))

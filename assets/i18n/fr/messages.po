@@ -53379,3 +53379,8 @@ msgstr "Épingler le post"
 
 msgid "Unpin post"
 msgstr "Désépingler le post"
+
+#: apps/desktop/src/ui/forum.rs
+msgctxt "forum post"
+msgid "Author"
+msgstr "Auteur"

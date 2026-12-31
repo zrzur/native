@@ -1978,10 +1978,18 @@ impl ChatView {
                     div().text_size(px(28.)).line_height(px(36.)).font_weight(FontWeight::BOLD).text_color(p.fg_primary).child(name),
                 )
             })
-            .child(div().text_size(px(16.)).line_height(px(24.)).text_color(p.fg_secondary).child(if saved {
-                t("This is the start of your notes.").into_owned()
-            } else {
-                t("This is the start of your conversation.").into_owned()
+            // a post begins with its tags, then its first message
+            .child(crate::ui::forum::post_tags(s, &channel).unwrap_or_else(|| {
+                div()
+                    .text_size(px(16.))
+                    .line_height(px(24.))
+                    .text_color(p.fg_secondary)
+                    .child(if saved {
+                        t("This is the start of your notes.").into_owned()
+                    } else {
+                        t("This is the start of your conversation.").into_owned()
+                    })
+                    .into_any_element()
             }))
             .into_any_element()
     }
@@ -2532,6 +2540,10 @@ impl ChatView {
                     (!author_official).then(|| s.store.user(&m.author)).flatten().filter(|u| u.bot.is_some()),
                     |d, u| d.child(crate::ui::profile::sections::bot_label_for(u)),
                 )
+                // who started this post of a forum
+                .when(!is_webhook && m.masquerade.is_none() && crate::ui::forum::is_author(s, &m.channel, &m.author), |d| {
+                    d.child(crate::ui::forum::author_label())
+                })
                 // Message.tsx: the webhook mark beside a webhook's name
                 .when(is_webhook && !author_official, |d| {
                     d.child(

@@ -53379,3 +53379,8 @@ msgstr "置顶帖子"
 
 msgid "Unpin post"
 msgstr "取消置顶帖子"
+
+#: apps/desktop/src/ui/forum.rs
+msgctxt "forum post"
+msgid "Author"
+msgstr "楼主"

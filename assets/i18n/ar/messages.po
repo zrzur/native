@@ -55221,3 +55221,8 @@ msgstr "تثبيت المنشور"
 
 msgid "Unpin post"
 msgstr "إلغاء تثبيت المنشور"
+
+#: apps/desktop/src/ui/forum.rs
+msgctxt "forum post"
+msgid "Author"
+msgstr "صاحب المنشور"

@@ -55058,3 +55058,8 @@ msgstr "Pin post"
 
 msgid "Unpin post"
 msgstr "Unpin post"
+
+#: apps/desktop/src/ui/forum.rs
+msgctxt "forum post"
+msgid "Author"
+msgstr "Author"
