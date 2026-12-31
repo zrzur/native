@@ -537,7 +537,9 @@ impl SafetyPage {
             other => other.to_owned(),
         };
         let mut pauses =
-            parts::section(t("Pauses").into_owned()).row(self.pause_row(p, PauseKind::Invites, can_manage, cx)).row(self.pause_row(p, PauseKind::Dms, can_manage, cx));
+            parts::section(t("Emergency").into_owned())
+                .description(t("Pause invites or messages during a raid.").into_owned())
+                .row(self.pause_row(p, PauseKind::Invites, can_manage, cx)).row(self.pause_row(p, PauseKind::Dms, can_manage, cx));
         if let Some(e) = self.pause_error.clone() {
             pauses = pauses.row(row("pause-error", e).icon(L::CircleAlert).danger(true));
         }
@@ -678,7 +680,9 @@ impl SafetyPage {
         let add = parts::icon_button(p, "automod-add", L::Plus, t("Add rule").into_owned(), Variant::Filled)
             .when(add_disabled, |d| d.opacity(0.5))
             .when(!add_disabled, |d| d.on_click(cx.listener(|this, _, window, cx| this.add_rule(window, cx))));
-        let mut rules = parts::section(t("Rules").into_owned()).description(t("Bots and the owner are not checked.").into_owned()).aside(add);
+        let mut rules = parts::section(t("Filters").into_owned())
+            .description(format!("{} {}", t("Rules that stop spam, bad words and unwanted links."), t("Bots and the owner are not checked.")))
+            .aside(add);
         let listed = self.listed();
         match &self.rules {
             None => rules = rules.row(row("automod-loading", t("Loading rules…").into_owned()).icon(L::ShieldCheck)),
@@ -968,16 +972,16 @@ impl Render for SafetyPage {
             .child(anchor(
                 &p,
                 "emergency",
-                Some(t("Emergency").into_owned().into()),
-                Some(t("Pause invites or messages during a raid.").into_owned().into()),
+                None,
+                None,
                 None,
                 emergency,
             ))
             .child(anchor(
                 &p,
                 "filters",
-                Some(t("Filters").into_owned().into()),
-                Some(t("Rules that stop spam, bad words and unwanted links.").into_owned().into()),
+                None,
+                None,
                 None,
                 automod,
             ))
