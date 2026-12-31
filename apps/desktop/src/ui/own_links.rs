@@ -75,6 +75,15 @@ pub fn web_page(path: &str) -> String {
     format!("{}{path}", web_app_origin())
 }
 
+/// [`web_page`] of the server at `api`: of its own web app, from its own
+/// answer (`config`). `None` when it names none.
+pub fn server_page(api: &str, config: Option<&zrzur_core::InstanceConfig>, path: &str) -> Option<String> {
+    if zrzur_core::accounts::is_default_server(api) {
+        return Some(web_page(path));
+    }
+    config?.app_page(path)
+}
+
 /// `zrzur.cc/<code>`
 pub fn invite(code: &str) -> String {
     format!("{}/{}", short_origin(), code.trim())

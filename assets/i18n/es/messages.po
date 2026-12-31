@@ -53098,3 +53098,75 @@ msgstr "Para películas: menos imágenes por segundo, cada una más nítida."
 #: apps/desktop/src/ui/voice/screen
 msgid "Others hear only this app, nothing else from your computer."
 msgstr "Los demás solo oyen esta aplicación, nada más de tu ordenador."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This connection is not encrypted."
+msgstr "Esta conexión no está cifrada."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "I accept the rules of {host}."
+msgstr "Acepto las reglas de {host}."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Choose your server"
+msgstr "Elige tu servidor"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Does your community run its own Zrzur server? Enter its address."
+msgstr "¿Tu comunidad tiene su propio servidor de Zrzur? Escribe su dirección."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Server address"
+msgstr "Dirección del servidor"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Use zrzur.com"
+msgstr "Usar zrzur.com"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Connect to this server?"
+msgstr "¿Conectarte a este servidor?"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Your email, password and messages go to this server. Continue only if you know who runs it."
+msgstr "Tu correo, tu contraseña y tus mensajes van a este servidor. Continúa solo si sabes quién lo gestiona."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address has letters of another alphabet in it. Make sure it is the one you were given."
+msgstr "Esta dirección contiene letras de otro alfabeto. Comprueba que es la que te dieron."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This connection is not encrypted. Anyone on the same network can read what you send, your password too."
+msgstr "Esta conexión no está cifrada. Cualquiera en la misma red puede leer lo que envías, también tu contraseña."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "{host} can't be reached. Check the address and your connection."
+msgstr "No se puede acceder a {host}. Comprueba la dirección y tu conexión."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This is not a server address. One looks like chat.example.org."
+msgstr "Esto no es una dirección de servidor. Tiene este aspecto: chat.example.org."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Leave out everything before the @ sign: no name and no password."
+msgstr "Quita todo lo que va antes de la @: ni nombre ni contraseña."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address starts with http://, which is not encrypted. Try it with https://."
+msgstr "Esta dirección empieza por http://, que no está cifrado. Prueba con https://."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "There is no Zrzur server at {host}."
+msgstr "No hay ningún servidor de Zrzur en {host}."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "The security certificate of {host} is not valid. The people who run this server have to renew it first."
+msgstr "El certificado de seguridad de {host} no es válido. Quienes gestionan este servidor tienen que renovarlo primero."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "{host} runs Zrzur {version}. This app needs {oldest} or newer."
+msgstr "{host} usa Zrzur {version}. Esta aplicación necesita la versión {oldest} o una posterior."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address leads on to {host}. Enter that one if it is the server you mean."
+msgstr "Esta dirección lleva a {host}. Escribe esa si es el servidor que buscas."

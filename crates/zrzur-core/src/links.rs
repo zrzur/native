@@ -203,6 +203,26 @@ mod tests {
         assert!(l.link.is_some());
     }
 
+    /// No link sets or changes the server: none names one, and a server in
+    /// one is dropped or refuses the whole link.
+    #[test]
+    fn a_link_cannot_choose_the_server() {
+        for link in [
+            "zrzur://connect/evil.example",
+            "zrzur://own-server/evil.example",
+            "zrzur://api/https://evil.example",
+            "zrzur://login?api=https://evil.example",
+            "zrzur://login/server/evil.example",
+            "zrzur://i/evil.example/login/verify/abc",
+            "zrzur://evil.example/login/verify/abc",
+        ] {
+            assert_eq!(parse(link), None, "{link}");
+        }
+        assert_eq!(parse("zrzur://login/verify/abc?api=https://evil.example"), Some(Link::Auth(AuthLink::Verify("abc".into()))));
+        // `server/<id>` is a community on the server in use, never a host
+        assert_eq!(parse("zrzur://server/evil.example"), None);
+    }
+
     #[test]
     fn links() {
         assert_eq!(parse("zrzur://invite/Ab3-x"), Some(Link::Invite("Ab3-x".into())));

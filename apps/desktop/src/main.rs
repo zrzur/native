@@ -54,7 +54,8 @@ pub fn command_line() -> zrzur_core::links::CommandLine {
 
 /// `--api <url>` / `ZRZUR_API`: kept for people who host their own server.
 /// Another server than Zrzur's is always named on the sign-in page, and
-/// the first sign-in there asks once (ui/login.rs).
+/// the first sign-in there asks once (ui/login.rs). Without either, the
+/// server last chosen on the sign-in page (ui/login_server.rs).
 fn api_from_args() -> String {
     let chosen = command_line().value("--api").map(str::to_owned);
     let chosen = chosen.or_else(|| std::env::var("ZRZUR_API").ok());
@@ -65,7 +66,7 @@ fn api_from_args() -> String {
             log::warn!("api: the address given is not https (nor this computer); using the default");
             DEFAULT_API.to_owned()
         }
-        None => DEFAULT_API.to_owned(),
+        None => session::load_sign_in_server().unwrap_or_else(|| DEFAULT_API.to_owned()),
     }
 }
 
@@ -90,6 +91,7 @@ fn main() {
     startup::mark("crash log, single instance");
     let handle = runtime::runtime().handle().clone();
     startup::mark("tokio runtime");
+    session::accept_plain_servers();
     let api = api_from_args();
 
     // before the first window, so a start in Zrzur Voice never loads the

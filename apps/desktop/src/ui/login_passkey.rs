@@ -25,10 +25,15 @@ impl LoginView {
         self.busy = true;
         cx.notify();
         let hwnd = passkey_flow::hwnd_of(window);
-        let api = zrzur_core::Api::new(&self.state.read(cx).api_base);
+        let base = self.state.read(cx).api_base.clone();
+        let api = zrzur_core::Api::new(&base);
         cx.spawn_in(window, async move |this, cx| {
             let result = crate::runtime::run(passkey_flow::sign_in_assertion(api, app, hwnd)).await;
             let _ = this.update_in(cx, |this, window, cx| {
+                // another server was chosen meanwhile: this passkey is not for it
+                if this.state.read(cx).api_base != base {
+                    return;
+                }
                 this.busy = false;
                 match result {
                     Ok(Ok(passkey)) => {

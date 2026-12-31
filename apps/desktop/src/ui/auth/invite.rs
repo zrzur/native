@@ -115,8 +115,10 @@ impl LoginView {
     fn join(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Flow::Invite { code, .. } = &self.flow else { return };
         let code = code.clone();
-        if self.join_by_link {
-            cx.open_url(&crate::ui::own_links::web_page(&format!("/invite/{code}")));
+        if self.join_by_link
+            && let Some(page) = self.web_page(&format!("/invite/{code}"), cx)
+        {
+            cx.open_url(&page);
             return;
         }
         remember_invite(&code);

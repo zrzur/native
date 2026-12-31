@@ -9,10 +9,13 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 - Screen share: 1440p and 4K where your server allows them, 24 pictures a second for films, and "Internet use" for a slow or a fast upload.
 - Windows: with a shared window others hear only its app, not your music or messages.
 - Windows: games and video you share are compressed by the graphics card, so the game keeps its frame rate. Without one, the share takes only what the processor can carry.
+- **Your own server.** A community that runs its own Zrzur server signs in there: the sign-in and sign-up pages name the server in use, and **Change** takes another address (`chat.example.org`). The app looks for a Zrzur server behind it, says what is wrong when there is none it can use, and names the host before anything is sent there. The choice stays for the next sign-in; accounts already signed in keep their own server, and the account lists show where an account is when it is not on zrzur.com.
+- On another server the captcha, passkeys, terms, privacy policy and contact are that server's own; what it does not offer is not shown.
 
 ### Changed
 
 - The repository's front page is shorter and its README says what is where: `BUILDING.md` and `MODIFICATIONS.md` are in `docs/`, how to contribute and the security policy in `.github/`.
+- Plain `http` to a server on a private network is possible once you agreed to it, and the sign-in page says that it is not encrypted. Everywhere else the app still needs `https`.
 
 ## [27.0.3] - 2026-12-24
 

@@ -54779,3 +54779,75 @@ msgstr "Für Filme: weniger Bilder pro Sekunde, jedes davon schärfer."
 #: apps/desktop/src/ui/voice/screen
 msgid "Others hear only this app, nothing else from your computer."
 msgstr "Andere hören nur diese App, sonst nichts von deinem Computer."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This connection is not encrypted."
+msgstr "Diese Verbindung ist nicht verschlüsselt."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "I accept the rules of {host}."
+msgstr "Ich akzeptiere die Regeln von {host}."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Choose your server"
+msgstr "Wähle deinen Server"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Does your community run its own Zrzur server? Enter its address."
+msgstr "Betreibt deine Community einen eigenen Zrzur-Server? Gib seine Adresse ein."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Server address"
+msgstr "Serveradresse"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Use zrzur.com"
+msgstr "zrzur.com verwenden"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Connect to this server?"
+msgstr "Mit diesem Server verbinden?"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Your email, password and messages go to this server. Continue only if you know who runs it."
+msgstr "Deine E-Mail-Adresse, dein Passwort und deine Nachrichten gehen an diesen Server. Mach nur weiter, wenn du weißt, wer ihn betreibt."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address has letters of another alphabet in it. Make sure it is the one you were given."
+msgstr "Diese Adresse enthält Buchstaben aus einem anderen Alphabet. Prüfe, ob es wirklich die ist, die du bekommen hast."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This connection is not encrypted. Anyone on the same network can read what you send, your password too."
+msgstr "Diese Verbindung ist nicht verschlüsselt. Alle im selben Netzwerk können mitlesen, was du sendest, auch dein Passwort."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "{host} can't be reached. Check the address and your connection."
+msgstr "{host} ist nicht erreichbar. Prüfe die Adresse und deine Verbindung."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This is not a server address. One looks like chat.example.org."
+msgstr "Das ist keine Serveradresse. Sie sieht zum Beispiel so aus: chat.example.org."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Leave out everything before the @ sign: no name and no password."
+msgstr "Lass alles vor dem @-Zeichen weg: keinen Namen und kein Passwort."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address starts with http://, which is not encrypted. Try it with https://."
+msgstr "Diese Adresse beginnt mit http:// und ist nicht verschlüsselt. Versuch es mit https://."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "There is no Zrzur server at {host}."
+msgstr "Unter {host} gibt es keinen Zrzur-Server."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "The security certificate of {host} is not valid. The people who run this server have to renew it first."
+msgstr "Das Sicherheitszertifikat von {host} ist nicht gültig. Wer diesen Server betreibt, muss es zuerst erneuern."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "{host} runs Zrzur {version}. This app needs {oldest} or newer."
+msgstr "{host} läuft mit Zrzur {version}. Diese App braucht {oldest} oder neuer."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address leads on to {host}. Enter that one if it is the server you mean."
+msgstr "Diese Adresse leitet weiter zu {host}. Gib jene Adresse ein, wenn du diesen Server meinst."
