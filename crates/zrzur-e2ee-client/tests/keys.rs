@@ -59,7 +59,7 @@ fn two_people_talk_tampering_fails_and_the_archive_opens() {
     let kp = omar.key_packages(1).unwrap();
     let change = layla.change("01CHAT", &kp, &[]).unwrap();
     layla.confirm("01CHAT").unwrap();
-    let group = omar.join(change.welcome.as_ref().unwrap()).unwrap();
+    let group = omar.join("01CHAT", change.welcome.as_ref().unwrap()).unwrap();
     assert_eq!(group, "01CHAT");
     assert_eq!(layla.epoch("01CHAT").unwrap(), omar.epoch("01CHAT").unwrap());
 
@@ -98,7 +98,7 @@ fn a_removed_member_reads_nothing_after() {
     layla.create_group("01G").unwrap();
     let change = layla.change("01G", &omar.key_packages(1).unwrap(), &[]).unwrap();
     layla.confirm("01G").unwrap();
-    omar.join(change.welcome.as_ref().unwrap()).unwrap();
+    omar.join("01G", change.welcome.as_ref().unwrap()).unwrap();
     let omar_id = omar.members("01G").unwrap().into_iter().find(|m| m.starts_with("01OMAR")).unwrap();
     let removal = layla.change("01G", &[], &[omar_id]).unwrap();
     layla.confirm("01G").unwrap();
