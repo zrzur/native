@@ -116,6 +116,7 @@ pub use zrzur_types::role_name_style;
 /// Activities of bots (proposal 0067)
 pub use zrzur_types::room_app;
 pub use zrzur_types::room_activity;
+pub use zrzur_types::thread_extra;
 
 /// The names most programs need: `use zrzur_core::prelude::*;`.
 pub mod prelude {

@@ -877,6 +877,48 @@ impl Api {
         self.post(&format!("/channels/{}/threads", seg(channel)), body).await
     }
 
+    /// `PATCH /channels/:id/thread`: name, archived, locked, tags or
+    /// `auto_archive_minutes`
+    pub async fn edit_thread_as<T: serde::de::DeserializeOwned>(&self, thread: &str, body: &Value) -> Result<T> {
+        self.patch(&format!("/channels/{}/thread", seg(thread)), body).await
+    }
+
+    /// `PUT /channels/:id/thread/members/:user`: lets somebody into a private
+    /// thread
+    pub async fn add_thread_member(&self, thread: &str, user: &str) -> Result<()> {
+        let path = format!("/channels/{}/thread/members/{}", seg(thread), seg(user));
+        self.send_empty(reqwest::Method::PUT, &path, None).await
+    }
+
+    /// `DELETE /channels/:id/thread/members/:user`: takes somebody out of a
+    /// private thread; yourself to leave it
+    pub async fn remove_thread_member(&self, thread: &str, user: &str) -> Result<()> {
+        self.delete(&format!("/channels/{}/thread/members/{}", seg(thread), seg(user))).await
+    }
+
+    /// `POST /channels/:id/followers`: what is published in the announcement
+    /// channel `origin` arrives in `channel` from now on
+    pub async fn follow_channel(&self, origin: &str, channel: &str) -> Result<Value> {
+        self.post(&format!("/channels/{}/followers", seg(origin)), &json!({ "channel": channel })).await
+    }
+
+    /// `GET /channels/:id/follows`: the announcement channels it follows
+    pub async fn channel_follows(&self, channel: &str) -> Result<Vec<Value>> {
+        self.get(&format!("/channels/{}/follows", seg(channel))).await
+    }
+
+    /// `DELETE /channels/:id/follows/:follow`
+    pub async fn unfollow_channel(&self, channel: &str, follow: &str) -> Result<()> {
+        self.delete(&format!("/channels/{}/follows/{}", seg(channel), seg(follow))).await
+    }
+
+    /// `POST /channels/:id/messages/:message/publish`: to every channel that
+    /// follows this one
+    pub async fn publish_message(&self, channel: &str, message: &str) -> Result<()> {
+        let path = format!("/channels/{}/messages/{}/publish", seg(channel), seg(message));
+        self.send_empty(reqwest::Method::POST, &path, None).await
+    }
+
     /// `PATCH /servers/:id` as sent, read into the caller's type
     pub async fn edit_server_as<T: serde::de::DeserializeOwned>(&self, server: &str, body: &Value) -> Result<T> {
         self.patch(&format!("/servers/{}", seg(server)), body).await

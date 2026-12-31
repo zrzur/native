@@ -53190,3 +53190,75 @@ msgstr "Голоса поверх трансляций"
 #: apps/desktop/src/ui/voice_settings
 msgid "The sound of a shared screen gets quieter while someone talks."
 msgstr "Звук демонстрации экрана становится тише, пока кто-то говорит."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "People in this thread"
+msgstr "Участники ветки"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Leave thread"
+msgstr "Покинуть ветку"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Archive when quiet for"
+msgstr "Архивировать после тишины в течение"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Private thread"
+msgstr "Приватная ветка"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only the people you add and moderators can see it."
+msgstr "Её видят только добавленные вами люди и модераторы."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only they and moderators can see it."
+msgstr "Её видят только они и модераторы."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Started it"
+msgstr "Автор ветки"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nobody found."
+msgstr "Никто не найден."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow channel"
+msgstr "Подписаться на канал"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow"
+msgstr "Подписаться"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow"
+msgstr "Отписаться"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow this channel?"
+msgstr "Отписаться от этого канала?"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nothing new arrives from it. The messages already here stay."
+msgstr "Новое оттуда приходить не будет. Уже полученные сообщения останутся."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed channels"
+msgstr "Каналы, на которые подписан этот канал"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "What is published in {0} arrives in a channel of your server."
+msgstr "Всё, что публикуется в {0}, приходит в канал вашего сервера."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed. What is published there now arrives in your channel."
+msgstr "Вы подписались. Всё, что там публикуется, теперь приходит в ваш канал."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Publish message"
+msgstr "Опубликовать сообщение"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "It is sent to every channel that follows this one. If you edit or delete it later, it changes there too."
+msgstr "Оно отправится во все каналы, подписанные на этот. Если вы потом измените или удалите его, оно изменится и там."

@@ -80,6 +80,8 @@ pub struct WebhooksPanel {
     create_error: Option<String>,
     creating: bool,
     testing: Option<String>,
+    /// The announcement channels this channel follows, as the server sends them
+    follows: Vec<serde_json::Value>,
 }
 
 impl WebhooksPanel {
@@ -154,8 +156,10 @@ impl WebhooksPanel {
             create_error: None,
             creating: false,
             testing: None,
+            follows: vec![],
         };
         this.refresh(cx);
+        this.refresh_follows(cx);
         this
     }
 
@@ -235,6 +239,53 @@ impl WebhooksPanel {
                     hooks
                 }));
                 cx.notify();
+            },
+        );
+    }
+
+    /// What this channel follows (one channel's page only).
+    fn refresh_follows(&mut self, cx: &mut Context<Self>) {
+        let Some(channel) = self.channel.clone() else { return };
+        if !crate::ui::modals::thread_follow::known(self.state.read(cx)) {
+            return;
+        }
+        api_call(
+            &self.state,
+            cx,
+            move |api| async move { api.channel_follows(&channel).await },
+            |this: &mut Self, r, cx| {
+                match r {
+                    Ok(follows) => this.follows = follows,
+                    Err(e) => this.action_error = Some(e),
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    fn open_unfollow(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(channel) = self.channel.clone() else { return };
+        let weak = cx.entity().downgrade();
+        let state = self.state.clone();
+        layout::confirm(
+            window,
+            cx,
+            t("Unfollow this channel?").into_owned(),
+            t("Nothing new arrives from it. The messages already here stay.").into_owned(),
+            t("Unfollow").into_owned(),
+            true,
+            move |dialog, window, cx| {
+                let (id, channel, weak) = (id.clone(), channel.clone(), weak.clone());
+                layout::confirm_call(
+                    &state,
+                    dialog,
+                    window,
+                    cx,
+                    move |api| async move { api.unfollow_channel(&channel, &id).await },
+                    move |cx| {
+                        let _ = weak.update(cx, |this, cx| this.refresh_follows(cx));
+                    },
+                );
             },
         );
     }
@@ -795,6 +846,45 @@ impl Render for WebhooksPanel {
                         .render(&p),
                 )
                 .into_any_element();
+        }
+
+        // ------------------------------------------------ followed channels
+        if !self.follows.is_empty() {
+            let mut sec = parts::section(t("Followed channels").into_owned());
+            for follow in &self.follows {
+                let get = |key: &str| follow.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+                let (id, server) = (get("_id"), get("origin_server_name"));
+                let icon = follow
+                    .get("origin_server_icon")
+                    .and_then(|f| serde_json::from_value::<v0::File>(f.clone()).ok())
+                    .and_then(|f| crate::ui::avatar::file_url(s, &f));
+                let w = weak.clone();
+                let one = id.clone();
+                sec = sec.row(
+                    row(SharedString::from(format!("follow-{id}")), channel_label(&get("origin_name")))
+                        .icon_el(
+                            crate::ui::kit::avatar::Avatar::new(
+                                Some(icon.unwrap_or_else(|| crate::ui::avatar::default_avatar_for(&id))),
+                                server.clone(),
+                                32.,
+                            )
+                            .into_any_element(),
+                        )
+                        .description(server)
+                        .control(
+                            parts::button(
+                                &p,
+                                SharedString::from(format!("unfollow-{id}")),
+                                t("Unfollow").into_owned(),
+                                Variant::Text,
+                            )
+                            .on_click(move |_, window, cx| {
+                                let _ = w.update(cx, |this, cx| this.open_unfollow(one.clone(), window, cx));
+                            }),
+                        ),
+                );
+            }
+            col = col.child(sec.render(&p));
         }
 
         // ------------------------------------------------ new webhook

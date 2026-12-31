@@ -395,6 +395,10 @@ impl Render for ThreadsPanel {
                                 .when(th.locked, |d| {
                                     d.child(icon("lock-simple", 14., z::fg_primary()))
                                 })
+                                // only the people added see it
+                                .when(zrzur_core::thread_extra::of(&id).private, |d| {
+                                    d.child(icon("users", 14., z::fg_primary()))
+                                })
                                 .child(div().truncate().child(name)),
                         )
                         .child(
@@ -510,9 +514,15 @@ impl Render for ThreadBeside {
             },
         )
         .into_any_element();
+        let (st, th) = (self.state.clone(), self.thread.clone());
+        let more = super::top_button("thread-beside-more", "dots-three", t("More").into_owned(), move |ev, window, cx| {
+            crate::ui::menus::open_channel_menu(&st, &th, ev.position(), window, cx)
+        })
+        .into_any_element();
         let actions = crate::ui::kit::hrow()
             .gap(px(10.))
             .children(badge)
+            .child(more)
             .child(page)
             .into_any_element();
 

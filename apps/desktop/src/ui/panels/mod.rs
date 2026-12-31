@@ -59,6 +59,8 @@ pub mod icons {
         drawing!("hash"),
         drawing!("plus"),
         drawing!("lock-simple"),
+        drawing!("users"),
+        drawing!("dots-three"),
         drawing!("caret-right"),
         drawing!("caret-down"),
         // an open select menu (interactions/components.rs)

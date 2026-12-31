@@ -53190,3 +53190,75 @@ msgstr "Les voix avant les streams"
 #: apps/desktop/src/ui/voice_settings
 msgid "The sound of a shared screen gets quieter while someone talks."
 msgstr "Le son d'un écran partagé baisse pendant que quelqu'un parle."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "People in this thread"
+msgstr "Personnes dans ce fil"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Leave thread"
+msgstr "Quitter le fil"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Archive when quiet for"
+msgstr "Archiver après un silence de"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Private thread"
+msgstr "Fil privé"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only the people you add and moderators can see it."
+msgstr "Seules les personnes que tu ajoutes et les modérateurs peuvent le voir."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only they and moderators can see it."
+msgstr "Seuls ces personnes et les modérateurs peuvent le voir."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Started it"
+msgstr "A créé le fil"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nobody found."
+msgstr "Personne trouvé."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow channel"
+msgstr "Suivre le salon"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow"
+msgstr "Suivre"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow"
+msgstr "Ne plus suivre"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow this channel?"
+msgstr "Ne plus suivre ce salon ?"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nothing new arrives from it. The messages already here stay."
+msgstr "Plus rien de nouveau n'en arrive. Les messages déjà ici restent."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed channels"
+msgstr "Salons suivis"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "What is published in {0} arrives in a channel of your server."
+msgstr "Ce qui est publié dans {0} arrive dans un salon de ton serveur."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed. What is published there now arrives in your channel."
+msgstr "Salon suivi. Ce qui y est publié arrive maintenant dans ton salon."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Publish message"
+msgstr "Publier le message"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "It is sent to every channel that follows this one. If you edit or delete it later, it changes there too."
+msgstr "Il est envoyé à chaque salon qui suit celui-ci. Si tu le modifies ou le supprimes plus tard, il change là-bas aussi."
