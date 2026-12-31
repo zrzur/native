@@ -4702,8 +4702,8 @@
     },
     {
       "path": "apps/desktop/src/controls/server.rs",
-      "sha256": "315d909575e9f2a14183eb1c4367ee4f596a495451c27228fd710786bc3d21d6",
-      "bytes": 23986,
+      "sha256": "311a3bc5732741b3c0bc45bc36abe9baaddf1fc9c2357194f6d0a244934644ec",
+      "bytes": 25135,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5236,8 +5236,8 @@
     },
     {
       "path": "apps/desktop/src/ui/activity/mod.rs",
-      "sha256": "3d5f41cd352573bab7908047ecfb0a0a4991d4e8765ff3ec60b92e8890c0eefb",
-      "bytes": 62193,
+      "sha256": "f528232fcb2bafd00730373e65d6df88f2770b9434dd13684bdef4b87a461dc8",
+      "bytes": 62664,
       "category": "product-source-or-build-manifest"
     },
     {
