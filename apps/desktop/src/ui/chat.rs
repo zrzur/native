@@ -2039,6 +2039,12 @@ impl ChatView {
                     Some(crate::ui::pages::event_links::event_link_card(&self.state, &link, cx))
                 }
                 _ => None,
+            })
+            // a link to an activity alone: its card says it all (activity/invite.rs)
+            .or_else(|| {
+                let m = state.read(cx).store.messages.get(&channel)?.by_id.get(id)?;
+                crate::ui::activity::invite_card(&self.state, m, p, cx)
+                    .or_else(|| crate::ui::room_apps::link_card::of(&self.state, m, p, cx))
             });
 
         let s = state.read(cx);
@@ -2308,7 +2314,7 @@ impl ChatView {
                     .flatten();
                 let label: AnyElement = match custom {
                     Some(url) => img(SharedString::from(crate::image_cache::fit_shown(&url, 18., 18.))).size(px(18.)).object_fit(ObjectFit::Contain).into_any_element(),
-                    None => emoji.clone().into_any_element(),
+                    None => crate::ui::emoji_box::unicode(emoji, 18.),
                 };
                 let chip_hover = p.fg_primary.opacity(0.12);
                 let st = state.clone();
@@ -2393,7 +2399,7 @@ impl ChatView {
                     .flatten();
                 let label: AnyElement = match custom {
                     Some(url) => img(SharedString::from(crate::image_cache::fit_shown(&url, 18., 18.))).size(px(18.)).object_fit(ObjectFit::Contain).into_any_element(),
-                    None => emoji.clone().into_any_element(),
+                    None => crate::ui::emoji_box::unicode(emoji, 18.),
                 };
                 let e = crate::ui::kit::presence::Curve::Bezier(0.4, 0., 1., 1.).ease(*t);
                 crate::ui::kit::hrow()
@@ -2581,7 +2587,7 @@ impl ChatView {
         // other lanes' parts of a message: bot components, a game invite,
         // the thread started here, a bot answer's header, selection
         let components = crate::ui::interactions::message_components(&self.state, m, msg_rtl, cx);
-        let invite = crate::ui::message_extras::game_invite_card(&self.state, m, p, cx).or_else(|| crate::ui::activity::invite_card(&self.state, m, p, cx)).or_else(|| crate::ui::room_apps::link_card::of(&self.state, m, p, cx));
+        let invite = crate::ui::message_extras::game_invite_card(&self.state, m, p, cx);
         let thread = crate::ui::panels::threads::thread_chip(&self.state, &channel, &m.id, cx);
         let bot_header = crate::ui::interactions::message_header(&self.state, m, server.as_deref(), cx);
         let select = crate::ui::message_extras::select_overlay(&self.state, &channel, &m.id, cx);

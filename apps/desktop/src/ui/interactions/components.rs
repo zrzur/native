@@ -154,19 +154,7 @@ pub(crate) fn emoji_element(e: &str, size: f32) -> Option<AnyElement> {
         return Some(gpui::StyledImage::object_fit(img(SharedString::from(url)), gpui::ObjectFit::Contain).size(px(size)).flex_none().into_any_element());
     }
     // a square of `size`: labels after emoji of other widths line up
-    Some(
-        div()
-            .flex_none()
-            .size(px(size))
-            .flex()
-            .items_center()
-            .justify_center()
-            .overflow_hidden()
-            .text_size(px(size * 0.9))
-            .line_height(px(size))
-            .child(e.to_owned())
-            .into_any_element(),
-    )
+    Some(crate::ui::emoji_box::unicode(e, size))
 }
 
 pub(super) fn mark_element(mark: &Mark) -> Option<AnyElement> {

@@ -55025,3 +55025,36 @@ msgstr "Allow {0} to control your calls?"
 #: apps/desktop/src/controls/ask.rs
 msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
 msgstr "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
+
+msgid "Search posts"
+msgstr "Search posts"
+
+msgid "Recent activity"
+msgstr "Recent activity"
+
+msgid "Date posted"
+msgstr "Date posted"
+
+msgid "Rename thread"
+msgstr "Rename thread"
+
+msgid "Rename post"
+msgstr "Rename post"
+
+msgid "Archive post"
+msgstr "Archive post"
+
+msgid "Reopen post"
+msgstr "Reopen post"
+
+msgid "Lock post"
+msgstr "Lock post"
+
+msgid "Unlock post"
+msgstr "Unlock post"
+
+msgid "Pin post"
+msgstr "Pin post"
+
+msgid "Unpin post"
+msgstr "Unpin post"

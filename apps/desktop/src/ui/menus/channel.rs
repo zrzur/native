@@ -50,6 +50,79 @@ fn thread_entries(state: &Entity<AppState>, s: &AppState, id: &str, thread: &v0:
             );
         }
     };
+    let forum = match s.store.channels.get(id) {
+        Some(v0::Channel::TextChannel { parent: Some(parent), .. }) => match s.store.channels.get(parent) {
+            Some(v0::Channel::TextChannel { forum: Some(forum), .. }) => Some((parent.clone(), forum.clone())),
+            _ => None,
+        },
+        _ => None,
+    };
+    let post = forum.is_some();
+    if mine && !thread.locked || moderates {
+        let (st, c) = (state.clone(), id.to_owned());
+        out.push(
+            Item::new("thread-rename", if post { t("Rename post") } else { t("Rename thread") }.into_owned())
+                .icon("edit")
+                .on(move |w, cx| crate::ui::forum::open_rename(&st, &c, w, cx))
+                .into(),
+        );
+        if let Some((_, forum)) = forum.as_ref().filter(|(_, f)| !f.tags.is_empty()) {
+            let rows = forum
+                .tags
+                .iter()
+                .map(|tag| {
+                    let on = thread.tags.contains(&tag.id);
+                    let next: Vec<&String> =
+                        thread.tags.iter().filter(|t| **t != tag.id).chain((!on).then_some(&tag.id)).collect();
+                    // at most five, and one where the forum asks for it
+                    let refused = next.len() > 5 || (forum.require_tag && next.is_empty());
+                    Item::new(format!("post-tag-{}", tag.id), tag.name.clone())
+                        .selected(on)
+                        .disabled(refused)
+                        .keep_open()
+                        .on(edit(state, id, serde_json::json!({ "tags": next })))
+                        .into()
+                })
+                .collect();
+            out.push(Entry::Sub(Item::new("post-tags", t("Tags").into_owned()).icon("tag"), rows));
+        }
+        let words = match (thread.archived, post) {
+            (false, false) => t("Archive thread"),
+            (true, false) => t("Reopen thread"),
+            (false, true) => t("Archive post"),
+            (true, true) => t("Reopen post"),
+        };
+        out.push(
+            Item::new("thread-archive", words.into_owned())
+                .icon("inventory_2")
+                .on(edit(state, id, serde_json::json!({ "archived": !thread.archived })))
+                .into(),
+        );
+    }
+    if moderates {
+        let words = match (thread.locked, post) {
+            (false, false) => t("Lock thread"),
+            (true, false) => t("Unlock thread"),
+            (false, true) => t("Lock post"),
+            (true, true) => t("Unlock post"),
+        };
+        out.push(
+            Item::new("thread-lock", words.into_owned())
+                .icon(if thread.locked { "lock_open" } else { "lock" })
+                .on(edit(state, id, serde_json::json!({ "locked": !thread.locked })))
+                .into(),
+        );
+        if let Some((parent, _)) = forum.as_ref().filter(|_| crate::ui::forum::pages_known()) {
+            let full = !extra.pinned && crate::ui::forum::pinned_in(s, parent) >= crate::ui::forum::MAX_PINNED;
+            out.push(
+                Item::new("post-pin", if extra.pinned { t("Unpin post") } else { t("Pin post") }.into_owned())
+                    .icon("pin")
+                    .disabled(full)
+                    .on(edit(state, id, serde_json::json!({ "pinned": !extra.pinned })))
+                    .into(),
+            );
+        }
+    }
     if (mine && !thread.locked || moderates) && crate::ui::modals::thread_follow::known(s) {
         let now = extra.quiet.unwrap_or(DEFAULT_QUIET);
         let rows = QUIET

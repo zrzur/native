@@ -21,6 +21,8 @@ pub struct ThreadExtra {
     pub quiet: Option<u32>,
     /// Of a channel, for the threads made in it
     pub default_quiet: Option<u32>,
+    /// Forum post kept at the top of its forum
+    pub pinned: bool,
 }
 
 static REGISTRY: LazyLock<Mutex<HashMap<String, ThreadExtra>>> = LazyLock::new(Default::default);
@@ -37,6 +39,7 @@ fn note_channel(id: &str, c: &Value, whole: bool) {
     if let Some(thread) = c.get("thread").filter(|t| t.is_object()) {
         extra.private = thread.get("private").and_then(Value::as_bool).unwrap_or(false);
         extra.quiet = minutes(thread.get("auto_archive_minutes"));
+        extra.pinned = thread.get("pinned").and_then(Value::as_bool).unwrap_or(false);
     }
     if let Some(quiet) = minutes(c.get("default_auto_archive_minutes")) {
         extra.default_quiet = Some(quiet);
@@ -71,7 +74,7 @@ pub fn note_value(v: &Value) {
                     }
                 }
                 _ => {
-                    for key in ["channels", "channel", "v"] {
+                    for key in ["channels", "channel", "posts", "v"] {
                         if let Some(v) = o.get(key) {
                             note_value(v);
                         }
@@ -93,7 +96,7 @@ pub fn frame_matters(kind: &str) -> bool {
 pub fn note_bytes(bytes: &[u8]) {
     let has = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
     if has(b"\"channel_type\"")
-        && (has(b"\"auto_archive_minutes\"") || has(b"\"default_auto_archive_minutes\"") || has(b"\"private\""))
+        && (has(b"\"auto_archive_minutes\"") || has(b"\"default_auto_archive_minutes\"") || has(b"\"private\"") || has(b"\"pinned\""))
         && let Ok(v) = serde_json::from_slice::<Value>(bytes)
     {
         note_value(&v);
@@ -117,7 +120,7 @@ mod tests {
             { "channel_type": "TextChannel", "_id": "te-old", "thread": { "archived": false } },
         ] }));
         assert_eq!(of("te-c"), ThreadExtra { default_quiet: Some(60), ..Default::default() });
-        assert_eq!(of("te-t"), ThreadExtra { private: true, quiet: Some(1440), default_quiet: None });
+        assert_eq!(of("te-t"), ThreadExtra { private: true, quiet: Some(1440), ..Default::default() });
         assert_eq!(of("te-old"), ThreadExtra::default());
         // a change of something else keeps it
         note_value(&json!({ "type": "ChannelUpdate", "id": "te-t", "data": { "name": "x" }, "clear": [] }));
@@ -128,5 +131,10 @@ mod tests {
         assert_eq!(of("te-t"), ThreadExtra::default());
         note_bytes(br#"[{"channel_type":"TextChannel","_id":"te-r","thread":{"private":true}}]"#);
         assert!(of("te-r").private);
+        // the posts of a forum
+        note_bytes(br#"{"posts":[{"channel_type":"TextChannel","_id":"te-p","thread":{"pinned":true}}],"first_messages":[]}"#);
+        assert!(of("te-p").pinned);
+        note_value(&json!({ "type": "ChannelUpdate", "id": "te-p", "data": { "thread": { "archived": false } } }));
+        assert!(!of("te-p").pinned);
     }
 }

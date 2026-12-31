@@ -512,7 +512,7 @@ fn emoji_mark(emoji: &str, files: Option<&str>) -> AnyElement {
     let custom = emoji.len() == 26 && emoji.chars().all(|c| c.is_ascii_alphanumeric());
     match files.filter(|_| custom) {
         Some(base) => img(SharedString::from(format!("{base}/emojis/{emoji}"))).size(px(16.)).flex_none().into_any_element(),
-        None => div().flex_none().child(emoji.to_owned()).into_any_element(),
+        None => crate::ui::emoji_box::unicode(emoji, 16.),
     }
 }
 

@@ -309,7 +309,7 @@ fn entry(i: usize, m: &Match, selected: bool, p: &Palette, state: &Entity<AppSta
     let name = |s: String| div().text_size(px(14.4)).child(s);
     let body: Vec<AnyElement> = match &m.entry {
         Entry::Unicode { emoji, shortcode } => vec![
-            div().text_size(px(22.4)).line_height(px(24.)).child(emoji.clone()).into_any_element(),
+            crate::ui::emoji_box::unicode(emoji, 22.4),
             name(format!(":{shortcode}:")).into_any_element(),
         ],
         Entry::Custom { id, shortcode } => vec![

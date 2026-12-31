@@ -872,6 +872,15 @@ impl Api {
         self.get(&format!("/channels/{}/threads{q}", seg(channel))).await
     }
 
+    /// `GET /channels/:id/posts?…`: a page of a forum's posts with their first
+    /// messages, read into the caller's type. A server before 27.1 has no
+    /// such route (404)
+    pub async fn forum_posts_as<T: serde::de::DeserializeOwned>(&self, channel: &str, query: &[(&str, String)]) -> Result<T> {
+        let q: Vec<String> = query.iter().map(|(key, value)| format!("{key}={}", seg(value))).collect();
+        let q = if q.is_empty() { String::new() } else { format!("?{}", q.join("&")) };
+        self.get(&format!("/channels/{}/posts{q}", seg(channel))).await
+    }
+
     /// `POST /channels/:id/threads` as sent, read into the caller's type
     pub async fn create_thread_as<T: serde::de::DeserializeOwned>(&self, channel: &str, body: &Value) -> Result<T> {
         self.post(&format!("/channels/{}/threads", seg(channel)), body).await

@@ -53346,3 +53346,36 @@ msgstr "¿Permitir que {0} controle tus llamadas?"
 #: apps/desktop/src/controls/ask.rs
 msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
 msgstr "Puede encender y apagar tu micrófono, tu audio y tu cámara, abrir o detener la pantalla compartida y salir de la llamada. Ve si estás en una llamada, pero no con quién, y ningún mensaje."
+
+msgid "Search posts"
+msgstr "Buscar publicaciones"
+
+msgid "Recent activity"
+msgstr "Actividad reciente"
+
+msgid "Date posted"
+msgstr "Fecha de publicación"
+
+msgid "Rename thread"
+msgstr "Renombrar hilo"
+
+msgid "Rename post"
+msgstr "Renombrar publicación"
+
+msgid "Archive post"
+msgstr "Archivar publicación"
+
+msgid "Reopen post"
+msgstr "Reabrir publicación"
+
+msgid "Lock post"
+msgstr "Bloquear publicación"
+
+msgid "Unlock post"
+msgstr "Desbloquear publicación"
+
+msgid "Pin post"
+msgstr "Fijar publicación"
+
+msgid "Unpin post"
+msgstr "Dejar de fijar publicación"

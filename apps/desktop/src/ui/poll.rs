@@ -268,12 +268,7 @@ pub fn emoji(state: &AppState, emoji: &str, size: f32) -> AnyElement {
         .size(px(size))
         .flex_none()
         .into_any_element(),
-        _ => div()
-            .flex_none()
-            .text_size(px(size))
-            .line_height(px(size))
-            .child(emoji.to_owned())
-            .into_any_element(),
+        _ => super::emoji_box::unicode(emoji, size),
     }
 }
 

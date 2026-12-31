@@ -267,13 +267,22 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
                     })
                     .when(supported() && !here && !calling && !chat, |d| d.child(line(t("Joining puts you in the call").into_owned()))),
             )
-            .when(supported() && !here && may, |d| {
+            // over by now: whoever wants to can open it again. Beside
+            // something else there is no room for it
+            .when(supported() && !here && may && now != State::Other, |d| {
+                let again = now == State::Nothing;
                 d.child(
                     Button::new(SharedString::from(format!("activity-invite-{}", message.id)))
-                        .label(t("Join").into_owned())
+                        .label(if again { t("Start") } else { t("Join") }.into_owned())
                         .variant(ButtonVariant::Filled)
                         .size(ButtonSize::Sm)
-                        .on_click(move |_, _, cx| go(&st, &server, &to, (kind, app.clone()), test, false, came.clone(), cx)),
+                        .on_click(move |_, _, cx| {
+                            if again {
+                                start(&st, &server, &to, kind, app.clone(), test, came.clone(), cx);
+                            } else {
+                                go(&st, &server, &to, (kind, app.clone()), test, false, came.clone(), cx);
+                            }
+                        }),
                 )
             })
             .into_any_element(),

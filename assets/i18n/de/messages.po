@@ -55027,3 +55027,36 @@ msgstr "{0} deine Anrufe steuern lassen?"
 #: apps/desktop/src/controls/ask.rs
 msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
 msgstr "Es kann dein Mikrofon, dein Hören und deine Kamera ein- und ausschalten, die Bildschirmübertragung öffnen oder beenden und den Anruf verlassen. Es sieht, ob du in einem Anruf bist, aber nicht mit wem, und keine Nachrichten."
+
+msgid "Search posts"
+msgstr "Beiträge suchen"
+
+msgid "Recent activity"
+msgstr "Letzte Aktivität"
+
+msgid "Date posted"
+msgstr "Erstellungsdatum"
+
+msgid "Rename thread"
+msgstr "Thread umbenennen"
+
+msgid "Rename post"
+msgstr "Beitrag umbenennen"
+
+msgid "Archive post"
+msgstr "Beitrag archivieren"
+
+msgid "Reopen post"
+msgstr "Beitrag wieder öffnen"
+
+msgid "Lock post"
+msgstr "Beitrag sperren"
+
+msgid "Unlock post"
+msgstr "Beitrag entsperren"
+
+msgid "Pin post"
+msgstr "Beitrag anheften"
+
+msgid "Unpin post"
+msgstr "Beitrag lösen"

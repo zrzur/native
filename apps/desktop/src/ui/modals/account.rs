@@ -611,11 +611,7 @@ impl CustomStatus {
             (true, Some(base)) => img(SharedString::from(format!("{base}/emojis/{e}")))
                 .size(px(20.))
                 .into_any_element(),
-            _ => div()
-                .text_size(px(20.))
-                .line_height(px(20.))
-                .child(e.clone())
-                .into_any_element(),
+            _ => crate::ui::emoji_box::unicode(e, 20.),
         }
     }
 }

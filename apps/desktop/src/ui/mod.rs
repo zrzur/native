@@ -23,6 +23,7 @@ pub mod room_apps;
 /// (0067) activities in voice rooms
 pub mod activity;
 pub mod emoji_picker;
+pub mod emoji_box;
 pub mod flag_emoji;
 // (lane parity) favourites, most used, skin tone
 pub mod emoji_prefs;

@@ -8,6 +8,8 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 - Activities: a link to one is shown as a card with a picture and **Play** in chats, with the title and the picture its developer gave the link. An activity can also be shared from a private chat, and it is told by which link somebody came and when a friend who plays it comes or goes.
 - **Private threads.** A thread can be for the people you add only: switch on "Private thread" when you start it, and add or remove people later from the thread's menu.
+- **Forums.** Every post shows who wrote it, its first line, its first picture and the reaction most people chose. Search in the titles, sort by last activity or by date, filter by several tags, load older posts; pinned posts stay on top. A new post takes files: pick, drop or paste them.
+- Right-click a thread or a post to rename it, change its tags, archive, lock or pin it.
 - Threads archive themselves after a quiet time, from an hour to a week. The channel's settings hold the choice for new ones.
 - **Follow announcement channels.** Right-click one and choose "Follow channel": what is published there arrives in a channel of your own server. Whoever manages messages publishes with "Publish" in the message's menu.
 - Screen share: 1440p and 4K where your server allows them, 24 pictures a second for films, and "Internet use" for a slow or a fast upload.
@@ -23,6 +25,7 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ### Changed
 
+- A link to an activity: the card stands in its place, without the bare address above it, and its button says **Start** when nothing is open there and **Join** when people play.
 - Embeds and bots' cards: the coloured stripe is equally wide to its ends and cut only by the card's corners, instead of thinning out along them. More room inside, titles and field names a size larger, a grey stripe where an embed has no colour.
 - A link to an event is a full card: its picture, when it is, how many are interested, a few lines about it, the server and the place, and **Interested**, which answers right there.
 - File sizes are written in the units of your language (Mo, МБ, م.ب).
@@ -43,6 +46,7 @@ Zrzur 27.0.4 for the desktop: a security fix and small corrections, for Windows,
 
 ### Fixed
 
+- Icons and emoji in buttons, tags and lists stand exactly in the middle of their line. The emoji of a bot's button hung too low, the microphone jumped when it was muted.
 - Appearance > Fonts: the interface and the code font can be chosen from those this computer has. The two lists stood there without doing anything.
 - Accessibility > High Contrast works: pure black and white, larger messages, underlined links. Turned off, the theme and size from before come back.
 - Advanced > Compact mode works: each message on one line of its own, the time and the name in front of it, no pictures.

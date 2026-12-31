@@ -53346,3 +53346,36 @@ msgstr "Разрешить {0} управлять вашими звонками?
 #: apps/desktop/src/controls/ask.rs
 msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
 msgstr "Он может включать и выключать ваш микрофон, звук и камеру, открывать или останавливать демонстрацию экрана и покидать звонок. Он видит, что вы в звонке, но не с кем, и не видит сообщений."
+
+msgid "Search posts"
+msgstr "Поиск публикаций"
+
+msgid "Recent activity"
+msgstr "Последняя активность"
+
+msgid "Date posted"
+msgstr "Дата публикации"
+
+msgid "Rename thread"
+msgstr "Переименовать ветку"
+
+msgid "Rename post"
+msgstr "Переименовать публикацию"
+
+msgid "Archive post"
+msgstr "Архивировать публикацию"
+
+msgid "Reopen post"
+msgstr "Открыть публикацию снова"
+
+msgid "Lock post"
+msgstr "Закрыть публикацию"
+
+msgid "Unlock post"
+msgstr "Разблокировать публикацию"
+
+msgid "Pin post"
+msgstr "Закрепить публикацию"
+
+msgid "Unpin post"
+msgstr "Открепить публикацию"

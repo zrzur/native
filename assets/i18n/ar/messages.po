@@ -55188,3 +55188,36 @@ msgstr "السماح لـ {0} بالتحكم بمكالماتك؟"
 #: apps/desktop/src/controls/ask.rs
 msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
 msgstr "يمكنه تشغيل الميكروفون والسماع والكاميرا وإيقافها، وفتح مشاركة الشاشة أو إيقافها، ومغادرة المكالمة. يرى إن كنت في مكالمة، لكن ليس مع مَن، ولا يرى أي رسائل."
+
+msgid "Search posts"
+msgstr "ابحث في المنشورات"
+
+msgid "Recent activity"
+msgstr "آخر نشاط"
+
+msgid "Date posted"
+msgstr "تاريخ النشر"
+
+msgid "Rename thread"
+msgstr "إعادة تسمية الخيط"
+
+msgid "Rename post"
+msgstr "إعادة تسمية المنشور"
+
+msgid "Archive post"
+msgstr "أرشفة المنشور"
+
+msgid "Reopen post"
+msgstr "إعادة فتح المنشور"
+
+msgid "Lock post"
+msgstr "قفل المنشور"
+
+msgid "Unlock post"
+msgstr "فتح قفل المنشور"
+
+msgid "Pin post"
+msgstr "تثبيت المنشور"
+
+msgid "Unpin post"
+msgstr "إلغاء تثبيت المنشور"
