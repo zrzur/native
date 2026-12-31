@@ -879,7 +879,7 @@ fn post_card(
         server: post.server.clone(),
         channel: post.id.clone(),
     };
-    let when = crate::ui::time::relative(
+    let when = crate::ui::time::from_now(
         crate::ui::time::ulid_ms(&activity(&post.id, post.last.as_deref())) / 1000,
     );
     let rtl = panels::rtl();

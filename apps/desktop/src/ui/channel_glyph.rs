@@ -15,7 +15,7 @@ pub fn channel_glyph(s: &AppState, channel: &str) -> &'static str {
     } else if voice.is_some() {
         "speaker-high"
     } else if forum.is_some() {
-        "chats-circle"
+        "note-pencil"
     } else if thread.is_some() {
         "chat-circle"
     } else if zrzur_core::thread_extra::of(channel).announcement {

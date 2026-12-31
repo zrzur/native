@@ -3143,6 +3143,9 @@ impl ChatView {
                     );
                 })
         });
+        // ChannelPage.tsx: a forum is a page of posts, with a search of its
+        // own; pins, threads and members belong to a conversation
+        let is_forum = matches!(s.store.channels.get(&channel), Some(v0::Channel::TextChannel { forum: Some(_), .. }));
         let active = tokens::icon_active();
         let threads_open = matches!(crate::ui::panels::open_panel(&channel, cx), Some(crate::ui::panels::Panel::Threads));
         let pins_open = crate::ui::panels::pins::is_open(&channel, cx);
@@ -3161,7 +3164,7 @@ impl ChatView {
             btn.build().on_click(move |_, window, cx| crate::ui::panels::toggle(&st, &ch, crate::ui::panels::Panel::Pins, window, cx))
         };
         // (lane features) `canIHasSidebar`: a group has its member list too
-        let members = (in_server || is_group).then(|| {
+        let members = ((in_server && !is_forum) || is_group).then(|| {
             let active = tokens::icon_active();
             let btn = IconBtn::new("header-members", "users", 32., 20.).tooltip(t("Member list").into_owned());
             // pressed only while the list shows (desktop: no panel in its place)
@@ -3189,7 +3192,7 @@ impl ChatView {
         });
         // (lane screens) narrow: the search field is an icon until searching
         let searching = matches!(crate::ui::panels::open_panel(&channel, cx), Some(crate::ui::panels::Panel::Search(_)));
-        let search_icon = (overlay && !searching).then(|| {
+        let search_icon = (overlay && !searching && !is_forum).then(|| {
             let (st, ch) = (state.clone(), channel.clone());
             IconBtn::new("header-search-icon", "magnifying-glass", 32., 20.)
                 .tooltip(t("Search").into_owned())
@@ -3261,12 +3264,13 @@ impl ChatView {
             // name keeps room (the channel list's gear opens the same)
             .children(settings.filter(|_| !phone && !(self.view_w.get() > 0. && self.view_w.get() < 420.)))
             .children(add_members.filter(|_| !phone))
-            .when(!phone, |d| d.child(threads).child(pins))
+            .when(!phone && !is_forum, |d| d.child(threads).child(pins))
             .children(members)
             .map(|d| match (search_icon, &self.search) {
+                _ if is_forum => d,
                 (Some(icon), _) => d.child(icon),
                 (None, Some(b)) => d.child(b.clone()),
-                (None, None) => d.child(search),
+                (None, None) => d.when(!is_forum, |d| d.child(search)),
             })
             .into_any_element()
     }
@@ -4517,7 +4521,7 @@ impl Render for ChatView {
         // search open as a card of their own on the right, from the top of
         // the window, and take the member list's place (`!besidePanel()`)
         let split = beside.is_some() && !overlay && !self.bare;
-        let want_members = if overlay { crate::ui::screens::members_overlay() } else { members_shown(cx) && !split };
+        let want_members = if overlay { crate::ui::screens::members_overlay() } else { members_shown(cx) && !split && !is_forum };
         // (lane motion) MotionPresence area "panels", appear=false: it
         // slides in and out from the end when toggled, not on arrival
         let members = crate::ui::kit::presence::presence(
