@@ -12,7 +12,7 @@ Zrzur is a volunteer project. It is built in free time, alongside work and schoo
 
 ## Before you open a pull request
 
-- Build and test as described in [README.md](./README.md) and [BUILDING.md](./BUILDING.md):
+- Build and test as described in [README.md](../README.md) and [docs/BUILDING.md](../docs/BUILDING.md):
   `cargo test --workspace`, and run the app on your system.
 - New user-facing text comes in all seven languages in `assets/i18n`: English, Arabic (Modern
   Standard Arabic), German, French, Spanish, Russian and Simplified Chinese. Check the Arabic
@@ -48,7 +48,7 @@ change, or have the right to submit it under this repository's licence.
 git commit -s -m "Short description of the change"
 ```
 
-Your contribution is published under the licence in [LICENSE](./LICENSE).
+Your contribution is published under the licence in [LICENSE](../LICENSE).
 
 ## Issues
 

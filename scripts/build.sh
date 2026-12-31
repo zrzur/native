@@ -7,14 +7,14 @@
 #   scripts/build.sh --check-mac     check for aarch64-apple-darwin with shaders compiled at
 #                                    run time (a Mac with only the Command Line Tools, no
 #                                    Xcode). From Linux it stops at gpui's Apple build script
-#                                    and the C crates (no macOS SDK): BUILDING.md
+#                                    and the C crates (no macOS SDK): docs/BUILDING.md
 #   scripts/build.sh --version 26.6.0
 #
 # Linux:  <out>/zrzur-<version>-linux-x86_64.tar.gz, <out>/zrzur_<version>_amd64.deb,
 #         and <out>/Zrzur-<version>-x86_64.AppImage when `appimagetool` is on PATH.
 # macOS:  <out>/Zrzur.app and <out>/Zrzur-<version>-macos-<arch>.dmg (unsigned).
 # <out> is $OUT, default <target dir>/dist. The target dir is $CARGO_TARGET_DIR,
-# default ./target. Prerequisites: BUILDING.md.
+# default ./target. Prerequisites: docs/BUILDING.md.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
@@ -111,7 +111,7 @@ case "$os" in
     # ad-hoc signature over the whole bundle (no Apple Developer ID yet): an
     # Apple silicon Mac runs no unsigned code, and the bundle's Info.plist
     # (microphone, camera) is sealed with it. People still have to allow the
-    # first start once (BUILDING.md, "Opening the unsigned Mac app").
+    # first start once (docs/BUILDING.md, "Opening the unsigned Mac app").
     if [ -z "${MAC_SIGN_IDENTITY:-}" ]; then
       codesign --force --deep --sign - "$app"
     else
@@ -126,7 +126,7 @@ case "$os" in
     dmg="$out/Zrzur-$version-macos-$arch.dmg"; rm -f "$dmg"
     hdiutil create -quiet -volname Zrzur -srcfolder "$stage" -ov -format UDZO "$dmg"
     rm -rf "$tmp"
-    [ -n "${MAC_SIGN_IDENTITY:-}" ] || echo "ad-hoc signed only: sign with a Developer ID and notarise (BUILDING.md) when Zrzur has one"
+    [ -n "${MAC_SIGN_IDENTITY:-}" ] || echo "ad-hoc signed only: sign with a Developer ID and notarise (docs/BUILDING.md) when Zrzur has one"
     ;;
   *) echo "unsupported system: $os (Windows: scripts/build.ps1)" >&2; exit 1 ;;
 esac

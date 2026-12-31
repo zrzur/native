@@ -8,7 +8,7 @@ This repository is new Rust code. Large parts of it are ports (translations
 into Rust) of the Zrzur web client, which is a modified version ("fork") of
 software from the Stoat project (formerly Revolt), https://github.com/stoatchat.
 It is NOT affiliated with, endorsed by, or sponsored by Stoat or Revolt
-Platforms Ltd. What Zrzur changed is recorded in MODIFICATIONS.md.
+Platforms Ltd. What Zrzur changed is recorded in docs/MODIFICATIONS.md.
 
 Upstream works this code is ported from or uses:
   - zrzur/web, forked from stoatchat/for-web (AGPL-3.0)

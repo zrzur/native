@@ -54,7 +54,26 @@ Get it from [zrzur.com/download](https://zrzur.com/download) or from the [newest
 - The app does not update itself yet. Install a new version over the old one: your sign-in and settings stay
 - Voice, video and screen sharing were tested on Windows. The computer's sound in a share, game keys and the overlay are for Windows only for now
 
-## What is inside
+## What is where
+
+| Folder or file | What it is |
+| --- | --- |
+| [`apps/`](./apps) | The desktop app, and a template for your own |
+| [`crates/`](./crates) | Zrzur Core and the other parts the app is built from |
+| [`assets/`](./assets) | The translations |
+| [`packaging/`](./packaging) | Installers and icons for Windows, macOS and Linux |
+| [`scripts/`](./scripts) | Build, signing and checking scripts |
+| [`tools/`](./tools) | Small tools for development and for signing updates |
+| [`tests/`](./tests) | Small programs that show a fixed bug again |
+| [`docs/`](./docs) | How to build, how to build on the core, and what we changed |
+| [`vendor/`](./vendor) | Our modified copies of the GPUI crates |
+| [`.github/`](./.github) | Checks that run on GitHub, how to contribute, and how to report a security problem |
+| [`Cargo.toml`](./Cargo.toml), [`Cargo.lock`](./Cargo.lock), [`rust-toolchain.toml`](./rust-toolchain.toml), [`.cargo/`](./.cargo) | Settings of the Rust tools |
+| [`PUBLIC_SOURCE_MANIFEST.json`](./PUBLIC_SOURCE_MANIFEST.json) | The list of reviewed files; `scripts/publication_guard.py` checks it |
+| [`CHANGELOG.md`](./CHANGELOG.md) | What changed in every version |
+| [`LICENSE`](./LICENSE), [`NOTICE`](./NOTICE) | The licence, and where the code comes from |
+
+### The parts of the app and the core
 
 | Part | What it is |
 |---|---|
@@ -72,7 +91,7 @@ Get it from [zrzur.com/download](https://zrzur.com/download) or from the [newest
 ## Build
 
 Rust comes from `rust-toolchain.toml` (rustup installs it). Prerequisites per system,
-outputs, signing and debugging are in [BUILDING.md](./BUILDING.md).
+outputs, signing and debugging are in [docs/BUILDING.md](./docs/BUILDING.md).
 
 ```sh
 scripts/build.sh            # Linux and macOS
@@ -104,12 +123,12 @@ What changed in each version stands in [CHANGELOG.md](./CHANGELOG.md) and, with 
 
 ## Contributing and security
 
-- How to contribute (sign-off, the publication guard): [CONTRIBUTING.md](./CONTRIBUTING.md)
-- Security problems: do not open an issue, see [SECURITY.md](./SECURITY.md)
+- How to contribute (sign-off, the publication guard): [CONTRIBUTING.md](./.github/CONTRIBUTING.md)
+- Security problems: do not open an issue, see [SECURITY.md](./.github/SECURITY.md)
 
 ## Licence
 
 AGPL-3.0-only, see [LICENSE](./LICENSE). Third-party parts (GPUI crates under Apache-2.0,
 Hugeicons, Twemoji flags, IBM Plex and other OFL fonts) and the code ported from the Zrzur
 web client and Stoat (formerly Revolt) are listed in [NOTICE](./NOTICE) and
-[MODIFICATIONS.md](./MODIFICATIONS.md). Zrzur is not affiliated with Stoat or Revolt.
+[MODIFICATIONS.md](./docs/MODIFICATIONS.md). Zrzur is not affiliated with Stoat or Revolt.

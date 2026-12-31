@@ -9,7 +9,7 @@
 #
 # The secret key: --key <file>, or ZRZUR_UPDATE_KEY (the key file's text,
 # for CI). An encrypted key's password: --password-file <file>, or
-# ZRZUR_UPDATE_KEY_PASSWORD. Never commit either. BUILDING.md: "Update signing".
+# ZRZUR_UPDATE_KEY_PASSWORD. Never commit either. docs/BUILDING.md: "Update signing".
 set -euo pipefail
 if [ $# -lt 2 ]; then
   sed -n '2,13p' "$0"; exit 2
