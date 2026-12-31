@@ -8260,8 +8260,8 @@
     },
     {
       "path": "crates/zrzur-e2ee-client/src/keys.rs",
-      "sha256": "8b6e79eb2ba08f188ec9fe0af2e64364da0fd6c124b03c98d70563a0f4ecd4a6",
-      "bytes": 11023,
+      "sha256": "5cf1cfb4a8c7e4e2fa8425ed2ad73830b27797fe726a6369523576d181992a66",
+      "bytes": 11070,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -8272,8 +8272,8 @@
     },
     {
       "path": "crates/zrzur-e2ee-client/src/service.rs",
-      "sha256": "f76f16764c221b59c54855f20c2786f2a52e116cc0eb913f4e037dd70605c128",
-      "bytes": 65736,
+      "sha256": "54b606624a5252514691331c3a340dcbafcf34e163e18f022ef3dc7e73c53483",
+      "bytes": 65745,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -9358,8 +9358,8 @@
     },
     {
       "path": "crates/zrzur-mls/src/lib.rs",
-      "sha256": "c0a7d81fa7ec9cfc926e0e3d5a59ff2448fc38380ce38078d9189a29797a1dd7",
-      "bytes": 36067,
+      "sha256": "78cddd761d0a5f8f2556605a35075d33b44927a65351934bdafe1f037b4ede74",
+      "bytes": 38704,
       "category": "product-source-or-build-manifest"
     },
     {
