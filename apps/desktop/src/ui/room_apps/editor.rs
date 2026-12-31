@@ -878,7 +878,7 @@ fn preview_kind(b: &[u8]) -> Option<(&'static str, &'static str)> {
     }
 }
 
-fn picture_kind(b: &[u8]) -> Option<(&'static str, &'static str)> {
+pub(super) fn picture_kind(b: &[u8]) -> Option<(&'static str, &'static str)> {
     Some(match b {
         _ if b.starts_with(b"\x89PNG\r\n\x1a\n") => ("image/png", "png"),
         _ if b.starts_with(&[0xff, 0xd8, 0xff]) => ("image/jpeg", "jpg"),

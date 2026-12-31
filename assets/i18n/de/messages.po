@@ -54852,6 +54852,46 @@ msgstr "{host} läuft mit Zrzur {version}. Diese App braucht {oldest} oder neuer
 msgid "This address leads on to {host}. Enter that one if it is the server you mean."
 msgstr "Diese Adresse leitet weiter zu {host}. Gib jene Adresse ein, wenn du diesen Server meinst."
 
+#: apps/desktop/src/ui/modals/message.rs
+msgid "They get a card of the activity. Whoever may open it can start it where they are."
+msgstr "Sie bekommen eine Karte der Aktivität. Wer sie öffnen darf, kann sie dort starten, wo er gerade ist."
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "Links with a picture of their own"
+msgstr "Links mit eigenem Bild"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "For a post or an announcement. In a chat the link becomes a card with this title and picture."
+msgstr "Für einen Beitrag oder eine Ankündigung. Im Chat wird der Link zu einer Karte mit diesem Titel und Bild."
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "New link"
+msgstr "Neuer Link"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "In a chat the link becomes a card with this title and picture."
+msgstr "Im Chat wird der Link zu einer Karte mit diesem Titel und Bild."
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "Your page gets this word from whoever opens the link. {0} letters at most, no spaces."
+msgstr "Dieses Wort bekommt deine Seite von allen, die den Link öffnen. Höchstens {0} Zeichen, keine Leerzeichen."
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "Give the link a title of one line, 60 letters at most."
+msgstr "Gib dem Link einen Titel in einer Zeile, höchstens 60 Zeichen."
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "The picture has to be at least 640 × 360."
+msgstr "Das Bild muss mindestens 640 × 360 groß sein."
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "The custom_id can only have letters from A to Z, digits and . _ ~ -"
+msgstr "Die custom_id darf nur Buchstaben von A bis Z, Ziffern und . _ ~ - enthalten"
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "There are too many links. Delete one you don't need any more."
+msgstr "Es sind zu viele Links. Lösche einen, den du nicht mehr brauchst."
+
 #: apps/desktop/src/ui/voice_settings
 msgid "What you hear"
 msgstr "Was du hörst"

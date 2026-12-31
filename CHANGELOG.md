@@ -6,6 +6,7 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ### New
 
+- Activities: a link to one is shown as a card with a picture and **Play** in chats, with the title and the picture its developer gave the link. An activity can also be shared from a private chat, and it is told by which link somebody came and when a friend who plays it comes or goes.
 - Screen share: 1440p and 4K where your server allows them, 24 pictures a second for films, and "Internet use" for a slow or a fast upload.
 - The volume you set for a person stays after a restart, and somebody you silenced stays silent when they leave a call and come back.
 - Voice: "Even out voices" makes quiet and loud people about equally loud, "Voices over streams" turns a shared screen down while someone talks.

@@ -773,6 +773,8 @@ pub struct SendMore {
     /// the activity's name: whose words they are
     pub by: Option<String>,
     pub link: Option<String>,
+    /// the link opens the activity wherever one is, not a certain room
+    pub anywhere: bool,
     pub picture: Option<(std::sync::Arc<Vec<u8>>, gpui::ImageFormat)>,
 }
 
@@ -780,11 +782,12 @@ pub struct SendMore {
 #[cfg(windows)]
 pub fn open_send_more(window: &mut Window, cx: &mut App, state: &Entity<AppState>, more: SendMore, mut reply: crate::ui::activity::Reply<()>) {
     let line = match more.link {
+        Some(_) if more.anywhere => t("They get a card of the activity. Whoever may open it can start it where they are."),
         Some(_) => t("They get a card with the room. Only who may enter the room can join."),
         None => t("Only the place you choose gets it. The activity doesn't learn who."),
     };
     // the room's own people see that it runs: its chat is not offered
-    let own = more.link.as_ref().and_then(|_| crate::voice::get(cx)?.read(cx).channel.clone());
+    let own = more.link.as_ref().filter(|_| !more.anywhere).and_then(|_| crate::voice::get(cx)?.read(cx).channel.clone());
     let view = cx.new(|cx| {
         let mut v = ForwardMessage::new(state.clone(), String::new(), String::new(), window, cx);
         v.without = own;

@@ -18,7 +18,7 @@ use gpui_component::input::{Escape, Input, InputEvent, InputState, MoveDown, Mov
 use gpui_component::v_flex;
 use zrzur_core::models::{ApplicationCommand, Channel, CommandApplication};
 use zrzur_core::room_activity::RoomActivityKind as Kind;
-use zrzur_core::room_app::{DataStartRoomApp, RoomAppAdKind, RoomAppAdSeen, RoomAppCard, RoomAppPlatform, RoomAppShelf};
+use zrzur_core::room_app::{DataStartRoomApp, RoomAppAdKind, RoomAppAdSeen, RoomAppCard, RoomAppLinkCard, RoomAppPlatform, RoomAppShelf};
 use zrzur_i18n::{t, t_args};
 
 use super::local::{self, Local};
@@ -26,13 +26,14 @@ use super::plan::{self, Entry, Looks, Title};
 use super::{SIGN, any_allowed, call, cover, link, room_allows, start, test_mark, words};
 use crate::state::{AppState, Route};
 use crate::theme::Palette;
-use crate::ui::activity::{self, joined};
+use crate::ui::activity::{self, Came, joined};
 use crate::ui::chat::tokens;
 use crate::ui::dir_text::{name_one, says, says_one};
 use crate::ui::interactions::{self, picker as commands};
 use crate::ui::kit::hrow;
 use crate::ui::messages::media_picker::picker_state;
 use crate::ui::modals::frame;
+use crate::ui::own_links::ActivityLink;
 use crate::ui::{colors, is_rtl};
 
 pub(super) const WIDTH: f32 = 500.;
@@ -97,8 +98,21 @@ fn show_box(state: &Entity<AppState>, room: &str, window: &mut Window, cx: &mut 
     view
 }
 
+/// What a link leads to, and what its page hears: the link may carry a word of
+/// its own. One that ran out still leads to the activity.
+pub(super) async fn fetch(api: &zrzur_core::Api, link: ActivityLink) -> Result<(RoomAppLinkCard, Came), zrzur_core::ApiError> {
+    let ActivityLink { app, link, mut came } = link;
+    if let Some(link) = &link
+        && let Ok(made) = api.room_app_link(&app, link).await
+    {
+        came.custom = came.custom.or_else(|| made.link.custom_id.clone().filter(|c| Came::is_custom(c)));
+        return Ok((made, came));
+    }
+    api.room_app_card(&app).await.map(|app| (RoomAppLinkCard { app, link: Default::default() }, came))
+}
+
 /// A link to one of them: its card, for the server that is open or the call
-pub fn open_link(state: &Entity<AppState>, app: &str, window: &mut Window, cx: &mut App) {
+pub fn open_link(state: &Entity<AppState>, link: &ActivityLink, window: &mut Window, cx: &mut App) {
     let here = match &state.read(cx).route {
         Route::Channel { channel, .. } | Route::Conversation(channel) => Some(channel.clone()),
         _ => None,
@@ -108,12 +122,13 @@ pub fn open_link(state: &Entity<AppState>, app: &str, window: &mut Window, cx: &
         crate::ui::kit::snackbar::notify(t("There is no voice room here where you can start it.").into_owned(), cx);
         return;
     };
-    let (state, app, handle) = (state.clone(), app.to_owned(), window.window_handle());
+    let (state, link, handle) = (state.clone(), link.clone(), window.window_handle());
     cx.spawn(async move |cx| {
-        let card = crate::runtime::run(async move { api.room_app_card(&app).await }).await;
+        let card = crate::runtime::run(async move { fetch(&api, link).await }).await;
         let _ = handle.update(cx, |_, window, cx| match card {
-            Ok(Ok(card)) => {
+            Ok(Ok((RoomAppLinkCard { app: card, .. }, came))) => {
                 let view = show_box(&state, &room, window, cx);
+                view.update(cx, |this, _| this.came = Some((card.app_id.clone(), came)));
                 view.update(cx, |this, cx| this.turn_to(Page::Card(Entry::App(Box::new(card))), window, cx));
             }
             _ => {
@@ -281,6 +296,8 @@ pub struct Shelf {
     pub(super) folds: bool,
     pub(super) why: bool,
     pub(super) busy: bool,
+    /// opened by a link to this one: what its page hears of it
+    came: Option<(String, Came)>,
     pub(super) error: Option<String>,
     /// the preview that plays
     pub(super) playing: Option<String>,
@@ -337,6 +354,7 @@ impl Shelf {
             folds: false,
             why: false,
             busy: false,
+            came: None,
             error: None,
             playing: None,
             focus: cx.focus_handle(),
@@ -726,7 +744,8 @@ impl Shelf {
             self.error = None;
             cx.notify();
             let join = if test { joined::testing(room, what).map(|r| r.0) } else { joined::running(room).filter(|r| r.0 == what).map(|r| r.1) };
-            let data = DataStartRoomApp { consents: None, join, platform: Some(RoomAppPlatform::Desktop), lang: Some(zrzur_i18n::locale().code().to_owned()), ..Default::default() };
+            let came = self.came_by(what);
+            let data = DataStartRoomApp { custom_id: came.custom, referrer_id: came.referrer, consents: None, join, platform: Some(RoomAppPlatform::Desktop), lang: Some(zrzur_i18n::locale().code().to_owned()), ..Default::default() };
             let panel = !self.in_box();
             return start::play_from(&self.state.clone(), room, &app, data, panel.then_some(Box::new(|cx: &mut App| close(cx)) as start::Closes), window, cx, |this, e, cx| {
                 this.busy = false;
@@ -736,9 +755,14 @@ impl Shelf {
         }
         let Some(server) = self.server(cx) else { return };
         let app = own.is_none().then(|| what.to_owned());
-        let (state, room) = (self.state.clone(), room.to_owned());
+        let (state, room, came) = (self.state.clone(), room.to_owned(), self.came_by(what));
         self.away(window, cx);
-        cx.defer(move |cx| activity::start(&state, &server, &room, own.unwrap_or(Kind::App), app, test, cx));
+        cx.defer(move |cx| activity::start(&state, &server, &room, own.unwrap_or(Kind::App), app, test, came, cx));
+    }
+
+    /// Only the one the link was for hears of it
+    fn came_by(&self, app: &str) -> Came {
+        self.came.as_ref().filter(|(id, _)| id == app).map(|(_, came)| came.clone()).unwrap_or_default()
     }
 
     fn card_of(&self, id: &str) -> Option<RoomAppCard> {

@@ -83,10 +83,31 @@ fn facts(state: &Entity<AppState>, cx: &App) -> Option<Facts> {
 /// is done.
 pub fn tell(state: &Entity<AppState>, cx: &mut App) {
     let Some(now) = facts(state, cx) else { return };
-    let news = ui(|u| Some(u.session.as_mut()?.bridge.as_mut()?.set_facts(now))).unwrap_or_default();
+    let (news, friends) = ui(|u| {
+        let b = u.session.as_mut()?.bridge.as_mut()?;
+        Some((b.set_facts(now), b.friends_due()))
+    })
+    .unwrap_or_default();
+    if friends {
+        ask_friends(state, cx, |b, all| b.friends_news(all));
+    }
     if !news.is_empty() {
         later(cx, move || news.iter().for_each(host::post));
     }
+}
+
+/// The service names the friends who play it too and allowed it; `then` says
+/// what the page hears of it.
+fn ask_friends(state: &Entity<AppState>, cx: &mut App, then: impl FnOnce(&mut super::bridge::Bridge, Option<Vec<super::bridge::Person>>) -> Vec<Value> + 'static) {
+    let here = ui(|u| u.session.as_ref().map(|s| (u.turn, s.channel.clone(), s.id.clone())));
+    let (Some(api), Some((turn, room, session)), Some((app, _))) = (state.read(cx).api.clone(), here, running()) else { return };
+    cx.spawn(async move |cx| {
+        let got = crate::runtime::run(async move { api.room_app_friends(&room, &app, &session).await }).await;
+        let all = got.ok().and_then(Result::ok).map(|l| l.friends.into_iter().map(|f| super::bridge::Person { id: f.id, name: f.name }).collect());
+        let news = ui(|u| Some(then(u.session.as_mut().filter(|_| u.turn == turn)?.bridge.as_mut()?, all))).unwrap_or_default();
+        let _ = cx.update(|cx| later(cx, move || news.iter().for_each(host::post)));
+    })
+    .detach();
 }
 
 /// The activity ended here: the profile shows nothing of it any more.
@@ -176,22 +197,10 @@ pub fn fulfil(state: &Entity<AppState>, turn: u64, nonce: String, wish: Wish, cx
             })
             .detach();
         }
-        Wish::Friends => {
-            let here = ui(|u| u.session.as_ref().map(|s| (s.channel.clone(), s.id.clone())));
-            let (Some(api), Some((room, session)), Some((app, _))) = (state.read(cx).api.clone(), here, running()) else { return };
-            cx.spawn(async move |cx| {
-                let got = crate::runtime::run(async move { api.room_app_friends(&room, &app, &session).await }).await;
-                let all = got.ok().and_then(Result::ok).map(|l| l.friends.into_iter().map(|f| super::bridge::Person { id: f.id, name: f.name }).collect());
-                let v = ui(|u| u.session.as_mut().filter(|_| u.turn == turn)?.bridge.as_mut()?.friends_told(&nonce, all));
-                if let Some(v) = v {
-                    let _ = cx.update(|cx| later(cx, move || host::post(&v)));
-                }
-            })
-            .detach();
-        }
-        Wish::Share { words, came } => {
+        Wish::Friends => ask_friends(state, cx, move |b, all| b.friends_told(&nonce, all).into_iter().collect()),
+        Wish::Share { words, came, link } => {
             let (reply, sent) = Reply::new();
-            share(state, t("Invite to the activity").into_owned(), words, Err(came), reply, cx);
+            share(state, t("Invite to the activity").into_owned(), words, Err((came, link)), reply, cx);
             cx.spawn(async move |cx| {
                 let Some(sent) = ended(turn, Box_::Share, sent).await else { return };
                 let did = sent.is_some();
@@ -219,17 +228,22 @@ fn running() -> Option<(String, String)> {
 
 /// The box where the person chooses who gets it: the picture with its words,
 /// or the activity's own link after them.
-fn share(state: &Entity<AppState>, title: String, words: Option<String>, what: Result<Picture, Came>, reply: Reply<()>, cx: &mut App) {
-    let (picture, link) = match what {
-        Ok(p) => (Some(p), None),
-        Err(came) => match super::invite::link_here(cx, state, &came) {
-            Some(link) => (None, Some(link)),
-            None => return,
-        },
+fn share(state: &Entity<AppState>, title: String, words: Option<String>, what: Result<Picture, (Came, Option<String>)>, reply: Reply<()>, cx: &mut App) {
+    // `anywhere`: it opens where the person who gets it is, not in this room
+    let (picture, link, anywhere) = match what {
+        Ok(p) => (Some(p), None, false),
+        Err((came, made)) => {
+            let here = made.is_none().then(|| super::invite::link_here(cx, state, &came)).flatten();
+            let anywhere = here.is_none();
+            match here.or_else(|| super::invite::link_anywhere(&came, made)) {
+                Some(link) => (None, Some(link), anywhere),
+                None => return,
+            }
+        }
     };
     if let Some(main) = crate::parity::popout::window_of_call(cx) {
         let state = state.clone();
-        let more = crate::ui::modals::message::SendMore { title, words, by: running().map(|r| r.1), link, picture: picture.map(|p| (p.bytes, p.kind)) };
+        let more = crate::ui::modals::message::SendMore { title, words, by: running().map(|r| r.1), link, anywhere, picture: picture.map(|p| (p.bytes, p.kind)) };
         cx.defer(move |cx| {
             let _ = main.update(cx, |_, window, cx| crate::ui::modals::message::open_send_more(window, cx, &state, more, reply));
         });

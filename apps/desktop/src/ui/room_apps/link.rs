@@ -20,8 +20,8 @@ pub fn connect() {
 /// The person is in: open the page in this room or chat. Called only from the
 /// person's own press on Play or Join. `opened.open` is good once and for
 /// half a minute; neither it nor the token goes into a log.
-pub fn open_room_app(state: &Entity<AppState>, room: &str, app: &RoomAppCard, opened: RoomAppOpened, _window: &mut Window, cx: &mut App) {
-    let Some(opened) = handed_over(opened, app.beside()) else {
+pub fn open_room_app(state: &Entity<AppState>, room: &str, app: &RoomAppCard, opened: RoomAppOpened, custom: Option<String>, _window: &mut Window, cx: &mut App) {
+    let Some(opened) = handed_over(opened, app.beside(), custom) else {
         log::warn!("room app {}: an answer this version cannot read", app.app_id);
         crate::ui::kit::snackbar::notify(t("Something went wrong.").into_owned(), cx);
         return;
@@ -32,10 +32,12 @@ pub fn open_room_app(state: &Entity<AppState>, room: &str, app: &RoomAppCard, op
     cx.defer(move |cx| activity::open_app(&st, &room, opened, cx));
 }
 
-fn handed_over(o: RoomAppOpened, test: bool) -> Option<activity::OpenedApp> {
+fn handed_over(o: RoomAppOpened, test: bool, custom: Option<String>) -> Option<activity::OpenedApp> {
     let activity: RoomActivity = serde_json::from_value(o.session).ok().filter(|a: &RoomActivity| a.kind == Kind::App && a.app.is_some())?;
+    // only what there is: a page looks whether the field is there
+    let launch = [("custom_id", custom), ("referrer_id", o.referrer_id)].into_iter().filter_map(|(k, v)| Some((k.to_owned(), v?.into()))).collect::<serde_json::Map<_, _>>().into();
     let allowed = o.allowed.iter().filter_map(|p| serde_json::to_value(p).ok()?.as_str().map(str::to_owned)).collect();
-    Some(activity::OpenedApp { activity, test, open: o.open, launch_token: o.launch_token, person: o.person, referrer: o.referrer, allowed })
+    Some(activity::OpenedApp { activity, test, open: o.open, launch_token: o.launch_token, person: o.person, referrer: o.referrer, launch, allowed })
 }
 
 /// An activity of our own (watch together, draw and guess) in the same box
@@ -78,11 +80,12 @@ mod tests {
     #[test]
     fn the_answer_of_play_reaches_the_page() {
         let answer = |session: serde_json::Value| {
-            serde_json::from_value::<RoomAppOpened>(json!({"session": session, "open": "https://a.example/.zrzur/start?t=1", "launch_token": "L", "person": "7", "allowed": ["voice.read", "something.new"]})).unwrap()
+            serde_json::from_value::<RoomAppOpened>(json!({"session": session, "open": "https://a.example/.zrzur/start?t=1", "launch_token": "L", "person": "7", "referrer_id": "9", "allowed": ["voice.read", "something.new"]})).unwrap()
         };
-        let got = handed_over(answer(json!({"_id": "S", "kind": "app", "host": "u", "people": ["u"], "app": {"app_id": "B", "name": "Draw", "known_as": {"u": {"id": "7", "name": "Lina"}}}})), true).unwrap();
+        let got = handed_over(answer(json!({"_id": "S", "kind": "app", "host": "u", "people": ["u"], "app": {"app_id": "B", "name": "Draw", "known_as": {"u": {"id": "7", "name": "Lina"}}}})), true, Some("x".into())).unwrap();
         assert_eq!((got.test, got.activity.id.as_str(), got.person.as_str(), got.allowed.as_slice()), (true, "S", "7", &["voice.read".to_owned()][..]));
-        assert!(handed_over(answer(json!({"_id": "S", "kind": "watch", "host": "u"})), false).is_none());
-        assert!(handed_over(answer(json!({"_id": "S", "kind": "app", "host": "u"})), false).is_none());
+        assert_eq!(got.launch, json!({"custom_id": "x", "referrer_id": "9"}));
+        assert!(handed_over(answer(json!({"_id": "S", "kind": "watch", "host": "u"})), false, None).is_none());
+        assert!(handed_over(answer(json!({"_id": "S", "kind": "app", "host": "u"})), false, None).is_none());
     }
 }

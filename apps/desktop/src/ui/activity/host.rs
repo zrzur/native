@@ -9,14 +9,12 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::num::NonZeroIsize;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, anyhow};
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{Bounds, Hitbox, MouseDownEvent, Pixels, Window, px};
-use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, WAIT_OBJECT_0};
@@ -32,7 +30,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, IsIconic, IsWindowVisible, IsZoomed, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
 };
 use windows_core::{BOOL, HSTRING, Interface as _, PWSTR};
-use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows as _, WebViewExtWindows as _, dpi};
 
 /// Older engines are not started (proposal 0067, 7.2).
 const OLDEST_ENGINE: u32 = 150;
@@ -182,118 +179,15 @@ struct Seen {
     hitbox: Hitbox,
 }
 
-/// The page's window. The old way (a window of the engine's, by wry) stays
-/// beside the new one until all of the new one is proven; it cannot be shown
-/// to others. `ZRZUR_ACTIVITY_HOST=window` takes it, in development builds.
-enum View {
-    Window(WebView),
-    Pane(Pane),
-}
-
-impl View {
-    fn new(parent: isize, folder: &Path, page: &std::rc::Rc<Page>, tell: &UnboundedSender<Ev>) -> anyhow::Result<View> {
-        const DARK: (u8, u8, u8) = (13, 14, 23);
-        let at = (AWAY, 0, 800, 500);
-        if cfg!(debug_assertions) && std::env::var("ZRZUR_ACTIVITY_HOST").is_ok_and(|v| v == "window") {
-            let mut context = WebContext::new(Some(folder.to_owned()));
-            let (nav, links) = (page.clone(), tell.clone());
-            let view = WebViewBuilder::new_with_web_context(&mut context)
-                .with_url("about:blank")
-                .with_bounds(Rect { position: dpi::PhysicalPosition::new(at.0, at.1).into(), size: dpi::PhysicalSize::new(at.2 as u32, at.3 as u32).into() })
-                .with_visible(true)
-                .with_focused(false)
-                .with_devtools(false)
-                .with_clipboard(false)
-                .with_incognito(true)
-                .with_hotkeys_zoom(false)
-                .with_back_forward_navigation_gestures(false)
-                .with_general_autofill_enabled(false)
-                .with_background_color((DARK.0, DARK.1, DARK.2, 255))
-                .with_browser_accelerator_keys(false)
-                .with_default_context_menus(false)
-                .with_additional_browser_args(page.browser_args())
-                .with_initialization_script(FIRST)
-                .with_navigation_handler(move |to| stays(&nav, &to))
-                .with_new_window_req_handler(move |to, _| {
-                    let _ = links.unbounded_send(Ev::Link(to));
-                    NewWindowResponse::Deny
-                })
-                .with_download_started_handler(|_, _| false)
-                .build_as_child(&Parent(parent))
-                .context("web view")?;
-            return Ok(View::Window(view));
-        }
-        // the engine would stop drawing under other windows, for the
-        // others too: that is decided here ([`covered`])
-        let args = page.browser_args().replace("--disable-features=", "--disable-features=CalculateNativeWinOcclusion,");
-        let pane = Pane::new(parent, Start { folder, args, background: DARK, at }).context("web view")?;
-        guarded(&pane, page, tell).context("protections")?;
-        Ok(View::Pane(pane))
-    }
-
-    fn hwnd(&self) -> HWND {
-        match self {
-            View::Window(v) => v.hwnd(),
-            View::Pane(p) => p.hwnd(),
-        }
-    }
-    fn core(&self) -> windows_core::Result<ICoreWebView2> {
-        match self {
-            View::Window(v) => v.webview().cast(),
-            View::Pane(p) => Ok(p.core().clone()),
-        }
-    }
-    fn control(&self) -> ICoreWebView2Controller {
-        match self {
-            View::Window(v) => v.controller(),
-            View::Pane(p) => p.control().clone(),
-        }
-    }
-    fn env(&self) -> windows_core::Result<ICoreWebView2Environment> {
-        match self {
-            View::Window(v) => v.environment().cast(),
-            View::Pane(p) => Ok(p.env().clone()),
-        }
-    }
-    fn place(&self, at: (i32, i32, i32, i32)) {
-        match self {
-            View::Window(v) => {
-                let _ = v.set_bounds(Rect { position: dpi::PhysicalPosition::new(at.0, at.1).into(), size: dpi::PhysicalSize::new(at.2 as u32, at.3 as u32).into() });
-            }
-            View::Pane(p) => p.place(at),
-        }
-    }
-    /// Corners of this radius, without steps; false: this system cannot
-    fn round(&self, radius: i32, ground: (u8, u8, u8), boxes: &[((i32, i32, i32, i32), i32)], colour: (u8, u8, u8)) -> bool {
-        match self {
-            View::Window(_) => false,
-            View::Pane(p) => p.round(radius, ground, boxes, colour),
-        }
-    }
-    /// `painted`: the engine goes on drawing (for others also out of sight)
-    fn show(&self, on: bool, painted: bool) {
-        match self {
-            View::Window(v) => {
-                let _ = v.set_visible(on);
-            }
-            View::Pane(p) => p.show(on, painted),
-        }
-    }
-    fn reparent(&self, to: isize) -> anyhow::Result<()> {
-        match self {
-            View::Window(v) => v.reparent(to)?,
-            View::Pane(p) => p.reparent(to)?,
-        }
-        Ok(())
-    }
-    fn focus(&self) {
-        match self {
-            View::Window(v) => {
-                let _ = v.focus();
-            }
-            View::Pane(p) => p.focus(),
-        }
-    }
+/// The page's window
+fn pane(parent: isize, folder: &Path, page: &std::rc::Rc<Page>, tell: &UnboundedSender<Ev>) -> anyhow::Result<Pane> {
+    const DARK: (u8, u8, u8) = (13, 14, 23);
+    // the engine would stop drawing under other windows, for the
+    // others too: that is decided here ([`covered`])
+    let args = page.browser_args().replace("--disable-features=", "--disable-features=CalculateNativeWinOcclusion,");
+    let pane = Pane::new(parent, Start { folder, args, background: DARK, at: (AWAY, 0, 800, 500) }).context("web view")?;
+    guarded(&pane, page, tell).context("protections")?;
+    Ok(pane)
 }
 
 fn stays(page: &Page, to: &str) -> bool {
@@ -304,7 +198,7 @@ fn stays(page: &Page, to: &str) -> bool {
     ok
 }
 
-/// What wry set for the old way: the page's first script, no developer tools,
+/// The page's first script, no developer tools,
 /// no zoom, no menus, no filling in, no downloads, no windows, and no other
 /// place than its own.
 fn guarded(pane: &Pane, page: &std::rc::Rc<Page>, tell: &UnboundedSender<Ev>) -> anyhow::Result<()> {
@@ -354,7 +248,7 @@ fn guarded(pane: &Pane, page: &std::rc::Rc<Page>, tell: &UnboundedSender<Ev>) ->
 }
 
 struct Live {
-    view: View,
+    view: Pane,
     env: ICoreWebView2Environment,
     /// the window it is in now, and the main one
     parent: isize,
@@ -388,15 +282,6 @@ thread_local! {
     static SEEN: RefCell<Option<Seen>> = const { RefCell::new(None) };
     /// windows with a frame to come
     static SCHEDULED: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) };
-}
-
-struct Parent(isize);
-impl HasWindowHandle for Parent {
-    fn window_handle(&self) -> std::result::Result<WindowHandle<'_>, HandleError> {
-        let h = NonZeroIsize::new(self.0).ok_or(HandleError::Unavailable)?;
-        // the app's own window, alive while the app draws into it
-        Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(Win32WindowHandle::new(h))) })
-    }
 }
 
 /// The engine's main version, or None without one.
@@ -517,11 +402,11 @@ fn start(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: Un
         .context("engine settings")?;
     let page = std::rc::Rc::new(page);
     let first = page.first().to_owned();
-    let view = View::new(parent, &folder, &page, &tell)?;
-    let env = view.env()?;
+    let view = pane(parent, &folder, &page, &tell)?;
+    let env = view.env().clone();
     let mut pid = 0u32;
     unsafe {
-        let core = view.core()?;
+        let core = view.core().clone();
         let s = core.Settings()?;
         s.SetIsWebMessageEnabled(true)?;
         s.SetAreHostObjectsAllowed(false)?;
@@ -579,7 +464,7 @@ fn start(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: Un
         if crate::voice::test_start() {
             core.cast::<ICoreWebView2_8>()?.SetIsMuted(true)?;
         }
-        let control = view.control();
+        let control = view.control().clone();
         control.add_GotFocus(
             &FocusChangedEventHandler::create(Box::new(|_, _| {
                 note_focus(true);
@@ -627,14 +512,12 @@ fn start(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: Un
             })),
             &mut token,
         )?;
-        if let View::Pane(p) = &view {
-            let t = tell.clone();
-            p.on_top(Box::new(move || {
-                if super::full::on() {
-                    let _ = t.unbounded_send(Ev::Edge);
-                }
-            }));
-        }
+        let t = tell.clone();
+        view.on_top(Box::new(move || {
+            if super::full::on() {
+                let _ = t.unbounded_send(Ev::Edge);
+            }
+        }));
         let t = tell.clone();
         core.add_ProcessFailed(
             &ProcessFailedEventHandler::create(Box::new(move |_, _| {
@@ -725,13 +608,13 @@ fn start(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: Un
         }
     }
     if let (Page::Remote { origin, .. }, Some(owner)) = (&*page, owner)
-        && let Err(e) = view.core().and_then(|core| super::kept::start(&core, &env, origin, owner))
+        && let Err(e) = super::kept::start(view.core(), &env, origin, owner)
     {
         log::warn!("activity: nothing is kept for the next start: {e}");
     }
     let mut procs = HashMap::new();
     hold(&mut procs, pid);
-    unsafe { view.core()?.Navigate(&HSTRING::from(&first)) }.context("page")?;
+    unsafe { view.core().Navigate(&HSTRING::from(&first)) }.context("page")?;
     let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, engine: pid, gone: Default::default(), painted: false, covered: false, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], ground: [0; 3], over: 0, focused: false, _lists: super::lists::Watch::new(pid) };
     super::mouse::page_is(live.view.hwnd().0 as isize, parent);
     LIVE.with(|l| *l.borrow_mut() = Some(live));
@@ -801,7 +684,7 @@ fn look() -> Option<Look> {
 
 /// The engine's page, for what `answers` asks it
 pub(super) fn core() -> Option<ICoreWebView2> {
-    LIVE.with(|l| l.try_borrow().ok()?.as_ref()?.view.core().ok())
+    LIVE.with(|l| l.try_borrow().ok()?.as_ref().map(|l| l.view.core().clone()))
 }
 
 /// Decided from the window and the engine, never by what the page says.
@@ -843,10 +726,7 @@ pub fn pressed() -> Option<Instant> {
     if [VK_F, VK_RETURN].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0) {
         return Some(Instant::now());
     }
-    LIVE.with(|l| match &l.try_borrow().ok()?.as_ref()?.view {
-        View::Pane(p) => p.pressed(),
-        View::Window(_) => None,
-    })
+    LIVE.with(|l| l.try_borrow().ok()?.as_ref()?.view.pressed())
 }
 
 /// The keys go to the page
@@ -870,10 +750,8 @@ pub fn loaded() {
 
 pub fn post(v: &serde_json::Value) {
     LIVE.with(|l| {
-        if let Some(l) = l.borrow().as_ref()
-            && let Ok(core) = l.view.core()
-        {
-            let _ = unsafe { core.PostWebMessageAsJson(&HSTRING::from(v.to_string())) };
+        if let Some(l) = l.borrow().as_ref() {
+            let _ = unsafe { l.view.core().PostWebMessageAsJson(&HSTRING::from(v.to_string())) };
         }
     });
 }
@@ -950,9 +828,7 @@ pub fn go_home() {
             move_to(l, home);
             if super::full::on() {
                 super::full::forget();
-                if let Ok(core) = l.view.core() {
-                    let _ = unsafe { core.PostWebMessageAsJson(&HSTRING::from(super::full::ENDED)) };
-                }
+                let _ = unsafe { l.view.core().PostWebMessageAsJson(&HSTRING::from(super::full::ENDED)) };
             }
         }
     });
@@ -982,9 +858,7 @@ fn place(window: &mut Window, cx: &mut gpui::App) {
     LIVE.with(|l| {
         let Ok(mut l) = l.try_borrow_mut() else { return };
         let Some(l) = l.as_mut().filter(|l| l.loaded) else { return };
-        if let View::Pane(p) = &l.view {
-            p.moved();
-        }
+        l.view.moved();
         // the app draws again: the page too, at once
         if l.covered {
             paint(l);
@@ -1146,9 +1020,9 @@ pub fn guard(limit: u64) -> Duration {
     }
 }
 
-/// Can the page alone be shown to others? (Not with the old window.)
+/// Can the page alone be shown to others?
 pub fn can_take() -> bool {
-    LIVE.with(|l| l.try_borrow().is_ok_and(|l| l.as_ref().is_some_and(|l| l.loaded && matches!(l.view, View::Pane(_)))))
+    LIVE.with(|l| l.try_borrow().is_ok_and(|l| l.as_ref().is_some_and(|l| l.loaded)))
 }
 
 /// Pictures of the page alone, and the process whose sound is the page's
@@ -1156,8 +1030,7 @@ pub fn take() -> Option<(super::take::Take, u32)> {
     LIVE.with(|l| {
         let mut l = l.try_borrow_mut().ok()?;
         let l = l.as_mut().filter(|l| l.loaded)?;
-        let View::Pane(pane) = &l.view else { return None };
-        let take = pane.take(l.gone.clone()).inspect_err(|e| log::warn!("activity picture: {e}")).ok()?;
+        let take = l.view.take(l.gone.clone()).inspect_err(|e| log::warn!("activity picture: {e}")).ok()?;
         paint(l);
         Some((take, l.engine))
     })
@@ -1274,8 +1147,8 @@ pub mod dev {
     pub fn turn(by: &str) {
         let by = by.split_once(' ').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
         LIVE.with(|l| {
-            if let (Some(Live { view: View::Pane(p), .. }), Some(by)) = (l.borrow().as_ref(), by) {
-                p.turned(by);
+            if let (Some(l), Some(by)) = (l.borrow().as_ref(), by) {
+                l.view.turned(by);
             }
         });
     }
@@ -1300,8 +1173,8 @@ pub mod dev {
 
     fn pane(f: impl FnOnce(&Pane)) {
         LIVE.with(|l| {
-            if let Some(Live { view: View::Pane(p), .. }) = l.borrow().as_ref() {
-                f(p)
+            if let Some(l) = l.borrow().as_ref() {
+                f(&l.view)
             }
         });
     }
@@ -1312,7 +1185,7 @@ pub mod dev {
     pub fn aloud() {
         LIVE.with(|l| {
             if let Some(l) = l.borrow().as_ref() {
-                let _ = unsafe { l.view.core().and_then(|c| c.cast::<ICoreWebView2_8>()?.SetIsMuted(false)) };
+                let _ = unsafe { l.view.core().cast::<ICoreWebView2_8>().and_then(|c| c.SetIsMuted(false)) };
             }
         });
     }
@@ -1334,15 +1207,14 @@ pub mod dev {
                     log::info!("activity js: {a}");
                     Ok(())
                 }));
-                let _ = l.view.core().and_then(|c| unsafe { c.ExecuteScript(&HSTRING::from(js), &answer) });
+                let _ = unsafe { l.view.core().ExecuteScript(&HSTRING::from(js), &answer) };
             }
         });
     }
     pub fn click(x: &str, y: &str) {
         LIVE.with(|l| {
-            if let Some(l) = l.borrow().as_ref()
-                && let Ok(core) = l.view.core()
-            {
+            if let Some(l) = l.borrow().as_ref() {
+                let core = l.view.core();
                 for k in ["mousePressed", "mouseReleased"] {
                     let event = format!(r#"{{"type":"{k}","x":{x},"y":{y},"button":"left","clickCount":1}}"#);
                     let _ = unsafe { core.CallDevToolsProtocolMethod(&HSTRING::from("Input.dispatchMouseEvent"), &HSTRING::from(event), None) };
@@ -1355,7 +1227,7 @@ pub mod dev {
         LIVE.with(|l| {
             if let Some(l) = l.borrow().as_ref() {
                 unsafe {
-                    let Ok(core) = l.view.core() else { return };
+                    let core = l.view.core();
                     let Ok(s) = SHCreateStreamOnFileEx(&HSTRING::from(path), (STGM_CREATE | STGM_READWRITE).0, 0, true, None) else { return };
                     let done = CapturePreviewCompletedHandler::create(Box::new(|r| {
                         log::info!("activity: captured {r:?}");

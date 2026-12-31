@@ -214,7 +214,7 @@ impl Playing {
 
 /// What a shared link says to the page that opens by it. Anybody can write
 /// such a link: the page is told, nothing here goes by it.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Came {
     /// the page's own word, chosen by it when it was shared
     pub custom: Option<String>,
@@ -227,7 +227,7 @@ impl Came {
         (1..=64).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b))
     }
 
-    fn is_sealed(n: &str) -> bool {
+    pub fn is_sealed(n: &str) -> bool {
         (1..=256).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
     }
 

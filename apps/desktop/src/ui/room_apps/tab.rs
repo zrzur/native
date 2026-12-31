@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{AnyElement, App, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px};
+use gpui::{AnyElement, App, AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, px};
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
 use serde_json::Value;
@@ -35,6 +35,7 @@ pub struct ActivityTab {
     asked: bool,
     busy: bool,
     error: Option<String>,
+    links: Entity<super::links::Links>,
 }
 
 /// Published, and its test version can be opened: that address is proved
@@ -66,8 +67,9 @@ impl ActivityTab {
             }
         })
         .detach();
-        let _ = &cx;
-        Self { bot: bot_of(id, bot, user), state, owned: None, asked: false, busy: false, error: None }
+        let bot = bot_of(id, bot, user);
+        let links = cx.new(|_| super::links::Links::new(state.clone(), bot.clone()));
+        Self { links, bot, state, owned: None, asked: false, busy: false, error: None }
     }
 
     /// The bot was read again: its name and links may be others
@@ -94,6 +96,7 @@ impl ActivityTab {
                             this.prove(&h, window, cx)
                         }
                     }
+                    "link" => this.links.update(cx, |l, cx| l.dev(window, cx)),
                     "try" => this.try_it(false, window, cx),
                     "try-test" => this.try_it(true, window, cx),
                     "delete" => this.ask_delete(window, cx),
@@ -581,6 +584,8 @@ impl Render for ActivityTab {
                     .children(self.proofs(&p, &o, cx))
                     .child(self.parts(&p, &o, cx))
                     .children(self.review(&p, &o, cx))
+                    // only an activity everybody can open is worth a link
+                    .when(o.app.state == RoomAppState::Published && !o.app.stopped, |d| d.child(self.links.clone()))
                     .child(self.guide(&p))
                     .children(danger)
                     .into_any_element()

@@ -53171,6 +53171,46 @@ msgstr "{host} 运行的是 Zrzur {version}。此应用需要 {oldest} 或更高
 msgid "This address leads on to {host}. Enter that one if it is the server you mean."
 msgstr "此地址会跳转到 {host}。如果那就是你要的服务器，请输入那个地址。"
 
+#: apps/desktop/src/ui/modals/message.rs
+msgid "They get a card of the activity. Whoever may open it can start it where they are."
+msgstr "对方会收到该活动的卡片。有权打开的人可以在自己所在的地方启动它。"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "Links with a picture of their own"
+msgstr "带有专属图片的链接"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "For a post or an announcement. In a chat the link becomes a card with this title and picture."
+msgstr "用于帖子或公告。在聊天中，该链接会显示为带有此标题和图片的卡片。"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "New link"
+msgstr "新建链接"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "In a chat the link becomes a card with this title and picture."
+msgstr "在聊天中，该链接会显示为带有此标题和图片的卡片。"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "Your page gets this word from whoever opens the link. {0} letters at most, no spaces."
+msgstr "任何人打开该链接时，你的页面都会收到这个词。最多 {0} 个字符，不能有空格。"
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "Give the link a title of one line, 60 letters at most."
+msgstr "请为链接填写一行标题，最多 60 个字符。"
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "The picture has to be at least 640 × 360."
+msgstr "图片尺寸至少为 640 × 360。"
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "The custom_id can only have letters from A to Z, digits and . _ ~ -"
+msgstr "custom_id 只能包含字母 A 到 Z、数字以及 . _ ~ -"
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "There are too many links. Delete one you don't need any more."
+msgstr "链接太多了。请删除一个不再需要的链接。"
+
 #: apps/desktop/src/ui/voice_settings
 msgid "What you hear"
 msgstr "你听到的声音"

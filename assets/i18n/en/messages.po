@@ -54850,6 +54850,46 @@ msgstr "{host} runs Zrzur {version}. This app needs {oldest} or newer."
 msgid "This address leads on to {host}. Enter that one if it is the server you mean."
 msgstr "This address leads on to {host}. Enter that one if it is the server you mean."
 
+#: apps/desktop/src/ui/modals/message.rs
+msgid "They get a card of the activity. Whoever may open it can start it where they are."
+msgstr "They get a card of the activity. Whoever may open it can start it where they are."
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "Links with a picture of their own"
+msgstr "Links with a picture of their own"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "For a post or an announcement. In a chat the link becomes a card with this title and picture."
+msgstr "For a post or an announcement. In a chat the link becomes a card with this title and picture."
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "New link"
+msgstr "New link"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "In a chat the link becomes a card with this title and picture."
+msgstr "In a chat the link becomes a card with this title and picture."
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "Your page gets this word from whoever opens the link. {0} letters at most, no spaces."
+msgstr "Your page gets this word from whoever opens the link. {0} letters at most, no spaces."
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "Give the link a title of one line, 60 letters at most."
+msgstr "Give the link a title of one line, 60 letters at most."
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "The picture has to be at least 640 × 360."
+msgstr "The picture has to be at least 640 × 360."
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "The custom_id can only have letters from A to Z, digits and . _ ~ -"
+msgstr "The custom_id can only have letters from A to Z, digits and . _ ~ -"
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "There are too many links. Delete one you don't need any more."
+msgstr "There are too many links. Delete one you don't need any more."
+
 #: apps/desktop/src/ui/voice_settings
 msgid "What you hear"
 msgstr "What you hear"
