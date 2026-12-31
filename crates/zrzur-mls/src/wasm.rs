@@ -106,14 +106,16 @@ impl WasmDevice {
         self.0.group_info(group_id).map_err(js)
     }
 
-    pub fn join(&mut self, welcome: &[u8]) -> Result<Vec<u8>, JsError> {
-        self.0.join(welcome).map_err(js)
+    /// `group_id`: the chat the Welcome was delivered for
+    pub fn join(&mut self, group_id: &[u8], welcome: &[u8]) -> Result<Vec<u8>, JsError> {
+        self.0.join_as(Some(group_id), welcome).map_err(js)
     }
 
+    /// `group_id`: the chat the GroupInfo was asked for.
     /// Returns [group id, commit, GroupInfo of the new epoch | undefined]
     #[wasm_bindgen(js_name = joinExternal)]
-    pub fn join_external(&mut self, group_info: &[u8]) -> Result<js_sys::Array, JsError> {
-        let (id, change) = self.0.join_external_with_info(group_info).map_err(js)?;
+    pub fn join_external(&mut self, group_id: &[u8], group_info: &[u8]) -> Result<js_sys::Array, JsError> {
+        let (id, change) = self.0.join_external_as(Some(group_id), group_info).map_err(js)?;
         let out = js_sys::Array::new();
         out.push(&js_sys::Uint8Array::from(&id[..]));
         out.push(&js_sys::Uint8Array::from(&change.commit[..]));

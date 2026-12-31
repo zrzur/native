@@ -3,9 +3,9 @@
 use sha2::{Digest, Sha256};
 
 const FILES: &[(&str, &str)] = &[
-    ("lib.rs", "8b0226c37a7f7855231366ee973d4b25eeab130534c7c2fdb05ebfeb7f4a7430"),
+    ("lib.rs", "78cddd761d0a5f8f2556605a35075d33b44927a65351934bdafe1f037b4ede74"),
     ("bundle.rs", "8e351ae09b42f826d92a5ab2c6a2daa48eabf560c8e0cccde344091de746bacb"),
-    ("wasm.rs", "30e6e58a7ff1cb4d370a44a3cf6929fc13b8d2060fbd5891d7425869b6333fda"),
+    ("wasm.rs", "ad470508ce2270aa1c81303e1159ec53162e9661b41b6d602863b5b57b02270a"),
 ];
 
 fn here(name: &str) -> Vec<u8> {
