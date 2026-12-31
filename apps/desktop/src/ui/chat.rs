@@ -2102,8 +2102,11 @@ impl ChatView {
         // (Maher 2026-12-18) one direction for the whole message: its text,
         // files, cards and bot components start on the interface's side
         let msg_rtl = super::embeds::message_rtl(rtl);
+        // (Maher 2026-12-31) a card with a width of its own (poll, event, invite,
+        // gift …) stands on the message's start side, not always on the left
+        let at_start = |card: AnyElement| div().w_full().min_w_0().flex().when(msg_rtl, |d| d.justify_end()).child(card).into_any_element();
         let body = if gift.is_some() {
-            gift
+            gift.map(at_start)
         } else if content.is_empty() || only_media {
             None
         } else {
@@ -2580,6 +2583,7 @@ impl ChatView {
                             d.child(div().id(SharedString::from(format!("time-full:{id}"))).tooltip(full_tip(full_time.clone())).child(calendar))
                         })
                         .when(edited, |d| d.child(t("(edited)").into_owned()))
+                        .when(m.poll.is_some(), |d| d.child(crate::ui::poll::poll_label()))
                         .when(plain_in_encrypted, |d| {
                             d.child(
                                 crate::ui::kit::hrow()
@@ -2650,8 +2654,8 @@ impl ChatView {
             .children(crate::ui::messages::sticker::view(&self.state, id, m.sticker.as_ref(), p, cx))
             .children(files)
             .children(embeds)
-            .children(poll)
-            .children(invite)
+            .children(poll.map(at_start))
+            .children(invite.map(|card| at_start(card.into_any_element())))
             .children(components);
         // ForwardedFrame: the note above, the copy in a frame
         let inner = match &m.forwarded {

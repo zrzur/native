@@ -55238,3 +55238,28 @@ msgstr "المنشور وجميع رسائله"
 
 msgid "The thread and all of its messages"
 msgstr "الخيط وجميع رسائله"
+
+msgctxt "poll"
+msgid "{0} left"
+msgstr "بقي {0}"
+
+msgctxt "poll"
+msgid "Poll closed"
+msgstr "انتهى التصويت"
+
+msgctxt "poll button"
+msgid "Vote"
+msgstr "تصويت"
+
+msgctxt "message label"
+msgid "Poll"
+msgstr "تصويت"
+
+msgid "Remove vote"
+msgstr "إزالة صوتي"
+
+msgid "Back to voting"
+msgstr "العودة إلى التصويت"
+
+msgid "{n, plural, one {# hour} other {# hours}}"
+msgstr "{n, plural, zero {# ساعة} one {ساعة واحدة} two {ساعتان} few {# ساعات} many {# ساعة} other {# ساعة}}"

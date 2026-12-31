@@ -55077,3 +55077,28 @@ msgstr "Der Beitrag und alle seine Nachrichten"
 
 msgid "The thread and all of its messages"
 msgstr "Der Thread und alle seine Nachrichten"
+
+msgctxt "poll"
+msgid "{0} left"
+msgstr "Noch {0}"
+
+msgctxt "poll"
+msgid "Poll closed"
+msgstr "Umfrage beendet"
+
+msgctxt "poll button"
+msgid "Vote"
+msgstr "Abstimmen"
+
+msgctxt "message label"
+msgid "Poll"
+msgstr "Umfrage"
+
+msgid "Remove vote"
+msgstr "Stimme zurückziehen"
+
+msgid "Back to voting"
+msgstr "Zurück zur Abstimmung"
+
+msgid "{n, plural, one {# hour} other {# hours}}"
+msgstr "{n, plural, one {# Stunde} other {# Stunden}}"

@@ -3,11 +3,17 @@
 //! rules and arithmetic (`pollModel.ts`), shared with the poll dialogs
 //! (`ui/modals/poll.rs`).
 //!
-//! Each answer is a large row people press to vote, with a bar, the share
-//! and the count; your own choice is marked; a closed poll marks what won.
-//! Counts update live through the store's poll events.
+//! Works like the polls people know from Discord (Maher, 2026-12-31): first
+//! the answers with their marks at the end of the row, "Show results" and
+//! "Vote"; the bars, shares and counts come after voting, on "Show results",
+//! or when the poll is over. A closed poll marks what won. Counts update
+//! live through the store's poll events.
 
-use std::{cell::RefCell, collections::HashMap, sync::Arc};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use gpui::{
     AnyElement, App, AsyncApp, Entity, FontWeight, Hsla, Image, ImageFormat, Img, InteractiveElement, IntoElement,
@@ -142,9 +148,22 @@ pub fn poll_percents(poll: &v0::Poll) -> Vec<u32> {
     floors
 }
 
-/// Pressing an answer chooses it, or takes it back if it is yours.
-pub fn is_vote(poll: &v0::Poll, answer: u32) -> bool {
-    !poll.me.as_ref().is_some_and(|m| m.contains(&answer))
+/// The answers chosen so far, after pressing `answer`: one at a time, or any
+/// number where the poll allows it. Pressing a chosen one takes it back.
+pub fn choose(chosen: &[u32], answer: u32, multiple: bool) -> Vec<u32> {
+    if chosen.contains(&answer) {
+        chosen.iter().copied().filter(|a| *a != answer).collect()
+    } else if multiple {
+        chosen.iter().copied().chain([answer]).collect()
+    } else {
+        vec![answer]
+    }
+}
+
+/// Whether the card shows the shares: after voting, when asked for, when the
+/// poll is over, and to people who can't vote.
+pub fn shows_results(closed: bool, voted: bool, asked: bool, can_vote: bool) -> bool {
+    closed || voted || asked || !can_vote
 }
 
 /// Whether a poll no longer takes votes (ended, or past its end time).
@@ -176,34 +195,46 @@ pub fn duration_label(hours: u32) -> String {
     .into_owned()
 }
 
-/// When the poll ends, for "Ends {0}" (the web: `dayjs(expires_at).fromNow()`;
-/// the app has no relative-time strings yet, so minutes, the time of day,
-/// or days).
-fn ends_text(poll: &v0::Poll) -> String {
-    let ms = poll.expires_at.to_unix_timestamp_ms();
-    let left = (ms - chrono::Utc::now().timestamp_millis()).max(0) / 1000;
-    if left < 3600 {
+/// "6 days left": whole days, then hours, then minutes.
+fn left_text(poll: &v0::Poll) -> String {
+    let left = (poll.expires_at.to_unix_timestamp_ms() - chrono::Utc::now().timestamp_millis()).max(0) / 1000;
+    // a minute of slack: a poll just posted for 24 hours says a day, not 23 hours
+    let time = if left < 3600 - 60 {
         zrzur_i18n::t_args(
             "{n, plural, one {# minute} other {# minutes}}",
             &[("n", (((left + 59) / 60).max(1) as u64).into())],
         )
     } else if left < 86_400 - 60 {
-        // the time of day alone only when it ends today; a poll posted for
-        // 24 hours read "Ends 08:19" (the time it was posted) before
-        let end = chrono::DateTime::from_timestamp_millis(ms).map(|d| d.with_timezone(&chrono::Local).date_naive());
-        let style = if end == Some(chrono::Local::now().date_naive()) {
-            zrzur_markdown::TimestampStyle::ShortTime
-        } else {
-            zrzur_markdown::TimestampStyle::ShortDateTime
-        };
-        crate::ui::time::timestamp(ms / 1000, style).trim().to_owned()
+        zrzur_i18n::t_args(
+            "{n, plural, one {# hour} other {# hours}}",
+            &[("n", (((left + 60) / 3600).max(1) as u64).into())],
+        )
     } else {
-        // a minute of slack: a 24-hour poll is "1 day", as the web's "in a day"
         zrzur_i18n::t_args(
             "{days, plural, one {# day} other {# days}}",
             &[("days", (((left + 60) / 86_400).max(1) as u64).into())],
         )
-    }
+    };
+    zrzur_i18n::t_ctx_args("poll", "{0} left", &[("0", arg(time))])
+}
+
+/// The mark beside the time of a message that is a poll.
+pub fn poll_label() -> impl IntoElement {
+    use crate::ui::panels::z;
+    crate::ui::kit::hrow()
+        .flex_none()
+        .items_center()
+        .gap(px(4.))
+        .h(px(16.))
+        .px(px(5.))
+        .rounded(px(4.))
+        .bg(z::card_hover())
+        .text_color(z::fg_secondary())
+        .text_size(px(11.))
+        .line_height(px(11.))
+        .font_weight(FontWeight::BOLD)
+        .child(web_icon("poll", 12., z::fg_secondary()))
+        .child(zrzur_i18n::t_ctx("message label", "Poll").into_owned())
 }
 
 // ------------------------------------------------------------- parts
@@ -214,6 +245,7 @@ pub fn web_icon(name: &str, size: f32, color: Hsla) -> Img {
     const DRAWINGS: &[(&str, &str)] = &[
         ("smiley", include_str!("../../assets/hugeicons/smiley.svg")),
         ("medal", include_str!("../../assets/hugeicons/medal.svg")),
+        ("poll", include_str!("../../assets/hugeicons/poll.svg")),
         ("check", include_str!("../../assets/hugeicons/check.svg")),
         ("caret-up", include_str!("../../assets/hugeicons/caret-up.svg")),
         ("caret-down", include_str!("../../assets/hugeicons/caret-down.svg")),
@@ -308,11 +340,14 @@ pub fn store_poll(state: &mut AppState, channel: &str, message: &str, poll: v0::
 
 // -------------------------------------------------------------- card
 
-/// What a card is doing (`busy`, `error`), per message.
+/// What a card is doing, per message: a request on its way, what went wrong,
+/// the answers chosen but not sent yet, and whether the shares were asked for.
 #[derive(Default)]
 struct PollUi {
-    busy: HashMap<String, u32>,
+    busy: HashSet<String>,
     error: HashMap<String, String>,
+    chosen: HashMap<String, Vec<u32>>,
+    results: HashSet<String>,
 }
 impl gpui::Global for PollUi {}
 
@@ -337,11 +372,14 @@ pub fn dev_press(state: &Entity<AppState>, channel: &str, message: &str, answer:
     } else {
         message.to_owned()
     };
-    press(state, channel, &message, answer, cx);
+    ui(cx).chosen.insert(message.clone(), vec![answer]);
+    send(state, channel, &message, cx);
 }
 
-fn press(state: &Entity<AppState>, channel: &str, message: &str, answer: u32, cx: &mut App) {
-    if ui(cx).busy.contains_key(message) {
+/// "Vote" sends the chosen answers; with a vote already given it is "Remove
+/// vote" and takes them all back.
+fn send(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut App) {
+    if ui(cx).busy.contains(message) {
         return;
     }
     let s = state.read(cx);
@@ -349,38 +387,54 @@ fn press(state: &Entity<AppState>, channel: &str, message: &str, answer: u32, cx
     let Some(poll) = find_poll(s, channel, message) else {
         return;
     };
-    let vote = is_vote(&poll, answer);
-    ui(cx).busy.insert(message.to_owned(), answer);
+    let mine = poll.me.clone().unwrap_or_default();
+    let vote = mine.is_empty();
+    let answers = if vote { ui(cx).chosen.get(message).cloned().unwrap_or_default() } else { mine };
+    if answers.is_empty() {
+        return;
+    }
+    ui(cx).busy.insert(message.to_owned());
     ui(cx).error.remove(message);
     state.update(cx, |_, cx| cx.notify());
     let (ch, msg) = (channel.to_owned(), message.to_owned());
     let fut = async move {
-        if vote {
-            api.vote_poll(&ch, &msg, answer).await
-        } else {
-            api.unvote_poll(&ch, &msg, answer).await
+        // one request for each answer; what the server took before an error
+        // stays, and shows as it is
+        let mut last = None;
+        for answer in answers {
+            let done = if vote { api.vote_poll(&ch, &msg, answer).await } else { api.unvote_poll(&ch, &msg, answer).await };
+            match done {
+                Ok(poll) => last = Some(poll),
+                Err(e) => return (last, Some(crate::errors::error_text(&e))),
+            }
         }
+        (last, None)
     };
     let state = state.clone();
     let (channel, message) = (channel.to_owned(), message.to_owned());
     cx.spawn(async move |cx: &mut AsyncApp| {
-        let result = match crate::runtime::run(fut).await {
-            Ok(Ok(poll)) => Ok(poll),
-            Ok(Err(e)) => Err(crate::errors::error_text(&e)),
-            Err(e) => Err(e.to_string()),
+        let (poll, error) = match crate::runtime::run(fut).await {
+            Ok(done) => done,
+            Err(e) => (None, Some(e.to_string())),
         };
         let _ = cx.update(|cx| {
-            ui(cx).busy.remove(&message);
-            match result {
-                Ok(poll) => state.update(cx, |s, cx| {
-                    store_poll(s, &channel, &message, poll);
-                    cx.notify();
-                }),
-                Err(e) => {
-                    ui(cx).error.insert(message.clone(), e);
-                    state.update(cx, |_, cx| cx.notify());
+            let u = ui(cx);
+            u.busy.remove(&message);
+            match error {
+                Some(e) => {
+                    u.error.insert(message.clone(), e);
+                }
+                None => {
+                    u.chosen.remove(&message);
+                    u.results.remove(&message);
                 }
             }
+            state.update(cx, |s, cx| {
+                if let Some(poll) = poll {
+                    store_poll(s, &channel, &message, poll);
+                }
+                cx.notify();
+            });
         });
     })
     .detach();
@@ -392,8 +446,11 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
     let s = state.read(cx);
     let poll = find_poll(s, channel, message)?;
     let p = colors(cx);
-    let busy = cx.try_global::<PollUi>().and_then(|u| u.busy.get(message).copied());
-    let error = cx.try_global::<PollUi>().and_then(|u| u.error.get(message).cloned());
+    let u = cx.try_global::<PollUi>();
+    let busy = u.is_some_and(|u| u.busy.contains(message));
+    let error = u.and_then(|u| u.error.get(message).cloned());
+    let chosen = u.and_then(|u| u.chosen.get(message).cloned()).unwrap_or_default();
+    let asked = u.is_some_and(|u| u.results.contains(message));
     let closed = poll_closed(&poll);
     let total = poll_total(&poll);
     let percents = poll_percents(&poll);
@@ -401,143 +458,171 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
     // threadIsReadOnly is not ported yet: a thread's own lock is not checked
     let can_vote = !closed && can(&s.store, channel, Permission::React);
     let multiple = poll.allow_multiselect;
+    let voted = poll.me.as_ref().is_some_and(|m| !m.is_empty());
+    let results = shows_results(closed, voted, asked, can_vote);
     let rtl = is_rtl();
 
-    let mut answers = v_flex().gap(px(8.));
+    let mut answers = v_flex().w_full().gap(px(8.));
     for (i, answer) in poll.answers.iter().enumerate() {
         let id = answer.id;
         let mine = poll.me.as_ref().is_some_and(|m| m.contains(&id));
         let share = percents.get(i).copied().unwrap_or(0);
-        let winner = winners.contains(&id);
-        let is_busy = busy == Some(id);
-        let bar = div()
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .when(!rtl, |d| d.left_0())
-            .when(rtl, |d| d.right_0())
-            .w(relative(share as f32 / 100.))
-            .bg(if mine { p.accent.opacity(0.16) } else { p.hover });
-        let mark = div()
-            .flex_none()
-            .size(px(20.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(if multiple { 4. } else { 9999. }))
-            .border_2()
-            .border_color(if mine { p.accent } else { border_strong() })
-            .when(mine, |d| d.bg(p.accent).child(web_icon("check", 14., gpui::white())));
-        let (st, ch, msg) = (state.clone(), channel.to_owned(), message.to_owned());
+        let won = winners.contains(&id);
+        // what the bar, the edge and the check are drawn in
+        let ink = if won { p.success } else { p.accent };
+        let marked = won || mine;
+        let picked = !results && chosen.contains(&id);
+        let (st, msg, before) = (state.clone(), message.to_owned(), chosen.clone());
         let strong = border_strong();
-        let hover_bg = p.hover;
         let row = crate::ui::kit::hrow()
             .id(SharedString::from(format!("poll-{message}-{id}")))
             .relative()
             .overflow_hidden()
+            .w_full()
             .items_center()
-            // right to left: mark and answer on the right, the share on the left
+            // right to left: the answer on the right, the share or mark on the left
             .gap(px(8.))
-            .min_h(px(44.))
-            .p(px(12.))
+            .min_h(px(50.))
+            .px(px(16.))
+            .py(px(8.))
             .rounded(px(8.))
             .border_1()
-            .border_color(if mine { p.accent } else { border_subtle() })
+            .border_color(if results && marked {
+                ink.opacity(0.7)
+            } else if picked {
+                p.accent
+            } else {
+                border_subtle()
+            })
             .bg(p.bg_input)
             .text_color(p.fg_primary)
             .text_size(px(14.))
-            .when(is_busy, |d| d.opacity(0.7))
-            .when(can_vote, |d| {
-                d.cursor_pointer()
-                    .when(!mine, move |d| d.hover(move |d| d.border_color(strong)))
-                    .active(move |d| d.bg(hover_bg))
-                    .on_click(move |_, _, cx| press(&st, &ch, &msg, id, cx))
+            .line_height(px(20.))
+            .when(results && share > 0, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .when(!rtl, |d| d.left_0())
+                        .when(rtl, |d| d.right_0())
+                        .w(relative(share as f32 / 100.))
+                        .bg(if marked { ink.opacity(0.22) } else { p.hover }),
+                )
             })
-            .child(bar)
-            .child(mark)
-            .when_some(answer.emoji.as_ref(), |d, e| d.child(emoji(s, e, 20.)))
+            .when(!results, |d| {
+                d.cursor_pointer()
+                    .when(!picked, move |d| d.hover(move |d| d.border_color(strong)))
+                    .when(!busy, |d| {
+                        d.on_click(move |_, _, cx| {
+                            ui(cx).chosen.insert(msg.clone(), choose(&before, id, multiple));
+                            ui(cx).error.remove(&msg);
+                            st.update(cx, |_, cx| cx.notify());
+                        })
+                    })
+            })
+            .when_some(answer.emoji.as_ref(), |d, e| d.child(emoji(s, e, 24.)))
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .when(winner, |d| d.font_weight(FontWeight::SEMIBOLD))
-                    .child(crate::ui::bidi_text::BidiText::new(
-                        SharedString::from(format!("poll-a-{message}-{id}")),
-                        SharedString::from(answer.text.clone()),
-                    )),
+                div().flex_1().min_w_0().font_weight(FontWeight::SEMIBOLD).child(crate::ui::bidi_text::BidiText::new(
+                    SharedString::from(format!("poll-a-{message}-{id}")),
+                    SharedString::from(answer.text.clone()),
+                )),
             )
-            .when(winner, |d| d.child(web_icon("medal", 16., p.warning)))
-            .child(
-                v_flex()
-                    .flex_none()
-                    .when(!rtl, |d| d.items_end())
-                    .when(rtl, |d| d.items_start())
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(format!("{share}%"))
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::NORMAL)
-                            .text_color(p.fg_muted)
-                            .child(votes_text(answer.count)),
-                    ),
-            );
+            .when(results, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(p.fg_secondary)
+                        .child(votes_text(answer.count)),
+                )
+                .child(div().flex_none().text_size(px(16.)).font_weight(FontWeight::BOLD).child(format!("{share}%")))
+                .when(marked, |d| d.child(web_icon(if won { "medal" } else { "check" }, 20., ink)))
+            })
+            .when(!results, |d| d.child(mark(picked, multiple, p.accent)));
         answers = answers.child(row);
     }
 
-    let mut status = if closed {
-        format!("{} · {}", votes_text(total), t("Final results"))
-    } else {
-        format!("{} · {}", votes_text(total), tf("Ends {0}", &[arg(ends_text(&poll))]))
-    };
-    if !closed && !can_vote {
-        status.push_str(" · ");
-        status.push_str(&t("You can't vote in this channel"));
-    }
+    // "12 votes · 6 days left"; a press on the number shows who voted
+    let after = if closed { zrzur_i18n::t_ctx("poll", "Poll closed").into_owned() } else { left_text(&poll) };
     let (st, ch, msg) = (state.clone(), channel.to_owned(), message.to_owned());
-    let footer = crate::ui::kit::hrow()
+    let status = crate::ui::kit::hrow()
+        .flex_1()
+        .min_w(px(120.))
         .flex_wrap()
         .items_center()
-        .justify_between()
-        .gap(px(8.))
-        .child(div().text_size(px(12.)).text_color(p.fg_muted).child(status))
-        .when(total > 0, |d| {
-            d.child(
-                div()
-                    .id(SharedString::from(format!("poll-voters-{message}")))
-                    .min_h(px(24.))
-                    .px(px(4.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(4.))
-                    .cursor_pointer()
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(p.accent_text)
-                    .hover(|d| d.underline())
-                    .on_click(move |_, window: &mut Window, cx| {
-                        crate::ui::modals::poll::open_poll_voters(window, cx, &st, &ch, &msg);
-                    })
-                    .child(t("See who voted").into_owned()),
-            )
+        .gap(px(6.))
+        .text_size(px(14.))
+        .line_height(px(20.))
+        .text_color(p.fg_muted)
+        .child(
+            div()
+                .id(SharedString::from(format!("poll-voters-{message}")))
+                .child(votes_text(total))
+                .when(total > 0, |d| {
+                    d.cursor_pointer()
+                        .hover(|d| d.underline())
+                        .tooltip(crate::ui::kit::tooltip::tooltip(t("See who voted").into_owned()))
+                        .on_click(move |_, window: &mut Window, cx| {
+                            crate::ui::modals::poll::open_poll_voters(window, cx, &st, &ch, &msg);
+                        })
+                }),
+        )
+        .child(div().child("·"))
+        .child(div().child(after))
+        .when(!closed && !can_vote, |d| {
+            d.child(div().child("·")).child(div().child(t("You can't vote in this channel").into_owned()))
         });
+
+    use crate::ui::panels::{Size, Variant, button};
+    let (st, msg) = (state.clone(), message.to_owned());
+    let look = move |on: bool| {
+        move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+            let u = ui(cx);
+            if on { u.results.insert(msg.clone()) } else { u.results.remove(&msg) };
+            st.update(cx, |_, cx| cx.notify());
+        }
+    };
+    let (st, ch, msg) = (state.clone(), channel.to_owned(), message.to_owned());
+    let go = move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| send(&st, &ch, &msg, cx);
+    let bid = |part: &str| SharedString::from(format!("poll-{part}-{message}"));
+    let buttons = can_vote.then(|| {
+        let row = crate::ui::kit::hrow().flex_none().items_center().gap(px(8.));
+        if voted {
+            row.child(button(bid("remove"), Variant::Text, Size::Sm, busy, t("Remove vote").into_owned(), go))
+        } else if asked {
+            row.child(button(bid("back"), Variant::Text, Size::Sm, false, t("Back to voting").into_owned(), look(false)))
+        } else {
+            row.child(button(bid("results"), Variant::Text, Size::Sm, false, t("Show results").into_owned(), look(true)))
+                .child(button(
+                    bid("vote"),
+                    Variant::Filled,
+                    Size::Sm,
+                    busy || chosen.is_empty(),
+                    zrzur_i18n::t_ctx("poll button", "Vote").into_owned(),
+                    go,
+                ))
+        }
+    });
 
     Some(
         v_flex()
             .w_full()
-            .max_w(px(480.))
+            .max_w(px(CARD_W))
             .my(px(4.))
-            .p(px(12.))
+            .p(px(16.))
             .gap(px(8.))
-            .rounded(px(crate::ui::kit::shape::card()))
+            .rounded(px(8.))
             .border_1()
             .border_color(box_border())
             .bg(box_bg())
             .child(
                 div()
-                    .text_size(px(15.))
-                    .line_height(px(22.))
+                    .w_full()
+                    .text_size(px(16.))
+                    .line_height(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.fg_primary)
                     .child(crate::ui::bidi_text::BidiText::new(
@@ -545,18 +630,43 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
                         SharedString::from(poll.question.clone()),
                     )),
             )
-            .child(div().text_size(px(12.)).text_color(p.fg_muted).child(if multiple {
-                t("Choose one or more answers").into_owned()
-            } else {
-                t("Choose one answer").into_owned()
-            }))
+            .when(!closed, |d| {
+                d.child(
+                    crate::ui::kit::hrow().w_full().text_size(px(14.)).line_height(px(18.)).text_color(p.fg_muted).child(if multiple {
+                        t("Choose one or more answers").into_owned()
+                    } else {
+                        t("Choose one answer").into_owned()
+                    }),
+                )
+            })
             .child(answers)
-            .child(footer)
+            .child(
+                crate::ui::kit::hrow().w_full().min_h(px(32.)).flex_wrap().items_center().gap(px(8.)).child(status).children(buttons),
+            )
             .when_some(error, |d, e| {
-                d.child(div().text_size(px(13.)).text_color(p.error).child(e))
+                d.child(crate::ui::kit::hrow().w_full().text_size(px(13.)).text_color(p.error).child(e))
             })
             .into_any_element(),
     )
+}
+
+/// How wide a poll is.
+const CARD_W: f32 = 440.;
+
+/// What stands at the end of an answer while choosing: a ring, or a box
+/// where more than one may be chosen.
+fn mark(on: bool, multiple: bool, accent: Hsla) -> impl IntoElement {
+    div()
+        .flex_none()
+        .size(px(24.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(if multiple { 6. } else { 12. }))
+        .border_2()
+        .border_color(if on { accent } else { border_strong() })
+        .when(on && multiple, |d| d.bg(accent).child(web_icon("check", 16., gpui::white())))
+        .when(on && !multiple, |d| d.child(div().size(px(12.)).rounded(px(6.)).bg(accent)))
 }
 
 #[cfg(test)]
@@ -565,6 +675,25 @@ mod tests {
 
     fn a(t: &str) -> (String, Option<String>) {
         (t.to_owned(), None)
+    }
+
+    #[test]
+    fn choosing() {
+        assert_eq!(choose(&[], 2, false), [2]);
+        assert_eq!(choose(&[1], 2, false), [2]);
+        assert_eq!(choose(&[2], 2, false), [0u32; 0]);
+        assert_eq!(choose(&[1], 2, true), [1, 2]);
+        assert_eq!(choose(&[1, 2], 1, true), [2]);
+    }
+
+    /// The shares stay covered until somebody voted or asked for them.
+    #[test]
+    fn results() {
+        assert!(!shows_results(false, false, false, true));
+        assert!(shows_results(false, true, false, true));
+        assert!(shows_results(false, false, true, true));
+        assert!(shows_results(true, false, false, false));
+        assert!(shows_results(false, false, false, false));
     }
 
     #[test]

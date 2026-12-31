@@ -53396,3 +53396,28 @@ msgstr "Le post et tous ses messages"
 
 msgid "The thread and all of its messages"
 msgstr "Le fil et tous ses messages"
+
+msgctxt "poll"
+msgid "{0} left"
+msgstr "Il reste {0}"
+
+msgctxt "poll"
+msgid "Poll closed"
+msgstr "Sondage terminé"
+
+msgctxt "poll button"
+msgid "Vote"
+msgstr "Voter"
+
+msgctxt "message label"
+msgid "Poll"
+msgstr "Sondage"
+
+msgid "Remove vote"
+msgstr "Retirer mon vote"
+
+msgid "Back to voting"
+msgstr "Revenir au vote"
+
+msgid "{n, plural, one {# hour} other {# hours}}"
+msgstr "{n, plural, one {# heure} other {# heures}}"

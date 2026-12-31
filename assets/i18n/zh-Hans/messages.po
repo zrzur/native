@@ -53396,3 +53396,28 @@ msgstr "该帖子及其所有消息"
 
 msgid "The thread and all of its messages"
 msgstr "该子区及其所有消息"
+
+msgctxt "poll"
+msgid "{0} left"
+msgstr "还剩 {0}"
+
+msgctxt "poll"
+msgid "Poll closed"
+msgstr "投票已结束"
+
+msgctxt "poll button"
+msgid "Vote"
+msgstr "投票"
+
+msgctxt "message label"
+msgid "Poll"
+msgstr "投票"
+
+msgid "Remove vote"
+msgstr "撤回投票"
+
+msgid "Back to voting"
+msgstr "返回投票"
+
+msgid "{n, plural, one {# hour} other {# hours}}"
+msgstr "{n, plural, other {# 小时}}"

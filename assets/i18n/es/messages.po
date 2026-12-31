@@ -53396,3 +53396,28 @@ msgstr "La publicación y todos sus mensajes"
 
 msgid "The thread and all of its messages"
 msgstr "El hilo y todos sus mensajes"
+
+msgctxt "poll"
+msgid "{0} left"
+msgstr "Quedan {0}"
+
+msgctxt "poll"
+msgid "Poll closed"
+msgstr "Encuesta cerrada"
+
+msgctxt "poll button"
+msgid "Vote"
+msgstr "Votar"
+
+msgctxt "message label"
+msgid "Poll"
+msgstr "Encuesta"
+
+msgid "Remove vote"
+msgstr "Quitar mi voto"
+
+msgid "Back to voting"
+msgstr "Volver a votar"
+
+msgid "{n, plural, one {# hour} other {# hours}}"
+msgstr "{n, plural, one {# hora} other {# horas}}"
