@@ -135,6 +135,14 @@ impl From<f32> for SvgSize {
     }
 }
 
+/// (Zrzur) Drawings come from other people: a link in one is never followed
+fn closed_links() -> usvg::ImageHrefResolver<'static> {
+    usvg::ImageHrefResolver {
+        resolve_string: Box::new(|_, _| None),
+        ..Default::default()
+    }
+}
+
 impl SvgRenderer {
     /// Creates a new SVG renderer with the provided asset source.
     pub fn new(asset_source: Arc<dyn AssetSource>) -> Self {
@@ -213,6 +221,7 @@ impl SvgRenderer {
                 select_font: font_resolver,
                 select_fallback: fallback_selection,
             },
+            image_href_resolver: closed_links(),
             ..Default::default()
         };
         Self {
@@ -762,6 +771,28 @@ mod tests {
         assert_eq!(selections.get(), 4);
         assert_eq!(fallback_face('y', &[base]), Some(fallback));
         assert_eq!(selections.get(), 4);
+    }
+
+    /// (Zrzur) A drawing may carry pictures inside itself, never name a file:
+    /// on Windows a name like `\\\\host\\share` is a call to that computer.
+    #[test]
+    fn a_drawing_never_opens_a_file() {
+        let picture = std::env::temp_dir().join(format!("zrzur-svg-{}.svg", std::process::id()));
+        std::fs::write(&picture, r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="red"/></svg>"#).unwrap();
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><image width="4" height="4" href="{}"/></svg>"#,
+            picture.display()
+        );
+        let pictures = |options: &usvg::Options| {
+            let tree = usvg::Tree::from_data(svg.as_bytes(), options).unwrap();
+            tree.root().children().len()
+        };
+        // the library alone opens it: the test means something
+        assert_eq!(pictures(&usvg::Options::default()), 1);
+        assert_eq!(pictures(&usvg::Options { image_href_resolver: closed_links(), ..Default::default() }), 0);
+        let renderer = SvgRenderer::new(Arc::new(()));
+        assert_eq!(pictures(&renderer.usvg_options), 0);
+        std::fs::remove_file(picture).unwrap();
     }
 
     fn db_with_bundled_fonts() -> Database {
