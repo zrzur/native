@@ -53384,3 +53384,15 @@ msgstr "Открепить публикацию"
 msgctxt "forum post"
 msgid "Author"
 msgstr "Автор"
+
+msgid "Delete post"
+msgstr "Удалить публикацию"
+
+msgid "Delete thread"
+msgstr "Удалить ветку"
+
+msgid "The post and all of its messages"
+msgstr "Публикация и все её сообщения"
+
+msgid "The thread and all of its messages"
+msgstr "Ветка и все её сообщения"

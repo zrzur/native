@@ -657,7 +657,6 @@ pub fn delete_channel(
     channel: &str,
 ) -> Option<Entity<DeleteChannel>> {
     let s = state.read(cx);
-    let voice = crate::ui::voice_channel::is_voice(s, channel);
     let (kind, name, title, text, button, ticket_server) = match s.store.channels.get(channel) {
         Some(v0::Channel::TextChannel {
             name,
@@ -706,7 +705,6 @@ pub fn delete_channel(
         channel: channel.to_owned(),
         kind,
         name,
-        voice,
         ticket_server,
         title,
         text,
@@ -741,7 +739,6 @@ pub struct DeleteChannel {
     channel: String,
     kind: Kind,
     name: String,
-    voice: bool,
     /// the server of a closed ticket (deleted through the tickets route)
     ticket_server: Option<String>,
     title: String,
@@ -818,11 +815,18 @@ impl Render for DeleteChannel {
             .action(Action::cancel())
             .action(confirm)
             .when(self.kind == Kind::Delete, |f| {
+                let s = self.state.read(cx);
+                let is_forum = |id: &String| matches!(s.store.channels.get(id), Some(v0::Channel::TextChannel { forum: Some(_), .. }));
+                let what = match crate::ui::channel_glyph::parent(s, &self.channel) {
+                    Some(parent) if is_forum(&parent) => t("The post and all of its messages"),
+                    Some(_) => t("The thread and all of its messages"),
+                    None => t("The channel and all of its messages"),
+                };
                 f.child(frame::subject(
                     &p,
-                    Icon::new(if self.voice { L::Volume2 } else { L::Hash }).size(px(20.)),
+                    crate::ui::menus::icons::icon(crate::ui::channel_glyph::channel_glyph(s, &self.channel), 20., crate::ui::chat::tokens::icon_muted()),
                     self.name.clone(),
-                    Some(t("The channel and all of its messages").into_owned().into()),
+                    Some(what.into_owned().into()),
                 ))
             })
     }

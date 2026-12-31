@@ -55226,3 +55226,15 @@ msgstr "إلغاء تثبيت المنشور"
 msgctxt "forum post"
 msgid "Author"
 msgstr "صاحب المنشور"
+
+msgid "Delete post"
+msgstr "حذف المنشور"
+
+msgid "Delete thread"
+msgstr "حذف الخيط"
+
+msgid "The post and all of its messages"
+msgstr "المنشور وجميع رسائله"
+
+msgid "The thread and all of its messages"
+msgstr "الخيط وجميع رسائله"

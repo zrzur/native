@@ -53384,3 +53384,15 @@ msgstr "Désépingler le post"
 msgctxt "forum post"
 msgid "Author"
 msgstr "Auteur"
+
+msgid "Delete post"
+msgstr "Supprimer le post"
+
+msgid "Delete thread"
+msgstr "Supprimer le fil"
+
+msgid "The post and all of its messages"
+msgstr "Le post et tous ses messages"
+
+msgid "The thread and all of its messages"
+msgstr "Le fil et tous ses messages"

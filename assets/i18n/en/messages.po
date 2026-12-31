@@ -55063,3 +55063,15 @@ msgstr "Unpin post"
 msgctxt "forum post"
 msgid "Author"
 msgstr "Author"
+
+msgid "Delete post"
+msgstr "Delete post"
+
+msgid "Delete thread"
+msgstr "Delete thread"
+
+msgid "The post and all of its messages"
+msgstr "The post and all of its messages"
+
+msgid "The thread and all of its messages"
+msgstr "The thread and all of its messages"

@@ -53384,3 +53384,15 @@ msgstr "取消置顶帖子"
 msgctxt "forum post"
 msgid "Author"
 msgstr "楼主"
+
+msgid "Delete post"
+msgstr "删除帖子"
+
+msgid "Delete thread"
+msgstr "删除子区"
+
+msgid "The post and all of its messages"
+msgstr "该帖子及其所有消息"
+
+msgid "The thread and all of its messages"
+msgstr "该子区及其所有消息"

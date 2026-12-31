@@ -207,7 +207,16 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
     let news = unread::channel_has_news(s, &id, cx);
     let mut out: Vec<Entry> = Vec::new();
 
-    out.push(pin_entry(state, &id, cx));
+    let is_thread = matches!(channel, v0::Channel::TextChannel { thread: Some(_), .. });
+    let is_post = is_thread
+        && crate::ui::channel_glyph::parent(s, &id)
+            .and_then(|p| s.store.channels.get(&p))
+            .is_some_and(|p| matches!(p, v0::Channel::TextChannel { forum: Some(_), .. }));
+
+    // a post is pinned in its forum, not in the channel list
+    if !is_post || prefs::is_pinned(cx, &id) {
+        out.push(pin_entry(state, &id, cx));
+    }
     if news || invite {
         if news {
             let (st, c) = (state.clone(), id.clone());
@@ -278,7 +287,8 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
         out.push(Entry::Divider);
     }
 
-    if server_manage && let Some(sv) = &server {
+    // new channels and categories are made in the channel list
+    if server_manage && !is_thread && let Some(sv) = &server {
         let (st, sid, cat) = (state.clone(), sv.clone(), category_of(s, sv, &id));
         out.push(
             Item::new("create-channel", t("Create channel").into_owned())
@@ -308,7 +318,14 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
     if is_group || manage_channel {
         let (st, c) = (state.clone(), id.clone());
         out.push(
-            Item::new("delete-channel", if is_group { t("Leave group") } else { t("Delete channel") }.into_owned())
+            Item::new("delete-channel", 
+                match (is_group, is_post, is_thread) {
+                    (true, ..) => t("Leave group"),
+                    (_, true, _) => t("Delete post"),
+                    (_, _, true) => t("Delete thread"),
+                    _ => t("Delete channel"),
+                }
+                .into_owned())
                 .icon(if is_group { "logout" } else { "delete" })
                 .destructive()
                 .on(move |w, cx| hooks::open(Dialog::DeleteChannel { channel: c.clone() }, w, cx, &st))

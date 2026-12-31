@@ -55065,3 +55065,15 @@ msgstr "Beitrag lösen"
 msgctxt "forum post"
 msgid "Author"
 msgstr "Autor"
+
+msgid "Delete post"
+msgstr "Beitrag löschen"
+
+msgid "Delete thread"
+msgstr "Thread löschen"
+
+msgid "The post and all of its messages"
+msgstr "Der Beitrag und alle seine Nachrichten"
+
+msgid "The thread and all of its messages"
+msgstr "Der Thread und alle seine Nachrichten"

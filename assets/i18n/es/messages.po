@@ -53384,3 +53384,15 @@ msgstr "Dejar de fijar publicación"
 msgctxt "forum post"
 msgid "Author"
 msgstr "Autor"
+
+msgid "Delete post"
+msgstr "Eliminar publicación"
+
+msgid "Delete thread"
+msgstr "Eliminar hilo"
+
+msgid "The post and all of its messages"
+msgstr "La publicación y todos sus mensajes"
+
+msgid "The thread and all of its messages"
+msgstr "El hilo y todos sus mensajes"
