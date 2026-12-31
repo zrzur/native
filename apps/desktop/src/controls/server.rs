@@ -71,6 +71,19 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (a, b)| d | (a ^ b)) == 0
 }
 
+/// Both ways shut, and the thread that waits for the next word wakes up. On
+/// Windows shutting alone leaves it waiting until the other side goes too, up
+/// to two minutes, and so long its place is taken.
+fn hang_up(stream: &TcpStream) {
+    let _ = stream.shutdown(Shutdown::Both);
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawSocket as _;
+        // SAFETY: the socket is ours and open; nothing is written through the null
+        unsafe { windows_sys::Win32::System::IO::CancelIoEx(stream.as_raw_socket() as _, std::ptr::null()) };
+    }
+}
+
 struct Conn {
     stream: TcpStream,
     /// The permission it says it has, and the proof it owes for that
@@ -82,13 +95,13 @@ struct Conn {
 impl Conn {
     fn send(&mut self, bytes: &[u8]) {
         if self.stream.write_all(bytes).is_err() {
-            let _ = self.stream.shutdown(Shutdown::Both);
+            hang_up(&self.stream);
         }
     }
 
     fn close(&mut self) {
         let _ = self.stream.write_all(&close_frame(1000));
-        let _ = self.stream.shutdown(Shutdown::Both);
+        hang_up(&self.stream);
     }
 }
 
@@ -333,7 +346,9 @@ fn serve(mut stream: TcpStream, id: u64, conns: &Conns, tx: &UnboundedSender<Eve
                 }
                 Message::Text(t) => {
                     // the proof: once, right or gone
-                    if let Some((hash, owed)) = lock(conns).get_mut(&id).and_then(|c| c.owes.take()) {
+                    // (a `let` of its own: the lock is free again before anything is sent)
+                    let owes = lock(conns).get_mut(&id).and_then(|c| c.owes.take());
+                    if let Some((hash, owed)) = owes {
                         let v: Value = serde_json::from_str(&t).unwrap_or(Value::Null);
                         if v["type"] != "proof" || !same(v["proof"].as_str().unwrap_or(""), &owed) {
                             return send(&close_frame(1008));
@@ -439,7 +454,15 @@ mod tests {
     }
 
     fn next(rx: &mut UnboundedReceiver<Event>) -> Event {
-        futures::executor::block_on(futures::StreamExt::next(rx)).unwrap()
+        // a door that hangs fails here instead of holding up every other test
+        let until = Instant::now() + Duration::from_secs(20);
+        loop {
+            match rx.try_recv() {
+                Ok(event) => return event,
+                Err(_) if Instant::now() < until => std::thread::sleep(Duration::from_millis(2)),
+                Err(_) => panic!("nothing came"),
+            }
+        }
     }
 
     const HELLO: &str = r#"{"type":"hello","version":1,"name":"Deck"}"#;
@@ -485,7 +508,10 @@ mod tests {
         s.drop_token("h");
         assert_eq!(c.hear().unwrap()["type"], "refused");
         assert_eq!(c.hear(), None);
+        // its place is free at once, although it does not hang up itself
+        let since = Instant::now();
         assert_eq!(next(&mut rx), Event::Closed { conn });
+        assert!(since.elapsed() < Duration::from_secs(5));
     }
 
     #[test]
