@@ -1,0 +1,96 @@
+{
+  "Name": "Zrzur Calls",
+  "Description": "Stummschalten, Ton aus, Kamera, Bildschirm teilen und Verlassen für deinen Anruf in Zrzur.",
+  "com.zrzur.calls.mute": {
+    "Name": "Stummschalten",
+    "Tooltip": "Dein Mikrofon stummschalten oder Push-to-Talk",
+    "States": [
+      {
+        "Name": "Stummschaltung aufheben"
+      },
+      {
+        "Name": "Stummschalten"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Stummschalten",
+        "Touch": "Stummschalten"
+      }
+    }
+  },
+  "com.zrzur.calls.deafen": {
+    "Name": "Ton aus",
+    "Tooltip": "Niemanden hören und das Mikrofon stummschalten",
+    "States": [
+      {
+        "Name": "Ton an"
+      },
+      {
+        "Name": "Ton aus"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Ton aus",
+        "Touch": "Ton aus"
+      }
+    }
+  },
+  "com.zrzur.calls.camera": {
+    "Name": "Kamera",
+    "Tooltip": "Deine Kamera im Anruf ein- oder ausschalten",
+    "States": [
+      {
+        "Name": "Kamera aus"
+      },
+      {
+        "Name": "Kamera an"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Kamera",
+        "Touch": "Kamera"
+      }
+    }
+  },
+  "com.zrzur.calls.share": {
+    "Name": "Bildschirm teilen",
+    "Tooltip": "In Zrzur wählen, was du teilst, oder das Teilen beenden",
+    "States": [
+      {
+        "Name": "Teilen beenden"
+      },
+      {
+        "Name": "Bildschirm teilen"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Bildschirm teilen",
+        "Touch": "Bildschirm teilen"
+      }
+    }
+  },
+  "com.zrzur.calls.leave": {
+    "Name": "Anruf verlassen",
+    "Tooltip": "Den laufenden Anruf verlassen",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Anruf verlassen",
+        "Touch": "Anruf verlassen"
+      }
+    }
+  },
+  "com.zrzur.calls.show": {
+    "Name": "Zrzur zeigen",
+    "Tooltip": "Das Zrzur-Fenster nach vorne holen",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Zrzur zeigen",
+        "Touch": "Zrzur zeigen"
+      }
+    }
+  }
+}

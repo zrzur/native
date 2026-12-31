@@ -1,0 +1,96 @@
+{
+  "Name": "Zrzur Calls",
+  "Description": "Mute, deafen, camera, screen share and leave for your call in Zrzur.",
+  "com.zrzur.calls.mute": {
+    "Name": "Mute",
+    "Tooltip": "Mute your microphone, or push to talk",
+    "States": [
+      {
+        "Name": "Unmute"
+      },
+      {
+        "Name": "Mute"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Mute",
+        "Touch": "Mute"
+      }
+    }
+  },
+  "com.zrzur.calls.deafen": {
+    "Name": "Deafen",
+    "Tooltip": "Hear nobody, and mute your microphone",
+    "States": [
+      {
+        "Name": "Undeafen"
+      },
+      {
+        "Name": "Deafen"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Deafen",
+        "Touch": "Deafen"
+      }
+    }
+  },
+  "com.zrzur.calls.camera": {
+    "Name": "Camera",
+    "Tooltip": "Turn your camera on or off in a call",
+    "States": [
+      {
+        "Name": "Camera off"
+      },
+      {
+        "Name": "Camera on"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Camera",
+        "Touch": "Camera"
+      }
+    }
+  },
+  "com.zrzur.calls.share": {
+    "Name": "Share screen",
+    "Tooltip": "Choose in Zrzur what to share, or stop the share",
+    "States": [
+      {
+        "Name": "Stop sharing"
+      },
+      {
+        "Name": "Share screen"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Share screen",
+        "Touch": "Share screen"
+      }
+    }
+  },
+  "com.zrzur.calls.leave": {
+    "Name": "Leave call",
+    "Tooltip": "Leave the call you are in",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Leave call",
+        "Touch": "Leave call"
+      }
+    }
+  },
+  "com.zrzur.calls.show": {
+    "Name": "Show Zrzur",
+    "Tooltip": "Bring the Zrzur window forward",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Show Zrzur",
+        "Touch": "Show Zrzur"
+      }
+    }
+  }
+}

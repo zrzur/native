@@ -54757,3 +54757,27 @@ msgstr "Watch videos together and play in voice rooms and text channels. A butto
 #: apps/desktop/src/ui/room_apps
 msgid "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
 msgstr "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Stream Deck and other controllers"
+msgstr "Stream Deck and other controllers"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Control calls from outside the window"
+msgstr "Control calls from outside the window"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "For Stream Deck, StreamController and similar. A new controller asks you first."
+msgstr "For Stream Deck, StreamController and similar. A new controller asks you first."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Another program on this computer uses the connection. Close it, then switch this on again."
+msgstr "Another program on this computer uses the connection. Close it, then switch this on again."
+
+#: apps/desktop/src/controls/ask.rs
+msgid "Allow {0} to control your calls?"
+msgstr "Allow {0} to control your calls?"
+
+#: apps/desktop/src/controls/ask.rs
+msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
+msgstr "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."

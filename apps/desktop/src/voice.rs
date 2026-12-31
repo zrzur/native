@@ -76,7 +76,7 @@ pub struct VoiceState {
     pub images: HashMap<VideoKey, Arc<RenderImage>>,
     video_serial: u64,
     /// Whose shared screens are open here, as the server was told
-    watching: zrzur_voice::watching::Watching,
+    told: zrzur_voice::watching::Watching,
     /// The call view was drawn (videos are received only while it is)
     seen: Option<Instant>,
     /// The soundboard card is open
@@ -114,6 +114,7 @@ pub fn entity(cx: &mut App) -> Entity<VoiceState> {
     let e = cx.new(|_| VoiceState::new());
     crate::startup::watch("voice notify", &e, cx);
     cx.set_global(VoiceGlobal(e.clone()));
+    crate::controls::voice_made(&e, cx);
     // Zrzur closes: the others see it at once. Without a word the voice
     // server kept the person, and what they streamed, for half a minute.
     cx.on_app_quit(|cx| {
@@ -192,7 +193,7 @@ impl VoiceState {
             joined_at: None,
             images: HashMap::new(),
             video_serial: 0,
-            watching: Default::default(),
+            told: Default::default(),
             seen: None,
             soundboard_open: false,
             hide_own_camera: false,
@@ -371,7 +372,7 @@ impl VoiceState {
                     .map(|k| k.0.clone()),
             );
         }
-        let Some(list) = self.watching.step(open, Instant::now()) else { return };
+        let Some(list) = self.told.step(open, Instant::now()) else { return };
         let Some(api) = app.read(cx).api.clone() else { return };
         if let Some(report) = self.session.watching_report(api, list) {
             crate::runtime::runtime().spawn(report);
@@ -380,7 +381,7 @@ impl VoiceState {
 
     fn run_video(&mut self, app: Entity<AppState>, cx: &mut Context<Self>) {
         // a new seat in the call: the server knows of nothing open
-        self.watching = Default::default();
+        self.told = Default::default();
         self._video = Some(cx.spawn(async move |this, cx| {
             // 30 a second while a tile is drawn; twice a second while no
             // video is on screen (minimised, another page, a game in front)
@@ -576,7 +577,7 @@ impl VoiceState {
         self.soundboard_open = false;
         self.seen = None;
         self._video = None;
-        self.watching = Default::default();
+        self.told = Default::default();
         self._rejoin = None;
     }
 

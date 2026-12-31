@@ -1,0 +1,96 @@
+{
+  "Name": "Zrzur Calls",
+  "Description": "Micro, son, caméra, partage d'écran et fin de ton appel dans Zrzur.",
+  "com.zrzur.calls.mute": {
+    "Name": "Micro muet",
+    "Tooltip": "Coupe ton micro, ou appuie pour parler",
+    "States": [
+      {
+        "Name": "Réactiver le micro"
+      },
+      {
+        "Name": "Micro muet"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Micro muet",
+        "Touch": "Micro muet"
+      }
+    }
+  },
+  "com.zrzur.calls.deafen": {
+    "Name": "Mettre en sourdine",
+    "Tooltip": "N'entends plus personne et coupe ton micro",
+    "States": [
+      {
+        "Name": "Activer le son"
+      },
+      {
+        "Name": "Mettre en sourdine"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Mettre en sourdine",
+        "Touch": "Mettre en sourdine"
+      }
+    }
+  },
+  "com.zrzur.calls.camera": {
+    "Name": "Caméra",
+    "Tooltip": "Active ou coupe ta caméra pendant un appel",
+    "States": [
+      {
+        "Name": "Caméra coupée"
+      },
+      {
+        "Name": "Caméra activée"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Caméra",
+        "Touch": "Caméra"
+      }
+    }
+  },
+  "com.zrzur.calls.share": {
+    "Name": "Partager l'écran",
+    "Tooltip": "Choisis dans Zrzur quoi partager, ou arrête le partage",
+    "States": [
+      {
+        "Name": "Arrêter le partage"
+      },
+      {
+        "Name": "Partager l'écran"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Partager l'écran",
+        "Touch": "Partager l'écran"
+      }
+    }
+  },
+  "com.zrzur.calls.leave": {
+    "Name": "Quitter l'appel",
+    "Tooltip": "Quitte l'appel en cours",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Quitter l'appel",
+        "Touch": "Quitter l'appel"
+      }
+    }
+  },
+  "com.zrzur.calls.show": {
+    "Name": "Afficher Zrzur",
+    "Tooltip": "Affiche la fenêtre de Zrzur au premier plan",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Afficher Zrzur",
+        "Touch": "Afficher Zrzur"
+      }
+    }
+  }
+}
