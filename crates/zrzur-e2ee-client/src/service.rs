@@ -275,7 +275,8 @@ fn resume_index_edit(store: &dyn SecureStore, account: &str, add: bool) {
 
 /// (security M2) At start: drop the staying-unlocked entries of accounts
 /// no longer on this device (removed, or signed out before the app could
-/// lock) and those past [`RESUME_FOR`]. `live`: the accounts on this device.
+/// lock) and those past [`RESUME_FOR`]. `live`: the accounts on this device,
+/// as `zrzur_core::accounts::account_key` names them.
 pub fn sweep_resume(store: &dyn SecureStore, live: &[String]) {
     let now = now_ms();
     for account in resume_index(store) {
@@ -716,7 +717,12 @@ impl E2ee {
     // ----------------------------------------------- staying unlocked (restart)
 
     fn resume_key(&self) -> String {
-        format!("zrzur-e2ee-resume:{}", self.inner.account)
+        format!("zrzur-e2ee-resume:{}", self.resume_account())
+    }
+
+    /// The account with its server: two servers may use the same user id
+    fn resume_account(&self) -> String {
+        zrzur_core::accounts::account_key(self.inner.wire.api.base(), &self.inner.account)
     }
 
     fn has_resume(&self) -> bool {
@@ -726,7 +732,7 @@ impl E2ee {
     fn clear_resume(&self) {
         if let Some(s) = &self.inner.secure {
             let _ = s.delete(&self.resume_key());
-            resume_index_edit(s.as_ref(), &self.inner.account, false);
+            resume_index_edit(s.as_ref(), &self.resume_account(), false);
         }
     }
 
@@ -751,7 +757,7 @@ impl E2ee {
         if store.set(&self.resume_key(), &value).is_err() {
             log::warn!("e2ee: could not keep the unlock for a restart");
         } else {
-            resume_index_edit(store.as_ref(), &self.inner.account, true);
+            resume_index_edit(store.as_ref(), &self.resume_account(), true);
         }
     }
 
@@ -850,8 +856,9 @@ impl E2ee {
         for welcome in &welcomes {
             let Some(data) = from_b64(&welcome.data) else { continue };
             // not for this device's KeyPackages any more: it joins from outside
-            if let Ok(group) = h.keys.join(&data) {
-                self.mark_encrypted(&group);
+            match h.keys.join(&welcome.channel, &data) {
+                Ok(group) => self.mark_encrypted(&group),
+                Err(e) => log::info!("e2ee: an invitation was not taken: {e}"),
             }
         }
         self.save_state(h).await?;

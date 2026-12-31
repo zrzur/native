@@ -235,9 +235,9 @@ impl Keys {
         Ok(self.device_mut()?.forget(b(group))?)
     }
 
-    /// `join`: a Welcome → the chat's id
-    pub fn join(&mut self, welcome: &[u8]) -> Result<String, KeyError> {
-        let group = self.device_mut()?.join(welcome)?;
+    /// `join`: a Welcome that came for `chat` → the chat's id
+    pub fn join(&mut self, chat: &str, welcome: &[u8]) -> Result<String, KeyError> {
+        let group = self.device_mut()?.join_as(Some(b(chat)), welcome)?;
         Ok(String::from_utf8_lossy(&group).into_owned())
     }
 

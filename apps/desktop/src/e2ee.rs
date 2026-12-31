@@ -150,7 +150,7 @@ impl Encryption {
             let platform = s.core.platform().clone();
             // (security M2) staying-unlocked entries of accounts no longer
             // on this device, or past 12 hours, go before anything resumes
-            let live: Vec<String> = s.accounts.ordered().iter().map(|a| a.user_id.clone()).collect();
+            let live: Vec<String> = s.accounts.ordered().iter().map(|a| a.key().to_owned()).collect();
             zrzur_e2ee_client::service::sweep_resume(platform.secure.as_ref(), &live);
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Event>();
             let e2ee = E2ee::new(
