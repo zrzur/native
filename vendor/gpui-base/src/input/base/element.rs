@@ -3414,8 +3414,24 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
 
             for (line, line_runs) in placeholder_line_runs(&placeholder_text, runs) {
                 // (Zrzur) mixed Arabic/Latin in visual order
-                let shaped_line = crate::input::bidi_line::shape_line(window, line.to_string().into(), font_size, &line_runs, None);
+                let mut shaped_line = crate::input::bidi_line::shape_line(window, line.to_string().into(), font_size, &line_runs, None);
                 line_has_background |= has_background(&line_runs);
+                // (Zrzur) a placeholder longer than the area ends in "…"
+                if let Some(room) = last_layout.wrap_width.filter(|room| shaped_line.width() > *room) {
+                    let ends: Vec<usize> = line.char_indices().map(|(at, _)| at).collect();
+                    let (mut fits, mut over) = (0, ends.len());
+                    while over - fits > 1 {
+                        let middle = (fits + over) / 2;
+                        let (text, runs) = cut_with_dots(line, &line_runs, ends[middle]);
+                        let shorter = crate::input::bidi_line::shape_line(window, text.into(), font_size, &runs, None);
+                        if shorter.width() > room {
+                            over = middle;
+                        } else {
+                            fits = middle;
+                            shaped_line = shorter;
+                        }
+                    }
+                }
                 placeholder_lines.push(shaped_line);
             }
 
@@ -5417,6 +5433,16 @@ fn placeholder_line_runs<'a>(
     }
 
     result
+}
+
+/// (Zrzur) The first `end` bytes of a line and "…", with runs of that length.
+fn cut_with_dots(line: &str, runs: &[TextRun], end: usize) -> (String, Vec<TextRun>) {
+    let start = line[..end].trim_end();
+    let mut runs = runs_for_range(runs, 0, &(0..start.len()));
+    if let Some(last) = runs.last_mut() {
+        last.len += '…'.len_utf8();
+    }
+    (format!("{start}…"), runs)
 }
 
 /// Get the runs for the given range.
