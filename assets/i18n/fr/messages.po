@@ -1261,7 +1261,7 @@ msgstr "{0} personnes ont rejoint en {1} min. Il peut s’agir d’un raid."
 #. placeholder {0}: name(id)
 #: src/interface/navigation/servers/railDrag.ts
 msgid "{0} picked up, use the arrow keys to move it and space to drop it"
-msgstr "{0} a été sélectionné. Utilisez les touches fléchées pour le déplacer et la barre d’espace pour le déposer"
+msgstr "{0} a été sélectionné. Utilise les touches fléchées pour le déplacer et la barre d’espace pour le déposer"
 
 #. placeholder {0}: (message.systemMessage as MessagePinnedSystemMessage).by?.username
 #: components/client/NotificationsWorker.tsx
@@ -2402,7 +2402,7 @@ msgstr "Un bouton ou un petit calcul donne leur rôle aux nouveaux membres."
 
 #: components/i18n/errors.tsx
 msgid "A button or menu in this message doesn't fit here. Check its actions."
-msgstr "Un bouton ou un menu de ce message n'a pas sa place ici. Vérifiez ses actions."
+msgstr "Un bouton ou un menu de ce message n'a pas sa place ici. Vérifie ses actions."
 
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "A calm light theme in soft paper tones for bright rooms and daytime reading."
@@ -2450,7 +2450,7 @@ msgstr "Une entité clairement officielle peut être admise sous ces chiffres av
 
 #: src/interface/admin/parts.tsx
 msgid "A code works for one change only. For the next change, wait for the next code."
-msgstr "Un code ne sert que pour un seul changement. Pour le suivant, attendez le code suivant."
+msgstr "Un code ne sert que pour un seul changement. Pour le suivant, attends le code suivant."
 
 #: components/app/interface/settings/user/bots/CommandManager.tsx
 msgid "A command of this type already has this name."
@@ -4324,7 +4324,7 @@ msgstr "Tous"
 #. placeholder {0}: err.capacity
 #: components/i18n/errors.tsx
 msgid "All {0} seats are taken. Confirm to seat one more person."
-msgstr "Les {0} places sont prises. Confirmez pour placer une personne de plus."
+msgstr "Les {0} places sont prises. Confirme pour placer une personne de plus."
 
 #. placeholder {0}: props.event.capacity
 #: src/interface/events/EventDetail.tsx
@@ -8810,7 +8810,7 @@ msgstr "Choisis ce que la salle d’attente affiche et dans quel ordre. Les sect
 
 #: components/i18n/errors.tsx
 msgid "Choose what the ticket is about."
-msgstr "Choisissez le sujet du ticket."
+msgstr "Choisis le sujet du ticket."
 
 #: components/modal/modals/ServerEventEditor.tsx
 msgid "Choose when it starts."
@@ -8970,7 +8970,7 @@ msgstr "Clic"
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "Click a shortcut's keys to change them."
-msgstr "Cliquez sur les touches d'un raccourci pour les changer."
+msgstr "Clique sur les touches d'un raccourci pour les changer."
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Click again to confirm"
@@ -8986,7 +8986,7 @@ msgstr "Clique sur les éléments ci-dessous pour en savoir plus sur les différ
 
 #: src/interface/channels/ChannelHeader.tsx
 msgid "Click to show full description"
-msgstr "Cliquez pour afficher la description complète"
+msgstr "Clique pour afficher la description complète"
 
 #: components/ui/components/utils/Spoiler.tsx
 msgid "Click to show spoiler"
@@ -9148,7 +9148,7 @@ msgstr "Fermer le ticket"
 
 #: components/i18n/errors.tsx
 msgid "Close the ticket before you delete it."
-msgstr "Fermez le ticket avant de le supprimer."
+msgstr "Ferme le ticket avant de le supprimer."
 
 #: components/modal/modals/CloseTicket.tsx
 msgid "Close this ticket?"
@@ -9519,7 +9519,7 @@ msgstr "Communauté et traduction"
 
 #: src/interface/admin/badgesView.tsx
 msgid "Community badges are held when a server grew too fast (many joins or new accounts at once). Look at the server, then release or refuse."
-msgstr "Les badges de communauté sont mis en attente quand un serveur a grandi trop vite (beaucoup d'arrivées ou de nouveaux comptes d'un coup). Examinez le serveur, puis validez ou refusez."
+msgstr "Les badges de communauté sont mis en attente quand un serveur a grandi trop vite (beaucoup d'arrivées ou de nouveaux comptes d'un coup). Examine le serveur, puis valide ou refuse."
 
 #: components/ui/components/features/profiles/badges/useBadgeText.ts
 msgid "Community Builder"
@@ -11842,7 +11842,7 @@ msgstr "Bureau"
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "Desktop app, during a call: works in games and other apps. Change it in voice settings."
-msgstr "Application de bureau, pendant un appel : fonctionne dans les jeux et les autres applications. Modifiez-le dans les paramètres vocaux."
+msgstr "Application de bureau, pendant un appel : fonctionne dans les jeux et les autres applications. Modifie-le dans les paramètres vocaux."
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "Desktop app, during a push-to-talk call, once turned on in voice settings."
@@ -12496,7 +12496,7 @@ msgstr "Glisse pour réorganiser. Les rôles placés plus haut dans la liste son
 
 #: components/ui/components/features/voice/dmCall/DmCallRoom.tsx
 msgid "Drag to resize. Enter folds the call."
-msgstr "Faites glisser pour redimensionner. Entrée réduit l'appel."
+msgstr "Fais glisser pour redimensionner. Entrée réduit l'appel."
 
 #: components/app/interface/teams/labels.tsx
 msgctxt "team badge"
@@ -13599,7 +13599,7 @@ msgstr "Tout le monde dans ce salon"
 
 #: src/interface/admin/manageViews.tsx
 msgid "Everyone is told in the app. Change the page itself on the website first."
-msgstr "Tout le monde est prévenu dans l'appli. Modifiez d'abord la page elle-même sur le site web."
+msgstr "Tout le monde est prévenu dans l'appli. Modifie d'abord la page elle-même sur le site web."
 
 #: components/ui/components/features/voice/stage/StagePanel.tsx
 msgid "Everyone leaves the stage."
@@ -14122,7 +14122,7 @@ msgstr "Renseigne « {label} »."
 
 #: src/interface/admin/announcementsView.tsx
 msgid "Fill in the title and text in every language (the dot turns green)."
-msgstr "Remplissez le titre et le texte dans chaque langue (le point passe au vert)."
+msgstr "Remplis le titre et le texte dans chaque langue (le point passe au vert)."
 
 #: components/app/interface/settings/server/tickets/MessageStudio.tsx
 msgid "Fill in when sent (click, then it goes where you type):"
@@ -14651,7 +14651,7 @@ msgstr "Pour les profils qui enfreignent les règles. Chaque modification exige 
 
 #: src/interface/admin/usersView.tsx
 msgid "For someone who lost access. Check who they are first: the change asks how they proved it."
-msgstr "Pour quelqu'un qui a perdu l'accès. Vérifiez d'abord son identité : la modification demande comment elle a été prouvée."
+msgstr "Pour quelqu'un qui a perdu l'accès. Vérifie d'abord son identité : la modification demande comment elle a été prouvée."
 
 #: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
 msgid "For speakers instead of headphones."
@@ -15293,7 +15293,7 @@ msgstr "Je le prends"
 #: components/auth/src/AppUpsell.tsx
 #: src/AndroidNag.tsx
 msgid "Get it on Google Play"
-msgstr "Téléchargez-le sur Google Play"
+msgstr "Télécharge-le sur Google Play"
 
 #: components/modal/modals/SuperchargeTeam.tsx
 msgid "Get Plus"
@@ -17028,7 +17028,7 @@ msgstr "Dans la fenêtre de transfert : parcours la liste, puis envoie."
 
 #: src/AndroidNag.tsx
 msgid "In the meantime, install Zrzur from Google Play for a faster, smoother experience designed for Android."
-msgstr "En attendant, installez Zrzur depuis le Google Play pour une expérience plus rapide et plus fluide, conçue pour Android."
+msgstr "En attendant, installe Zrzur depuis Google Play pour une expérience plus rapide et plus fluide, conçue pour Android."
 
 #: src/interface/designs/Mirror.tsx
 msgid "In the member list"
@@ -22321,7 +22321,7 @@ msgstr "Pas de réponse"
 
 #: src/interface/admin/kit.tsx
 msgid "No answer came back: the change may have been made. Close this and check before doing it again."
-msgstr "Aucune réponse n'est revenue : la modification a peut-être été faite. Fermez ceci et vérifiez avant de recommencer."
+msgstr "Aucune réponse n'est revenue : la modification a peut-être été faite. Ferme ceci et vérifie avant de recommencer."
 
 #: components/app/interface/settings/user/activity/ActivitySettings.tsx
 msgid "No app has connected yet."
@@ -23685,7 +23685,7 @@ msgstr "Rien trouvé."
 
 #: src/interface/admin/searchView.tsx
 msgid "Nothing found. Try a name, a username or an id."
-msgstr "Rien trouvé. Essayez un nom, un nom d'utilisateur ou un ID."
+msgstr "Rien trouvé. Essaie un nom, un nom d'utilisateur ou un ID."
 
 #: components/modal/modals/ForwardMessage.tsx
 #: components/modal/modals/QuickSwitcher.tsx
@@ -23702,7 +23702,7 @@ msgstr "Rien ici"
 
 #: components/app/interface/settings/server/tickets/MessageStudio.tsx
 msgid "Nothing here opens a ticket: it is posted as a message only. Add a button or a menu to open tickets from it."
-msgstr "Rien ici n’ouvre de ticket : il sera publié comme simple message. Ajoutez un bouton ou un menu pour ouvrir des tickets."
+msgstr "Rien ici n’ouvre de ticket : il sera publié comme simple message. Ajoute un bouton ou un menu pour ouvrir des tickets."
 
 #: components/app/interface/settings/server/audit/AuditLog.tsx
 msgid "Nothing here yet"
@@ -24020,7 +24020,7 @@ msgstr "Désactivé. Rien n'est publié quand quelqu'un rejoint."
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "Off. Turn it on in voice settings."
-msgstr "Désactivé. Activez-le dans les paramètres vocaux."
+msgstr "Désactivé. Active-le dans les paramètres vocaux."
 
 #: components/app/interface/settings/user/voice/GameKeysOptions.tsx
 msgid "Off. Your keys work only while the Zrzur window is active."
@@ -24269,7 +24269,7 @@ msgstr "Activé : tout le monde voit une ligne « Salle d'attente » et le serve
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "On. Change the key in voice settings."
-msgstr "Activé. Changez la touche dans les paramètres vocaux."
+msgstr "Activé. Change la touche dans les paramètres vocaux."
 
 #: components/app/interface/settings/server/OnJoinSettings.tsx
 msgid "On. When many people join at once, the first ten of each minute are welcomed."
@@ -24843,7 +24843,7 @@ msgstr "Ouvrir {0} dans Zrzur"
 
 #: src/interface/admin/reportsView.tsx
 msgid "Open a case to read it and decide."
-msgstr "Ouvrez un dossier pour le lire et décider."
+msgstr "Ouvre un dossier pour le lire et décider."
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "Open a category's settings"
@@ -26276,7 +26276,7 @@ msgstr "Choisis une couleur"
 
 #: src/interface/admin/ranksView.tsx
 msgid "Pick a rank to see the menu exactly as a person with only that rank sees it."
-msgstr "Choisissez un rang pour voir le menu exactement comme le voit une personne qui n'a que ce rang."
+msgstr "Choisis un rang pour voir le menu exactement comme le voit une personne qui n'a que ce rang."
 
 #: components/modal/modals/ScreenSharePicker.tsx
 #~ msgid "Pick a Screen to Share"
@@ -26389,7 +26389,7 @@ msgstr "Les images et vidéos envoyées dans ce salon apparaissent ici."
 
 #: components/app/interface/settings/server/tickets/MessageStudio.tsx
 msgid "Pictures are shown from their address: use an https link to an image (png, jpg, gif, webp)."
-msgstr "Les images s’affichent depuis leur adresse : utilisez un lien https vers une image (png, jpg, gif, webp)."
+msgstr "Les images s’affichent depuis leur adresse : utilise un lien https vers une image (png, jpg, gif, webp)."
 
 #: components/app/interface/settings/user/SaveData.tsx
 msgid "Pictures load as small previews. One tap loads the full picture."
@@ -26401,7 +26401,7 @@ msgstr "Épingler"
 
 #: src/interface/channels/text/ChannelDetailsPhone.tsx
 msgid "Pin an important message from its menu to keep it here."
-msgstr "Épinglez un message important depuis son menu pour le garder ici."
+msgstr "Épingle un message important depuis son menu pour le garder ici."
 
 #: components/app/menus/MessageContextMenu.tsx
 #: components/modal/modals/PinMessage.tsx
@@ -28178,7 +28178,7 @@ msgstr "Palmarès"
 
 #: components/app/interface/settings/user/voice/MicTestOptions.tsx
 msgid "Record {MIC_TEST_SECONDS} seconds and hear each noise filter."
-msgstr "Enregistrez {MIC_TEST_SECONDS} secondes et écoutez chaque filtre de bruit."
+msgstr "Enregistre {MIC_TEST_SECONDS} secondes et écoute chaque filtre de bruit."
 
 #: src/interface/channels/text/Composition.tsx
 msgid "Record a voice message"
@@ -33184,7 +33184,7 @@ msgstr "Il manque encore quelque chose dans « Ce qu'une demande nécessite »."
 
 #: components/i18n/errors.tsx
 msgid "Something in the form isn't right. Check it and try again."
-msgstr "Quelque chose ne va pas dans le formulaire. Vérifiez-le et réessayez."
+msgstr "Quelque chose ne va pas dans le formulaire. Vérifie-le et réessaie."
 
 #. placeholder {0}: err.error
 #: components/i18n/errors.tsx
@@ -33658,7 +33658,7 @@ msgstr "Commencer maintenant"
 
 #: src/interface/channels/text/ThreadsPanel.tsx
 msgid "Start one from a message or with +."
-msgstr "Commencez-en un depuis un message ou avec +."
+msgstr "Commences-en un depuis un message ou avec +."
 
 #: src/interface/channels/text/ThreadsPanel.tsx
 #~ msgid "Start one from a message, or with New thread."
@@ -33886,11 +33886,11 @@ msgstr "Impossible d'ouvrir Steam."
 
 #: components/i18n/errors.tsx
 msgid "Steam could not confirm the sign-in. Start again from Settings."
-msgstr "Steam n'a pas pu confirmer la connexion. Recommencez depuis les Paramètres."
+msgstr "Steam n'a pas pu confirmer la connexion. Recommence depuis les Paramètres."
 
 #: components/i18n/errors.tsx
 msgid "Steam did not answer. Try again in a few minutes."
-msgstr "Steam n'a pas répondu. Réessayez dans quelques minutes."
+msgstr "Steam n'a pas répondu. Réessaie dans quelques minutes."
 
 #: components/app/interface/settings/user/activity/ActivitySettings.tsx
 msgid "Steam is on too: a game you play on Steam shows even without the desktop app."
@@ -34994,7 +34994,7 @@ msgstr "Prévenir les membres par message privé"
 #: components/app/interface/settings/server/tickets/KindExtras.tsx
 #: components/app/interface/settings/server/TicketsSettings.tsx
 msgid "Tell us more"
-msgstr "Dites-nous en plus"
+msgstr "Dis-nous-en plus"
 
 #: components/app/interface/settings/server/TicketsSettings.tsx
 msgid "Tell us what you need and we will answer here."
@@ -35220,7 +35220,7 @@ msgstr "Taille du texte, espacement, soulignement des liens, anneaux de focus et
 
 #: components/app/interface/settings/server/applications/ApplicationFormPage.tsx
 msgid "Text, choices, a checkbox, members, roles or channels. Drag to reorder."
-msgstr "Texte, choix, case à cocher, membres, rôles ou salons. Glissez pour réorganiser."
+msgstr "Texte, choix, case à cocher, membres, rôles ou salons. Glisse pour réorganiser."
 
 #: components/ui/components/features/profiles/plateNames.ts
 #~ msgid "Thailand"
@@ -35280,11 +35280,11 @@ msgstr "Ce salon n'est pas sur ce serveur."
 
 #: src/interface/admin/kit.tsx
 msgid "That code did not work or was already used. Wait for the next code and try again."
-msgstr "Ce code n'a pas fonctionné ou a déjà été utilisé. Attendez le code suivant et réessayez."
+msgstr "Ce code n'a pas fonctionné ou a déjà été utilisé. Attends le code suivant et réessaie."
 
 #: src/interface/admin/Admin.tsx
 msgid "That code did not work. Wait for the next code and try again."
-msgstr "Ce code n'a pas fonctionné. Attendez le code suivant et réessayez."
+msgstr "Ce code n'a pas fonctionné. Attends le code suivant et réessaie."
 
 #: components/modal/modals/billingErrors.ts
 msgid "That couldn't be found. It may have changed, try again."
@@ -35437,11 +35437,11 @@ msgstr "Le compte n'a pas été associé"
 
 #: src/interface/admin/officialView.tsx
 msgid "The accounts Zrzur speaks with. Open one to change its profile or send a message from it."
-msgstr "Les comptes avec lesquels Zrzur s'exprime. Ouvrez-en un pour modifier son profil ou envoyer un message en son nom."
+msgstr "Les comptes avec lesquels Zrzur s'exprime. Ouvres-en un pour modifier son profil ou envoyer un message en son nom."
 
 #: src/interface/admin/Admin.tsx
 msgid "The admin panel could not be reached. Try again."
-msgstr "Impossible de joindre le panneau d'administration. Réessayez."
+msgstr "Impossible de joindre le panneau d'administration. Réessaie."
 
 #: src/interface/admin/Admin.tsx
 #~ msgid "The admin panel is for the Zrzur Team only."
@@ -35673,7 +35673,7 @@ msgstr "La chaîne est intacte : {0} enregistrements vérifiés."
 
 #: src/interface/admin/kit.tsx
 msgid "The change was not made. Try again."
-msgstr "La modification n'a pas été faite. Réessayez."
+msgstr "La modification n'a pas été faite. Réessaie."
 
 #: components/modal/modals/DeleteChannel.tsx
 msgid "The channel and all of its messages"
@@ -35718,7 +35718,7 @@ msgstr "La discussion liée à ce salon ne peut pas t’être affichée. Voici l
 
 #: src/interface/admin/overviewView.tsx
 msgid "The check could not run. Try again in a moment."
-msgstr "La vérification n'a pas pu s'exécuter. Réessayez dans un instant."
+msgstr "La vérification n'a pas pu s'exécuter. Réessaie dans un instant."
 
 #: src/interface/admin/manageViews.tsx
 #: src/interface/admin/reportsView.tsx
@@ -35992,7 +35992,7 @@ msgstr "L’ID et le nom des salons que tu ouvres, uniquement ceux que tu peux d
 
 #: components/i18n/errors.tsx
 msgid "The item was removed by moderators, and as such future applications are prohibited. Contact support for more information."
-msgstr "Cette objet a été supprimée par les modérateurs, par conséquence, toute nouvelle publication est interdite. Contactez le service d'assistance pour plus d'informations."
+msgstr "Cet élément a été supprimé par les modérateurs ; par conséquent, toute nouvelle publication est interdite. Contacte le service d'assistance pour plus d'informations."
 
 #: src/interface/navigation/MentionsPanel.tsx
 #~ msgid "The last 30 days. Select one to jump to it."
@@ -36012,7 +36012,7 @@ msgstr "Impossible de copier le lien. Copie-le depuis la barre d’adresse."
 
 #: src/interface/events/EventShare.tsx
 msgid "The link could not be copied. Select it and copy it."
-msgstr "Impossible de copier le lien. Sélectionnez-le et copiez-le."
+msgstr "Impossible de copier le lien. Sélectionne-le et copie-le."
 
 #. placeholder {0}: date((state() as { releasedAt: Date }).releasedAt)
 #. placeholder {1}: required()?.level
@@ -36082,7 +36082,7 @@ msgstr "Le message"
 
 #: components/app/interface/settings/user/voice/MicTestOptions.tsx
 msgid "The microphone could not be opened. Check that the browser may use it."
-msgstr "Impossible d'ouvrir le micro. Vérifiez que le navigateur a le droit de l'utiliser."
+msgstr "Impossible d'ouvrir le micro. Vérifie que le navigateur a le droit de l'utiliser."
 
 #: components/app/interface/settings/user/voice/MicTestOptions.tsx
 msgid "The microphone could not be recorded. Check access to it."
@@ -36452,7 +36452,7 @@ msgstr "Le même modèle à la taille exacte"
 
 #: src/interface/admin/searchView.tsx
 msgid "The search did not work. Try again in a moment."
-msgstr "La recherche n'a pas fonctionné. Réessayez dans un instant."
+msgstr "La recherche n'a pas fonctionné. Réessaie dans un instant."
 
 #: src/interface/events/MemberPicker.tsx
 msgid "The search did not work. Try again."
@@ -36481,7 +36481,7 @@ msgstr "Le serveur n’a pas pu appliquer ce changement vocal. Vérifie l’éta
 
 #: src/interface/admin/Admin.tsx
 msgid "The server does not accept panel sign-ins from this address. Add it to staff_origins in the server settings."
-msgstr "Le serveur n'accepte pas les connexions au panneau depuis cette adresse. Ajoutez-la à staff_origins dans les paramètres du serveur."
+msgstr "Le serveur n'accepte pas les connexions au panneau depuis cette adresse. Ajoute-la à staff_origins dans les paramètres du serveur."
 
 #: components/i18n/errors.tsx
 msgid "The server has been removed from discover by moderators, the user must contact support."
@@ -36574,7 +36574,7 @@ msgstr "La table de sons est pleine. Retire un son, ou donne des Plumes au serve
 
 #: components/ui/components/features/voice/soundboard/SoundsUnavailable.tsx
 msgid "The sounds could not load. Close them and open them again."
-msgstr "Les sons n'ont pas pu être chargés. Fermez-les puis rouvrez-les."
+msgstr "Les sons n'ont pas pu être chargés. Ferme-les puis rouvre-les."
 
 #. placeholder {0}: err.max
 #: components/i18n/errors.tsx
@@ -36648,7 +36648,7 @@ msgstr "L'équipe est complète."
 
 #: src/interface/badgeGuide/useBadgeGuide.ts
 msgid "The team looks at the servers that count: your own never do, and one owner's count at most twice."
-msgstr "L'équipe regarde les serveurs qui comptent : les vôtres ne comptent jamais, et ceux d'un même propriétaire comptent au plus deux fois."
+msgstr "L'équipe regarde les serveurs qui comptent : les tiens ne comptent jamais, et ceux d'un même propriétaire comptent au plus deux fois."
 
 #: components/app/interface/settings/user/bots/BotVerification.tsx
 msgid "The team needs a few changes before it can verify the bot. Make them, then send the request again. There's no waiting time."
@@ -36975,7 +36975,7 @@ msgstr "Cette personne a déjà {max} amis, le maximum pour une personne."
 #. placeholder {0}: stillOpen() .map((channel) => channel.name) .join(", ")
 #: components/app/interface/settings/category/CategoryPermissionsOverview.tsx
 msgid "They have their own permissions: {0}. Make them follow the category in Overview."
-msgstr "Ils ont leurs propres permissions : {0}. Faites-leur suivre la catégorie dans Vue d'ensemble."
+msgstr "Ils ont leurs propres permissions : {0}. Fais-leur suivre la catégorie dans Vue d'ensemble."
 
 #: src/interface/events/EventShare.tsx
 msgid "They see the title, the time, the cover and the server's name. Never who is coming."
@@ -37059,7 +37059,7 @@ msgstr "Cette adresse utilise des caractères spéciaux qui peuvent imiter le no
 
 #: components/i18n/errors.tsx
 msgid "This admin action needs an authenticator app. Turn one on in Settings > My account, then try again."
-msgstr "Cette action d'administration nécessite une appli d'authentification. Activez-en une dans Paramètres > Mon compte, puis réessayez."
+msgstr "Cette action d'administration nécessite une appli d'authentification. Actives-en une dans Paramètres > Mon compte, puis réessaie."
 
 #: components/app/interface/settings/user/badges/useProgramText.ts
 msgid "This already has the badge or mark."
@@ -37083,7 +37083,7 @@ msgstr "Cette app ne répond pas pour le moment. Réessaie plus tard."
 
 #: components/app/interface/settings/user/badges/BadgeAdmin.tsx
 msgid "This app may not open a staff session here, or the session ended. Use the admin console."
-msgstr "Cette appli ne peut pas ouvrir de session staff ici, ou la session est terminée. Utilisez la console d'administration."
+msgstr "Cette appli ne peut pas ouvrir de session staff ici, ou la session est terminée. Utilise la console d'administration."
 
 #: components/app/interface/settings/user/badges/useProgramText.ts
 msgid "This application can't be changed now."
@@ -37091,7 +37091,7 @@ msgstr "Cette candidature ne peut pas être modifiée maintenant."
 
 #: components/i18n/errors.tsx
 msgid "This application changed meanwhile. Reload and try again."
-msgstr "Cette candidature a changé entre-temps. Rechargez et réessayez."
+msgstr "Cette candidature a changé entre-temps. Recharge et réessaie."
 
 #: src/interface/applications/ApplicationsPage.tsx
 msgid "This application could not be loaded."
@@ -37444,7 +37444,7 @@ msgstr "Ce formulaire a plus de questions que le niveau du serveur ne le permet.
 
 #: components/i18n/errors.tsx
 msgid "This form has too many applications waiting. Try again later."
-msgstr "Ce formulaire a trop de candidatures en attente. Réessayez plus tard."
+msgstr "Ce formulaire a trop de candidatures en attente. Réessaie plus tard."
 
 #: components/i18n/errors.tsx
 msgid "This form is closed for now."
@@ -37685,7 +37685,7 @@ msgstr "Ce match se joue sans salons dédiés : seul un nombre limité de matchs
 
 #: components/i18n/errors.tsx
 msgid "This member already has as many tickets open as this server allows. Close one of theirs first."
-msgstr "Ce membre a déjà autant de tickets ouverts que ce serveur le permet. Fermez d'abord l'un des siens."
+msgstr "Ce membre a déjà autant de tickets ouverts que ce serveur le permet. Ferme d'abord l'un des siens."
 
 #: components/i18n/errors.tsx
 msgid "This message doesn't exist any more."
@@ -37938,7 +37938,7 @@ msgstr "Ce serveur a déjà {0, plural, one {# tournoi non terminé} other {# to
 #. placeholder {0}: err.max
 #: components/i18n/errors.tsx
 msgid "This server already has {0} event drafts. Publish or delete one first."
-msgstr "Ce serveur a déjà {0} brouillons d'événements. Publiez-en ou supprimez-en un d'abord."
+msgstr "Ce serveur a déjà {0} brouillons d'événements. Publies-en ou supprimes-en un d'abord."
 
 #. placeholder {0}: extra.max
 #: components/i18n/errors.tsx
@@ -38168,7 +38168,7 @@ msgstr "Cette inscription est marquée comme spam."
 
 #: components/i18n/errors.tsx
 msgid "This sign up is marked as spam. Please see <0>this support article.</0>"
-msgstr "Cette inscription est considérée comme du spam. Veuillez consulter <0> de cet article d'assistance.</0>"
+msgstr "Cette inscription est considérée comme du spam. Consulte <0>cet article d'assistance.</0>"
 
 #: components/modal/modals/LinkWarning.tsx
 msgid "This site doesn't use a secure connection (no HTTPS). Others on your network could see or change what you send."
@@ -38433,11 +38433,11 @@ msgstr "Seuil"
 
 #: src/interface/admin/discoverView.tsx
 msgid "Tick every check to list it. Refusing needs no ticks."
-msgstr "Cochez chaque vérification pour le référencer. Refuser ne nécessite aucune case."
+msgstr "Coche chaque vérification pour le référencer. Refuser ne nécessite aucune case."
 
 #: src/interface/admin/botsView.tsx
 msgid "Tick every check to verify. Asking for changes or refusing needs no ticks."
-msgstr "Cochez chaque vérification pour vérifier. Demander des modifications ou refuser ne nécessite aucune case."
+msgstr "Coche chaque vérification pour vérifier. Demander des modifications ou refuser ne nécessite aucune case."
 
 #: components/auth/src/flows/Form.tsx
 msgid "Tick the box to accept before you continue."
@@ -38786,7 +38786,7 @@ msgstr "Ce soir"
 
 #: components/app/interface/settings/user/profile/studio/StudioPack.tsx
 msgid "Too large, even at a lower quality. Make it shorter or smaller."
-msgstr "Trop volumineux, même en qualité réduite. Raccourcissez-le ou réduisez sa taille."
+msgstr "Trop volumineux, même en qualité réduite. Raccourcis-le ou réduis sa taille."
 
 #: src/interface/channels/text/Composition.tsx
 msgid "Too long"
@@ -38798,7 +38798,7 @@ msgstr "Trop d’actions. Attends un instant et réessaie."
 
 #: components/i18n/errors.tsx
 msgid "Too many attempts. {minutes, plural, one {Try again in # minute.} other {Try again in # minutes.}}"
-msgstr "Trop de tentatives. {minutes, plural, one {Réessayez dans # minute.} other {Réessayez dans # minutes.}}"
+msgstr "Trop de tentatives. {minutes, plural, one {Réessaie dans # minute.} other {Réessaie dans # minutes.}}"
 
 #: src/interface/tournaments/labels.tsx
 msgid "Too many bans: after them every game of the longest series still needs a map."
@@ -38826,7 +38826,7 @@ msgstr "Trop de codes erronés. Attends 15 minutes et réessaie."
 
 #: src/interface/admin/Admin.tsx
 msgid "Too many wrong codes. Wait 15 minutes, then try again."
-msgstr "Trop de codes erronés. Attendez 15 minutes, puis réessayez."
+msgstr "Trop de codes erronés. Attends 15 minutes, puis réessaie."
 
 #: components/app/interface/settings/server/tickets/MessageStudio.tsx
 msgid "Too much text for one message."
@@ -39396,7 +39396,7 @@ msgstr "Tape des mots à chercher, ou un filtre comme from:, has: ou before:."
 
 #: src/interface/channels/text/TextSearchSidebar.tsx
 msgid "Type words, or choose filters with the button beside the field."
-msgstr "Saisissez des mots, ou choisissez des filtres avec le bouton à côté du champ."
+msgstr "Saisis des mots, ou choisis des filtres avec le bouton à côté du champ."
 
 #: src/interface/developers/docs/EndpointReference.tsx
 msgid "Type-checked only."
@@ -40412,7 +40412,7 @@ msgstr "Consomme moins de données mobiles. Tu peux tout charger d’un simple t
 
 #: components/app/interface/settings/user/Native.tsx
 msgid "Uses the graphics card for a smoother app. Turn it off if a game stutters or the window flickers. Changes after a restart."
-msgstr "Utilise la carte graphique pour une application plus fluide. Désactivez-la si un jeu saccade ou si la fenêtre scintille. S'applique après un redémarrage."
+msgstr "Utilise la carte graphique pour une application plus fluide. Désactive-la si un jeu saccade ou si la fenêtre scintille. S'applique après un redémarrage."
 
 #: components/ui/components/features/activity/ActivityLineBody.tsx
 msgctxt "activity"
@@ -41345,7 +41345,7 @@ msgstr "Nous sommes prêts"
 
 #: components/auth/src/invite/InvitePage.tsx
 msgid "We've sent a message to that address. Open it to continue."
-msgstr "Nous avons envoyé un message à cette adresse. Ouvrez-le pour continuer."
+msgstr "Nous avons envoyé un message à cette adresse. Ouvre-le pour continuer."
 
 #: components/auth/src/flows/FlowCheck.tsx
 msgid "We've sent you a verification email. Please allow up to 10 minutes for it to arrive."
@@ -42716,7 +42716,7 @@ msgstr "Écris un titre."
 
 #: src/interface/admin/botsView.tsx
 msgid "Write a whole number, or 0x and hex digits."
-msgstr "Écrivez un nombre entier, ou 0x suivi de chiffres hexadécimaux."
+msgstr "Écris un nombre entier, ou 0x suivi de chiffres hexadécimaux."
 
 #: src/interface/admin/officialView.tsx
 msgid "Write an announcement"
@@ -42728,7 +42728,7 @@ msgstr "Écris au moins {STATEMENT_MIN} caractères."
 
 #: components/app/interface/settings/server/tickets/MessageStudio.tsx
 msgid "Write here"
-msgstr "Écrivez ici"
+msgstr "Écris ici"
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Write in the threads and forum posts of this category"
@@ -45284,7 +45284,7 @@ msgstr "{0} sur {1} questions"
 
 #: components/app/interface/settings/server/applications/ApplicationFormPage.tsx
 msgid "Text, choices, members, roles, channels, pictures or files. Drag to reorder."
-msgstr "Texte, choix, membres, rôles, salons, images ou fichiers. Faites glisser pour réordonner."
+msgstr "Texte, choix, membres, rôles, salons, images ou fichiers. Fais glisser pour réordonner."
 
 #: components/app/interface/settings/server/applications/ApplicationFormPage.tsx
 msgid "Not posted yet"
@@ -47365,7 +47365,7 @@ msgstr "Plumes Zrzur"
 
 #: components/modal/modals/SuperchargeServer.tsx
 msgid "Lift this server higher"
-msgstr "Faites s’envoler ce serveur"
+msgstr "Fais s’envoler ce serveur"
 
 #: components/modal/modals/SuperchargeServer.tsx
 msgid "Every Wing counts, and everyone here feels it."
@@ -48121,7 +48121,7 @@ msgstr "Retrouve les autres en vocal, puis rejoins via la liste d’amis du jeu.
 
 #: components/app/interface/channels/text/gameInvite/GameInviteCard.tsx
 msgid "Start {0} and join through its friends list."
-msgstr "Lancez {0} et rejoignez via sa liste d’amis."
+msgstr "Lance {0} et rejoins via sa liste d’amis."
 
 #: components/app/interface/channels/text/gameInvite/GameInviteCard.tsx
 msgid "Open Zrzur on your computer to join {0}."
@@ -48604,7 +48604,7 @@ msgstr "Garde plusieurs salons, conversations et serveurs ouverts dans des ongle
 
 #: components/app/interface/settings/user/Advanced.tsx
 msgid "Keep several channels, conversations and servers open in tabs at the top. {mod}+click opens a place in a new tab; right-click a tab for more. Saved on this device only."
-msgstr "Gardez plusieurs salons, conversations et serveurs ouverts dans des onglets en haut. {mod}+clic ouvre un lieu dans un nouvel onglet ; clic droit sur un onglet pour plus d’options. Enregistré sur cet appareil uniquement."
+msgstr "Garde plusieurs salons, conversations et serveurs ouverts dans des onglets en haut. {mod}+clic ouvre un lieu dans un nouvel onglet ; clic droit sur un onglet pour plus d’options. Enregistré sur cet appareil uniquement."
 
 #: components/app/interface/desktop/tabs/TabStrip.tsx
 msgid "Pin tab"
@@ -49331,7 +49331,7 @@ msgstr "Quand l’écran est vertical"
 
 #: components/app/interface/settings/user/appearance/ScreenLayoutSettings.tsx
 msgid "Turn the screen on its side, or make the window taller than wide, and the parts appear at once. Turn it back and the usual layout returns."
-msgstr "Tournez l’écran à la verticale, ou rendez la fenêtre plus haute que large, et les parties apparaissent aussitôt. Remettez-le, et la disposition habituelle revient."
+msgstr "Tourne l’écran à la verticale, ou rends la fenêtre plus haute que large, et les parties apparaissent aussitôt. Remets-le, et la disposition habituelle revient."
 
 #: components/app/interface/settings/user/appearance/ScreenLayoutSettings.tsx
 msgid "Ready arrangements"
@@ -49343,7 +49343,7 @@ msgstr "Parties, de haut en bas"
 
 #: components/app/interface/settings/user/appearance/ScreenLayoutSettings.tsx
 msgid "Each part has a bar at its top: choose there what it shows (a channel of any server, a conversation, a voice room…), split it, move it or fold it. Drag the line between two parts to resize them."
-msgstr "Chaque partie a une barre en haut : choisissez-y ce qu’elle montre (un salon de n’importe quel serveur, une conversation, un salon vocal…), divisez-la, déplacez-la ou repliez-la. Faites glisser la ligne entre deux parties pour les redimensionner."
+msgstr "Chaque partie a une barre en haut : choisis-y ce qu’elle montre (un salon de n’importe quel serveur, une conversation, un salon vocal…), divise-la, déplace-la ou replie-la. Fais glisser la ligne entre deux parties pour les redimensionner."
 
 #: components/app/interface/settings/user/appearance/ScreenLayoutSettings.tsx
 msgid "Add a part"
@@ -49415,7 +49415,7 @@ msgstr "Regarder une vidéo ici"
 
 #: src/interface/video/VideoPage.tsx
 msgid "Paste a link from YouTube, Twitch or Kick. It plays in this tab, and the chat stays beside it."
-msgstr "Collez un lien YouTube, Twitch ou Kick. La vidéo se lit dans cet onglet, et le chat reste à côté."
+msgstr "Colle un lien YouTube, Twitch ou Kick. La vidéo se lit dans cet onglet, et le chat reste à côté."
 
 #: src/interface/video/VideoPage.tsx
 msgid "Video link"
@@ -50825,7 +50825,7 @@ msgstr "Retour au jeu"
 
 #: native/apps/desktop/src/overlay
 msgid "Drag a part to move it. Pinned parts stay over the game."
-msgstr "Faites glisser un élément pour le déplacer. Les éléments épinglés restent par-dessus le jeu."
+msgstr "Fais glisser un élément pour le déplacer. Les éléments épinglés restent par-dessus le jeu."
 
 msgid "Grid view"
 msgstr "Vue en grille"
@@ -51769,7 +51769,7 @@ msgstr "Définir le statut du salon"
 
 #: apps/desktop/src/ui/modals/manage.rs
 msgid "What are you doing in here?"
-msgstr "Que faites-vous ici ?"
+msgstr "Que fais-tu ici ?"
 
 #: apps/desktop/src/ui/modals/manage.rs
 msgid "Everyone who sees the room reads it. It goes when the last person leaves."
@@ -52276,7 +52276,7 @@ msgstr "Cette vidéo ne peut pas être lue ici. Les autres la voient peut-être.
 
 #: apps/desktop/src/ui/activity/view.rs
 msgid "Nothing is on. Add a video."
-msgstr "Rien n’est en cours. Ajoutez une vidéo."
+msgstr "Rien n’est en cours. Ajoute une vidéo."
 
 #: apps/desktop/src/ui/activity/view.rs
 msgid "Nothing is on. The host adds a video."
@@ -52320,7 +52320,7 @@ msgstr "Une autre activité est déjà en cours dans ce salon"
 
 #: apps/desktop/src/ui/activity/mod.rs
 msgid "This link doesn't work here. Use a YouTube link or a video sent in a message you can read."
-msgstr "Ce lien ne fonctionne pas ici. Utilisez un lien YouTube ou une vidéo envoyée dans un message que vous pouvez lire."
+msgstr "Ce lien ne fonctionne pas ici. Utilise un lien YouTube ou une vidéo envoyée dans un message que tu peux lire."
 
 #: apps/desktop/src/ui/activity/mod.rs
 msgid "The list is full"
@@ -52356,7 +52356,7 @@ msgstr "Regardez des vidéos ensemble et jouez dans les salons vocaux. Un bouton
 
 #: apps/desktop/src/ui/activity/link.rs
 msgid "Open this address in your browser?"
-msgstr "Ouvrir cette adresse dans votre navigateur ?"
+msgstr "Ouvrir cette adresse dans ton navigateur ?"
 
 #: apps/desktop/src/ui/activity/link.rs
 msgid "The activity asks for this, not Zrzur."
@@ -52364,7 +52364,7 @@ msgstr "C’est l’activité qui le demande, pas Zrzur."
 
 #: apps/desktop/src/ui/activity/view.rs
 msgid "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
-msgstr "Une vidéo au même moment pour tous les participants. YouTube voit votre adresse Internet, comme sur son propre site. Sans chiffrement de bout en bout."
+msgstr "Une vidéo au même moment pour tous les participants. YouTube voit ton adresse Internet, comme sur son propre site. Sans chiffrement de bout en bout."
 
 #: apps/desktop/src/ui/room_apps
 msgid "Your name and picture"
@@ -52785,7 +52785,7 @@ msgstr "La taille de l'aperçu ne convient pas : une image d'au moins 1280 × 72
 
 #: apps/desktop/src/ui/room_apps
 msgid "This video can't be used. Try an MP4 or WebM file."
-msgstr "Cette vidéo ne peut pas être utilisée. Essayez un fichier MP4 ou WebM."
+msgstr "Cette vidéo ne peut pas être utilisée. Essaie un fichier MP4 ou WebM."
 
 #: apps/desktop/src/ui/room_apps
 msgid "Show everyone"
