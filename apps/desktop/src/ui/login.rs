@@ -1171,7 +1171,7 @@ impl LoginView {
             .border_color(gpui::white().opacity(0.06))
             .px(px(pad_x))
             .py(px(56.))
-            .text_color(gpui::rgb(0xF4F4FB))
+            .text_color(p.fg)
             .child(div().absolute().inset_0().children(icons))
             .child(
                 div()

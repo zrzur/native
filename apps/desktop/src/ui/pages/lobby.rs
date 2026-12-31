@@ -887,25 +887,19 @@ impl Page {
                                 }
                             })
                             .child(
+                                // a finished step is a green dot
                                 div()
                                     .flex_none()
-                                    .size(px(20.))
-                                    .rounded_full()
+                                    .w(px(20.))
                                     .flex()
-                                    .items_center()
                                     .justify_center()
-                                    .border_1()
-                                    .border_color(if step.done {
-                                        tok::success()
-                                    } else {
-                                        tok::border_strong()
-                                    })
-                                    .when(step.done, |d| {
-                                        d.bg(tok::success()).child(kit::icon(
-                                            "check",
-                                            14.,
-                                            gpui::white(),
-                                        ))
+                                    .child(
+                                        div()
+                                            .size(px(8.))
+                                            .rounded_full()
+                                            .bg(if step.done { tok::success() } else { tok::border_strong() }),
+                                    ),
+                            ))
                                     }),
                             )
                             .child(
