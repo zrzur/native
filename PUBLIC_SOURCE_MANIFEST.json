@@ -46,8 +46,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "d37f9afa2d6dafa6e2dd3d5123f920d4a967d6b2b3d1fd870757d9848b3d0d4c",
-      "bytes": 16319,
+      "sha256": "80e2661e82a7a94e4a53fe60860f6fc6caa7ce039d736b6ffa6f2f1e3bf9c8f7",
+      "bytes": 16498,
       "category": "public-documentation"
     },
     {
@@ -5986,8 +5986,8 @@
     },
     {
       "path": "apps/desktop/src/ui/modals/crop.rs",
-      "sha256": "3016ffd5ae1baf339bd8ba98f0f20b96b0655afe3390c733ccb4abf94e55cd33",
-      "bytes": 29212,
+      "sha256": "6a044713c618202f15a78c23252f14a9f2b9f924d1639562004e7e1ffe7d4daf",
+      "bytes": 29203,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -6094,14 +6094,14 @@
     },
     {
       "path": "apps/desktop/src/ui/modals/server_flow.rs",
-      "sha256": "7ad028a39de8e38f1a95f2b0708bd1612d050c9d769797c9626d313f6a81191f",
-      "bytes": 37971,
+      "sha256": "9d1a82e75da66447278617d0647a70957fcb6e6146e85f6db20386b0041eccac",
+      "bytes": 38057,
       "category": "product-source-or-build-manifest"
     },
     {
       "path": "apps/desktop/src/ui/modals/server_import.rs",
-      "sha256": "c73cb2902dd91c644ff518fa30dd64afb01cc516cd1c63301b955adb94e48a74",
-      "bytes": 63588,
+      "sha256": "98ab5e028e116b271db99951ef8bfd422f261d800b7ad5e0807c2ceb853b62b5",
+      "bytes": 63650,
       "category": "product-source-or-build-manifest"
     },
     {
