@@ -53190,3 +53190,27 @@ msgstr "Голоса поверх трансляций"
 #: apps/desktop/src/ui/voice_settings
 msgid "The sound of a shared screen gets quieter while someone talks."
 msgstr "Звук демонстрации экрана становится тише, пока кто-то говорит."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Stream Deck and other controllers"
+msgstr "Stream Deck и другие пульты"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Control calls from outside the window"
+msgstr "Управлять звонками вне окна"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "For Stream Deck, StreamController and similar. A new controller asks you first."
+msgstr "Для Stream Deck, StreamController и подобных. Новый пульт сначала спросит вас."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Another program on this computer uses the connection. Close it, then switch this on again."
+msgstr "Другая программа на этом компьютере занимает соединение. Закройте её и включите это снова."
+
+#: apps/desktop/src/controls/ask.rs
+msgid "Allow {0} to control your calls?"
+msgstr "Разрешить {0} управлять вашими звонками?"
+
+#: apps/desktop/src/controls/ask.rs
+msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
+msgstr "Он может включать и выключать ваш микрофон, звук и камеру, открывать или останавливать демонстрацию экрана и покидать звонок. Он видит, что вы в звонке, но не с кем, и не видит сообщений."

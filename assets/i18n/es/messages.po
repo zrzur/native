@@ -53190,3 +53190,27 @@ msgstr "Voces por encima de las transmisiones"
 #: apps/desktop/src/ui/voice_settings
 msgid "The sound of a shared screen gets quieter while someone talks."
 msgstr "El sonido de una pantalla compartida baja mientras alguien habla."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Stream Deck and other controllers"
+msgstr "Stream Deck y otros controladores"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Control calls from outside the window"
+msgstr "Controlar las llamadas desde fuera de la ventana"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "For Stream Deck, StreamController and similar. A new controller asks you first."
+msgstr "Para Stream Deck, StreamController y similares. Un controlador nuevo te pregunta primero."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Another program on this computer uses the connection. Close it, then switch this on again."
+msgstr "Otro programa de este ordenador usa la conexión. Ciérralo y vuelve a activar esto."
+
+#: apps/desktop/src/controls/ask.rs
+msgid "Allow {0} to control your calls?"
+msgstr "¿Permitir que {0} controle tus llamadas?"
+
+#: apps/desktop/src/controls/ask.rs
+msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
+msgstr "Puede encender y apagar tu micrófono, tu audio y tu cámara, abrir o detener la pantalla compartida y salir de la llamada. Ve si estás en una llamada, pero no con quién, y ningún mensaje."

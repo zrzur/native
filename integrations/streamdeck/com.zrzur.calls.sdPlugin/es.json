@@ -1,0 +1,96 @@
+{
+  "Name": "Zrzur Calls",
+  "Description": "Micrófono, audio, cámara, pantalla compartida y salida de tu llamada en Zrzur.",
+  "com.zrzur.calls.mute": {
+    "Name": "Silenciar",
+    "Tooltip": "Silencia tu micrófono o pulsa para hablar",
+    "States": [
+      {
+        "Name": "Activar micrófono"
+      },
+      {
+        "Name": "Silenciar"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Silenciar",
+        "Touch": "Silenciar"
+      }
+    }
+  },
+  "com.zrzur.calls.deafen": {
+    "Name": "Ensordecerse",
+    "Tooltip": "No oyes a nadie y tu micrófono se silencia",
+    "States": [
+      {
+        "Name": "Activar audio"
+      },
+      {
+        "Name": "Ensordecerse"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Ensordecerse",
+        "Touch": "Ensordecerse"
+      }
+    }
+  },
+  "com.zrzur.calls.camera": {
+    "Name": "Cámara",
+    "Tooltip": "Enciende o apaga tu cámara en una llamada",
+    "States": [
+      {
+        "Name": "Cámara apagada"
+      },
+      {
+        "Name": "Cámara encendida"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Cámara",
+        "Touch": "Cámara"
+      }
+    }
+  },
+  "com.zrzur.calls.share": {
+    "Name": "Compartir pantalla",
+    "Tooltip": "Elige en Zrzur qué compartir o deja de compartir",
+    "States": [
+      {
+        "Name": "Dejar de compartir"
+      },
+      {
+        "Name": "Compartir pantalla"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Compartir pantalla",
+        "Touch": "Compartir pantalla"
+      }
+    }
+  },
+  "com.zrzur.calls.leave": {
+    "Name": "Salir de la llamada",
+    "Tooltip": "Sal de la llamada en la que estás",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Salir de la llamada",
+        "Touch": "Salir de la llamada"
+      }
+    }
+  },
+  "com.zrzur.calls.show": {
+    "Name": "Mostrar Zrzur",
+    "Tooltip": "Trae la ventana de Zrzur al frente",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "Mostrar Zrzur",
+        "Touch": "Mostrar Zrzur"
+      }
+    }
+  }
+}

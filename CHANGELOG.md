@@ -13,6 +13,9 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 - Windows: games and video you share are compressed by the graphics card, so the game keeps its frame rate. Without one, the share takes only what the processor can carry.
 - **Your own server.** A community that runs its own Zrzur server signs in there: the sign-in and sign-up pages name the server in use, and **Change** takes another address (`chat.example.org`). The app looks for a Zrzur server behind it, says what is wrong when there is none it can use, and names the host before anything is sent there. The choice stays for the next sign-in; accounts already signed in keep their own server, and the account lists show where an account is when it is not on zrzur.com.
 - On another server the captcha, passkeys, terms, privacy policy and contact are that server's own; what it does not offer is not shown.
+- **Calls from a Stream Deck.** Mute, deafen, camera, share, leave and push to talk on the keys of a Stream Deck, with our plugins for Elgato's app (Windows, macOS) and for StreamController (Linux). Switch it on in Settings › Keyboard shortcuts; a new controller asks you first and never learns who you talk to. Programs of your own can use it too: [docs/CALL-CONTROL.md](./docs/CALL-CONTROL.md).
+- **Call buttons on the Windows taskbar.** During a call the preview of Zrzur has the microphone, headphones, camera, share and leave under it. Windows 11 shows that a call is on beside its clock, and its own mute works with Zrzur.
+- **Touch Bar and menu bar on a Mac.** During a call the same buttons are in the Touch Bar and in a menu at the top of the screen. Not yet tried on a real Mac.
 
 ### Changed
 
