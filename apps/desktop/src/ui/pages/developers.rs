@@ -662,7 +662,7 @@ impl Page {
                     .min_w_0()
                     .gap(px(2.))
                     .child(kit::auto_dir(&bot.name()).text_size(px(20.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()))
-                    .child(hrow().items_center().gap(px(6.)).child(public_line(&bot)).child(muted("·".into())).child(self.id_copy(&bot.id, cx))),
+                    .child(hrow().items_center().gap(px(6.)).child(public_line(&bot)).child(muted("·".into())).child(muted(t("Application ID").into_owned())).child(self.id_copy(&bot.id, cx))),
             );
         let mut tabs = hrow().gap(px(4.)).border_b_1().border_color(tok::border_subtle()).pb(px(6.));
         let activities = crate::ui::room_apps::offered(self.state.read(cx));

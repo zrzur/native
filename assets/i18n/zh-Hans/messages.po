@@ -53446,6 +53446,6 @@ msgstr "举报帖子"
 msgid "Report thread"
 msgstr "举报子区"
 
-#: components/app/interface/settings/user/bots/ViewBot.tsx
+#: src/interface/Developers.tsx
 msgid "Application ID"
 msgstr "应用 ID"

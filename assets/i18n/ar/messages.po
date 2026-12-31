@@ -55288,6 +55288,6 @@ msgstr "الإبلاغ عن المنشور"
 msgid "Report thread"
 msgstr "الإبلاغ عن الخيط"
 
-#: components/app/interface/settings/user/bots/ViewBot.tsx
+#: src/interface/Developers.tsx
 msgid "Application ID"
 msgstr "معرّف التطبيق"

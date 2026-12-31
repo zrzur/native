@@ -53446,6 +53446,6 @@ msgstr "Denunciar publicación"
 msgid "Report thread"
 msgstr "Denunciar hilo"
 
-#: components/app/interface/settings/user/bots/ViewBot.tsx
+#: src/interface/Developers.tsx
 msgid "Application ID"
 msgstr "ID de la aplicación"

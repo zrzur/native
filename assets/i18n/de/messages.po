@@ -55127,6 +55127,6 @@ msgstr "Beitrag melden"
 msgid "Report thread"
 msgstr "Thread melden"
 
-#: components/app/interface/settings/user/bots/ViewBot.tsx
+#: src/interface/Developers.tsx
 msgid "Application ID"
 msgstr "Anwendungs-ID"
