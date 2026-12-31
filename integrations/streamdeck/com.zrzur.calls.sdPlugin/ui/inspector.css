@@ -1,0 +1,63 @@
+:root {
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  padding: 8px 12px;
+  background: #2d2d2d;
+  color: #d8d8d8;
+  font: 12px/1.4 system-ui, 'Segoe UI', sans-serif;
+}
+.row {
+  display: flex;
+  gap: 10px;
+  margin-block-end: 10px;
+}
+.row[hidden] {
+  display: none;
+}
+label,
+.label {
+  flex: 0 0 96px;
+  padding-block-start: 5px;
+  text-align: end;
+  color: #a5a5a5;
+}
+.value {
+  flex: 1;
+}
+.value p {
+  margin: 0;
+  padding-block: 5px 0;
+}
+#where {
+  color: #a5a5a5;
+}
+select,
+button {
+  box-sizing: border-box;
+  min-height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: #3d3d3d;
+  color: #f0f0f0;
+  font: inherit;
+}
+select {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 8px;
+}
+button {
+  margin-block-start: 8px;
+  padding-inline: 16px;
+  cursor: pointer;
+}
+button:hover,
+select:hover {
+  background: #494949;
+}
+:focus-visible {
+  outline: 2px solid #ff5ba8;
+  outline-offset: 1px;
+}

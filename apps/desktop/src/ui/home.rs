@@ -1462,7 +1462,7 @@ mod room_tests {
     #[test]
     fn rooms_with_friends_come_first() {
         let mut store = zrzur_core::Store::default();
-        let server = json!({ "_id": "S", "owner": "O", "name": "Crew", "channels": [], "default_permissions": 0 });
+        let server = json!({ "_id": "S", "owner": "O", "name": "Crew", "channels": [], "default_permissions": 0, "approximate_member_count": 0 });
         store.servers.insert("S".into(), serde_json::from_value(server).unwrap());
         for (id, relationship) in [("friend", "Friend"), ("other", "None")] {
             let user = json!({ "_id": id, "username": id, "discriminator": "0001", "relationship": relationship, "online": true });

@@ -1,0 +1,32 @@
+{
+  "name": "Zrzur Calls",
+  "version": "0.1.0",
+  "author": "Zrzur",
+  "id": "com_zrzur_Calls",
+  "github": "https://github.com/zrzur/streamcontroller-plugin",
+  "thumbnail": "store/thumbnail.png",
+  "app-version": "1.5.0-beta.16",
+  "minimum-app-version": "1.5.0",
+  "descriptions": {
+    "en_US": "Mute, deafen, camera, screen share and leave for your call in Zrzur.",
+    "ar_SA": "كتم الميكروفون والسماعة والكاميرا ومشاركة الشاشة ومغادرة مكالمتك في Zrzur.",
+    "de_DE": "Stummschalten, Ton aus, Kamera, Bildschirm teilen und Verlassen für deinen Anruf in Zrzur.",
+    "fr_FR": "Micro, son, caméra, partage d'écran et fin de ton appel dans Zrzur.",
+    "es_ES": "Micrófono, audio, cámara, pantalla compartida y salida de tu llamada en Zrzur.",
+    "ru_RU": "Микрофон, звук, камера, демонстрация экрана и выход из звонка в Zrzur.",
+    "zh_CN": "在 Zrzur 通话中控制静音、拒听、摄像头、屏幕共享和离开。"
+  },
+  "short-descriptions": {
+    "en_US": "Mute, deafen, camera, screen share and leave for your call in Zrzur.",
+    "ar_SA": "كتم الميكروفون والسماعة والكاميرا ومشاركة الشاشة ومغادرة مكالمتك في Zrzur.",
+    "de_DE": "Stummschalten, Ton aus, Kamera, Bildschirm teilen und Verlassen für deinen Anruf in Zrzur.",
+    "fr_FR": "Micro, son, caméra, partage d'écran et fin de ton appel dans Zrzur.",
+    "es_ES": "Micrófono, audio, cámara, pantalla compartida y salida de tu llamada en Zrzur.",
+    "ru_RU": "Микрофон, звук, камера, демонстрация экрана и выход из звонка в Zrzur.",
+    "zh_CN": "在 Zrzur 通话中控制静音、拒听、摄像头、屏幕共享和离开。"
+  },
+  "tags": [
+    "Calls",
+    "Voice"
+  ]
+}

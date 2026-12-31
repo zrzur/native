@@ -14,6 +14,7 @@ mod errors;
 use zrzur_ui_kit::image_cache; // (K38 split) in the kit crate
 mod startup;
 mod redraw;
+mod controls;
 mod game_mode;
 mod logic;
 mod media;
@@ -193,6 +194,8 @@ fn main() {
                         ui::stream_privacy::start(cx);
                         ui::voice_switch::start(handle.into(), platform_state.clone(), cx);
                         parity::start(parity_state, handle.into(), cx);
+                        // the call from outside: controllers, taskbar, Touch Bar
+                        controls::start(platform_state.clone(), handle.into(), cx);
                         // (lane screens) a monitor unplugged: the window comes back
                         ui::screens::monitors::keep_on_screen(handle.into(), cx);
                         platform::start(platform_state, handle.into(), cx)

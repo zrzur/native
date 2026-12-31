@@ -51,12 +51,38 @@ pub fn clear() {
     CHANGED.store(false, Ordering::Relaxed);
 }
 
+/// The last look at a message before it leaves, whoever wrote it: readable
+/// text never goes into a chat known to be encrypted.
+pub fn check(channel: &str, body: &serde_json::Value) -> Result<(), crate::api::ApiError> {
+    if body.get("e2ee").is_none_or(|e| e.is_null()) && has(channel) {
+        log::warn!("e2ee: a readable message to an encrypted chat was held back");
+        return Err(crate::codec::error_of_kind(REQUIRED));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// One set for the whole program: the tests take turns
+    static ONE_AT_A_TIME: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+    #[test]
+    fn readable_text_is_held_back() {
+        let _turn = ONE_AT_A_TIME.lock();
+        load(["secret".to_owned()]);
+        let plain = serde_json::json!({ "content": "hello" });
+        assert_eq!(check("secret", &plain).unwrap_err().kind().as_deref(), Some(REQUIRED));
+        assert!(check("secret", &serde_json::json!({ "content": "hello", "e2ee": null })).is_err());
+        assert!(check("secret", &serde_json::json!({ "e2ee": { "epoch": 1 } })).is_ok());
+        assert!(check("open", &plain).is_ok());
+        clear();
+    }
+
     #[test]
     fn marks_loads_and_reports_changes() {
+        let _turn = ONE_AT_A_TIME.lock();
         clear();
         assert!(!has("c1"));
         mark("c1");

@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::time::{Duration, Instant};
 
 use dispatch2::DispatchQueue;
-use livekit::webrtc::video_source::native::NativeVideoSource;
+use super::Door;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send};
@@ -184,7 +184,7 @@ fn open(name: &str) -> Result<(Running, Receiver<Frame>), String> {
 /// `ready` hears once whether pictures come.
 pub fn run(
     device: &str,
-    source: &NativeVideoSource,
+    source: &Door,
     stop: &AtomicBool,
     preview: Option<(Arc<Videos>, String)>,
     ready: std::sync::mpsc::Sender<Result<(), String>>,

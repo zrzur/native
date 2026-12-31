@@ -22,7 +22,6 @@ mod crowd;
 pub mod full;
 mod known;
 pub mod joined;
-#[cfg(windows)]
 mod invite;
 mod link;
 #[cfg(windows)]

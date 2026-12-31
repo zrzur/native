@@ -13725,6 +13725,7 @@ dependencies = [
  "env_logger 0.11.13",
  "flate2",
  "futures",
+ "getrandom 0.3.4",
  "gpui",
  "gpui-base",
  "gpui-component",

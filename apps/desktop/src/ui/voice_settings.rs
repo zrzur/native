@@ -90,6 +90,24 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .on_click(move |_, cx| flip_gain(cx))
                 .control(parts::toggle(&p, "vs-agc-t", settings.auto_gain, move |_, _, cx| flip_gain(cx))),
         );
+    // what you hear, on your side only
+    let flip_even = |cx: &mut App| voice::update_settings(cx, |s: &mut Settings| s.even_voices = !s.even_voices);
+    let flip_over = |cx: &mut App| voice::update_settings(cx, |s: &mut Settings| s.voices_over_streams = !s.voices_over_streams);
+    let listening = section(t("What you hear"))
+        .row(
+            row("vs-even", t("Even out voices"))
+                .icon(L::AudioLines)
+                .description(t("Quiet people sound louder and loud people quieter. The volume you set for a person still counts."))
+                .on_click(move |_, cx| flip_even(cx))
+                .control(parts::toggle(&p, "vs-even-t", settings.even_voices, move |_, _, cx| flip_even(cx))),
+        )
+        .row(
+            row("vs-over", t("Voices over streams"))
+                .icon(L::MonitorUp)
+                .description(t("The sound of a shared screen gets quieter while someone talks."))
+                .on_click(move |_, cx| flip_over(cx))
+                .control(parts::toggle(&p, "vs-over-t", settings.voices_over_streams, move |_, _, cx| flip_over(cx))),
+        );
     // `MicTestOptions`
     let db = if level > 0.0 { 20.0 * level.log10() } else { -60.0 };
     let fill = if testing || in_call { ((db + 60.0) / 60.0).clamp(0.0, 1.0) } else { 0.0 };
@@ -156,6 +174,7 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
         .child(test.render(&p))
         .child(talking.render(&p))
         .child(processing.render(&p))
+        .child(listening.render(&p))
         .child(soundboard.render(&p))
         .into_any_element()
 }

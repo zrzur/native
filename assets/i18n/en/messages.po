@@ -54889,3 +54889,47 @@ msgstr "The custom_id can only have letters from A to Z, digits and . _ ~ -"
 #: apps/desktop/src/ui/room_apps/rules.rs
 msgid "There are too many links. Delete one you don't need any more."
 msgstr "There are too many links. Delete one you don't need any more."
+
+#: apps/desktop/src/ui/voice_settings
+msgid "What you hear"
+msgstr "What you hear"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Even out voices"
+msgstr "Even out voices"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Quiet people sound louder and loud people quieter. The volume you set for a person still counts."
+msgstr "Quiet people sound louder and loud people quieter. The volume you set for a person still counts."
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Voices over streams"
+msgstr "Voices over streams"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "The sound of a shared screen gets quieter while someone talks."
+msgstr "The sound of a shared screen gets quieter while someone talks."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Stream Deck and other controllers"
+msgstr "Stream Deck and other controllers"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Control calls from outside the window"
+msgstr "Control calls from outside the window"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "For Stream Deck, StreamController and similar. A new controller asks you first."
+msgstr "For Stream Deck, StreamController and similar. A new controller asks you first."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Another program on this computer uses the connection. Close it, then switch this on again."
+msgstr "Another program on this computer uses the connection. Close it, then switch this on again."
+
+#: apps/desktop/src/controls/ask.rs
+msgid "Allow {0} to control your calls?"
+msgstr "Allow {0} to control your calls?"
+
+#: apps/desktop/src/controls/ask.rs
+msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
+msgstr "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."

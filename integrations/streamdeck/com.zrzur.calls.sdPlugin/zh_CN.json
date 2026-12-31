@@ -1,0 +1,96 @@
+{
+  "Name": "Zrzur Calls",
+  "Description": "在 Zrzur 通话中控制静音、拒听、摄像头、屏幕共享和离开。",
+  "com.zrzur.calls.mute": {
+    "Name": "静音",
+    "Tooltip": "关闭麦克风，或按键说话",
+    "States": [
+      {
+        "Name": "取消静音"
+      },
+      {
+        "Name": "静音"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "静音",
+        "Touch": "静音"
+      }
+    }
+  },
+  "com.zrzur.calls.deafen": {
+    "Name": "拒听",
+    "Tooltip": "听不到任何人，并关闭麦克风",
+    "States": [
+      {
+        "Name": "取消拒听"
+      },
+      {
+        "Name": "拒听"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "拒听",
+        "Touch": "拒听"
+      }
+    }
+  },
+  "com.zrzur.calls.camera": {
+    "Name": "摄像头",
+    "Tooltip": "在通话中打开或关闭摄像头",
+    "States": [
+      {
+        "Name": "关闭摄像头"
+      },
+      {
+        "Name": "打开摄像头"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "摄像头",
+        "Touch": "摄像头"
+      }
+    }
+  },
+  "com.zrzur.calls.share": {
+    "Name": "共享屏幕",
+    "Tooltip": "在 Zrzur 中选择要共享的内容，或停止共享",
+    "States": [
+      {
+        "Name": "停止共享"
+      },
+      {
+        "Name": "共享屏幕"
+      }
+    ],
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "共享屏幕",
+        "Touch": "共享屏幕"
+      }
+    }
+  },
+  "com.zrzur.calls.leave": {
+    "Name": "离开通话",
+    "Tooltip": "离开当前通话",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "离开通话",
+        "Touch": "离开通话"
+      }
+    }
+  },
+  "com.zrzur.calls.show": {
+    "Name": "显示 Zrzur",
+    "Tooltip": "将 Zrzur 窗口置于前台",
+    "Encoder": {
+      "TriggerDescription": {
+        "Push": "显示 Zrzur",
+        "Touch": "显示 Zrzur"
+      }
+    }
+  }
+}

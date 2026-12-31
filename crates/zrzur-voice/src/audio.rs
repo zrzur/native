@@ -117,6 +117,42 @@ pub struct Peer {
     /// is from the middle (`buf`). It is as long as `buf` and plays by the
     /// same rules, so both always do the same (none: one voice, one channel).
     side: Option<Box<Peer>>,
+    /// Mean square of this person's voice, over about two seconds of it
+    voice: f32,
+    /// What "Even out voices" makes of it
+    even: f32,
+    /// What the automatics turn this sound to, reached at the end of a frame
+    auto: f32,
+}
+
+/// How loud "Even out voices" makes everybody (RMS, about -23 dBFS)
+const EVEN_RMS: f32 = 0.07 * 32768.0;
+/// Never louder or quieter than this: a whisper stays quieter than a shout,
+/// and the noise behind a faint microphone is not blown up
+const EVEN_MOST: f32 = 2.8;
+const EVEN_LEAST: f32 = 0.35;
+/// One 10 ms step of it: about 3 dB a second, too slow to be heard moving
+const EVEN_STEP: f32 = 1.0035;
+/// A shared screen's sound while somebody talks (-10 dB), and how fast it
+/// goes there (about a tenth of a second) and comes back (about a second)
+const UNDER_VOICE: f32 = 0.32;
+const UNDER_DOWN: f32 = 0.25;
+const UNDER_UP: f32 = 0.03;
+
+/// The next 10 ms of a person's automatic volume. `voice`: their mean square.
+fn even_step(now: f32, voice: f32) -> f32 {
+    if voice <= 0. {
+        return now;
+    }
+    let want = (EVEN_RMS / voice.sqrt()).clamp(EVEN_LEAST, EVEN_MOST);
+    if want > now { (now * EVEN_STEP).min(want) } else { (now / EVEN_STEP).max(want) }
+}
+
+/// The next 10 ms of a stream's volume while others talk (`under`) or not
+fn under_step(now: f32, under: bool) -> f32 {
+    let (to, by) = if under { (UNDER_VOICE, UNDER_DOWN) } else { (1., UNDER_UP) };
+    let next = now + (to - now) * by;
+    if (next - to).abs() < 0.002 { to } else { next }
 }
 
 /// A played frame louder than this (RMS, about -42 dBFS) has voice in it
@@ -138,6 +174,9 @@ impl Peer {
             quiet: SPEAKING_HOLD,
             gaps: 0,
             side: None,
+            voice: 0.0,
+            even: 1.0,
+            auto: 1.0,
         }
     }
 
@@ -171,23 +210,40 @@ impl Peer {
     /// frames wait (fading in), fades out on a gap and waits again with a
     /// longer delay, and catches up smoothly when too much is waiting. The
     /// side of a stereo sound goes to `wide`; true if there is one.
-    fn play_into(&mut self, acc: &mut [f32; FRAME], wide: &mut [f32; FRAME]) -> bool {
+    /// `under`: this is a shared screen's sound, and whether somebody talks
+    /// over it; `even`: people are made equally loud.
+    fn play_into(&mut self, acc: &mut [f32; FRAME], wide: &mut [f32; FRAME], even: bool, under: Option<bool>) -> bool {
         // the frame about to be played: loud enough to be a voice?
         let plays = self.buf.len() >= FRAME && (self.playing || self.buf.len() >= self.target * FRAME);
-        let loud = plays && {
-            let sum: f32 = self.buf.range(..FRAME).map(|s| (*s as f32) * (*s as f32)).sum();
-            (sum / FRAME as f32).sqrt() > VOICE_RMS
-        };
+        let power = if plays { self.buf.range(..FRAME).map(|s| (*s as f32) * (*s as f32)).sum::<f32>() / FRAME as f32 } else { 0. };
+        let loud = power.sqrt() > VOICE_RMS;
         self.quiet = if loud { 0 } else { self.quiet.saturating_add(1) };
-        self.play_frame(acc);
+        let to = match under {
+            Some(talked_over) => under_step(self.auto, talked_over),
+            None if even => {
+                // only speech counts: silence between words says nothing
+                if loud {
+                    self.voice = if self.voice == 0. { power } else { self.voice + (power - self.voice) * 0.005 };
+                    self.even = even_step(self.even, self.voice);
+                }
+                self.even
+            }
+            // switched off: back to the sound as it came, without a jump
+            None => under_step(self.auto, false),
+        };
+        let from = std::mem::replace(&mut self.auto, to);
+        self.play_frame(acc, from, to);
         let gain = self.gain;
         self.side.as_mut().map(|side| {
             side.gain = gain;
-            side.play_frame(wide);
+            side.play_frame(wide, from, to);
         }).is_some()
     }
 
-    fn play_frame(&mut self, acc: &mut [f32; FRAME]) {
+    /// `from`, `to`: the automatic volume at the start and the end
+    fn play_frame(&mut self, acc: &mut [f32; FRAME], from: f32, to: f32) {
+        let own = self.gain;
+        let gain = |i: usize| if from == to { own * to } else { own * (from + (to - from) * (i as f32 / FRAME as f32)) };
         if !self.playing {
             if self.buf.len() < self.target * FRAME {
                 return;
@@ -197,7 +253,7 @@ impl Peer {
             // fade in over the first frame: no click when a voice starts
             for (i, (a, s)) in acc.iter_mut().zip(self.buf.drain(..FRAME)).enumerate() {
                 let v = s as f32 * (i as f32 / FRAME as f32);
-                *a += v * self.gain;
+                *a += v * gain(i);
                 self.last = v;
             }
             return;
@@ -210,7 +266,7 @@ impl Peer {
             for (i, a) in acc.iter_mut().enumerate() {
                 let fade = 1.0 - i as f32 / FRAME as f32;
                 v = if i < have { self.buf[i] as f32 } else { v * 0.98 };
-                *a += v * fade * self.gain;
+                *a += v * fade * gain(i);
             }
             self.buf.clear();
             self.last = 0.0;
@@ -232,8 +288,8 @@ impl Peer {
             FRAME
         };
         if take == FRAME {
-            for (a, s) in acc.iter_mut().zip(self.buf.drain(..FRAME)) {
-                *a += s as f32 * self.gain;
+            for (i, (a, s)) in acc.iter_mut().zip(self.buf.drain(..FRAME)).enumerate() {
+                *a += s as f32 * gain(i);
                 self.last = s as f32;
             }
         } else {
@@ -244,7 +300,7 @@ impl Peer {
                 let frac = pos - j as f32;
                 let (x0, x1) = (self.buf[j] as f32, self.buf[(j + 1).min(take - 1)] as f32);
                 let v = x0 + (x1 - x0) * frac;
-                *a += v * self.gain;
+                *a += v * gain(i);
                 self.last = v;
             }
             self.buf.drain(..take);
@@ -275,6 +331,11 @@ fn limit_step(now: f32, peak: f32) -> f32 {
     }
     let next = now + (fits - now) * 0.08;
     if next > 0.999 { 1. } else { next }
+}
+
+/// The sound of somebody's shared screen ([`crate::screen_audio_key`])
+fn is_screen(id: &str) -> bool {
+    id.ends_with("#screen")
 }
 
 /// State shared between the call, the UI and the audio callbacks.
@@ -313,7 +374,14 @@ pub struct Shared {
     /// Your microphone's and everyone's loudness, 0..2 (f32 bits; 1 = as is)
     mic_gain: AtomicU32,
     out_gain: AtomicU32,
+    /// Everybody about equally loud ([`even_step`])
+    even: AtomicBool,
+    /// A shared screen's sound steps back while somebody talks ([`under_step`])
+    under: AtomicBool,
     peers: Mutex<HashMap<String, Peer>>,
+    /// The volume chosen for each person, also while they are not in the call:
+    /// somebody you silenced comes back silent
+    chosen: Mutex<HashMap<String, f32>>,
     apm: Mutex<Option<Apm>>,
     /// WebRTC's automatic gain, after the cleaning (see `set_processing`)
     agc: Mutex<Option<Apm>>,
@@ -343,7 +411,10 @@ impl Shared {
             speaking: AtomicBool::new(false),
             mic_gain: AtomicU32::new(1f32.to_bits()),
             out_gain: AtomicU32::new(1f32.to_bits()),
+            even: AtomicBool::new(false),
+            under: AtomicBool::new(false),
             peers: Mutex::new(HashMap::new()),
+            chosen: Mutex::new(HashMap::new()),
             apm: Mutex::new(None),
             agc: Mutex::new(None),
             device_trouble: AtomicU8::new(0),
@@ -399,6 +470,13 @@ impl Shared {
         if let Some(apm) = self.apm.lock().as_mut() {
             let _ = apm.0.process_reverse_stream(block, RATE as i32, 1);
         }
+    }
+
+    /// `even`: everybody about equally loud, whatever their microphone;
+    /// `under`: a shared screen's sound steps back while somebody talks
+    pub fn set_listening(&self, even: bool, under: bool) {
+        self.even.store(even, Ordering::Relaxed);
+        self.under.store(under, Ordering::Relaxed);
     }
 
     pub fn set_volumes(&self, mic: f32, out: f32) {
@@ -548,7 +626,12 @@ impl Shared {
             .collect()
     }
 
+    pub fn chosen_gain(&self, id: &str) -> Option<f32> {
+        self.chosen.lock().get(id).copied()
+    }
+
     pub fn set_gain(&self, id: &str, gain: f32) {
+        self.chosen.lock().insert(id.to_owned(), gain);
         if let Some(p) = self.peers.lock().get_mut(id) {
             p.gain = gain;
         }
@@ -615,8 +698,13 @@ impl Shared {
         let mut stereo = false;
         {
             let mut peers = self.peers.lock();
+            let (even, under) = (self.even.load(Ordering::Relaxed), self.under.load(Ordering::Relaxed));
+            // as heard in the last 10 ms: a person's voice, not another stream
+            let talking = under && peers.iter().any(|(id, p)| id != LOOPBACK && !is_screen(id) && p.gain > 0. && p.speaking());
             for (id, p) in peers.iter_mut() {
-                stereo |= p.play_into(if id == LOOPBACK { &mut own } else { &mut acc }, &mut wide);
+                let test = id == LOOPBACK;
+                let screen = is_screen(id).then_some(talking);
+                stereo |= p.play_into(if test { &mut own } else { &mut acc }, &mut wide, even && !test, screen);
             }
         }
         let master = f32::from_bits(self.out_gain.load(Ordering::Relaxed));
@@ -1941,4 +2029,102 @@ mod tests {
         assert!(opened > 0);
     }
 
+}
+
+#[cfg(test)]
+mod listening_tests {
+    use super::*;
+
+    /// 10 ms of a 200 Hz tone, this loud (RMS)
+    fn tone(n: usize, rms: f32) -> Vec<i16> {
+        (0..FRAME).map(|k| (((n * FRAME + k) as f32 * 200. / RATE as f32 * std::f32::consts::TAU).sin() * rms * 2f32.sqrt()) as i16).collect()
+    }
+
+    fn rms(x: &[i16]) -> f32 {
+        (x.iter().map(|s| (*s as f32).powi(2)).sum::<f32>() / x.len() as f32).sqrt()
+    }
+
+    /// `seconds` of these people at once, what is heard in the last 0.1 s
+    fn heard(shared: &Shared, people: &[(&str, f32)], from: usize, seconds: f32) -> f32 {
+        let (mut out, mut last) = ([0i16; FRAME], Vec::new());
+        for n in 0..(seconds * 100.) as usize {
+            for (id, loud) in people {
+                shared.push_peer(id, &tone(from + n, *loud));
+            }
+            shared.mix(&mut out);
+            last.push(rms(&out));
+        }
+        last[last.len() - 10..].iter().sum::<f32>() / 10.
+    }
+
+    #[test]
+    fn a_quiet_and_a_loud_person_are_heard_alike() {
+        let shared = Shared::new();
+        shared.set_listening(true, false);
+        shared.add_peer("quiet", 1.);
+        let quiet = heard(&shared, &[("quiet", 1000.)], 0, 12.);
+        shared.remove_peer("quiet");
+        shared.add_peer("loud", 1.);
+        let loud = heard(&shared, &[("loud", 5000.)], 0, 12.);
+        assert!((quiet / EVEN_RMS - 1.).abs() < 0.1, "{quiet}");
+        assert!((loud / EVEN_RMS - 1.).abs() < 0.1, "{loud}");
+        // a whisper is raised, but not to a voice
+        shared.remove_peer("loud");
+        shared.add_peer("whisper", 1.);
+        let whisper = heard(&shared, &[("whisper", 300.)], 0, 12.);
+        assert!((whisper / (300. * EVEN_MOST) - 1.).abs() < 0.1, "{whisper}");
+    }
+
+    #[test]
+    fn your_own_choice_for_a_person_stays_on_top() {
+        let shared = Shared::new();
+        shared.set_listening(true, false);
+        shared.add_peer("a", 0.5);
+        let half = heard(&shared, &[("a", 1000.)], 0, 12.);
+        assert!((half / (EVEN_RMS / 2.) - 1.).abs() < 0.1, "{half}");
+        shared.set_gain("a", 0.);
+        assert_eq!(heard(&shared, &[("a", 1000.)], 1200, 0.3), 0.);
+    }
+
+    #[test]
+    fn switched_off_nothing_is_touched() {
+        let shared = Shared::new();
+        shared.add_peer("a", 1.);
+        shared.add_peer("a#screen", 1.);
+        let as_is = heard(&shared, &[("a", 1000.)], 0, 2.);
+        assert!((as_is / 1000. - 1.).abs() < 0.01, "{as_is}");
+    }
+
+    #[test]
+    fn a_stream_steps_back_while_somebody_talks() {
+        let shared = Shared::new();
+        shared.set_listening(false, true);
+        shared.add_peer("s#screen", 1.);
+        shared.add_peer("a", 1.);
+        let alone = heard(&shared, &[("s#screen", 3000.)], 0, 1.);
+        assert!((alone / 3000. - 1.).abs() < 0.02, "{alone}");
+        // the voice is only just one: what is heard is nearly all the stream
+        let under = heard(&shared, &[("s#screen", 3000.), ("a", 400.)], 100, 1.);
+        assert!(under < 3000. * UNDER_VOICE + 420., "{under}");
+        let again = heard(&shared, &[("s#screen", 3000.)], 200, 3.);
+        assert!((again / 3000. - 1.).abs() < 0.02, "{again}");
+        // somebody you turned off does not hold it down
+        shared.set_gain("a", 0.);
+        let muted = heard(&shared, &[("s#screen", 3000.), ("a", 400.)], 500, 1.);
+        assert!((muted / 3000. - 1.).abs() < 0.02, "{muted}");
+    }
+
+    #[test]
+    fn the_steps_never_jump() {
+        let mut g = 1f32;
+        for under in [true, false] {
+            for _ in 0..300 {
+                let next = under_step(g, under);
+                assert!((next - g).abs() < 0.2);
+                g = next;
+            }
+            assert_eq!(g, if under { UNDER_VOICE } else { 1. });
+        }
+        assert_eq!(even_step(1., 0.), 1.);
+    }
 }
