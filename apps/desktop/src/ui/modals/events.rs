@@ -2427,6 +2427,7 @@ impl ServerEventEditor {
                 t("So no one gets lost on where to go.").into_owned(),
             )),
         );
+        let mut places = v_flex().w_full().gap(px(8.));
         for (kind, id, icon, name, line) in [
             (Place::Voice, "place-voice", L::Volume2, t("Voice channel"), t("Talk together with voice, video and screen sharing.")),
             (Place::Text, "place-text", L::Hash, t("Text channel"), t("Meet in the chat, for questions and announcements.")),
@@ -2434,7 +2435,7 @@ impl ServerEventEditor {
         ] {
             let on = self.placed && self.kind == kind;
             let w = weak.clone();
-            col = col.child(event_parts::choice(p, id, icon, name.into_owned(), line.into_owned(), on, move |_, cx| {
+            places = places.child(event_parts::choice(p, id, icon, name.into_owned(), line.into_owned(), on, move |_, cx| {
                 let _ = w.update(cx, |this, cx| {
                     this.change_kind(kind);
                     this.problem = None;
@@ -2446,7 +2447,7 @@ impl ServerEventEditor {
             }
             // what this place needs, right under it
             let channels = self.channels(cx);
-            col = col.child(if kind == Place::External {
+            places = places.child(if kind == Place::External {
                 event_parts::labelled(
                     p,
                     t("Address or link").into_owned(),
@@ -2475,6 +2476,7 @@ impl ServerEventEditor {
                 )
             });
         }
+        col = col.child(places);
         if self.existing.is_none() {
             let mut options = vec![("blank".to_owned(), t("An empty event").into_owned())];
             options.extend(TEMPLATES.iter().map(|t| (t.0.to_owned(), template_text(t.0).0)));

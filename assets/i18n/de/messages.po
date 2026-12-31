@@ -55130,3 +55130,7 @@ msgstr "Thread melden"
 #: src/interface/Developers.tsx
 msgid "Application ID"
 msgstr "Anwendungs-ID"
+
+#: apps/desktop/src/ui/invite_card.rs
+msgid "Show details"
+msgstr "Details anzeigen"

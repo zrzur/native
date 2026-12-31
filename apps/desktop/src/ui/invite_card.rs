@@ -3,10 +3,10 @@
 //! server, its members and Join. An expired or unknown code says so; a
 //! server you are in opens.
 //!
-//! ```text
-//! [ (icon) Server name              [ Join ] ]
-//! [        12 members                        ]
-//! ```
+//! The card is the one a server's tag opens (`profile/server_card.rs`):
+//! banner, icon over its edge, name, who is online, since when, what it is
+//! about, and one button across. "Show details" opens the whole text and the
+//! server's keywords.
 //!
 //! Each code is fetched once (`GET /invites/:code`, no retries, the web's
 //! `useQuery` with every refetch off) and kept in a global map, so the card
@@ -16,27 +16,33 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, Global, IntoElement, ParentElement, SharedString, Styled,
-    Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, Entity, FontWeight, Global, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
 use crate::state::AppState;
-use crate::ui::avatar::file_url;
-use crate::ui::kit::avatar::Avatar;
 use crate::ui::kit::button::{Button, ButtonVariant};
 use crate::ui::modals::frame;
-use crate::ui::settings::parts::hrow;
-use crate::ui::{colors, is_rtl, tf};
+use crate::ui::profile::server_card::Profile;
+use crate::ui::side::Side as _;
+use crate::ui::{colors, is_rtl};
 
 #[derive(Clone)]
 enum Load {
     Loading,
     /// the request failed: expired, unknown or unreachable
     Invalid,
-    Ready(Rc<v0::InviteResponse>),
+    Ready(Rc<Lead>),
+}
+
+/// Where the invitation leads
+enum Lead {
+    Server { id: String, card: Profile },
+    /// a group: its own page shows it
+    Other,
 }
 
 #[derive(Clone)]
@@ -46,6 +52,8 @@ struct Entry {
     joining: bool,
     /// a private server recorded a request instead of a membership
     requested: bool,
+    /// "Show details" was pressed
+    whole: bool,
 }
 
 #[derive(Default)]
@@ -68,6 +76,7 @@ fn entry(state: &Entity<AppState>, code: &str, cx: &mut App) -> Entry {
         load: Load::Loading,
         joining: false,
         requested: false,
+        whole: false,
     };
     cx.default_global::<Cache>()
         .0
@@ -81,12 +90,19 @@ fn fetch(state: &Entity<AppState>, code: &str, cx: &mut App) {
     let Some(api) = state.read(cx).api.clone() else {
         return;
     };
+    let base = state.read(cx).config.as_ref().and_then(|c| c.files_url());
     let code = code.to_owned();
     cx.spawn(async move |cx| {
         let key = code.clone();
-        let result = crate::runtime::run(async move { api.invite(&key).await }).await;
+        let result = crate::runtime::run(async move { api.invite_seen(&key).await }).await;
         let load = match result {
-            Ok(Ok(invite)) => Load::Ready(Rc::new(invite)),
+            Ok(Ok(v)) => {
+                let id = v.get("server_id").and_then(serde_json::Value::as_str).map(str::to_owned);
+                Load::Ready(Rc::new(match (id, Profile::of_invite(&v, base.as_deref())) {
+                    (Some(id), Some(card)) => Lead::Server { id, card },
+                    _ => Lead::Other,
+                }))
+            }
             _ => Load::Invalid,
         };
         let _ = cx.update(|cx| update_entry(cx, &code, |e| e.load = load));
@@ -144,190 +160,205 @@ pub fn join(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &mut
     .detach();
 }
 
-/// The invite code of a chat message that is nothing but one of our invite
-/// links (`anchors.tsx`: the card only for a plain link message; a link in a
-/// sentence stays a link). None for anything else.
-pub fn message_invite_code(content: &str) -> Option<String> {
-    let href = content.trim();
-    if href.is_empty() || href.contains(char::is_whitespace) {
-        return None;
+/// At most this many cards under one message
+const CARDS: usize = 5;
+
+/// The codes of our invite links in a message, each once, in their order: a
+/// card stands under the text for each. Not for links in code, behind a
+/// spoiler or in `<…>`, which asks for no card.
+pub fn message_invite_codes(content: &str) -> Vec<String> {
+    if !content.contains("://") {
+        return Vec::new();
     }
-    let url = url::Url::parse(href).ok()?;
-    crate::ui::modals::misc::own_invite_code(&url)
+    let mut codes: Vec<String> = Vec::new();
+    // the pieces outside a pair of marks: every second one is inside, but
+    // for the last after a mark that is never closed
+    fn outside<'a>(text: &'a str, mark: &str) -> Vec<&'a str> {
+        let all: Vec<&str> = text.split(mark).collect();
+        let n = all.len();
+        all.into_iter().enumerate().filter(|(i, _)| i % 2 == 0 || i + 1 == n).map(|(_, s)| s).collect()
+    }
+    for open in outside(content, "```") {
+        for open in outside(open, "`") {
+            for open in outside(open, "||") {
+                for word in open.split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | '"' | '«' | '»')) {
+                    let word = word.trim_end_matches(['.', ',', '!', '?', ';', ':', '،', '؛', '؟', '*', '_', '~']);
+                    let word = word.trim_start_matches(['*', '_', '~']);
+                    let Some(code) = url::Url::parse(word).ok().as_ref().and_then(crate::ui::modals::misc::own_invite_code) else {
+                        continue;
+                    };
+                    if !codes.contains(&code) {
+                        codes.push(code);
+                    }
+                    if codes.len() == CARDS {
+                        return codes;
+                    }
+                }
+            }
+        }
+    }
+    codes
 }
 
-/// `Line`: 13/18 in `--z-fg-muted`.
-fn line(color: gpui::Hsla, s: impl Into<SharedString>) -> gpui::Div {
-    div()
-        .text_size(px(13.))
-        .line_height(px(18.))
-        .text_color(color)
-        .child(s.into())
+/// The invitations of a message, one card under the other, on the side
+/// messages start on. None when it carries none.
+pub fn cards(state: &Entity<AppState>, content: &str, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+    let codes = message_invite_codes(content);
+    if codes.is_empty() {
+        return None;
+    }
+    let cards: Vec<AnyElement> = codes.iter().map(|code| render(state, code, window, cx)).collect();
+    Some(v_flex().w_full().min_w_0().gap(px(8.)).my(px(4.)).items_on_start().children(cards).into_any_element())
 }
+
+/// Width of the card: the server card's own
+const WIDTH: f32 = 320.;
 
 /// The card for `code` (`Invite.tsx`): loading, invalid, a server to join
 /// (or one you are in, or a request sent), or another kind of invite.
-pub fn render(
-    state: &Entity<AppState>,
-    code: &str,
-    _window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
+pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &mut App) -> AnyElement {
     let p = colors(cx);
-    let rtl = is_rtl();
     let e = entry(state, code, cx);
     let id = |part: &str| SharedString::from(format!("invite-card-{part}-{code}"));
+    let bg = frame::box_bg();
 
-    // `Info`: flex 1 1 160, column gap 4
-    let info = || {
+    let shell = || {
         v_flex()
-            .flex_1()
-            .flex_basis(px(160.))
-            .min_w_0()
-            .gap(px(4.))
-            .when(rtl, |d| d.text_right())
-    };
-    // `Name`: semibold `--z-fg-primary`, one line
-    let fg = p.fg_primary;
-    let name = move |s: String| {
-        div()
+            .relative()
             .w_full()
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(fg)
-            .child(div().truncate().child(s))
+            .max_w(px(WIDTH))
+            .overflow_hidden()
+            .rounded(px(frame::BOX_RADIUS))
+            .bg(bg)
+            .border_1()
+            .border_color(frame::box_border())
+            .text_color(p.fg_primary)
     };
-    // `action`: at the row's end
-    let action = || {
-        div()
-            .flex_none()
-            .when(rtl, |d| d.mr_auto())
-            .when(!rtl, |d| d.ml_auto())
+    // a card that has only words to say
+    let words = |title: String, text: String, button: Option<AnyElement>| {
+        shell()
+            .p(px(16.))
+            .gap(px(4.))
+            .child(crate::ui::kit::start(div()).w_full().text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).child(crate::ui::dir_text::says(title)))
+            .child(crate::ui::kit::start(div()).w_full().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(text)))
+            .children(button.map(|b| div().w_full().mt(px(10.)).child(b)))
+            .into_any_element()
     };
-
-    let base = hrow()
-        .flex_wrap()
-        .items_center()
-        .gap(px(12.))
-        .w_full()
-        .max_w(px(420.))
-        .min_h(px(72.))
-        .my(px(4.))
-        .px(px(16.))
-        .py(px(12.))
-        .rounded(px(frame::BOX_RADIUS))
-        .bg(frame::box_bg())
-        .border_1()
-        .border_color(frame::box_border());
+    let wide = |b: Button| b.full_width().into_any_element();
 
     match &e.load {
-        // fallback: the spinner (a full-width line, at least 40 high), then the text
-        Load::Loading => base
-            .child(
-                div()
-                    .w_full()
-                    .h(px(40.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(crate::ui::kit::progress::spinner(
-                        id("spin"),
-                        28.,
-                        p.accent,
-                        cx,
-                    )),
-            )
-            .child(line(p.fg_muted, t("Loading…").into_owned()))
-            .into_any_element(),
-        Load::Invalid => base
-            .child(
-                info()
-                    .child(name(t("Invalid invite").into_owned()))
-                    .child(line(
-                        p.fg_muted,
-                        t("This invite has expired or doesn't exist.").into_owned(),
-                    )),
-            )
-            .into_any_element(),
-        Load::Ready(invite) => match invite.as_ref() {
-            v0::InviteResponse::Server {
-                server_id,
-                server_name,
-                server_icon,
-                member_count,
-                server_access,
-                ..
-            } => {
-                let s = state.read(cx);
-                let member = s.store.servers.contains_key(server_id);
-                let approval = matches!(server_access, Some(a) if format!("{a:?}") == "Approval");
-                let icon = server_icon.as_ref().and_then(|f| file_url(s, f));
-                let subline = if member {
-                    t("You're a member").into_owned()
-                } else {
-                    tf(
-                        "{0, plural, one {# member} other {# members}}",
-                        &[(*member_count).into()],
-                    )
-                };
+        // the card's own shape, so that nothing below it moves far
+        Load::Loading => {
+            let bar = |w: f32, h: f32| div().w(px(w)).h(px(h)).rounded(px(6.)).bg(p.fg_primary.opacity(0.06));
+            shell()
+                .child(div().w_full().h(px(112.)).bg(p.fg_primary.opacity(0.04)))
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(68.))
+                        .map(|d| if is_rtl() { d.right(px(14.)) } else { d.left(px(14.)) })
+                        .p(px(5.))
+                        .rounded(px(20.))
+                        .bg(bg)
+                        .child(div().size(px(72.)).rounded(px(22.)).bg(p.fg_primary.opacity(0.06))),
+                )
+                .child(
+                    v_flex()
+                        .w_full()
+                        .pt(px(44.))
+                        .px(px(16.))
+                        .pb(px(16.))
+                        .gap(px(8.))
+                        .items_on_start()
+                        .child(bar(150., 20.))
+                        .child(bar(190., 14.))
+                        .child(bar(90., 14.))
+                        .child(div().w_full().h(px(40.)).mt(px(8.)).rounded(px(10.)).bg(p.fg_primary.opacity(0.06))),
+                )
+                .into_any_element()
+        }
+        Load::Invalid => words(t("Invalid invite").into_owned(), t("This invite has expired or doesn't exist.").into_owned(), None),
+        Load::Ready(lead) => match lead.as_ref() {
+            Lead::Server { id: server, card } => {
+                let member = state.read(cx).store.servers.contains_key(server);
                 let button = if member {
-                    let st = state.clone();
-                    let sid = server_id.clone();
+                    let (st, sid) = (state.clone(), server.clone());
                     Button::new(id("open"))
-                        .label(t("Open server").into_owned())
-                        .variant(ButtonVariant::Tonal)
+                        .label(t("Go to server").into_owned())
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_server(&sid, cx)))
                 } else if e.requested {
-                    Button::new(id("requested"))
-                        .label(t("Requested").into_owned())
-                        .disabled(true)
+                    Button::new(id("requested")).label(t("Requested").into_owned()).variant(ButtonVariant::Tonal).disabled(true)
                 } else {
-                    let st = state.clone();
-                    let c = code.to_owned();
+                    let (st, c) = (state.clone(), code.to_owned());
+                    let label = if card.access == "Approval" { t("Request to join") } else { t("Join") };
                     Button::new(id("join"))
-                        .label(
-                            if approval {
-                                t("Request to join")
-                            } else {
-                                t("Join")
-                            }
-                            .into_owned(),
-                        )
+                        .label(label.into_owned())
                         .disabled(e.joining)
                         .on_click(move |_, window, cx| join(&st, &c, window, cx))
                 };
-                base.child(Avatar::new(icon, server_name.clone(), 48.).shape(crate::ui::kit::avatar::AvatarShape::RoundedSquare))
-                    .child(
-                        info()
-                            .child(name(server_name.clone()))
-                            .child(line(p.fg_muted, subline)),
-                    )
-                    .child(action().child(button))
+                let more = card.has_more().then(|| {
+                    let c = code.to_owned();
+                    div()
+                        .id(id("more"))
+                        .mt(px(2.))
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.fg_primary)
+                        .cursor_pointer()
+                        .hover(|d| d.underline())
+                        .on_click(move |_, _, cx| update_entry(cx, &c, |e| e.whole = !e.whole))
+                        .child(crate::ui::dir_text::says_line(if e.whole { t("Hide details") } else { t("Show details") }.into_owned()))
+                        .into_any_element()
+                });
+                shell()
+                    .children(crate::ui::profile::server_card::face(&p, card, server, bg, frame::BOX_RADIUS - 1., e.whole, more, None, wide(button)))
                     .into_any_element()
             }
             // an invite of another kind: the invite page shows it
-            _ => {
-                let st = state.clone();
-                let c = code.to_owned();
-                base.child(
-                    info()
-                        .child(name(t("Invite link").into_owned()))
-                        .child(line(
-                            p.fg_muted,
-                            t("Open this invite to see where it leads.").into_owned(),
-                        )),
+            Lead::Other => {
+                let (st, c) = (state.clone(), code.to_owned());
+                let button = Button::new(id("other"))
+                    .label(t("Open invite").into_owned())
+                    .variant(ButtonVariant::Tonal)
+                    .on_click(move |_, window, cx| crate::ui::modals::invite_preview(window, cx, &st, &c));
+                words(
+                    t("Invite link").into_owned(),
+                    t("Open this invite to see where it leads.").into_owned(),
+                    Some(wide(button)),
                 )
-                .child(
-                    action().child(
-                        Button::new(id("other"))
-                            .label(t("Open invite").into_owned())
-                            .variant(ButtonVariant::Tonal)
-                            .on_click(move |_, window, cx| {
-                                crate::ui::modals::invite_preview(window, cx, &st, &c)
-                            }),
-                    ),
-                )
-                .into_any_element()
             }
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::message_invite_codes as codes;
+
+    #[test]
+    fn every_invite_link_of_a_message_once() {
+        assert_eq!(codes("https://zrzur.cc/lounge"), ["lounge"]);
+        assert_eq!(codes("تعالوا: https://zrzur.cc/lounge، و https://app.zrzur.com/invite/AbCd1234."), ["lounge", "AbCd1234"]);
+        assert_eq!(codes("https://zrzur.cc/lounge\nhttps://zrzur.cc/lounge"), ["lounge"]);
+        assert_eq!(codes("[join us](https://zrzur.cc/lounge)"), ["lounge"]);
+        // one mark alone closes nothing
+        assert_eq!(codes("it`s https://zrzur.cc/lounge"), ["lounge"]);
+    }
+
+    #[test]
+    fn no_card_where_none_was_asked_for() {
+        for text in [
+            "<https://zrzur.cc/lounge>",
+            "`https://zrzur.cc/lounge`",
+            "```\nhttps://zrzur.cc/lounge\n```",
+            "||https://zrzur.cc/lounge||",
+            "https://example.com/lounge",
+            "https://zrzur.cc.example.com/lounge",
+            "lounge",
+            "",
+        ] {
+            assert!(codes(text).is_empty(), "{text}");
+        }
     }
 }

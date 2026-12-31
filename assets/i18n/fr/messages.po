@@ -53449,3 +53449,7 @@ msgstr "Signaler le fil"
 #: src/interface/Developers.tsx
 msgid "Application ID"
 msgstr "ID de l’application"
+
+#: apps/desktop/src/ui/invite_card.rs
+msgid "Show details"
+msgstr "Afficher les détails"

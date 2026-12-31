@@ -57,16 +57,16 @@ fn card_action(member: bool, access: &str, state: JoinState) -> Action {
 
 /// `GET /servers/:id/profile`, read defensively (server data)
 #[derive(Clone, Default)]
-struct Profile {
-    name: String,
+pub(crate) struct Profile {
+    pub(crate) name: String,
     icon: Option<String>,
     banner: Option<String>,
-    description: Option<String>,
-    members: Option<i64>,
-    online: Option<i64>,
+    pub(crate) description: Option<String>,
+    pub(crate) members: Option<i64>,
+    pub(crate) online: Option<i64>,
     link: Option<String>,
-    tags: Vec<String>,
-    access: String,
+    pub(crate) tags: Vec<String>,
+    pub(crate) access: String,
     tag: Option<crate::ui::settings::server::server_tag::Look>,
     member: bool,
 }
@@ -114,6 +114,34 @@ impl Profile {
             tag,
             member: o.get("member").and_then(Value::as_bool).unwrap_or(false),
         })
+    }
+}
+
+impl Profile {
+    /// The server an invitation leads to (`GET /invites/:code`): the same
+    /// card, under the invitation's names
+    pub(crate) fn of_invite(v: &Value, base: Option<&str>) -> Option<Self> {
+        let get = |k: &str| v.get(k).cloned().unwrap_or(Value::Null);
+        Self::read(
+            &serde_json::json!({
+                "name": get("server_name"),
+                "icon": get("server_icon"),
+                "banner": get("server_banner"),
+                "description": get("server_description"),
+                "member_count": get("member_count"),
+                "online_count": get("online_count"),
+                "tags": get("server_tags"),
+                "access": get("server_access"),
+                "tag": get("server_tag"),
+            }),
+            base,
+        )
+    }
+
+    /// More to read than the card shows at first: a long description or keywords
+    pub(crate) fn has_more(&self) -> bool {
+        !self.tags.is_empty()
+            || self.description.as_ref().is_some_and(|d| d.trim().chars().count() > 110 || d.trim().lines().count() > 3)
     }
 }
 
@@ -177,6 +205,136 @@ impl ServerCard {
     }
 }
 
+/// What stands on the card, under one another: the banner, the icon over its
+/// edge, name, people, since when, description, keywords, the way in.
+/// `whole`: the description in full (else its first three lines, fading out).
+/// `more`: the switch between the two, in a message.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn face(
+    p: &crate::ui::Palette,
+    pr: &Profile,
+    server: &str,
+    bg: gpui::Hsla,
+    top_radius: f32,
+    whole: bool,
+    more: Option<AnyElement>,
+    error: Option<String>,
+    button: AnyElement,
+) -> [AnyElement; 3] {
+    let rtl = is_rtl();
+    let tone = pr.tag.as_ref().and_then(|l| crate::ui::chat::css_colour(&l.colour)).unwrap_or(p.accent);
+    let top = div()
+        .relative()
+        .h(px(112.))
+        .flex_none()
+        .w_full()
+        // the box does not cut its children at the round corners
+        .rounded_t(px(top_radius))
+        .bg(linear_gradient(135., linear_color_stop(mix(tone, bg, 0.55), 0.), linear_color_stop(mix(tone, bg, 0.18), 1.)))
+        .when_some(pr.banner.clone(), |d, u| d.child(img(SharedString::from(crate::image_cache::fit_shown(&u, 360., 112.))).absolute().top_0().left_0().size_full().rounded_t(px(top_radius)).object_fit(ObjectFit::Cover)));
+    let logo = div()
+        .absolute()
+        .top(px(68.))
+        .when(!rtl, |d| d.left(px(14.)))
+        .when(rtl, |d| d.right(px(14.)))
+        .p(px(5.))
+        .rounded(px(20.))
+        .bg(bg)
+        .child(crate::ui::frame::square_avatar(pr.icon.clone(), &pr.name, 72.));
+
+    let name = crate::ui::kit::hrow()
+        .gap(px(6.))
+        .min_w_0()
+        .max_w_full()
+        .child(div().min_w_0().truncate().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::BOLD).child(pr.name.clone()))
+        .when_some(pr.tag.clone(), |d, look| d.child(crate::ui::settings::server::server_tag::pill(p, &look)));
+
+    let dot = |online: bool| div().size(px(8.)).rounded_full().bg(if online { p.success } else { p.fg_muted });
+    let fact = |online: bool, text: String| crate::ui::kit::hrow().gap(px(6.)).items_center().child(dot(online)).child(text);
+    let meta = crate::ui::kit::hrow()
+        .flex_wrap()
+        .gap_x(px(14.))
+        .gap_y(px(4.))
+        .text_size(px(13.))
+        .text_color(p.fg_secondary)
+        .when_some(pr.online, |d, n| {
+            d.child(fact(true, tf("{0, plural, one {# online} other {# online}}", &[zrzur_i18n::Arg::Int(n)])))
+        })
+        .when_some(pr.members, |d, n| {
+            d.child(fact(false, tf("{0, plural, one {# member} other {# members}}", &[zrzur_i18n::Arg::Int(n)])))
+        });
+
+    let chip = |child: AnyElement| {
+        crate::ui::kit::hrow()
+            .gap(px(4.))
+            .max_w_full()
+            .px(px(10.))
+            .py(px(3.))
+            .rounded_full()
+            .border_1()
+            .border_color(crate::ui::settings::parts::card_border())
+            .text_size(px(12.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(p.fg_secondary)
+            .child(child)
+    };
+    let shut = !whole;
+    // closed, a message's card keeps its keywords for "Show details"
+    let has_chips = (pr.link.is_some() || !pr.tags.is_empty()) && !(shut && more.is_some());
+    let chips = crate::ui::kit::hrow()
+        .flex_wrap()
+        .gap(px(6.))
+        .mt(px(6.))
+        .when_some(pr.link.clone(), |d, l| {
+            d.child(chip(
+                crate::ui::kit::hrow().gap(px(4.)).child(icon("link", 12., p.fg_muted)).child(div().truncate().child(format!("zrzur.cc/{l}"))).into_any_element(),
+            ))
+        })
+        .children(pr.tags.iter().map(|tag| chip(div().truncate().child(tag.clone()).into_any_element())));
+
+    let body = v_flex()
+        .gap(px(6.))
+        .pt(px(44.))
+        .px(px(16.))
+        .pb(px(16.))
+        .when(!rtl, |d| d.items_start())
+        .when(rtl, |d| d.items_end())
+        .child(name)
+        .child(meta)
+        .when_some(since(server), |d, when| {
+            d.child(div().text_size(px(13.)).text_color(p.fg_muted).child(crate::ui::dir_text::says_line(tf("Since {0}", &[arg(when)]))))
+        })
+        .when_some(pr.description.clone(), |d, text| {
+            let long = shut && (text.chars().count() > 110 || text.lines().count() > 3);
+            d.child(
+                div()
+                    .relative()
+                    .w_full()
+                    .mt(px(4.))
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .when(shut, |d| d.max_h(px(54.)).overflow_hidden())
+                    .text_color(p.fg_secondary)
+                    .child(
+                        crate::ui::bidi_text::BidiText::new(SharedString::from(format!("server-card-about-{server}")), text)
+                            .align(crate::ui::side::of_text()),
+                    )
+                    .when(long, |d| {
+                        d.child(div().absolute().left_0().right_0().bottom_0().h(px(30.)).bg(linear_gradient(
+                            180.,
+                            linear_color_stop(bg.opacity(0.), 0.),
+                            linear_color_stop(bg, 1.),
+                        )))
+                    }),
+            )
+        })
+        .when(has_chips, |d| d.child(chips))
+        .when_some(more, |d, m| d.child(m))
+        .when_some(error, |d, e| d.child(div().text_size(px(13.)).text_color(p.danger).child(e)))
+        .child(div().w_full().mt(px(10.)).child(button));
+    [top.into_any_element(), logo.into_any_element(), body.into_any_element()]
+}
+
 /// `month: "short", year: "numeric"` from the server id's time
 fn since(server: &str) -> Option<String> {
     use chrono::{Local, TimeZone};
@@ -222,73 +380,6 @@ impl Render for ServerCard {
                     .into_any_element();
             }
         };
-        let bg = crate::ui::menus::look::popover_bg();
-        let tone = pr.tag.as_ref().and_then(|l| crate::ui::chat::css_colour(&l.colour)).unwrap_or(p.accent);
-        let top = div()
-            .relative()
-            .h(px(112.))
-            .flex_none()
-            .w_full()
-            .bg(linear_gradient(135., linear_color_stop(mix(tone, bg, 0.55), 0.), linear_color_stop(mix(tone, bg, 0.18), 1.)))
-            .when_some(pr.banner.clone(), |d, u| d.child(img(SharedString::from(crate::image_cache::fit_shown(&u, 360., 112.))).absolute().top_0().left_0().size_full().object_fit(ObjectFit::Cover)));
-        let logo = div()
-            .absolute()
-            .top(px(68.))
-            .when(!rtl, |d| d.left(px(14.)))
-            .when(rtl, |d| d.right(px(14.)))
-            .p(px(5.))
-            .rounded(px(20.))
-            .bg(bg)
-            .child(crate::ui::frame::square_avatar(pr.icon.clone(), &pr.name, 72.));
-
-        let name = crate::ui::kit::hrow()
-            .gap(px(6.))
-            .min_w_0()
-            .max_w_full()
-            .child(div().min_w_0().truncate().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::BOLD).child(pr.name.clone()))
-            .when_some(pr.tag.clone(), |d, look| d.child(crate::ui::settings::server::server_tag::pill(&p, &look)));
-
-        let dot = |online: bool| div().size(px(8.)).rounded_full().bg(if online { p.success } else { p.fg_muted });
-        let fact = |online: bool, text: String| crate::ui::kit::hrow().gap(px(6.)).items_center().child(dot(online)).child(text);
-        let meta = crate::ui::kit::hrow()
-            .flex_wrap()
-            .gap_x(px(14.))
-            .gap_y(px(4.))
-            .text_size(px(13.))
-            .text_color(p.fg_secondary)
-            .when_some(pr.online, |d, n| {
-                d.child(fact(true, tf("{0, plural, one {# online} other {# online}}", &[zrzur_i18n::Arg::Int(n)])))
-            })
-            .when_some(pr.members, |d, n| {
-                d.child(fact(false, tf("{0, plural, one {# member} other {# members}}", &[zrzur_i18n::Arg::Int(n)])))
-            });
-
-        let chip = |child: AnyElement| {
-            crate::ui::kit::hrow()
-                .gap(px(4.))
-                .max_w_full()
-                .px(px(10.))
-                .py(px(3.))
-                .rounded_full()
-                .border_1()
-                .border_color(crate::ui::settings::parts::card_border())
-                .text_size(px(12.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(p.fg_secondary)
-                .child(child)
-        };
-        let has_chips = pr.link.is_some() || !pr.tags.is_empty();
-        let chips = crate::ui::kit::hrow()
-            .flex_wrap()
-            .gap(px(6.))
-            .mt(px(6.))
-            .when_some(pr.link.clone(), |d, l| {
-                d.child(chip(
-                    crate::ui::kit::hrow().gap(px(4.)).child(icon("link", 12., p.fg_muted)).child(div().truncate().child(format!("zrzur.cc/{l}"))).into_any_element(),
-                ))
-            })
-            .children(pr.tags.iter().map(|tag| chip(div().truncate().child(tag.clone()).into_any_element())));
-
         let action = card_action(pr.member, &pr.access, self.join);
         let busy = self.join == JoinState::Busy;
         let button = match action {
@@ -309,36 +400,8 @@ impl Render for ServerCard {
             }
         };
 
-        let body = v_flex()
-            .gap(px(6.))
-            .pt(px(44.))
-            .px(px(16.))
-            .pb(px(16.))
-            .when(!rtl, |d| d.items_start())
-            .when(rtl, |d| d.items_end())
-            .child(name)
-            .child(meta)
-            .when_some(since(&self.server), |d, when| {
-                d.child(div().text_size(px(13.)).text_color(p.fg_muted).child(crate::ui::dir_text::says_line(tf("Since {0}", &[arg(when)]))))
-            })
-            .when_some(pr.description.clone(), |d, text| {
-                d.child(
-                    div()
-                        .mt(px(4.))
-                        .text_size(px(13.))
-                        .line_height(px(18.))
-                        .max_h(px(36.))
-                        .overflow_hidden()
-                        .text_color(p.fg_secondary)
-                        .when(rtl, |d| d.text_right())
-                        .child(text),
-                )
-            })
-            .when(has_chips, |d| d.child(chips))
-            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(13.)).text_color(p.danger).child(e)))
-            .child(div().w_full().mt(px(10.)).child(button.w_full()));
-
-        card.child(top).child(logo).child(body).into_any_element()
+        let bg = crate::ui::menus::look::popover_bg();
+        card.children(face(&p, &pr, &self.server, bg, 13., false, None, self.error.clone(), button.w_full().into_any_element())).into_any_element()
     }
 }
 

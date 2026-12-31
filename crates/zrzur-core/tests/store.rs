@@ -84,6 +84,21 @@ fn edits_reactions_and_deletes() {
 }
 
 #[test]
+fn a_deleted_message_takes_its_mention_with_it() {
+    let mut s = ready();
+    for id in ["01D", "01E", "01F"] {
+        let mut m = message(id, "C2", "BOB", "hi <@ME>");
+        m["mentions"] = json!(["ME"]);
+        s.apply(ev(m));
+    }
+    assert_eq!(s.mention_count("C2"), 3);
+    s.apply(ev(json!({"type": "MessageDelete", "id": "01D", "channel": "C2"})));
+    assert_eq!(s.mention_count("C2"), 2);
+    s.apply(ev(json!({"type": "BulkMessageDelete", "ids": ["01E", "01F"], "channel": "C2"})));
+    assert_eq!(s.mention_count("C2"), 0);
+}
+
+#[test]
 fn typing_ignores_me_and_stops_on_message() {
     let mut s = ready();
     s.apply(ev(json!({"type": "ChannelStartTyping", "id": "C2", "user": "BOB"})));

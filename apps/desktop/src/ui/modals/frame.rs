@@ -640,7 +640,8 @@ fn action_buttons(p: &Palette, actions: Vec<Action>, tone: Tone, all_disabled: b
                 b = if crate::ui::is_rtl() { b.ml_auto() } else { b.mr_auto() };
             }
             if disabled {
-                b.opacity(0.5).cursor_default().into_any_element()
+                // no glow around a button that does nothing yet
+                b.shadow(vec![]).opacity(0.5).cursor_default().into_any_element()
             } else {
                 let f = a.on_click.clone();
                 // the one that only closes works at once

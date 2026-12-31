@@ -616,7 +616,12 @@ impl Store {
                         list.by_id.remove(id);
                     }
                 }
+                // a mention goes with its message, as in a single delete
+                if let Some(u) = self.unreads.get_mut(&channel) {
+                    u.mentions.retain(|x| !ids.contains(x));
+                }
                 ch.messages.insert(channel);
+                ch.unreads = true;
             }
             EventV1::MessageReact { id, channel_id, user_id, emoji_id } => {
                 if let Some(m) = self.find_message(&channel_id, &id) {

@@ -322,7 +322,7 @@ impl Render for CreateGroupOrServer {
             .child(
                 v_flex()
                     .w_full()
-                    .gap(px(16.))
+                    .gap(px(8.))
                     .child(event_parts::choice(
                         &p,
                         "create-server",

@@ -53449,3 +53449,7 @@ msgstr "Denunciar hilo"
 #: src/interface/Developers.tsx
 msgid "Application ID"
 msgstr "ID de la aplicación"
+
+#: apps/desktop/src/ui/invite_card.rs
+msgid "Show details"
+msgstr "Mostrar detalles"

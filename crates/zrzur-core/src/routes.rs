@@ -689,6 +689,12 @@ impl Api {
         self.get(&format!("/invites/{}", seg(code))).await
     }
 
+    /// `GET /invites/:code` as the server says it: the card reads more of it
+    /// (who is online, keywords, the server's tag) than the typed answer has.
+    pub async fn invite_seen(&self, code: &str) -> Result<Value> {
+        self.get(&format!("/invites/{}", seg(code))).await
+    }
+
     pub async fn join_invite(&self, code: &str) -> Result<v0::InviteJoinResponse> {
         self.post(&format!("/invites/{}", seg(code)), &Empty {}).await
     }

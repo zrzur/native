@@ -53449,3 +53449,7 @@ msgstr "Пожаловаться на ветку"
 #: src/interface/Developers.tsx
 msgid "Application ID"
 msgstr "ID приложения"
+
+#: apps/desktop/src/ui/invite_card.rs
+msgid "Show details"
+msgstr "Показать подробности"

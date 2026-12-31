@@ -153,7 +153,7 @@ pub fn heading_of(p: &Palette, title: Option<AnyElement>, line: Option<AnyElemen
         .into_any_element()
 }
 
-/// One thing to choose: the ring, its sign and name, a line about it.
+/// One thing to choose: its sign and name, a line about it, the ring.
 pub fn choice(
     p: &Palette,
     id: &'static str,
@@ -163,7 +163,7 @@ pub fn choice(
     on: bool,
     on_pick: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    let sign = Icon::new(icon).size(px(20.)).text_color(p.fg_primary).into_any_element();
+    let sign = Icon::new(icon).size(px(24.)).text_color(p.fg_secondary).into_any_element();
     choice_of(p, id, sign, label, line, on, false, None, on_pick)
 }
 
@@ -181,45 +181,56 @@ pub fn choice_of(
     after: Option<AnyElement>,
     on_pick: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    let (accent, muted, primary) = (p.accent, p.fg_muted, p.fg_primary);
+    let hover = parts::field_border_hover();
+    // a box of its own: the sign, the name over its line, the ring at the
+    // row's end; the chosen one wears the accent border
     hrow()
         .id(id)
-        .group(id)
         .role(gpui::Role::RadioButton)
         .aria_label(label.clone())
         .w_full()
-        .items_start()
+        .min_h(px(64.))
+        .px(px(14.))
+        .py(px(10.))
+        .items_center()
         .gap(px(12.))
+        .rounded(px(crate::ui::kit::shape::field()))
+        .border_1()
+        .border_color(if on { p.accent } else { parts::field_border() })
+        .bg(p.field)
         .when(off, |d| d.opacity(0.6))
-        .when(!off, |d| d.cursor_pointer().on_click(move |_, window, cx| on_pick(window, cx)))
+        .when(!off, |d| {
+            d.cursor_pointer()
+                .when(!on, |d| d.hover(move |d| d.border_color(hover)))
+                .on_click(move |_, window, cx| on_pick(window, cx))
+        })
+        .child(div().flex_none().size(px(24.)).flex().items_center().justify_center().child(sign))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(px(2.))
+                .child(
+                    hrow()
+                        .w_full()
+                        .gap(px(6.))
+                        .items_center()
+                        .text_size(px(15.))
+                        .line_height(px(20.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.fg_primary)
+                        .child(div().min_w_0().child(says_line(label)))
+                        .children(after),
+                )
+                .child(div().w_full().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_secondary).child(says(line))),
+        )
         .child(
             div()
                 .flex_none()
                 .size(px(20.))
                 .rounded_full()
-                .border(px(if on { 6. } else { 1. }))
-                .border_color(if on { accent } else { muted })
-                .when(!on && !off, |d| d.group_hover(id, move |d| d.border_color(primary))),
-        )
-        .child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .gap(px(4.))
-                .child(
-                    hrow()
-                        .w_full()
-                        .gap(px(4.))
-                        .items_center()
-                        .text_size(px(16.))
-                        .line_height(px(20.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(p.fg_primary)
-                        .child(sign)
-                        .child(div().flex_1().min_w_0().child(says_line(label)))
-                        .children(after),
-                )
-                .child(div().w_full().text_size(px(14.)).line_height(px(18.)).text_color(p.fg_secondary).child(says(line))),
+                .border(px(if on { 6. } else { 1.5 }))
+                .border_color(if on { p.accent } else { p.fg_muted }),
         )
         .into_any_element()
 }

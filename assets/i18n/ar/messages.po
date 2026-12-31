@@ -55291,3 +55291,7 @@ msgstr "الإبلاغ عن الخيط"
 #: src/interface/Developers.tsx
 msgid "Application ID"
 msgstr "معرّف التطبيق"
+
+#: apps/desktop/src/ui/invite_card.rs
+msgid "Show details"
+msgstr "إظهار التفاصيل"

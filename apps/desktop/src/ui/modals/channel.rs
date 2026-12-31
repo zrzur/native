@@ -382,7 +382,7 @@ impl Render for CreateChannel {
             kinds.push(ChannelKind::Forum);
         }
         let weak = cx.weak_entity();
-        let mut types = v_flex().w_full().gap(px(16.));
+        let mut types = v_flex().w_full().gap(px(8.));
         for kind in kinds {
             let w = weak.clone();
             types = types.child(event_parts::choice(&p, kind.id(), kind.icon(), kind.label(), kind.hint(), self.kind == kind, move |window, cx| {

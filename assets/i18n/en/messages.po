@@ -55128,3 +55128,7 @@ msgstr "Report thread"
 #: src/interface/Developers.tsx
 msgid "Application ID"
 msgstr "Application ID"
+
+#: apps/desktop/src/ui/invite_card.rs
+msgid "Show details"
+msgstr "Show details"

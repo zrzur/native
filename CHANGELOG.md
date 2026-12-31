@@ -25,6 +25,10 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ### Changed
 
+- An invitation in a message is a full card: the banner, the icon, the name with the server's tag, who is online and how many members there are, since when, the description, keywords behind **Show details**, and one wide button. Up to five invitations in one message.
+- Cards of bots, gifts and events are equally wide.
+- Server lobby: the banner stands on its own as a rounded picture, with the icon, the name and the buttons in one row under it; no bar above it.
+- New event, new channel and new server: each choice is a box of its own with its sign, and a button that cannot be pressed yet has no glow.
 - Polls: choose first, then vote; the results on request, after voting or when the poll is over.
 - Right to left: cards in messages, event pages, dialogs, bars and settings start on the right.
 - A link to an activity: the card stands in its place, without the bare address above it, and its button says **Start** when nothing is open there and **Join** when people play.
@@ -37,6 +41,10 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 - Lobby: the server's banner has its own shape again (3 to 1, up to 320 px high) instead of a strip that showed only its middle.
 - The repository's front page is shorter and its README says what is where: `BUILDING.md` and `MODIFICATIONS.md` are in `docs/`, how to contribute and the security policy in `.github/`.
 - Plain `http` to a server on a private network is possible once you agreed to it, and the sign-in page says that it is not encrypted. Everywhere else the app still needs `https`.
+
+### Fixed
+
+- The red number of a mention goes away when the message it was in is deleted.
 
 ## [27.0.4] - 2026-12-31
 

@@ -2029,14 +2029,11 @@ impl ChatView {
         }
         // PollCard (poll.rs): needs `&mut App`, so before the store is read
         let poll = crate::ui::poll::render(&self.state, &channel, id, cx);
+        // invite links: the text stays, a card under it for each (invite_card.rs)
+        let invites = crate::ui::invite_card::cards(&self.state, &content, window, cx);
         // a gift link: its card in place of the text (gift_card.rs)
         let gift = crate::ui::gift_card::code_in_message(&content)
             .map(|code| crate::ui::gift_card::render(&self.state, &code, window, cx))
-            // an invite link alone: its invite card (anchors.tsx, invite_card.rs)
-            .or_else(|| {
-                crate::ui::invite_card::message_invite_code(&content)
-                    .map(|code| crate::ui::invite_card::render(&self.state, &code, window, cx))
-            })
             // a bot link alone: its bot card (messages/bot_invite.rs)
             .or_else(|| {
                 crate::ui::messages::bot_invite::message_bot_link(&content)
@@ -2655,6 +2652,7 @@ impl ChatView {
             .children(crate::ui::messages::sticker::view(&self.state, id, m.sticker.as_ref(), p, cx))
             .children(files)
             .children(embeds)
+            .children(invites.map(at_start))
             .children(poll.map(at_start))
             .children(invite.map(|card| at_start(card.into_any_element())))
             .children(components);
