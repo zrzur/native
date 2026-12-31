@@ -1487,7 +1487,7 @@ fn copy_row(id: &'static str, value: String, copied: bool, on_copy: impl Fn(&mut
                 .bg(p.field)
                 .text_color(p.fg_primary)
                 .text_size(px(14.))
-                .font_family("Consolas")
+                .font_family(crate::ui::reading::code_font())
                 .child(div().w_full().truncate().child(value)),
         )
         .child(

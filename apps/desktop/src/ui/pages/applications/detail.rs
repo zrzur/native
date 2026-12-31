@@ -713,14 +713,6 @@ pub fn render(
 
 // ------------------------------------------------------------- the files
 
-fn file_size(bytes: u64) -> String {
-    if bytes >= 1024 * 1024 {
-        format!("{:.1} MB", bytes as f64 / (1024. * 1024.))
-    } else {
-        format!("{:.1} kB", (bytes as f64 / 1024.).max(1.))
-    }
-}
-
 fn file_icon(content_type: &str) -> L {
     if content_type.starts_with("video/") {
         L::Video
@@ -894,7 +886,7 @@ pub fn answer_files(
                                 div()
                                     .text_size(px(12.))
                                     .text_color(tok::fg_muted())
-                                    .child(file_size(size)),
+                                    .child(crate::ui::composer_files::human_size(size)),
                             ),
                     )
                     .child(

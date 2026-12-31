@@ -714,7 +714,7 @@ impl Page {
             .on_click(move |_, _, cx| {
                 let _ = this.update(cx, |v, cx| v.copy("id", value.clone(), cx));
             })
-            .child(div().font_family(crate::theme::MONO_FONT).text_size(px(12.)).child(id.to_owned()))
+            .child(div().font_family(crate::ui::reading::code_font()).text_size(px(12.)).child(id.to_owned()))
             .child(Icon::new(if done { L::Check } else { L::Copy }).size(px(14.)))
             .into_any_element()
     }
@@ -731,7 +731,7 @@ impl Page {
             .description_el(
                 v_flex()
                     // `Value`: code, 12px, read left to right
-                    .child(div().font_family(crate::theme::MONO_FONT).text_size(px(12.)).text_color(tok::fg_secondary()).child(value))
+                    .child(div().font_family(crate::ui::reading::code_font()).text_size(px(12.)).text_color(tok::fg_secondary()).child(value))
                     .children(hint.map(|h| div().text_size(px(13.)).text_color(tok::fg_muted()).child(h))),
             )
             .control(parts::button(&p, SharedString::from(format!("developers-copy-btn-{key}")), label, Variant::Tonal).on_click(move |_, _, cx| {
@@ -999,7 +999,7 @@ impl Page {
                     .bg(tok::warning().opacity(0.12))
                     .text_color(tok::fg_primary())
                     .child(before.to_owned())
-                    .child(div().font_family(crate::theme::MONO_FONT).child(code.to_owned()))
+                    .child(div().font_family(crate::ui::reading::code_font()).child(code.to_owned()))
                     .child(after.to_owned()),
             );
         }

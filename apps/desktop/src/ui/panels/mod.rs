@@ -1332,7 +1332,7 @@ fn preview(state: Entity<AppState>, what: String, cx: &mut App) {
                 .size_full()
                 .bg(p.bg_app)
                 .text_color(p.fg_primary)
-                .font_family(crate::theme::UI_FONT)
+                .font_family(crate::ui::reading::ui_font())
                 .child(content)
         }
     }

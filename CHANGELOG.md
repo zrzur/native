@@ -26,6 +26,7 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 - Embeds and bots' cards: the coloured stripe is equally wide to its ends and cut only by the card's corners, instead of thinning out along them. More room inside, titles and field names a size larger, a grey stripe where an embed has no colour.
 - A link to an event is a full card: its picture, when it is, how many are interested, a few lines about it, the server and the place, and **Interested**, which answers right there.
 - File sizes are written in the units of your language (Mo, МБ, م.ب).
+- English dates in numbers have the day first (14/11/2026), like the long ones and the web app.
 - Profiles open at once: the last 60 you looked at are kept in the encrypted store of the account, and a profile is asked for while the pointer rests on somebody, its banner too.
 - Your profile in the settings: the name, the pronouns and the text about you are written on the card itself, see-through, at the same place and in the same letters. The name is never an empty field.
 - Lobby: the server's banner has its own shape again (3 to 1, up to 320 px high) instead of a strip that showed only its middle.
@@ -42,6 +43,13 @@ Zrzur 27.0.4 for the desktop: a security fix and small corrections, for Windows,
 
 ### Fixed
 
+- Appearance > Fonts: the interface and the code font can be chosen from those this computer has. The two lists stood there without doing anything.
+- Accessibility > High Contrast works: pure black and white, larger messages, underlined links. Turned off, the theme and size from before come back.
+- Advanced > Compact mode works: each message on one line of its own, the time and the name in front of it, no pictures.
+- Two choices that never did anything are gone: "Transparency and blur" and "Emoji style".
+- The dot before a post's date and before an event's place stands on the right side in Arabic; a button in a bot's card ends where the card does.
+- File sizes read the same everywhere, in the unit of the language; a limit of exactly one megabyte is "1 MB".
+- What is kept in memory of profiles belongs to one account on one server and goes when the account is left.
 - Chinese on Windows: every character of a word has the same font and weight.
 - Wrong words in the translations (Spanish "Everyone" and Discover, French Discard, Russian theme modes, Chinese Paid and Full), Arabic texts of the screen share in dialect; words with two meanings have a translation for each place.
 - **Full screen** stays over the whole screen instead of shrinking a moment later.

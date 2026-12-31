@@ -111,7 +111,7 @@ impl Proof {
                     this.copied = Some(id);
                     cx.notify();
                 }))
-                .child(div().flex_1().min_w_0().text_left().font_family(crate::theme::MONO_FONT).text_size(px(13.)).line_height(px(18.)).text_color(p.fg_primary).child(value))
+                .child(div().flex_1().min_w_0().text_left().font_family(crate::ui::reading::code_font()).text_size(px(13.)).line_height(px(18.)).text_color(p.fg_primary).child(value))
                 .child(Icon::new(if done { L::Check } else { L::Copy }).size(px(16.)).text_color(if done { p.fg_primary } else { p.fg_muted })),
         )
     }

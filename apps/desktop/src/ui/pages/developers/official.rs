@@ -481,7 +481,7 @@ impl Render for OfficialServer {
             let linked_row = row("official-linked", linked.as_ref().map(|s| s.name.clone()).unwrap_or_else(|| t("Your server").into_owned()))
                 .icon_el(server_avatar(linked.as_ref(), &p))
                 .description_el(match &code {
-                    Some(c) => div().font_family(crate::theme::MONO_FONT).text_color(p.fg_primary).child(shown(c)),
+                    Some(c) => div().font_family(crate::ui::reading::code_font()).text_color(p.fg_primary).child(shown(c)),
                     None => div(),
                 })
                 .control(actions);

@@ -1964,7 +1964,7 @@ fn east_asian_locale(text: &str, system: &HSTRING) -> Option<PCWSTR> {
 mod east_asian_tests {
     use super::*;
 
-    #[test]
+    #[core::prelude::v1::test]
     fn chinese_and_japanese_get_their_own_fonts() {
         let german = HSTRING::from("de-DE");
         let of = |text: &str, system: &HSTRING| {

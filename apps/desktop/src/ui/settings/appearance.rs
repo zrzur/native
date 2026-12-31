@@ -9,9 +9,10 @@ use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
-use super::parts::{self, hrow, row, section, segmented, slider, slider_value, toggle};
+use super::parts::{self, hrow, row, section, segmented, slider, slider_value};
 use crate::state::AppState;
 use crate::ui::colors;
+use crate::ui::reading::Kind;
 
 /// Kept for other views: the sizes the old picker offered.
 pub const TEXT_SIZES: [f32; 5] = [13., 14., 15., 16., 18.];
@@ -30,15 +31,12 @@ const ACCENTS: [u32; 11] = [0xE0195F, 0x9075FF, 0xFF5BA8, 0x4F5DFF, 0x6B9CFF, 0x
 
 pub struct AppearancePage {
     state: Entity<AppState>,
-    density: &'static str,
-    radius: f32,
-    blur: bool,
 }
 
 impl AppearancePage {
     pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        Self { state, density: "comfortable", radius: 10., blur: true }
+        Self { state }
     }
 }
 
@@ -186,7 +184,6 @@ impl Render for AppearancePage {
         let colours = section(t("Colours")).row(row("ap-accent", t("Accent colour")).icon(L::Palette).control(swatches));
 
         // Layout and text
-        let page3 = cx.entity();
         let st = self.state.clone();
         let radius = ts.radius;
         let layout = section(t("Layout and text"))
@@ -239,31 +236,12 @@ impl Render for AppearancePage {
                         set(cx, &|s| s.radius = r);
                     }))
                     .child(slider_value(&p, format!("{radius:.0}px"))),
-            ))
-            .row(
-                row("ap-blur", t("Transparency and blur"))
-                    .icon(L::Sparkles)
-                    .description(t("Frosted menus and overlays. Turn off on older computers."))
-                    // (lane toggles) `state.theme.blur`, saved in the theme store
-                    .control(toggle(&p, "ap-blur-t", crate::logic::stores().lock().theme.blur, move |v, _, cx| {
-                        crate::logic::stores().lock().update("theme", |s| s.theme.blur = v);
-                        page3.update(cx, |this, cx| {
-                            this.blur = v;
-                            cx.notify();
-                        })
-                    })),
-            );
+            ));
 
         // Fonts and Emoji
         let fonts = section(t("Fonts"))
-            .row(row("ap-font", t("Interface font")).icon(L::Type).control(parts::select(&p, "ap-font-s", "Inter", 280., |m, _, _| m)))
-            .row(row("ap-code", t("Code font")).icon(L::Code).control(parts::select(&p, "ap-code-s", "Fira Code", 280., |m, _, _| m)));
-        let emoji = section(t("Emoji")).row(
-            row("ap-emoji", t("Emoji style"))
-                .icon(L::FaceSlightlySmiling)
-                .description("😀 ❤️ 👋🏽 🎮 🎉")
-                .control(parts::select(&p, "ap-emoji-s", t("System"), 280., |m, _, _| m)),
-        );
+            .row(row("ap-font", t("Interface font")).icon(L::Type).control(font_select(&p, "ap-font-s", Kind::Interface)))
+            .row(row("ap-code", t("Code font")).icon(L::Code).control(font_select(&p, "ap-code-s", Kind::Code)));
 
         v_flex()
             .w_full()
@@ -272,10 +250,22 @@ impl Render for AppearancePage {
             .child(colours.render(&p))
             .child(layout.render(&p))
             .child(fonts.render(&p))
-            .child(emoji.render(&p))
-            // AppearanceMenu.tsx: <AnimationSettings /> after Emoji
             .child(super::animations::animations_section(&p, cx))
     }
+}
+
+/// The app's own font first, then the known ones this computer has.
+fn font_select(p: &crate::theme::Palette, id: &'static str, kind: Kind) -> gpui::AnyElement {
+    let chosen = kind.chosen();
+    let shown = chosen.clone().unwrap_or_else(|| kind.own_name().to_owned());
+    parts::select(p, id, shown, 280., move |mut menu, _, cx| {
+        use crate::ui::kit::select::SelectItem;
+        menu = menu.item(SelectItem::new(kind.own_name()).checked(chosen.is_none()).on_click(move |_, _, cx| kind.choose(None, cx)));
+        for font in kind.offered(cx) {
+            menu = menu.item(SelectItem::new(font).checked(chosen.as_deref() == Some(font)).on_click(move |_, _, cx| kind.choose(Some(font), cx)));
+        }
+        menu
+    })
 }
 
 /// `#RRGGBB` of a colour.

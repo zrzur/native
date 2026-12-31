@@ -124,7 +124,7 @@ impl Render for PopOut {
             .size_full()
             .bg(p.bg_app)
             .text_color(p.fg_primary)
-            .font_family(crate::theme::UI_FONT)
+            .font_family(crate::ui::reading::ui_font())
             .flex()
             .flex_col()
             .children(bar)

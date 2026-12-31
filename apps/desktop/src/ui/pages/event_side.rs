@@ -885,7 +885,7 @@ impl Render for EventShare {
                             hrow()
                                 .gap(px(8.))
                                 .items_center()
-                                .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().font_family("monospace").text_size(px(13.)).child(url.clone()))
+                                .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().font_family(crate::ui::reading::code_font()).text_size(px(13.)).child(url.clone()))
                                 .child(
                                     parts::icon_button(&p, "event-link-copy", L::Copy, if copied { t("Copied") } else { t_ctx("scheduled events", "Copy") }.into_owned(), Variant::Text)
                                         .on_click(move |_, _, cx| {

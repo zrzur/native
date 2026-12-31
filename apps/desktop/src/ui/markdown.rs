@@ -13,7 +13,7 @@ use zrzur_core::models as v0;
 use zrzur_markdown::{Block, Direction, Document, Inline};
 
 use super::bidi_text::BidiText;
-use crate::theme::{MONO_FONT, Palette};
+use crate::theme::{Palette};
 
 /// The file server (`autumn`), for custom emoji pictures: set once the
 /// instance config is known.
@@ -219,7 +219,7 @@ fn inlines(cx: &Ctx, items: &[Inline], style: HighlightStyle, out: &mut Runs) {
             }
             Inline::Link { url, children, .. } => {
                 let start = out.text.len();
-                inlines(cx, children, merge(style, HighlightStyle { color: Some(p.link), ..Default::default() }), out);
+                inlines(cx, children, merge(style, link_style(p.link)), out);
                 out.links.push((start..out.text.len(), url.clone()));
                 out.shown.push((url.clone(), out.text[start..].to_owned()));
             }
@@ -342,6 +342,12 @@ fn code_style() -> HighlightStyle {
     }
 }
 
+/// A link's words: its colour, underlined too in high contrast
+fn link_style(color: gpui::Hsla) -> HighlightStyle {
+    let underline = super::reading::links_underlined().then(|| UnderlineStyle { thickness: px(1.), color: Some(color), wavy: false });
+    HighlightStyle { color: Some(color), underline, ..Default::default() }
+}
+
 /// Inline code at 85 % in the code font, with the system's monospace
 /// fonts for the symbols it lacks (`▬ ● ▶` of a bot's progress bar: in the
 /// text font they fell back to tall boxes), 4 px inside each end.
@@ -350,7 +356,7 @@ pub const CODE_PAD: f32 = 4.;
 fn code_chips(ranges: Vec<(Range<usize>, bool)>) -> super::bidi_text::Chips {
     super::bidi_text::Chips {
         ranges,
-        family: SharedString::from(MONO_FONT),
+        family: crate::ui::reading::code_font(),
         fallbacks: ["Consolas", "Cascadia Mono", "Segoe UI Symbol"].map(String::from).to_vec(),
         scale: CODE_SCALE,
         pad: CODE_PAD,
@@ -720,7 +726,7 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
             .rounded(px(10.))
             .bg(super::chat::tokens::hex(0x0D1117))
             .text_color(super::chat::tokens::hex(0xC9D1D9))
-            .font_family(MONO_FONT)
+            .font_family(crate::ui::reading::code_font())
             // (lane select) code stays left aligned in the Arabic interface too
             .text_left()
             .when_some(lang.clone().filter(|_| false), |d, l: String| d.child(l))
@@ -758,7 +764,7 @@ fn block(cx: &Ctx, b: &Block, path: String) -> AnyElement {
                 .justify_center()
                 .child(gpui::img(f.image.clone()).w(px(f.width)).h(px(f.height)).flex_none())
                 .into_any_element(),
-            None => div().font_family(MONO_FONT).text_color(p.fg_secondary).child(tex.clone()).into_any_element(),
+            None => div().font_family(crate::ui::reading::code_font()).text_color(p.fg_secondary).child(tex.clone()).into_any_element(),
         },
         Block::ThematicBreak => div().w_full().h(px(1.)).my_1().bg(p.float_divider).into_any_element(),
     }

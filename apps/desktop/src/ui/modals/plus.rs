@@ -1907,7 +1907,7 @@ impl Render for GiftLinkBuy {
                 .border_color(parts::field_border())
                 .bg(p.field)
                 // the link reads left to right in every language
-                .child(div().flex_1().min_w_0().truncate().font_family(crate::theme::MONO_FONT).text_size(px(13.)).text_color(p.fg_primary).child(gift.url.clone()))
+                .child(div().flex_1().min_w_0().truncate().font_family(crate::ui::reading::code_font()).text_size(px(13.)).text_color(p.fg_primary).child(gift.url.clone()))
                 .child(
                     small_button(&p, "copy-gift", String::new(), 34.)
                         .gap(px(6.))

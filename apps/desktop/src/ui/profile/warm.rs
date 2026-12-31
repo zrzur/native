@@ -24,7 +24,8 @@ const FRESH: Duration = Duration::from_secs(120);
 const MOST: usize = 24;
 
 thread_local! {
-    /// The account the kept profiles belong to
+    /// The account the kept profiles belong to: its server and its user
+    /// (`AppState::open_account_key`), as its cache is named
     static OWNER: RefCell<Option<String>> = const { RefCell::new(None) };
     static ASKED: RefCell<HashMap<String, Instant>> = RefCell::new(HashMap::new());
     /// Counts the pointer's moves from person to person
@@ -36,7 +37,7 @@ thread_local! {
 /// ones of the last run come from its cache.
 pub(crate) fn restore(state: &Entity<AppState>, cx: &App) {
     let s = state.read(cx);
-    let Some(me) = s.store.me.clone() else { return };
+    let Some(me) = s.open_account_key() else { return };
     if OWNER.with(|o| o.borrow().as_deref() == Some(&me)) {
         return;
     }
@@ -45,14 +46,37 @@ pub(crate) fn restore(state: &Entity<AppState>, cx: &App) {
     super::replace_profiles(s.cached_value::<Vec<(String, v0::UserProfile)>>(KEY).unwrap_or_default());
 }
 
+/// The account is being left: nothing of it stays in memory.
+pub(crate) fn forget() {
+    OWNER.with(|o| *o.borrow_mut() = None);
+    ASKED.with(|a| a.borrow_mut().clear());
+    OVER.set(OVER.get() + 1);
+    super::replace_profiles(Vec::new());
+    super::forget_mutuals();
+}
+
+/// Who asks, taken before the request goes out: an answer is only kept for
+/// the account that asked, not for one opened meanwhile.
+pub(crate) fn asker(state: &Entity<AppState>, cx: &App) -> Option<String> {
+    state.read(cx).open_account_key()
+}
+
+/// Whether an answer to `asker` belongs to the account open now
+fn still_theirs(asker: Option<&str>, open: Option<&str>) -> bool {
+    asker.is_some() && asker == open
+}
+
 /// A profile came from the server: kept for this run and, a moment later,
-/// for the next.
-pub(crate) fn keep(state: &Entity<AppState>, user: &str, profile: &v0::UserProfile, cx: &mut App) {
+/// for the next. `false` when it was asked for by another account.
+pub(crate) fn keep(state: &Entity<AppState>, asked_by: Option<&str>, user: &str, profile: &v0::UserProfile, cx: &mut App) -> bool {
+    if !still_theirs(asked_by, asker(state, cx).as_deref()) {
+        return false;
+    }
     restore(state, cx);
     super::keep_profile(user, profile);
     ASKED.with(|a| a.borrow_mut().insert(user.to_owned(), Instant::now()));
     if SAVING.replace(true) {
-        return;
+        return true;
     }
     let state = state.downgrade();
     cx.spawn(async move |cx| {
@@ -60,12 +84,13 @@ pub(crate) fn keep(state: &Entity<AppState>, user: &str, profile: &v0::UserProfi
         SAVING.set(false);
         let _ = state.update(cx, |s, _| {
             // signed out or changed meanwhile: these are not that account's
-            if s.store.me.is_some() && OWNER.with(|o| *o.borrow() == s.store.me) {
+            if OWNER.with(|o| still_theirs(o.borrow().as_deref(), s.open_account_key().as_deref())) {
                 s.set_cached_value(KEY, Some(&super::newest_profiles(KEPT)));
             }
         });
     })
     .detach();
+    true
 }
 
 /// Whether the pointer may ask for `user` now
@@ -102,13 +127,14 @@ pub fn ask(state: &Entity<AppState>, user: &str, cx: &mut App) {
     }
     let Some(api) = state.read(cx).api.clone() else { return };
     ASKED.with(|a| a.borrow_mut().insert(user.to_owned(), Instant::now()));
-    let (state, user) = (state.clone(), user.to_owned());
+    let (state, user, asked_by) = (state.clone(), user.to_owned(), asker(state, cx));
     cx.spawn(async move |cx| {
         let who = user.clone();
         let Ok(Ok(profile)) = crate::runtime::run(async move { api.profile(&who).await }).await else { return };
         let _ = cx.update(|cx| {
-            keep(&state, &user, &profile, cx);
-            banner(&state, &profile, cx);
+            if keep(&state, asked_by.as_deref(), &user, &profile, cx) {
+                banner(&state, &profile, cx);
+            }
         });
     })
     .detach();
@@ -124,6 +150,16 @@ fn banner(state: &Entity<AppState>, profile: &v0::UserProfile, cx: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_is_kept_only_for_the_account_that_asked() {
+        // the same user id on two servers is two accounts
+        let (here, there) = (Some("https://a.example 01USER"), Some("https://b.example 01USER"));
+        assert!(still_theirs(here, here));
+        assert!(!still_theirs(here, there));
+        assert!(!still_theirs(here, None));
+        assert!(!still_theirs(None, None));
+    }
 
     #[test]
     fn the_pointer_asks_once_and_not_without_end() {

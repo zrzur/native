@@ -329,7 +329,8 @@ impl ProfileView {
             });
         }
         let u = user.clone();
-        super::modals::call(&state, window, cx, move |api| async move { api.profile(&u).await }, |this: &mut Self, r, window, cx| {
+        let asked_by = warm::asker(&state, cx);
+        super::modals::call(&state, window, cx, move |api| async move { api.profile(&u).await }, move |this: &mut Self, r, window, cx| {
             match r {
                 Ok(profile) => {
                     if profile.creator
@@ -339,7 +340,7 @@ impl ProfileView {
                         designs::load(&state, &user, window, cx, |v: &mut Self| &mut v.designs);
                     }
                     this.bio = profile.content.as_deref().filter(|c| !c.trim().is_empty()).map(zrzur_markdown::parse);
-                    warm::keep(&this.state, &this.user, &profile, cx);
+                    warm::keep(&this.state, asked_by.as_deref(), &this.user, &profile, cx);
                     this.profile = Load::Ready(profile);
                 }
                 // the last copy stays when there is one
@@ -353,10 +354,13 @@ impl ProfileView {
         }
         if me != user && !bot {
             let u = user.clone();
-            super::modals::call(&state, window, cx, move |api| async move { api.mutual(&u).await }, |this: &mut Self, r, _, cx| {
+            let (asked_by, my_id) = (warm::asker(&state, cx), me.clone());
+            super::modals::call(&state, window, cx, move |api| async move { api.mutual(&u).await }, move |this: &mut Self, r, _, cx| {
                 if let Ok(m) = r {
-                    let me = this.state.read(cx).store.me.clone().unwrap_or_default();
-                    keep_mutual(&me, &this.user, &m);
+                    // kept only while the account that asked is the open one
+                    if asked_by == warm::asker(&this.state, cx) {
+                        keep_mutual(&my_id, &this.user, &m);
+                    }
                     this.mutual = Some(m);
                     cx.notify();
                 }
@@ -1344,7 +1348,7 @@ impl Render for ProfileView {
                         let _ = entity.update(cx, |this, cx| this.copy("id", text, cx));
                     })
                     .child(t("User ID").into_owned())
-                    .child(div().font_family("monospace").child(uid.clone()))
+                    .child(div().font_family(crate::ui::reading::code_font()).child(uid.clone()))
                     .child(icons::icon("copy", 12., tone::fg_muted()))
                     .when(copied_id, |d| d.child(t("Copied!").into_owned())),
             ));
@@ -1492,6 +1496,11 @@ fn keep_profile(user: &str, profile: &v0::UserProfile) {
 /// The kept profiles of another account go, these come (`warm.rs`)
 fn replace_profiles(list: Vec<(String, v0::UserProfile)>) {
     PROFILES.with(|l| *l.borrow_mut() = list);
+}
+
+/// The account is being left (`warm::forget`)
+fn forget_mutuals() {
+    MUTUALS.with(|l| l.borrow_mut().clear());
 }
 
 /// The newest `n`, the newest last

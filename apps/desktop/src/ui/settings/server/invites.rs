@@ -27,7 +27,7 @@ use zrzur_i18n::{t, t_args};
 use super::layout::{self, Need, anchor, bits, have, missing, page_stack};
 use super::members::{date, unix};
 use crate::state::AppState;
-use crate::theme::{MONO_FONT, Palette};
+use crate::theme::{Palette};
 use crate::ui::avatar::{avatar, file_url, user_avatar};
 use crate::ui::settings::parts::{self, Variant, hrow, row, section, text};
 use crate::ui::{api_call, arg, colors, is_rtl, tf};
@@ -1010,7 +1010,7 @@ impl InvitesPage {
                                     .when(crate::ui::is_rtl(), |d| d.items_end())
                                     .child(
                                         div()
-                                            .font_family(MONO_FONT)
+                                            .font_family(crate::ui::reading::code_font())
                                             .text_size(px(13.))
                                             .text_color(p.fg_primary)
                                             .child(inv.code.clone()),

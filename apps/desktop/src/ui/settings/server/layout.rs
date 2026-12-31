@@ -873,17 +873,5 @@ pub fn upload_limit(s: &AppState, tag: &str) -> u64 {
         .unwrap_or(0)
 }
 
-/// `humanFileSize`: "4 MB", "3.5 MB", no trailing zeros.
-pub fn human_size(size: u64) -> String {
-    let number = |v: f64| {
-        let s = format!("{v:.2}");
-        s.trim_end_matches('0').trim_end_matches('.').to_owned()
-    };
-    if size > 1_000_000 {
-        format!("{} MB", number(size as f64 / 1e6))
-    } else if size > 1_000 {
-        format!("{} KB", number(size as f64 / 1e3))
-    } else {
-        format!("{size} B")
-    }
-}
+/// A file size as everywhere in the app
+pub use crate::ui::composer_files::human_size;

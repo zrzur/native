@@ -2288,7 +2288,7 @@ pub fn events_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<A
                             .whitespace_nowrap()
                             .child(div().flex_none().size(px(8.)).rounded_full().bg(tok::success()))
                             .child(t("Happening now").into_owned())
-                            .when_some(place, |d, name| d.child(div().overflow_hidden().text_ellipsis().child(format!("· {name}")))),
+                            .when_some(place, |d, name| d.child("·").child(div().overflow_hidden().text_ellipsis().child(name))),
                     ),
             )
             .children(join_button(state, &event, cx))

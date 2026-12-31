@@ -166,9 +166,9 @@ pub fn human_size(bytes: u64) -> String {
         }
     };
     let b = bytes as f64;
-    with_unit(if b > 1e6 {
+    with_unit(if b >= 1e6 {
         format!("{} MB", number(b / 1e6))
-    } else if b > 1e3 {
+    } else if b >= 1e3 {
         format!("{} KB", number(b / 1e3))
     } else {
         format!("{bytes} B")

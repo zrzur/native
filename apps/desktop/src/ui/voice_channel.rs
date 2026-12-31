@@ -526,7 +526,7 @@ impl gpui::Render for Preview {
             .relative()
             .size_full()
             .text_color(p.fg_primary)
-            .font_family(crate::theme::UI_FONT)
+            .font_family(crate::ui::reading::ui_font())
             .child(side)
             .child(div().flex_1().h_full().child(page))
             .children(rings)

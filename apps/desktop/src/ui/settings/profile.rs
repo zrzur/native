@@ -187,6 +187,7 @@ impl ProfilePage {
         }
         self.failed = false;
         let who = me.clone();
+        let asked_by = crate::ui::profile::warm::asker(&self.state, cx);
         api_call(
             &self.state,
             cx,
@@ -194,7 +195,7 @@ impl ProfilePage {
             move |this: &mut Self, r, cx| {
                 match r {
                     Ok(profile) => {
-                        crate::ui::profile::warm::keep(&this.state, &me, &profile, cx);
+                        crate::ui::profile::warm::keep(&this.state, asked_by.as_deref(), &me, &profile, cx);
                         this.take_profile(&profile, cx);
                     }
                     Err(_) => this.failed = !this.ready,

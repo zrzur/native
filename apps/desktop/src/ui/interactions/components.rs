@@ -23,6 +23,12 @@ use crate::state::AppState;
 use crate::ui::colors;
 use crate::ui::panels::{self, icon, z};
 
+/// The widest a bot's card gets
+const CARD: f32 = 600.;
+/// The widest a piece gets: a full card inside its edges and its 16 px, so a
+/// button or a line of a card ends where the card does
+const INNER: f32 = CARD - 2. * (16. + 1.);
+
 thread_local! {
     /// Parsed text blocks, by content (parsing is the slow part)
     static DOCS: RefCell<HashMap<String, Rc<zrzur_markdown::Document>>> = RefCell::new(HashMap::new());
@@ -304,7 +310,7 @@ fn block(
         } => at_start(row())
             .items_start()
             .gap(px(12.))
-            .max_w(px(520.))
+            .max_w(px(INNER))
             .child(
                 v_flex()
                     .flex_1()
@@ -335,7 +341,7 @@ fn block(
             // (rtl) from the start edge, like the blocks around it
             at_start(div())
                 .w_full()
-                .max_w(px(520.))
+                .max_w(px(INNER))
                 .py(px(gap / 2.))
                 .when(*divider, |d| d.child(div().h(px(1.)).bg(z::border_soft())))
                 .into_any_element()
@@ -353,7 +359,7 @@ fn block(
             at_start(v_flex())
                 .relative()
                 .gap(px(8.))
-                .max_w(px(600.))
+                .max_w(px(CARD))
                 .p(px(16.))
                 .rounded(px(8.))
                 .bg(z::box_bg())
@@ -407,7 +413,7 @@ fn text(state: &Entity<AppState>, content: &str, server: Option<&str>, cx: &App)
     };
     // a bot's words start on the message's side, each line in its own order
     let el = crate::ui::markdown::with_start_side(rtl(), || crate::ui::markdown::render(&ctx, &d));
-    at_start(div()).max_w(px(520.)).child(el).into_any_element()
+    at_start(div()).max_w(px(INNER)).child(el).into_any_element()
 }
 
 fn file_of(state: &Entity<AppState>, message: &str, id: &str, cx: &App) -> Option<v0::File> {
@@ -526,7 +532,7 @@ pub fn placed_pictures(blocks: &[v0::ComponentBlock]) -> std::collections::HashS
 /// side, three put the first one large, four make a square, more fill rows
 /// of three.
 fn gallery(state: &Entity<AppState>, channel: &str, message: &str, items: &[v0::MediaItem], cx: &App) -> AnyElement {
-    const W: f32 = 520.;
+    const W: f32 = INNER;
     let cell = |m: &v0::MediaItem, h: f32| div().flex_1().min_w_0().h(px(h)).child(media(state, channel, message, m, cx));
     let grid = v_flex().w_full().max_w(px(W)).gap(px(4.)).rounded(px(8.)).overflow_hidden();
     let body = match items {

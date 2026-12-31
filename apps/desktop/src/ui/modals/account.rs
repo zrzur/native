@@ -1877,7 +1877,7 @@ impl Render for MfaEnableTotp {
                     .child(
                         frame::column_align().child(qr_box(self.qr.clone())).child(
                             div()
-                                .font_family(crate::theme::MONO_FONT)
+                                .font_family(crate::ui::reading::code_font())
                                 .child(self.secret.clone()),
                         ),
                     )
@@ -1986,7 +1986,7 @@ impl Render for MfaRecovery {
             .child(
                 v_flex()
                     .w_full()
-                    .font_family(crate::theme::MONO_FONT)
+                    .font_family(crate::ui::reading::code_font())
                     .children(rows),
             )
     }
@@ -2124,7 +2124,7 @@ impl Render for E2eeUnlock {
                                     .border_1()
                                     .border_color(if focused { p.accent } else { parts::field_border() })
                                     .bg(p.field)
-                                    .font_family(crate::theme::MONO_FONT)
+                                    .font_family(crate::ui::reading::code_font())
                                     .text_size(px(14.))
                                     .text_color(p.fg_primary)
                                     .child(Input::new(&self.words).appearance(false).w_full()),

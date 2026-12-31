@@ -309,7 +309,7 @@ impl Render for ActivityPage {
                         .rounded(px(4.))
                         .bg(p.field)
                         .text_color(p.fg_primary)
-                        .font_family("Consolas")
+                        .font_family(crate::ui::reading::code_font())
                         .child(code.clone()),
                 )
                 .into_any_element(),

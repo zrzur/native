@@ -257,7 +257,7 @@ impl gpui::Render for Frame {
             .flex_col()
             .bg(p.bg_chat)
             .text_color(p.fg_primary)
-            .font_family(crate::theme::UI_FONT)
+            .font_family(crate::ui::reading::ui_font())
             .children(crate::ui::frame::window_bar(centre, window, cx))
             .child(gpui::div().flex_1().min_h_0().w_full().child(self.view.clone()))
     }

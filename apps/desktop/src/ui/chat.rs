@@ -44,7 +44,7 @@ use super::image_viewer::{self, Viewer};
 use super::markdown::{self, Ctx};
 use super::{colors, time};
 use crate::state::{AppState, StateEvent};
-use crate::theme::{MONO_FONT, Palette, sizes};
+use crate::theme::{Palette, sizes};
 
 /// Messages from the same person within this many minutes join one group.
 const GROUP_MINUTES: i64 = 7;
@@ -2470,7 +2470,10 @@ impl ChatView {
         let user_card2 = card_for(avatar_box.clone());
         let author_official = s.store.users.get(&m.author).is_some_and(|u| u.official);
         let is_webhook = m.webhook.is_some();
-        let name_row = head.then(|| {
+        // Advanced > Compact mode: every message is one line of its own, the
+        // time and the name in front of the words, no picture and no gap
+        let compact = compact_mode();
+        let name_row = (head || compact).then(|| {
             crate::ui::kit::hrow()
                 .h(px(24.))
                 .min_h(px(20.))
@@ -2555,7 +2558,9 @@ impl ChatView {
                         .text_size(px(12.))
                         .line_height(px(16.))
                         .text_color(p.fg_muted)
-                        .child(div().id(SharedString::from(format!("time-full:{id}"))).tooltip(full_tip(full_time.clone())).child(calendar))
+                        .when(!compact, |d| {
+                            d.child(div().id(SharedString::from(format!("time-full:{id}"))).tooltip(full_tip(full_time.clone())).child(calendar))
+                        })
                         .when(edited, |d| d.child(t("(edited)").into_owned()))
                         .when(plain_in_encrypted, |d| {
                             d.child(
@@ -2644,7 +2649,7 @@ impl ChatView {
         };
         // Container.tsx `threadSpine`: the line from under the avatar to the
         // thread's card, on the first message of a group only (`!tail`)
-        let spine = (head && thread.is_some()).then(|| crate::ui::panels::threads::thread_spine(rtl));
+        let spine = (head && !compact && thread.is_some()).then(|| crate::ui::panels::threads::thread_spine(rtl));
         // Message.tsx: the reactions, then the thread's card last (the
         // spine meets the card in its middle)
         let content_col = v_flex()
@@ -2656,16 +2661,37 @@ impl ChatView {
             .child(inner)
             .children(reactions)
             .children(thread);
+        let (name_above, name_beside) = if compact { (None, name_row) } else { (name_row, None) };
         let body_col = v_flex()
             .flex_1()
             .min_w_0()
             .when(!rtl, |d| d.pr(px(16.)))
             .when(rtl, |d| d.pl(px(16.)))
-            .children(name_row)
+            .children(name_above)
             .child(content_col);
 
         // Info: the avatar, or on a grouped row the time on hover
-        let info = if head {
+        let info = if compact {
+            crate::ui::kit::hrow()
+                .flex_none()
+                .max_w(gpui::relative(0.4))
+                .overflow_hidden()
+                .items_center()
+                .gap(px(8.))
+                .when(!rtl, |d| d.pl(px(16.)))
+                .when(rtl, |d| d.pr(px(16.)))
+                .child(
+                    div()
+                        .id(SharedString::from(format!("time-front:{id}")))
+                        .flex_none()
+                        .text_size(px(12.))
+                        .line_height(px(line))
+                        .text_color(p.fg_muted)
+                        .tooltip(full_tip(full_time.clone()))
+                        .child(time_short),
+                )
+                .children(name_beside)
+        } else if head {
             div()
                 .w(px(60.))
                 .flex_none()
@@ -2775,7 +2801,7 @@ impl ChatView {
                 menu_actions.open_menu(None, ev.position, window, cx)
             });
         // margin-top: --message-group-spacing (12) + 4 above a group
-        div().w_full().when(head, |d| d.pt(px(16.))).child(row).into_any_element()
+        div().w_full().when(head && !compact, |d| d.pt(px(16.))).child(row).into_any_element()
     }
 
     fn render_pending(&mut self, nonce: &str, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
@@ -3973,7 +3999,7 @@ fn attachment_card(
             .text_color(p.fg_secondary)
             .text_size(px(13.))
             .line_height(px(18.))
-            .font_family(MONO_FONT)
+            .font_family(crate::ui::reading::code_font())
             // code stays left to right in Arabic too (the web's `pre` is LTR)
             .text_left()
             .overflow_hidden()
@@ -4146,17 +4172,17 @@ fn day_locale() -> chrono::Locale {
     }
 }
 
-/// dayjs's `L` in the app's language: 12/05/2026 in English, 05.12.2026 in
+/// dayjs's `L` in the app's language: 05/12/2026 in English (the web's
+/// English is the British one, its long dates too), 05.12.2026 in
 /// German and Russian, 05/12/2026 in French and Spanish, 2026/12/05 in
-/// Chinese, 5/12/2026 in Arabic (it was the English order everywhere)
+/// Chinese, 5/12/2026 in Arabic
 fn numeric_date(y: i32, m: u32, d: u32) -> String {
     use zrzur_i18n::Locale as L;
     match zrzur_i18n::locale() {
         L::De | L::Ru => format!("{d:02}.{m:02}.{y}"),
-        L::Fr | L::Es => format!("{d:02}/{m:02}/{y}"),
         L::ZhHans => format!("{y}/{m:02}/{d:02}"),
         L::Ar => format!("{d}/{m}/{y}"),
-        _ => format!("{m:02}/{d:02}/{y}"),
+        _ => format!("{d:02}/{m:02}/{y}"),
     }
 }
 
@@ -4268,6 +4294,11 @@ fn urlencode(s: &str) -> String {
         }
     }
     out
+}
+
+/// `appearance:compact_mode` (settings > Advanced)
+fn compact_mode() -> bool {
+    crate::logic::stores().lock().settings.get_bool("appearance:compact_mode").unwrap_or(false)
 }
 
 fn human_size(bytes: isize) -> String {

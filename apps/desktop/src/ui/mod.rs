@@ -101,6 +101,7 @@ pub mod panels;
 // lane kit: the shared design kit (one source of truth for every screen)
 pub mod kit;
 /// (scrolling) wheel speed, smooth scrolling, scrollbars: Settings › Accessibility
+pub mod reading;
 pub mod scrolling;
 // (lane rtlfix) test: rows mirror in Arabic (kit::hrow, or `// ltr-ok`)
 #[cfg(test)]
@@ -121,7 +122,7 @@ use gpui_component::{ActiveTheme as _, Theme, ThemeMode, v_flex};
 use zrzur_i18n::{Locale, t};
 
 use crate::state::{AppState, Connection, Phase};
-use crate::theme::{Palette, UI_FONT};
+use crate::theme::Palette;
 
 /// The palette as a global, so every view reads the same colours (in the kit crate).
 pub use zrzur_ui_kit::{Colors, colors};
@@ -183,8 +184,8 @@ pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
         t.caret = p.fg_primary;
         t.selection = p.accent.opacity(0.35);
         t.danger = p.danger;
-        t.font_family = UI_FONT.into();
-        t.mono_font_family = crate::theme::MONO_FONT.into();
+        t.font_family = reading::ui_font();
+        t.mono_font_family = reading::code_font();
         t.font_size = px(text_size);
         // `--z-shape-field` / `--z-shape-dialog`: follow the corner setting
         t.radius = px(tk.shape_field());
@@ -195,6 +196,7 @@ pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
         t.scrollbar_thumb = p.fg_primary.opacity(0.22);
         t.scrollbar_thumb_hover = p.fg_primary.opacity(0.4);
     });
+    reading::theme_applied(cx);
     scrolling::apply(cx);
     let dir = if rtl { gpui_base::LayoutDirection::Rtl } else { gpui_base::LayoutDirection::Ltr };
     dir.set_global(cx);

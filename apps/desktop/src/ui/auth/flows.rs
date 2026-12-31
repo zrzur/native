@@ -1122,7 +1122,7 @@ impl LoginView {
                 .py(px(2.))
                 .rounded(px(6.))
                 .bg(gpui::white().opacity(0.06))
-                .font_family("Consolas")
+                .font_family(crate::ui::reading::code_font())
                 .text_size(px(14.))
                 .text_color(p.fg_primary)
                 .child(reference.clone());

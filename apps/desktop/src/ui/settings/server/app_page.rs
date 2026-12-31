@@ -779,7 +779,7 @@ impl ServerAppPage {
                         .bg(p.field)
                         .text_size(px(12.))
                         .line_height(px(20.))
-                        .font_family(crate::theme::MONO_FONT)
+                        .font_family(crate::ui::reading::code_font())
                         .child(scope),
                 );
             }

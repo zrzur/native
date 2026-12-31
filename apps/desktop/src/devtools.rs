@@ -709,7 +709,7 @@ impl gpui::Render for VoiceFake {
             .size_full()
             .bg(crate::ui::voice::tok::bg_frame())
             .text_color(p.fg_primary)
-            .font_family(crate::theme::UI_FONT);
+            .font_family(crate::ui::reading::ui_font());
         if crate::ui::is_rtl() { row.child(page).child(side) } else { row.child(side).child(page) }
     }
 }

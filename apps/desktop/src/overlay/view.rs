@@ -916,7 +916,7 @@ impl OverlayView {
                                         .gap(px(4.))
                                         .mt(px(2.))
                                         .text_color(green())
-                                        .font_family(crate::theme::MONO_FONT)
+                                        .font_family(crate::ui::reading::code_font())
                                         .text_size(px(12.))
                                         .font_weight(FontWeight::BOLD)
                                         .child(Icon::new(L::Gamepad2).size(px(13.)))
@@ -1130,7 +1130,7 @@ impl Render for OverlayView {
             .track_focus(&self.focus)
             .relative()
             .size_full()
-            .font_family(crate::theme::UI_FONT)
+            .font_family(crate::ui::reading::ui_font())
             .text_size(px(13.))
             .text_color(fg())
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {

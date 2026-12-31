@@ -551,7 +551,10 @@ fn post_card(
                         }),
                 )
                 .child(div().child(message_count(post.thread.message_count)))
-                .child(div().child(format!("· {when}"))),
+                // its own piece: inside one string the dot goes by the
+                // date's direction and lands behind it in Arabic
+                .child(div().child("·"))
+                .child(div().child(when)),
         )
         .into_any_element()
 }
