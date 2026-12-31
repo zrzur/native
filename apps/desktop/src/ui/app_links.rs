@@ -147,8 +147,8 @@ pub fn open_in_app(href: &str, state: &Entity<AppState>, window: &mut Window, cx
             crate::ui::discover::open_bot_listing(state, &id, cx);
             return true;
         }
-        OwnLink::Activity(id) => {
-            crate::ui::room_apps::shelf::open_link(state, &id, window, cx);
+        OwnLink::Activity(link) => {
+            crate::ui::room_apps::shelf::open_link(state, &link, window, cx);
             return true;
         }
         // (lane gaps) `/voice-sign-in?code=…`: approve a Zrzur Voice sign-in

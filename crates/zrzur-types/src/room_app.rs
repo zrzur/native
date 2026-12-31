@@ -430,8 +430,43 @@ pub struct RoomAppOpened {
     /// shows the number. An older server says none
     #[serde(default)]
     pub referrer: Option<String>,
+    /// The number of who shared the link the person came by
+    #[serde(default)]
+    pub referrer_id: Option<String>,
     #[serde(default, deserialize_with = "known")]
     pub allowed: Vec<RoomAppPermission>,
+}
+
+/// `GET /room_apps/:app/links/:link`: a link with words of its own
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct RoomAppLinkCard {
+    /// The activity as the platform approved it
+    pub app: RoomAppCard,
+    pub link: RoomAppLink,
+}
+
+#[derive(Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct RoomAppLink {
+    #[serde(rename = "_id", default)]
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    /// A file object (`banners`)
+    #[serde(default)]
+    pub picture: Option<Value>,
+    #[serde(default)]
+    pub custom_id: Option<String>,
+}
+
+/// `POST /bots/:bot/room_app_links`
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct DataCreateRoomAppLink {
+    pub title: String,
+    pub description: String,
+    /// an uploaded file (`banners`)
+    pub picture: Option<String>,
+    pub custom_id: Option<String>,
 }
 
 /// The address and the token let somebody in: never in a log

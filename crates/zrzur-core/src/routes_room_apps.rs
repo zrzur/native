@@ -2,7 +2,7 @@
 
 use reqwest::Method;
 use serde_json::{Value, json};
-use zrzur_types::room_app::{DataRoomApp, DataRoomAppAuthorize, DataStartRoomApp, RoomAppAllowed, RoomAppAuthenticated, RoomAppAdSeen, RoomAppAuthorized, RoomAppCard, RoomAppFriends, RoomAppList, RoomAppOwned, RoomAppProof, RoomAppShelf, RoomAppStarted, ServerRoomApps};
+use zrzur_types::room_app::{DataCreateRoomAppLink, RoomAppLink, RoomAppLinkCard, DataRoomApp, DataRoomAppAuthorize, DataStartRoomApp, RoomAppAllowed, RoomAppAuthenticated, RoomAppAdSeen, RoomAppAuthorized, RoomAppCard, RoomAppFriends, RoomAppList, RoomAppOwned, RoomAppProof, RoomAppShelf, RoomAppStarted, ServerRoomApps};
 
 use zrzur_types::models::ServerCommands;
 use zrzur_types::room_app;
@@ -53,6 +53,21 @@ impl Api {
         self.post(&format!("/bots/{}/room_app/pause", seg(bot)), &json!({ "paused": paused })).await
     }
 
+    /// `GET /bots/:bot/room_app_links`: those of its owner
+    pub async fn room_app_links(&self, bot: &str) -> Result<Vec<RoomAppLink>> {
+        self.get(&format!("/bots/{}/room_app_links", seg(bot))).await
+    }
+
+    /// `POST /bots/:bot/room_app_links`
+    pub async fn create_room_app_link(&self, bot: &str, data: &DataCreateRoomAppLink) -> Result<RoomAppLink> {
+        self.post(&format!("/bots/{}/room_app_links", seg(bot)), data).await
+    }
+
+    /// `DELETE /bots/:bot/room_app_links/:link`
+    pub async fn delete_room_app_link(&self, bot: &str, link: &str) -> Result<()> {
+        self.delete(&format!("/bots/{}/room_app_links/{}", seg(bot), seg(link))).await
+    }
+
     /// `GET /room_apps/shelf`: everything the shelf shows in this channel
     pub async fn room_shelf(&self, channel: &str, lang: &str) -> Result<RoomAppShelf> {
         self.get(&format!("/room_apps/shelf?channel={}&platform=desktop&lang={}", seg(channel), seg(lang))).await
@@ -61,6 +76,11 @@ impl Api {
     /// `GET /room_apps/:app`: the card behind a link
     pub async fn room_app_card(&self, app: &str) -> Result<RoomAppCard> {
         self.get(&format!("/room_apps/{}", seg(app))).await
+    }
+
+    /// `GET /room_apps/:app/links/:link`: the words and the picture of a link
+    pub async fn room_app_link(&self, app: &str, link: &str) -> Result<RoomAppLinkCard> {
+        self.get(&format!("/room_apps/{}/links/{}", seg(app), seg(link))).await
     }
 
     /// `POST /room_apps/ads/:ad/seen`: a number of the day goes up by one

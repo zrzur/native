@@ -55012,3 +55012,43 @@ msgstr "يعمل {host} بإصدار زرزور {version}. يحتاج هذا ا�
 #: apps/desktop/src/ui/login_server.rs
 msgid "This address leads on to {host}. Enter that one if it is the server you mean."
 msgstr "يحوّل هذا العنوان إلى {host}. أدخل ذلك العنوان إذا كان هو السيرفر الذي تقصده."
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "They get a card of the activity. Whoever may open it can start it where they are."
+msgstr "تصلهم بطاقة النشاط، ويمكن لمن يحق له فتحه أن يبدأه حيث هو."
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "Links with a picture of their own"
+msgstr "روابط لها صورتها الخاصة"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "For a post or an announcement. In a chat the link becomes a card with this title and picture."
+msgstr "لمنشور أو إعلان. يظهر الرابط في المحادثة بطاقةً بهذا العنوان وهذه الصورة."
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "New link"
+msgstr "رابط جديد"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "In a chat the link becomes a card with this title and picture."
+msgstr "يظهر الرابط في المحادثة بطاقةً بهذا العنوان وهذه الصورة."
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "Your page gets this word from whoever opens the link. {0} letters at most, no spaces."
+msgstr "تصل هذه الكلمة إلى صفحتك ممن يفتح الرابط. {0} حرفًا على الأكثر، بلا مسافات."
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "Give the link a title of one line, 60 letters at most."
+msgstr "اكتب للرابط عنوانًا من سطر واحد، 60 حرفًا على الأكثر."
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "The picture has to be at least 640 × 360."
+msgstr "يجب ألا يقل قياس الصورة عن 640 × 360."
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "The custom_id can only have letters from A to Z, digits and . _ ~ -"
+msgstr "لا يقبل custom_id إلا الحروف من A إلى Z والأرقام و . _ ~ -"
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "There are too many links. Delete one you don't need any more."
+msgstr "الروابط كثيرة جدًا. احذف واحدًا لم تعد تحتاج إليه."

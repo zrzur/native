@@ -90,6 +90,7 @@ pub(super) fn play_from<V: 'static>(
     let (room, id) = (room.to_owned(), app.app_id.clone());
     let (state2, room3) = (state.clone(), room.clone());
     let from = Came { custom: data.custom_id.clone(), referrer: data.referrer_id.clone() };
+    let custom = from.custom.clone();
     let away = move |window: &mut Window, cx: &mut App| match closes {
         Some(close) => close(cx),
         None => frame::close(window, cx),
@@ -106,7 +107,7 @@ pub(super) fn play_from<V: 'static>(
                 if crate::ui::activity::stands_in(&st, &room2, cx) {
                     // it stands in the room or chat, wherever it was started
                     crate::ui::activity::shown::go_to(&st, &room2, cx);
-                    link::open_room_app(&st, &room2, &app2, opened, window, cx);
+                    link::open_room_app(&st, &room2, &app2, opened, custom, window, cx);
                 }
             }
             Ok(RoomAppStarted::ConsentNeeded { mut app, allowed }) => {

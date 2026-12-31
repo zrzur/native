@@ -59,6 +59,7 @@ use zrzur_i18n::t;
 use crate::state::AppState;
 use crate::voice::{self, Phase};
 
+pub use known::plain as plain_words;
 pub use invite::{Came, came, card as invite_card, keep_came, open as open_invite, start};
 #[cfg(windows)]
 pub use answers::preview as picture_preview;
@@ -352,6 +353,7 @@ pub fn on_gateway(state: &Entity<AppState>, event: &EventV1, cx: &mut App) {
         // a new connection may have missed something
         EventV1::Ready { .. } => {
             crate::ui::room_apps::face::forget();
+            crate::ui::room_apps::link_card::forget();
             invite::forget();
             ui(|u| {
                 u.fetched.clear();
@@ -726,6 +728,8 @@ pub struct OpenedApp {
     pub person: String,
     /// them, sealed, for the links they share
     pub referrer: Option<String>,
+    /// what the link said they came by, as the page may hear it
+    pub launch: serde_json::Value,
     /// `voice.read` and so on
     pub allowed: Vec<String>,
 }
@@ -748,7 +752,7 @@ pub fn open_app(state: &Entity<AppState>, channel: &str, opened: OpenedApp, cx: 
             ..Default::default()
         },
     };
-    let seat = bridge::Seat { launch_token: opened.launch_token, allowed: opened.allowed, place, referrer: opened.referrer };
+    let seat = bridge::Seat { launch_token: opened.launch_token, allowed: opened.allowed, place, referrer: opened.referrer, launch: opened.launch };
     let mut bridge = bridge::Bridge::new(&app.app_id, bridge::Person { id: opened.person, name }, Some(seat), zrzur_i18n::locale().code());
     bridge.set_people(known_people(&opened.activity));
     crate::ui::room_apps::local::used(state, &app.app_id, cx);
@@ -1227,14 +1231,14 @@ fn tell_page(state: &Entity<AppState>, cx: &mut App) {
     let v = ui(|u| {
         if let Some(a) = mine(u).filter(|a| a.kind == Kind::App) {
             let people = known_people(a);
-            return u.session.as_mut()?.bridge.as_mut()?.set_people(people);
+            return Some(u.session.as_mut()?.bridge.as_mut()?.set_people(people));
         }
         let session = u.session.as_ref().filter(|s| s.kind == Kind::Watch && s.loaded)?;
-        Some(watch::for_page(watch_state(u)?, now, may_steer(u, &me), files.as_deref(), zrzur_i18n::locale().code(), session.volume))
+        Some(vec![watch::for_page(watch_state(u)?, now, may_steer(u, &me), files.as_deref(), zrzur_i18n::locale().code(), session.volume)])
     });
     #[cfg(windows)]
-    if let Some(v) = v {
-        later(cx, move || host::post(&v));
+    if let Some(v) = v.filter(|v| !v.is_empty()) {
+        later(cx, move || v.iter().for_each(host::post));
     }
     #[cfg(not(windows))]
     let _ = v;

@@ -67,7 +67,7 @@ pub enum Wish {
     Moment { url: String },
     /// the person sends a link to the activity, with these words (box)
     /// and, for the page of who opens it, the page's word and who shared it
-    Share { words: Option<String>, came: Came },
+    Share { words: Option<String>, came: Came, link: Option<String> },
     /// the friends who play it too: the service knows them
     Friends,
     /// the profile of somebody in it (box), by number
@@ -222,6 +222,8 @@ pub struct Seat {
     pub place: Place,
     /// for the links they share ([`Came::referrer`])
     pub referrer: Option<String>,
+    /// by whose link and with which word the person came, for `getContext`
+    pub launch: Value,
 }
 
 /// The room, told only to a page that may know it
@@ -292,6 +294,8 @@ pub struct Bridge {
     shown: Option<Instant>,
     /// friends who play it too and let that be known, as the service said it
     friends: Option<(Instant, Vec<Person>)>,
+    /// somebody came since: they may be a friend too
+    friends_old: bool,
 }
 
 /// An address a page may ask to open: http(s), a plain host, nothing hidden.
@@ -348,14 +352,45 @@ fn frame(cmd: &str, evt: Value, data: Value, nonce: Value) -> Value {
 
 impl Bridge {
     pub fn new(app: &str, me: Person, seat: Option<Seat>, language: &str) -> Self {
-        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, front: false, pressed: None, refused: Refused::default(), token: Token::default(), signing: (false, None), checking: (false, None), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new(), facts: Facts::default(), who: None, first: vec![], shown: None, friends: None }
+        Self { app: app.into(), me, people: vec![], seat, asking: false, asked: None, front: false, pressed: None, refused: Refused::default(), token: Token::default(), signing: (false, None), checking: (false, None), speaking: BTreeSet::new(), small: false, small_told: false, language: language.into(), hello: false, events: BTreeSet::new(), facts: Facts::default(), who: None, first: vec![], shown: None, friends: None, friends_old: false }
     }
 
     /// Only whom the service named: it knows whether that friend allowed it
     /// too. The app sees who is a friend and never says it by itself.
     fn relationships(&self) -> Value {
-        let one = |f: &Person| json!({"type": 1, "user": self.user(f), "here": self.people.iter().any(|p| p.id == f.id)});
-        json!({"relationships": self.friends.iter().flat_map(|f| &f.1).map(one).collect::<Vec<_>>()})
+        json!({"relationships": self.friends.iter().flat_map(|f| &f.1).map(|f| self.relationship(f, self.is_here(f))).collect::<Vec<_>>()})
+    }
+
+    /// `type` 1: a friend; 0 ([`Bridge::friends_news`]): not told any more
+    fn relationship(&self, f: &Person, here: bool) -> Value {
+        json!({"type": 1, "user": self.user(f), "here": here})
+    }
+
+    fn is_here(&self, f: &Person) -> bool {
+        self.people.iter().any(|p| p.id == f.id)
+    }
+
+    /// Ask the service again who of them is a friend? For a page that listens,
+    /// after somebody came, and not more often than it may ask itself.
+    pub fn friends_due(&mut self) -> bool {
+        let due = self.friends_old && self.hello && self.events.contains("RELATIONSHIP_UPDATE") && self.may("friends.read") && self.friends.as_ref().is_some_and(|f| f.0.elapsed() >= FRIENDS_AGAIN);
+        self.friends_old &= !due;
+        due
+    }
+
+    /// The answer to [`Bridge::friends_due`]: who is new in it, and who is not
+    /// told any more. No answer changes nothing.
+    pub fn friends_news(&mut self, all: Option<Vec<Person>>) -> Vec<Value> {
+        let (Some(all), true) = (all, self.may("friends.read")) else { return vec![] };
+        let was = self.friends.replace((Instant::now(), all)).map(|f| f.1).unwrap_or_default();
+        let now = &self.friends.as_ref().expect("just put there").1;
+        let gone = was.iter().filter(|w| now.iter().all(|n| n.id != w.id)).map(|w| {
+            let mut v = self.relationship(w, self.is_here(w));
+            v["type"] = 0.into();
+            v
+        });
+        let new = now.iter().filter(|n| was.iter().all(|w| w.id != n.id)).map(|n| self.relationship(n, self.is_here(n)));
+        gone.chain(new).filter(|_| self.hello && self.events.contains("RELATIONSHIP_UPDATE")).map(|v| frame("DISPATCH", "RELATIONSHIP_UPDATE".into(), v, Value::Null)).collect()
     }
 
     /// What the service said; none: no answer, or a no
@@ -457,13 +492,23 @@ impl Bridge {
     }
 
     /// Who is in it now, when that is new to a page that listens
-    pub fn set_people(&mut self, people: Vec<Person>) -> Option<Value> {
+    pub fn set_people(&mut self, people: Vec<Person>) -> Vec<Value> {
         const EVENT: &str = "ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE";
         if people == self.people {
-            return None;
+            return vec![];
         }
-        self.people = people;
-        (self.hello && self.events.contains(EVENT)).then(|| frame("DISPATCH", EVENT.into(), json!({"participants": self.participants()}), Value::Null))
+        let was = std::mem::replace(&mut self.people, people);
+        let here = |all: &[Person], f: &Person| all.iter().any(|p| p.id == f.id);
+        self.friends_old |= self.people.iter().any(|p| !here(&was, p));
+        let mut news = vec![];
+        if self.hello && self.events.contains(EVENT) {
+            news.push(frame("DISPATCH", EVENT.into(), json!({"participants": self.participants()}), Value::Null));
+        }
+        if self.hello && self.events.contains("RELATIONSHIP_UPDATE") && self.may("friends.read") {
+            let turned = self.friends.iter().flat_map(|f| &f.1).filter(|f| here(&was, f) != here(&self.people, f));
+            news.extend(turned.map(|f| frame("DISPATCH", "RELATIONSHIP_UPDATE".into(), self.relationship(f, here(&self.people, f)), Value::Null)));
+        }
+        news
     }
 
     /// May this box come up now? From here on it counts as open.
@@ -807,8 +852,8 @@ impl Bridge {
             }
             ("GET_CONTEXT", _) if self.seat.is_some() => {
                 let place = self.seat.as_ref().map(|s| &s.place);
-                // both stand in the page's address already
-                ok(json!({"surface": {"type": place.map(|p| p.kind), "channel_id": place.map(|p| &p.channel), "guild_id": place.map(Place::guild)}, "launch": {}, "platform": "desktop"}))
+                let launch = self.seat.as_ref().map(|s| &s.launch).filter(|l| l.is_object()).cloned().unwrap_or_else(|| json!({}));
+                ok(json!({"surface": {"type": place.map(|p| p.kind), "channel_id": place.map(|p| &p.channel), "guild_id": place.map(Place::guild)}, "launch": launch, "platform": "desktop"}))
             }
             ("GET_CURRENT_USER", _) => ok(self.myself()),
             // only somebody who is in it
@@ -864,14 +909,19 @@ impl Bridge {
             },
             ("SHARE_LINK", _) if self.seat.is_some() => {
                 let words = word("message").unwrap_or_default();
-                let custom = word("custom_id").or(word("link_id")).filter(|c| !c.is_empty());
+                let custom = word("custom_id").filter(|c| !c.is_empty());
+                // one its server made, with a title and a picture
+                let link = word("link_id").filter(|l| !l.is_empty());
+                if link.is_some_and(|l| !crate::ui::own_links::is_id(l)) {
+                    return error(4000, "link_id is the id of a link made with POST /bots/<bot>/room_app_links");
+                }
                 if words.chars().count() > 1000 || custom.is_some_and(|c| !Came::is_custom(c)) {
                     return error(4000, "message has at most 1000 letters; custom_id 1 to 64 of A-Z a-z 0-9 . _ ~ -");
                 }
                 let came = Came { custom: custom.map(str::to_owned), referrer: self.seat.as_ref().and_then(|s| s.referrer.clone()) };
                 match self.ask(Box_::Share) {
                     Err(why) => error(4000, why),
-                    Ok(()) => app(Wish::Share { words: known::plain(words, 1000), came }),
+                    Ok(()) => app(Wish::Share { words: known::plain(words, 1000), came, link: link.map(str::to_owned) }),
                 }
             }
             ("OPEN_USER_PROFILE", _) if self.seat.is_some() => {
@@ -994,11 +1044,11 @@ mod tests {
         let seat = Seat { launch_token: "T".into(), allowed: vec!["voice.read".into()], ..Default::default() };
         let mut b = Bridge::new("draw", lina(), Some(seat), "ar");
         (b.front, b.pressed) = (true, Some(Instant::now()));
-        assert_eq!(b.set_people(vec![lina()]), None);
+        assert!(b.set_people(vec![lina()]).is_empty());
         let Some(Do::Send(v)) = b.hear(HELLO) else { panic!() };
         assert_eq!((&v[1]["data"]["zrzur"]["launch_token"], &v[1]["data"]["zrzur"]["permissions"][0]), (&json!("T"), &json!("voice.read")));
         cmd(&mut b, "SUBSCRIBE", Some("ACTIVITY_INSTANCE_PARTICIPANTS_UPDATE"));
-        let v = b.set_people(vec![lina(), Person { id: "2".into(), name: "Sam".into() }]).unwrap();
+        let v = b.set_people(vec![lina(), Person { id: "2".into(), name: "Sam".into() }]).remove(0);
         assert_eq!(v[1]["data"]["participants"][1]["username"], "Sam");
         let mut open = |url: &str| b.hear(&json!([1, {"cmd": "OPEN_EXTERNAL_LINK", "args": {"url": url}, "nonce": "n"}]).to_string());
         assert!(matches!(open("https://a.example/x"), Some(Do::Link { .. })));
@@ -1035,7 +1085,7 @@ mod tests {
     #[test]
     fn only_what_the_person_allows() {
         let place = Place { channel: "R".into(), server: "S".into(), name: "Nest".into(), kind: 2 };
-        let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), allowed: vec![], place, referrer: None }), "ar");
+        let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), allowed: vec![], place, referrer: None, launch: Value::Null }), "ar");
         (b.front, b.pressed) = (true, Some(Instant::now()));
         b.hear(HELLO);
         let room = json!({"channel_id": "R"});
@@ -1305,7 +1355,7 @@ mod tests {
 
     fn played(allowed: &[&str]) -> Bridge {
         let place = Place { channel: "ROOM".into(), server: "SERVER".into(), name: "Games".into(), kind: 2 };
-        let seat = Seat { launch_token: "T".into(), allowed: allowed.iter().map(|s| s.to_string()).collect(), place, referrer: Some("sealed".into()) };
+        let seat = Seat { launch_token: "T".into(), allowed: allowed.iter().map(|s| s.to_string()).collect(), place, referrer: Some("sealed".into()), launch: json!({"custom_id": "x"}) };
         let mut b = Bridge::new("draw", lina(), Some(seat), "en");
         (b.front, b.pressed) = (true, Some(Instant::now()));
         b.set_people(vec![lina(), Person { id: "2".into(), name: "Omar".into() }]);
@@ -1375,6 +1425,7 @@ mod tests {
         b.set_facts(Facts::default());
         b.hear(HELLO);
         assert_eq!(data(b.hear(&with("GET_CONTEXT", None, json!({}))))["surface"], json!({"type": 1, "channel_id": "42", "guild_id": null}));
+        assert_eq!(data(b.hear(&with("GET_CONTEXT", None, json!({}))))["launch"], json!({"custom_id": "x"}));
         let chat = data(b.hear(&with("GET_CHANNEL", None, json!({"channel_id": "42"}))));
         assert_eq!((&chat["guild_id"], &chat["type"], &chat["name"], &chat["voice_states"]), (&Value::Null, &json!(1), &json!(""), &json!([])));
         assert_eq!(data(b.hear(&with("GET_CHANNELS", None, json!({}))))["channels"], json!([{"id": "42", "name": "", "type": 1}]));
@@ -1405,6 +1456,18 @@ mod tests {
         let both = [("2".to_owned(), true), ("3".to_owned(), false)];
         assert_eq!(all(b.friends_told("n", Some(told.clone())).unwrap()[1]["data"].clone()), both);
         assert_eq!(all(data(cmd(&mut b, "GET_RELATIONSHIPS", None))), both, "not asked again so soon");
+        // who comes and goes is told to a page that listens
+        let person = |id: &str, name: &str| Person { id: id.into(), name: name.into() };
+        let news = |v: Vec<Value>| v.iter().map(|v| (v[1]["evt"].as_str().unwrap().to_owned(), v[1]["data"]["user"]["id"].as_str().unwrap_or_default().to_owned(), v[1]["data"]["type"].clone(), v[1]["data"]["here"].clone())).collect::<Vec<_>>();
+        let update = |id: &str, kind: u8, here: bool| ("RELATIONSHIP_UPDATE".to_owned(), id.to_owned(), json!(kind), json!(here));
+        assert!(b.set_people(vec![lina(), person("2", "Omar"), person("3", "Sami")]).is_empty(), "nobody listens");
+        assert_eq!(data(b.hear(&with("SUBSCRIBE", Some("RELATIONSHIP_UPDATE"), json!({}))))["evt"], "RELATIONSHIP_UPDATE");
+        assert_eq!(news(b.set_people(vec![lina(), person("3", "Sami"), person("4", "Noor")])), [update("2", 1, false)]);
+        assert!(!b.friends_due(), "asked a moment ago");
+        b.friends.as_mut().unwrap().0 = Instant::now().checked_sub(FRIENDS_AGAIN).unwrap();
+        assert!(b.friends_due() && !b.friends_due(), "somebody new came: once");
+        assert!(b.friends_news(None).is_empty() && b.friends.is_some(), "no answer changes nothing");
+        assert_eq!(news(b.friends_news(Some(vec![person("3", "Sami"), person("4", "Noor")]))), [update("2", 0, false), update("4", 1, true)]);
         b.seat.as_mut().unwrap().allowed.retain(|p| p != "friends.read");
         assert_eq!(b.friends_told("n", Some(told)).unwrap()[1]["data"]["code"], 4006, "taken back meanwhile");
         assert_eq!(data(cmd(&mut b, "GET_CURRENT_USER", None))["id"], "1");
@@ -1455,7 +1518,13 @@ mod tests {
         // the page's words, plain
         b.asked = None;
         let link = with("SHARE_LINK", None, json!({"message": "Come and play https://evil.example", "custom_id": "x"}));
-        assert!(matches!(b.hear(&link), Some(Do::App { wish: Wish::Share { words: Some(w), came: Came { custom: Some(c), referrer: Some(me) } }, .. }) if w == "Come and play" && c == "x" && me == "sealed"));
+        assert!(matches!(b.hear(&link), Some(Do::App { wish: Wish::Share { words: Some(w), came: Came { custom: Some(c), referrer: Some(me) }, link: None }, .. }) if w == "Come and play" && c == "x" && me == "sealed"));
+        b.asked = None;
+        b.closed(Box_::Share, true);
+        b.asked = None;
+        let made = with("SHARE_LINK", None, json!({"message": "", "link_id": "01J0000000000000000000000A"}));
+        assert!(matches!(b.hear(&made), Some(Do::App { wish: Wish::Share { words: None, came: Came { custom: None, .. }, link: Some(l) }, .. }) if l == "01J0000000000000000000000A"));
+        assert!(is_error(b.hear(&with("SHARE_LINK", None, json!({"link_id": "x"}))), 4000));
         for bad in ["a b", "a&b", "é"] {
             assert!(is_error(b.hear(&with("SHARE_LINK", None, json!({"custom_id": bad}))), 4000), "{bad}");
         }

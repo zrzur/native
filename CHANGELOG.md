@@ -6,6 +6,7 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ### New
 
+- Activities: a link to one is shown as a card with a picture and **Play** in chats, with the title and the picture its developer gave the link. An activity can also be shared from a private chat, and it is told by which link somebody came and when a friend who plays it comes or goes.
 - Screen share: 1440p and 4K where your server allows them, 24 pictures a second for films, and "Internet use" for a slow or a fast upload.
 - Windows: with a shared window others hear only its app, not your music or messages.
 - Windows: games and video you share are compressed by the graphics card, so the game keeps its frame rate. Without one, the share takes only what the processor can carry.

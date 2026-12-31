@@ -203,6 +203,13 @@ pub(super) fn link_here(cx: &App, state: &Entity<AppState>, came: &Came) -> Opti
     Some(link(&crate::ui::modals::app_origin(), &server, &room, kind, app.as_deref()) + &more)
 }
 
+/// The link to the activity you are in that opens it anywhere: one its server
+/// made (`made`), or the only kind a private chat has
+pub(super) fn link_anywhere(came: &Came, made: Option<String>) -> Option<String> {
+    let app = ui(|u| super::mine(u).filter(|a| a.kind == Kind::App)?.app.as_ref().map(|x| x.app_id.clone()))?;
+    Some(crate::ui::menus::href(&own_links::ActivityLink { app, link: made, came: came.clone() }.path()))
+}
+
 /// Under a message that is such a link and names a room this person sees.
 pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &App) -> Option<AnyElement> {
     let (room, kind, app, came) = read(message.content.as_deref()?)?;
@@ -275,9 +282,11 @@ pub fn card(state: &Entity<AppState>, message: &v0::Message, p: &Palette, cx: &A
 
 /// To the room, into its call, and into this activity: the one that runs, else
 /// a new one. Only called from something the person pressed.
-pub fn start(state: &Entity<AppState>, server: &str, room: &str, kind: Kind, app: Option<String>, test: bool, cx: &mut App) {
+/// `came`: by which link.
+#[allow(clippy::too_many_arguments)]
+pub fn start(state: &Entity<AppState>, server: &str, room: &str, kind: Kind, app: Option<String>, test: bool, came: Came, cx: &mut App) {
     if !ui(|u| u.session.as_ref().is_some_and(|s| s.channel == room)) {
-        return go(state, server, room, (kind, app), test, true, Came::default(), cx);
+        return go(state, server, room, (kind, app), test, true, came, cx);
     }
     // in one already: only to its page
     let route = Route::Channel { server: server.to_owned(), channel: room.to_owned() };

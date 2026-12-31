@@ -115,6 +115,11 @@ pub fn told(what: &str) -> Option<Problem> {
         "changed_meanwhile" => at(Step::About, t("It was changed somewhere else at the same moment. Open it again and repeat your change.").into_owned()),
         "host" => at(Step::Try, t("This address is not one of your activity. Save it there first.").into_owned()),
         "terms_of_service_url" | "privacy_policy_url" | "support_url" => at(Step::About, t("Add the pages with your terms, about privacy and for support.").into_owned()),
+        "link_title" => at(Step::About, t("Give the link a title of one line, 60 letters at most.").into_owned()),
+        "link_description" => at(Step::About, t("The line about it can't be used as it is.").into_owned()),
+        "link_picture" => at(Step::Looks, t("The picture has to be at least 640 × 360.").into_owned()),
+        "custom_id" => at(Step::About, t("The custom_id can only have letters from A to Z, digits and . _ ~ -").into_owned()),
+        "too_many_links" => at(Step::About, t("There are too many links. Delete one you don't need any more.").into_owned()),
         "bot_off" => at(Step::About, t("This bot is switched off or suspended. The message from Zrzur says why.").into_owned()),
         "nothing_new" | "new_look" => at(Step::About, t("There is nothing new to look at. Change something first, or the bot's name or picture.").into_owned()),
         "state" => at(Step::About, t("Let testers in first.").into_owned()),
@@ -382,7 +387,7 @@ mod tests {
         for word in [
             "too_many_mappings", "prefix", "no_root_mapping", "target", "max_people", "min_people", "testers", "platforms", "places", "permissions", "reason", "developer", "description", "colour", "tags", "kind",
             "cover_size", "cover_gone", "preview", "preview_gone", "icon_gone", "changed_meanwhile", "unproved_hosts", "host", "proof_not_found", "terms_of_service_url", "privacy_policy_url", "support_url", "bot_off",
-            "nothing_new", "new_look", "state",
+            "nothing_new", "new_look", "state", "link_title", "link_description", "link_picture", "custom_id", "too_many_links",
         ] {
             assert!(told(word).is_some(), "{word}");
         }
