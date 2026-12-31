@@ -497,7 +497,12 @@ mod tests {
         let mut knock = |answer: &dyn Fn(&str) -> String| {
             let (mut c, _) = Client::knock(s.port, "");
             c.say(json!({ "type": "hello", "version": 1, "name": "Deck", "id": id_of(&hash), "nonce": nonce }));
-            let Event::Hello { conn, known: Some((id, theirs)), .. } = next(&mut rx) else { panic!() };
+            // the one before has gone
+            let mut event = next(&mut rx);
+            while matches!(event, Event::Closed { .. }) {
+                event = next(&mut rx);
+            }
+            let Event::Hello { conn, known: Some((id, theirs)), .. } = event else { panic!() };
             assert_eq!((id, theirs.as_str()), (id_of(&hash), nonce.as_str()));
             s.prove(conn, &hash, &theirs);
             let m = c.hear().unwrap();
