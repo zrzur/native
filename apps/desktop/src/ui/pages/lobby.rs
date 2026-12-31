@@ -899,8 +899,6 @@ impl Page {
                                             .rounded_full()
                                             .bg(if step.done { tok::success() } else { tok::border_strong() }),
                                     ),
-                            ))
-                                    }),
                             )
                             .child(
                                 div()
