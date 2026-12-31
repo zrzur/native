@@ -104,7 +104,8 @@ fn header(state: &Entity<AppState>, channel: &str, name: &str, roomy: bool, runs
     let s = state.read(cx);
     let (now, may) = (s.store.voice_status.get(channel).cloned(), may_set_status(s, channel));
     // the room's status after its name, as a channel's topic; a click changes it
-    let status = (now.is_some() || may).then(|| {
+    // (what runs in the room needs the place: then only a status somebody set)
+    let status = (now.is_some() || may && runs.is_none()).then(|| {
         let (st, ch) = (state.clone(), channel.to_owned());
         let text = now.clone().unwrap_or_else(|| t("Set room status").into_owned());
         div()

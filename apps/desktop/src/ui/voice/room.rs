@@ -879,7 +879,7 @@ pub fn render_in(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, own_win
         .p(px(8.))
         .map(crate::ui::kit::justify_row_end)
         .child(more)
-        .children(popout)
+        .children(popout.map(whole_or_none))
         // what you play has its own, for the whole screen, in its head
         .when(fullscreen || !in_parts && !vs.channel.as_deref().is_some_and(crate::ui::activity::inside), |r| r.child(toolbar_button("vc-fullscreen", if fullscreen { "arrows-in" } else { "arrows-out" }, full_label, |_, cx| voice::toggle_fullscreen(cx))))
         .into_any_element();
