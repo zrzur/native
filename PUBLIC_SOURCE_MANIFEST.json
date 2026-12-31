@@ -46,8 +46,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "80e2661e82a7a94e4a53fe60860f6fc6caa7ce039d736b6ffa6f2f1e3bf9c8f7",
-      "bytes": 16498,
+      "sha256": "9321ebd1fa6705ed28fe722cc0f4037c7b0ca7ae33f9a6e4029bf4a815a11f9a",
+      "bytes": 16600,
       "category": "public-documentation"
     },
     {
@@ -5362,8 +5362,8 @@
     },
     {
       "path": "apps/desktop/src/ui/chat.rs",
-      "sha256": "c3070b458ce74c67a43785c5a64e15026811994a79282f3f0036f6e49e0011a1",
-      "bytes": 253525,
+      "sha256": "dc96fa191117d9651f6b364e6bf5822200d9fea38c7518dfb2e371c003384407",
+      "bytes": 254210,
       "category": "product-source-or-build-manifest"
     },
     {
