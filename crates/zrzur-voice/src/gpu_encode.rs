@@ -10,7 +10,7 @@ use std::mem::ManuallyDrop;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoIncrementMTAUsage, CoInitializeEx, CoTaskMemFree, CoUninitialize};
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::{GUID, Interface, PWSTR};
 
@@ -35,6 +35,7 @@ impl Drop for Session {
 }
 
 pub struct Encoder {
+    activate: IMFActivate,
     transform: IMFTransform,
     events: IMFMediaEventGenerator,
     codec: ICodecAPI,
@@ -76,6 +77,16 @@ impl Encoder {
                 return Err(text(e));
             }
             let session = Session;
+            // once more, for good: the driver's own threads outlive an encoder
+            // for a moment, and must not find Media Foundation taken away
+            // (a window that changes its size closes one and opens the next)
+            static KEPT: std::sync::Once = std::sync::Once::new();
+            KEPT.call_once(|| {
+                let _ = MFStartup(MF_VERSION, MFSTARTUP_FULL);
+                // the same for COM: with the last thread that uses it gone, it
+                // unloads the driver's part under threads that still run in it
+                let _ = CoIncrementMTAUsage();
+            });
             let input = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: MFVideoFormat_NV12 };
             let output = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: MFVideoFormat_H264 };
             let mut raw: *mut Option<IMFActivate> = std::ptr::null_mut();
@@ -101,10 +112,11 @@ impl Encoder {
                 match open(&activate, width, height, fps, bitrate) {
                     Ok((transform, events, codec, own_samples, output_size, header)) => {
                         return Ok(Encoder {
+                            name: name(&activate),
+                            activate,
                             transform,
                             events,
                             codec,
-                            name: name(&activate),
                             width,
                             height,
                             fps,
@@ -246,16 +258,79 @@ impl Encoder {
     }
 }
 
+impl Encoder {
+    /// The pictures still on the card are finished (or half a second is over)
+    fn drain(&mut self) -> Result<(), String> {
+        // SAFETY: no pointers
+        unsafe { self.transform.ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0) }.map_err(text)?;
+        let limit = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < limit {
+            // SAFETY: no pointers; an empty queue is an error of its own
+            let event = match unsafe { self.events.GetEvent(MF_EVENT_FLAG_NO_WAIT) } {
+                Ok(event) => event,
+                Err(e) if e.code() == MF_E_NO_EVENTS_AVAILABLE => {
+                    std::thread::sleep(Duration::from_millis(1));
+                    continue;
+                }
+                Err(e) => return Err(text(e)),
+            };
+            let kind = unsafe { event.GetType() }.map_err(text)? as i32;
+            if kind == METransformDrainComplete.0 || kind == MEError.0 {
+                break;
+            } else if kind == METransformHaveOutput.0 {
+                self.take()?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// How long a closed encoder stays in memory. NVIDIA's (nvEncMFTH264x.dll)
+/// leaves work with Media Foundation's threads that nobody waits for, and
+/// that still takes a lock of the encoder: freed at once, the whole program
+/// goes down with it (examples/encoder_stress.rs, on a busy computer).
+const REST: Duration = Duration::from_secs(1);
+
+/// What is left of a closed encoder
+struct Rest {
+    _activate: IMFActivate,
+    _transform: IMFTransform,
+    _events: IMFMediaEventGenerator,
+    _codec: ICodecAPI,
+}
+
+// SAFETY: only released on the other thread; made in the multithreaded
+// apartment, which `KEPT` holds open for good
+unsafe impl Send for Rest {}
+
 impl Drop for Encoder {
     fn drop(&mut self) {
         // SAFETY: the transform is ours and used by this thread only
         unsafe {
             let _ = self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
+            if let Err(why) = self.drain() {
+                log::debug!("screen share: the last pictures: {why}");
+            }
             let _ = self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
             if let Ok(shutdown) = self.transform.cast::<IMFShutdown>() {
                 let _ = shutdown.Shutdown();
             }
+            let _ = self.activate.ShutdownObject();
         }
+        let rest = Rest {
+            _activate: self.activate.clone(),
+            _transform: self.transform.clone(),
+            _events: self.events.clone(),
+            _codec: self.codec.clone(),
+        };
+        // no thread to be had: better a little memory lost than a crash
+        let rest = ManuallyDrop::new(rest);
+        let _ = std::thread::Builder::new().name("share-gpu-rest".into()).spawn(move || {
+            let mut rest = rest;
+            std::thread::sleep(REST);
+            // SAFETY: once, and nobody uses it afterwards
+            unsafe { ManuallyDrop::drop(&mut rest) };
+        });
     }
 }
 
