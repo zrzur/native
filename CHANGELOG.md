@@ -6,6 +6,7 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ### New
 
+- Developers: the page of a bot or an activity shows its **Application ID**, with a button to copy it.
 - Activities: a link to one is shown as a card with a picture and **Play** in chats, with the title and the picture its developer gave the link. An activity can also be shared from a private chat, and it is told by which link somebody came and when a friend who plays it comes or goes.
 - **Private threads.** A thread can be for the people you add only: switch on "Private thread" when you start it, and add or remove people later from the thread's menu.
 - **Forums.** Every post shows who wrote it, its first line, its first picture and the reaction most people chose. Search in the titles, sort by last activity or by date, filter by several tags, load older posts; pinned posts stay on top. A new post takes files: pick, drop or paste them. Inside a post its tags stand at the top and whoever started it is marked "Author". A forum has its own icon, is unread when one of its posts is, and stays marked in the channel list while a post is open; a thread names its channel in the header, and a click leads back. Stages and announcement channels have their icons too. A muted channel no longer shows as unread in the list.

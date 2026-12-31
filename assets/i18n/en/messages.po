@@ -55124,3 +55124,7 @@ msgstr "Report post"
 #: desktop
 msgid "Report thread"
 msgstr "Report thread"
+
+#: components/app/interface/settings/user/bots/ViewBot.tsx
+msgid "Application ID"
+msgstr "Application ID"

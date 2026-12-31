@@ -12,7 +12,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, SharedString,
+    AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, StyledImage, Subscription, Window, div, img, linear_color_stop, linear_gradient,
     prelude::FluentBuilder, px,
 };
@@ -57,6 +57,8 @@ pub struct GeneralTab {
     saved_public: bool,
     saved_creator: bool,
     public: bool,
+    /// the application's id was just copied
+    copied: bool,
     creator: bool,
     /// the server's links arrive after the form was made: fields not
     /// touched yet take them at the next frame
@@ -147,6 +149,7 @@ impl GeneralTab {
             saved_public: public,
             saved_creator: creator,
             public,
+            copied: false,
             creator,
             pending_links: None,
             touched_links: vec![false; BOT_LINKS.len()],
@@ -487,6 +490,22 @@ impl GeneralTab {
     }
 
     /// "Change bot name", then the page shows the new one everywhere.
+    /// What a game or bot calls itself towards the server: the `application`
+    /// of its library, `/activities/<id>` and `/applications/<id>/…`
+    fn copy_id(&mut self, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(self.bot_id.clone()));
+        self.copied = true;
+        cx.notify();
+        cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+            cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
+            let _ = this.update(cx, |v, cx| {
+                v.copied = false;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.entity().downgrade();
         let done: super::super::super::modals::bots::OnDone = Rc::new(move |_, cx| {
@@ -703,7 +722,16 @@ impl Render for GeneralTab {
         // the tag as everywhere else: `#0000` is not shown
         let handle = format!("{}{tag}", self.username);
         let renamer = cx.entity().downgrade();
+        let copier = cx.entity().downgrade();
         let account = section(t("Account"))
+            .row(
+                row("developers-id", t("Application ID"))
+                    .icon(L::Hash)
+                    .description(self.bot_id.clone())
+                    .control(parts::button(&p, "developers-id-copy", if self.copied { t("Copied") } else { t("Copy") }, Variant::Tonal).on_click(move |_, _, cx| {
+                        let _ = copier.update(cx, |v, cx| v.copy_id(cx));
+                    })),
+            )
             .row(row("developers-username", t("Username")).icon(L::AtSign).description(handle).navigational().on_click(move |window, cx| {
                 let _ = renamer.update(cx, |v, cx| v.rename(window, cx));
             }))

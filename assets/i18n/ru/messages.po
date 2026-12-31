@@ -53445,3 +53445,7 @@ msgstr "Пожаловаться на публикацию"
 #: desktop
 msgid "Report thread"
 msgstr "Пожаловаться на ветку"
+
+#: components/app/interface/settings/user/bots/ViewBot.tsx
+msgid "Application ID"
+msgstr "ID приложения"
