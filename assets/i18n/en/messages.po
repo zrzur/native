@@ -54757,3 +54757,19 @@ msgstr "Watch videos together and play in voice rooms and text channels. A butto
 #: apps/desktop/src/ui/room_apps
 msgid "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
 msgstr "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Internet use"
+msgstr "Internet use"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Less data"
+msgstr "Less data"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "More data"
+msgstr "More data"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "For films: fewer pictures a second, each one sharper."
+msgstr "For films: fewer pictures a second, each one sharper."

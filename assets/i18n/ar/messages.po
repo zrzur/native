@@ -54920,3 +54920,19 @@ msgstr "شاهدوا الفيديو معًا والعبوا في الغرف ال
 #: apps/desktop/src/ui/room_apps
 msgid "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
 msgstr "يمكن للبوتات فتح ألعاب وأدوات في الغرف الصوتية والقنوات النصية. يُسأل كل شخص قبل فتحها. الإيقاف يغلق ما هو مفتوح."
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Internet use"
+msgstr "استهلاك الإنترنت"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Less data"
+msgstr "بيانات أقل"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "More data"
+msgstr "بيانات أكثر"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "For films: fewer pictures a second, each one sharper."
+msgstr "للأفلام: صور أقل في الثانية، وكل صورة أوضح."

@@ -53078,3 +53078,19 @@ msgstr "Ved vídeos juntos y jugad en salas de voz y canales de texto. En la lla
 #: apps/desktop/src/ui/room_apps
 msgid "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
 msgstr "Los bots pueden abrir juegos y herramientas en salas de voz y canales de texto. Se pregunta a cada persona antes de abrir. Al desactivarlo se cierra lo que esté abierto."
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Internet use"
+msgstr "Uso de internet"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Less data"
+msgstr "Menos datos"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "More data"
+msgstr "Más datos"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "For films: fewer pictures a second, each one sharper."
+msgstr "Para películas: menos imágenes por segundo, cada una más nítida."

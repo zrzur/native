@@ -1325,6 +1325,7 @@ fn share(what: screen::What, process: Option<u32>, limit: screen::Limit, content
             return;
         }
         vs.share_busy = true;
+        screen::set_data(crate::ui::modals::voice_dialogs::screen_share_saved().data.percent());
         // (lane toggles) `followScreenShare(true)`: streamer mode on while sharing, if chosen
         let own = matches!(what, screen::What::Screen(screen::Kind::Window, Some(id)) if crate::ui::stream_privacy::own_window(id));
         // (nothing of the app is in the picture of an activity)

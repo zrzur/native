@@ -29,6 +29,7 @@ use zrzur_voice::screen::{Content, Kind, Limit, Source};
 
 use super::{icon, tok, vector_icon};
 use crate::ui::kit::presence::{self, Curve};
+use crate::ui::modals::voice_dialogs::ShareData;
 use crate::state::AppState;
 use crate::ui::{arg, tf};
 use crate::voice;
@@ -467,6 +468,8 @@ pub struct Picker {
     qualities: Vec<Limit>,
     quality: usize,
     content: Content,
+    /// How much of the connection it takes (Custom)
+    data: ShareData,
     /// "Share audio" (Windows: the computer's sound, this app left out)
     audio: bool,
     started: bool,
@@ -580,7 +583,9 @@ impl Picker {
             qualities: vec![Limit::BASIC],
             quality: 0,
             // "Gaming" is smooth motion; a share tuned for text was "Custom"
-            custom: content == Content::Detail,
+            // and so was a quality that is neither of its two steps
+            custom: content == Content::Detail || !matches!(saved.quality.as_str(), "720p30" | "1080p60"),
+            data: saved.data,
             content,
             // "Share audio" starts at Settings › Voice › "Share sound" (off by
             // default, K35) and can be changed here for this share
@@ -734,7 +739,7 @@ impl Picker {
 
     /// The HD step: 1080p at 60 when offered, else the first 1080p
     fn hd_index(&self) -> Option<usize> {
-        self.qualities.iter().position(|q| q.height >= 1080 && q.fps == 60).or_else(|| self.qualities.iter().position(|q| q.height >= 1080))
+        self.qualities.iter().position(|q| q.height == 1080 && q.fps == 60).or_else(|| self.qualities.iter().position(|q| q.height == 1080))
     }
 
     fn sd_index(&self) -> Option<usize> {
@@ -771,6 +776,7 @@ impl Picker {
         // the choice is kept for the next share (and Settings › Voice)
         let mut saved = crate::ui::modals::voice_dialogs::screen_share_saved();
         saved.quality = limit.name();
+        saved.data = if self.custom { self.data } else { ShareData::Automatic };
         saved.content = match self.content {
             Content::Detail => crate::ui::modals::voice_dialogs::ScreenShareContent::Detail,
             Content::Motion => crate::ui::modals::voice_dialogs::ScreenShareContent::Motion,
@@ -1162,7 +1168,7 @@ impl Picker {
             }
             let mut quality = crate::ui::kit::hrow().gap(px(6.)).px(px(10.)).pb(px(4.));
             for f in rates {
-                quality = quality.child(Self::chip(SharedString::from(format!("share-fps:{f}")), now.fps == f, format!("{f} FPS")).on_click(cx.listener(move |p, _, _, cx| {
+                quality = quality.child(Self::chip(SharedString::from(format!("share-fps:{f}")), now.fps == f, f.to_string()).on_click(cx.listener(move |p, _, _, cx| {
                     p.pick(None, Some(f));
                     cx.notify();
                 })));
@@ -1174,13 +1180,25 @@ impl Picker {
                     cx.notify();
                 })));
             }
+            let mut data = crate::ui::kit::hrow().gap(px(6.)).px(px(10.)).pb(px(6.));
+            for (value, name) in [(ShareData::Less, t("Less data")), (ShareData::Automatic, t("Automatic")), (ShareData::More, t("More data"))] {
+                data = data.child(Self::chip(SharedString::from(format!("share-d:{value:?}")), self.data == value, name.into_owned()).on_click(cx.listener(move |p, _, _, cx| {
+                    p.data = value;
+                    cx.notify();
+                })));
+            }
             card = card
                 .child(section(t("Resolution").into_owned()))
                 .child(sizes)
                 .child(section(t("Frame rate").into_owned()))
                 .child(quality)
+                .when(now.fps == zrzur_voice::screen::FILM, |d| {
+                    d.child(div().when(rtl, |d| d.text_right()).px(px(10.)).pb(px(4.)).text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(t("For films: fewer pictures a second, each one sharper."))))
+                })
                 .child(section(t("Optimise for").into_owned()))
-                .child(contents);
+                .child(contents)
+                .child(section(t("Internet use").into_owned()))
+                .child(data);
         }
         // the sound of the computer (Windows only: the system's loopback)
         if zrzur_voice::loopback::supported() {

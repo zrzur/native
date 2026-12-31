@@ -53078,3 +53078,19 @@ msgstr "在语音房间和文字频道一起看视频、一起玩。通话中和
 #: apps/desktop/src/ui/room_apps
 msgid "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
 msgstr "机器人可以在语音房间和文字频道中打开游戏和工具。打开前会询问每个人。关闭后，正在打开的内容会一并关闭。"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Internet use"
+msgstr "网络用量"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Less data"
+msgstr "较少流量"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "More data"
+msgstr "较多流量"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "For films: fewer pictures a second, each one sharper."
+msgstr "适合电影：每秒画面较少，但每一帧更清晰。"
