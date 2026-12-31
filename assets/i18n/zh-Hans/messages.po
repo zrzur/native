@@ -53231,6 +53231,78 @@ msgstr "人声优先于直播"
 msgid "The sound of a shared screen gets quieter while someone talks."
 msgstr "有人说话时，共享屏幕的声音会变小。"
 
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "People in this thread"
+msgstr "此子区中的人"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Leave thread"
+msgstr "离开子区"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Archive when quiet for"
+msgstr "静默多久后归档"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Private thread"
+msgstr "私密子区"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only the people you add and moderators can see it."
+msgstr "只有你添加的人和管理员能看到。"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only they and moderators can see it."
+msgstr "只有他们和管理员能看到。"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Started it"
+msgstr "发起人"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nobody found."
+msgstr "没有找到任何人。"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow channel"
+msgstr "关注频道"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow"
+msgstr "关注"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow"
+msgstr "取消关注"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow this channel?"
+msgstr "取消关注此频道？"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nothing new arrives from it. The messages already here stay."
+msgstr "不会再收到来自该频道的新内容，已有的消息会保留。"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed channels"
+msgstr "已关注的频道"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "What is published in {0} arrives in a channel of your server."
+msgstr "{0} 中发布的内容会送达你服务器的一个频道。"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed. What is published there now arrives in your channel."
+msgstr "已关注。那里发布的内容现在会送达你的频道。"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Publish message"
+msgstr "发布消息"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "It is sent to every channel that follows this one. If you edit or delete it later, it changes there too."
+msgstr "消息会发送到所有关注此频道的频道。之后你编辑或删除它，那里也会随之改变。"
+
 #: apps/desktop/src/controls/settings.rs
 msgid "Stream Deck and other controllers"
 msgstr "Stream Deck 和其他控制器"

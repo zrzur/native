@@ -54910,6 +54910,78 @@ msgstr "Voices over streams"
 msgid "The sound of a shared screen gets quieter while someone talks."
 msgstr "The sound of a shared screen gets quieter while someone talks."
 
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "People in this thread"
+msgstr "People in this thread"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Leave thread"
+msgstr "Leave thread"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Archive when quiet for"
+msgstr "Archive when quiet for"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Private thread"
+msgstr "Private thread"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only the people you add and moderators can see it."
+msgstr "Only the people you add and moderators can see it."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only they and moderators can see it."
+msgstr "Only they and moderators can see it."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Started it"
+msgstr "Started it"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nobody found."
+msgstr "Nobody found."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow channel"
+msgstr "Follow channel"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow"
+msgstr "Follow"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow"
+msgstr "Unfollow"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow this channel?"
+msgstr "Unfollow this channel?"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nothing new arrives from it. The messages already here stay."
+msgstr "Nothing new arrives from it. The messages already here stay."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed channels"
+msgstr "Followed channels"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "What is published in {0} arrives in a channel of your server."
+msgstr "What is published in {0} arrives in a channel of your server."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed. What is published there now arrives in your channel."
+msgstr "Followed. What is published there now arrives in your channel."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Publish message"
+msgstr "Publish message"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "It is sent to every channel that follows this one. If you edit or delete it later, it changes there too."
+msgstr "It is sent to every channel that follows this one. If you edit or delete it later, it changes there too."
+
 #: apps/desktop/src/controls/settings.rs
 msgid "Stream Deck and other controllers"
 msgstr "Stream Deck and other controllers"

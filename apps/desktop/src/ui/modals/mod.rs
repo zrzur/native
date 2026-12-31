@@ -26,6 +26,7 @@ pub mod manage;
 pub mod promote;
 pub mod server_manage;
 pub mod switcher;
+pub mod thread_follow;
 pub mod voice_dialogs;
 // lane plus
 pub mod plus;

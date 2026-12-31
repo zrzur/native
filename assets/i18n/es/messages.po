@@ -53231,6 +53231,78 @@ msgstr "Voces por encima de las transmisiones"
 msgid "The sound of a shared screen gets quieter while someone talks."
 msgstr "El sonido de una pantalla compartida baja mientras alguien habla."
 
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "People in this thread"
+msgstr "Personas en este hilo"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Leave thread"
+msgstr "Salir del hilo"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Archive when quiet for"
+msgstr "Archivar tras un silencio de"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Private thread"
+msgstr "Hilo privado"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only the people you add and moderators can see it."
+msgstr "Solo pueden verlo las personas que añadas y los moderadores."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only they and moderators can see it."
+msgstr "Solo pueden verlo ellas y los moderadores."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Started it"
+msgstr "Lo inició"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nobody found."
+msgstr "No se encontró a nadie."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow channel"
+msgstr "Seguir el canal"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow"
+msgstr "Seguir"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow"
+msgstr "Dejar de seguir"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow this channel?"
+msgstr "¿Dejar de seguir este canal?"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nothing new arrives from it. The messages already here stay."
+msgstr "Ya no llegará nada nuevo de él. Los mensajes que ya están aquí se quedan."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed channels"
+msgstr "Canales seguidos"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "What is published in {0} arrives in a channel of your server."
+msgstr "Lo que se publica en {0} llega a un canal de tu servidor."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed. What is published there now arrives in your channel."
+msgstr "Canal seguido. Lo que se publique allí llegará ahora a tu canal."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Publish message"
+msgstr "Publicar mensaje"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "It is sent to every channel that follows this one. If you edit or delete it later, it changes there too."
+msgstr "Se envía a todos los canales que siguen a este. Si lo editas o lo borras después, también cambia allí."
+
 #: apps/desktop/src/controls/settings.rs
 msgid "Stream Deck and other controllers"
 msgstr "Stream Deck y otros controladores"

@@ -50,8 +50,14 @@ struct Stored {
     slowmode: u64,
     user_limit: u64,
     announcement: bool,
+    /// Minutes before new threads here are archived
+    quiet: u32,
     room_name: String,
     chat: String,
+}
+
+fn quiet_of(channel: &str) -> u32 {
+    zrzur_core::thread_extra::of(channel).default_quiet.unwrap_or(zrzur_core::thread_extra::DEFAULT_QUIET)
 }
 
 fn stored_of(s: &AppState, channel: &str) -> (Stored, Pic) {
@@ -71,6 +77,7 @@ fn stored_of(s: &AppState, channel: &str) -> (Stored, Pic) {
                 slowmode: slowmode.unwrap_or(0),
                 user_limit: voice.as_ref().and_then(|v| v.max_users).unwrap_or(0) as u64,
                 announcement: *announcement,
+                quiet: quiet_of(channel),
                 room_name: voice
                     .as_ref()
                     .and_then(|v| v.room_name.clone())
@@ -117,6 +124,7 @@ pub struct ChannelOverviewPage {
     slowmode: u64,
     user_limit: u64,
     announcement: bool,
+    quiet: u32,
     chat: String,
     saving: bool,
     error: Option<String>,
@@ -193,6 +201,7 @@ impl ChannelOverviewPage {
             slowmode: st.slowmode,
             user_limit: st.user_limit,
             announcement: st.announcement,
+            quiet: st.quiet,
             chat: st.chat.clone(),
             stored: st,
             stored_icon: icon.clone(),
@@ -232,6 +241,9 @@ impl ChannelOverviewPage {
         if self.announcement == old.announcement {
             self.announcement = st.announcement;
         }
+        if self.quiet == old.quiet {
+            self.quiet = st.quiet;
+        }
         if self.chat == old.chat {
             self.chat = st.chat.clone();
         }
@@ -259,6 +271,7 @@ impl ChannelOverviewPage {
             || self.slowmode != self.stored.slowmode
             || self.user_limit != self.stored.user_limit
             || self.announcement != self.stored.announcement
+            || self.quiet != self.stored.quiet
             || self.chat != self.stored.chat
     }
 
@@ -281,6 +294,7 @@ impl ChannelOverviewPage {
         self.slowmode = st.slowmode;
         self.user_limit = st.user_limit;
         self.announcement = st.announcement;
+        self.quiet = st.quiet;
         self.chat = st.chat;
         self.error = None;
         cx.notify();
@@ -319,6 +333,9 @@ impl ChannelOverviewPage {
         }
         if self.announcement != self.stored.announcement {
             body["announcement"] = self.announcement.into();
+        }
+        if self.quiet != self.stored.quiet {
+            body["default_auto_archive_minutes"] = self.quiet.into();
         }
         let mut voice = serde_json::Map::new();
         if i.voice && self.user_limit != self.stored.user_limit {
@@ -790,6 +807,32 @@ impl Render for ChannelOverviewPage {
                     )),
                 );
             form = form.child(sec.render(&p));
+
+            // the threads people start here, or the posts of a forum
+            if crate::ui::modals::thread_follow::known(self.state.read(cx)) {
+                let w = weak.clone();
+                form = form.child(
+                    parts::section(t("Threads").into_owned())
+                        .child(form_panel().child(choose(
+                            &p,
+                            "channel-quiet",
+                            Some(t("Archive when quiet for").into_owned()),
+                            &self.quiet,
+                            zrzur_core::thread_extra::QUIET
+                                .iter()
+                                .map(|m| (*m, crate::ui::modals::thread_follow::quiet_label(*m)))
+                                .collect(),
+                            360.,
+                            move |v, _, cx| {
+                                let _ = w.update(cx, |this, cx| {
+                                    this.quiet = v;
+                                    cx.notify();
+                                });
+                            },
+                        )))
+                        .render(&p),
+                );
+            }
         }
 
         let (w1, w2) = (weak.clone(), weak.clone());

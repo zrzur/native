@@ -61,6 +61,12 @@ pub enum Dialog {
     RemoveLinkPreviews { channel: String, message: String },
     /// `pin_message`
     PinMessage { channel: String, message: String },
+    /// Who sees a private thread
+    ThreadPeople { thread: String },
+    /// Follow an announcement channel from another server
+    FollowChannel { channel: String },
+    /// Send a message to the channels that follow this one
+    PublishMessage { channel: String, message: String },
     /// `end_poll`
     EndPoll { channel: String, message: String },
     /// `user_profile`
@@ -163,6 +169,15 @@ pub fn open(dialog: Dialog, window: &mut Window, cx: &mut App, state: &Entity<Ap
         }
         Dialog::PinMessage { channel, message } => {
             modals::message::open_pin_message(window, cx, state, &channel, &message);
+        }
+        Dialog::ThreadPeople { thread } => {
+            modals::thread_follow::open_thread_people(window, cx, state, &thread);
+        }
+        Dialog::FollowChannel { channel } => {
+            modals::thread_follow::open_follow_channel(window, cx, state, &channel);
+        }
+        Dialog::PublishMessage { channel, message } => {
+            modals::thread_follow::open_publish_message(window, cx, state, &channel, &message);
         }
         Dialog::TimeoutMember { server, user } => {
             modals::moderation::open_timeout_member(window, cx, state, &server, &user);

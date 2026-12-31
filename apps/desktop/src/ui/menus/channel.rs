@@ -21,6 +21,72 @@ pub fn open_channel_menu(state: &Entity<AppState>, channel: &str, at: Point<Pixe
     open_at(at, Some(state), build, window, cx);
 }
 
+/// A thread's own rows: who sees a private one, leaving it, when it is
+/// archived, and opening or archiving it now.
+fn thread_entries(state: &Entity<AppState>, s: &AppState, id: &str, thread: &v0::ThreadInformation) -> Vec<Entry> {
+    use zrzur_core::thread_extra::{self, DEFAULT_QUIET, QUIET};
+    let mut out: Vec<Entry> = Vec::new();
+    let extra = thread_extra::of(id);
+    let mine = s.store.me.as_ref() == Some(&thread.owner);
+    let moderates = perm::channel(s, id, P::ManageMessages);
+    if extra.private {
+        let (st, c) = (state.clone(), id.to_owned());
+        out.push(
+            Item::new("thread-people", t("People in this thread").into_owned())
+                .icon("group")
+                .on(move |w, cx| hooks::open(Dialog::ThreadPeople { thread: c.clone() }, w, cx, &st))
+                .into(),
+        );
+    }
+    let edit = |state: &Entity<AppState>, id: &str, body: serde_json::Value| {
+        let (st, id) = (state.clone(), id.to_owned());
+        move |_: &mut Window, cx: &mut App| {
+            let (id, body, after) = (id.clone(), body.clone(), st.clone());
+            super::message::call_with::<v0::Channel>(
+                &st,
+                cx,
+                move |api| Box::pin(async move { api.edit_thread_as(&id, &body).await }),
+                move |channel, _, cx| after.update(cx, |s, cx| s.upsert_channel(channel, cx)),
+            );
+        }
+    };
+    if (mine && !thread.locked || moderates) && crate::ui::modals::thread_follow::known(s) {
+        let now = extra.quiet.unwrap_or(DEFAULT_QUIET);
+        let rows = QUIET
+            .iter()
+            .map(|minutes| {
+                Item::new(format!("quiet-{minutes}"), crate::ui::modals::thread_follow::quiet_label(*minutes))
+                    .selected(*minutes == now)
+                    .on(edit(state, id, serde_json::json!({ "auto_archive_minutes": minutes })))
+                    .into()
+            })
+            .collect();
+        out.push(Entry::Sub(Item::new("thread-quiet", t("Archive when quiet for").into_owned()).icon("schedule"), rows));
+    }
+    if extra.private && !mine && !moderates && let Some(me) = s.store.me.clone() {
+        let (st, c) = (state.clone(), id.to_owned());
+        out.push(
+            Item::new("thread-leave", t("Leave thread").into_owned())
+                .icon("logout")
+                .destructive()
+                .on(move |_, cx| {
+                    let (c, me) = (c.clone(), me.clone());
+                    super::message::call::<()>(
+                        &st,
+                        cx,
+                        move |api| Box::pin(async move { api.remove_thread_member(&c, &me).await }),
+                        |_, cx| crate::ui::panels::close(cx),
+                    );
+                })
+                .into(),
+        );
+    }
+    if !out.is_empty() {
+        out.push(Entry::Divider);
+    }
+    out
+}
+
 /// The category a channel is in (`getCategory`).
 fn category_of(s: &AppState, server: &str, channel: &str) -> Option<String> {
     let sv = s.store.servers.get(server)?;
@@ -97,6 +163,20 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
             Item::new("voice-status", t("Set room status").into_owned())
                 .icon("edit")
                 .on(move |w, cx| hooks::open(Dialog::VoiceStatus { channel: c.clone() }, w, cx, &st))
+                .into(),
+        );
+        out.push(Entry::Divider);
+    }
+
+    if let v0::Channel::TextChannel { thread: Some(thread), .. } = &channel {
+        out.extend(thread_entries(state, s, &id, thread));
+    }
+    if crate::ui::modals::thread_follow::can_follow(s, &id) {
+        let (st, c) = (state.clone(), id.clone());
+        out.push(
+            Item::new("follow-channel", t("Follow channel").into_owned())
+                .icon("campaign")
+                .on(move |w, cx| hooks::open(Dialog::FollowChannel { channel: c.clone() }, w, cx, &st))
                 .into(),
         );
         out.push(Entry::Divider);

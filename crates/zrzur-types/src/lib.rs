@@ -10,6 +10,7 @@ mod client_message;
 pub mod discord_move;
 pub mod embed_progress;
 pub mod role_name_style;
+pub mod thread_extra;
 pub mod room_app;
 pub mod room_activity;
 mod events;
@@ -48,6 +49,10 @@ pub fn parse_frame(text: &str) -> Result<(EventV1, Option<u64>), FrameError> {
     // activities of bots (proposal 0067): the server's switch
     if room_app::frame_matters(&kind) && text.contains("\"room_apps\"") {
         room_app::note_value(&value);
+    }
+    // private threads and the quiet time of threads
+    if thread_extra::frame_matters(&kind) {
+        thread_extra::note_value(&value);
     }
     match serde_json::from_value::<EventV1>(value) {
         Ok(event) => Ok((event, seq)),

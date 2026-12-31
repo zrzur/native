@@ -594,6 +594,9 @@ pub struct CreateThread {
     name: Entity<InputState>,
     content: Entity<InputState>,
     tags: Vec<String>,
+    private: bool,
+    /// `None`: the channel's own
+    quiet: Option<u32>,
     busy: bool,
     error: Option<String>,
     _subs: Vec<Subscription>,
@@ -633,6 +636,8 @@ impl CreateThread {
             name,
             content,
             tags: vec![],
+            private: false,
+            quiet: None,
             busy: false,
             error: None,
             _subs: subs,
@@ -664,12 +669,19 @@ impl CreateThread {
         }
         let forum = self.forum(cx).is_some();
         let content = self.content.read(cx).value().trim().to_owned();
-        let body = json!({
+        let mut body = json!({
             "name": self.name.read(cx).value().trim(),
             "message": self.message,
             "content": if content.is_empty() { None } else { Some(content) },
             "tags": if forum { self.tags.clone() } else { vec![] },
         });
+        let private = self.private;
+        if private {
+            body["private"] = true.into();
+        }
+        if let Some(minutes) = self.quiet {
+            body["auto_archive_minutes"] = minutes.into();
+        }
         let Some(api) = panels::api(&self.state, cx) else {
             return;
         };
@@ -711,6 +723,10 @@ impl CreateThread {
                                     });
                                 } else {
                                     crate::ui::panels::threads::show_thread(&st, &id, window, cx);
+                                    // nobody else sees it yet: whom to add
+                                    if private {
+                                        crate::ui::modals::thread_follow::open_thread_people(window, cx, &st, &id);
+                                    }
                                 }
                             });
                         }
@@ -733,6 +749,7 @@ impl CreateThread {
                 .content
                 .update(cx, |i, cx| i.set_value(arg.to_owned(), window, cx)),
             "tag" => self.tags.push(arg.to_owned()),
+            "private" => self.private = !self.private,
             "ok" => self.submit(window, cx),
             _ => {}
         }
@@ -825,6 +842,52 @@ impl Render for CreateThread {
                             })),
                     )),
             );
+        }
+        if crate::ui::modals::thread_follow::known(self.state.read(cx)) {
+            use zrzur_core::thread_extra::{self, DEFAULT_QUIET, QUIET};
+            let now = self.quiet.or(thread_extra::of(&self.channel).default_quiet).unwrap_or(DEFAULT_QUIET);
+            let w = weak.clone();
+            fields = fields.child(crate::ui::modals::frame::select_field(
+                &colors(cx),
+                "thread-quiet",
+                Some(t("Archive when quiet for").into_owned().into()),
+                crate::ui::modals::thread_follow::quiet_label(now),
+                440.,
+                move |mut menu, _, _| {
+                    for minutes in QUIET {
+                        let w = w.clone();
+                        menu = menu.item(
+                            crate::ui::kit::select::SelectItem::new(crate::ui::modals::thread_follow::quiet_label(minutes))
+                                .checked(minutes == now)
+                                .on_click(move |_, _, cx| {
+                                    let _ = w.update(cx, |this, cx| {
+                                        this.quiet = Some(minutes);
+                                        cx.notify();
+                                    });
+                                }),
+                        );
+                    }
+                    menu
+                },
+            ));
+            // a thread of its own in a text channel
+            if !is_forum && self.message.is_none() {
+                let w = weak.clone();
+                fields = fields.child(crate::ui::modals::event_parts::switch_box(
+                    &colors(cx),
+                    "thread-private",
+                    None,
+                    t("Private thread").into_owned(),
+                    t("Only the people you add and moderators can see it.").into_owned(),
+                    self.private,
+                    move |on, _, cx| {
+                        let _ = w.update(cx, |this, cx| {
+                            this.private = on;
+                            cx.notify();
+                        });
+                    },
+                ));
+            }
         }
         let w = weak.clone();
         let handle = window.window_handle();

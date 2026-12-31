@@ -7,6 +7,9 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 ### New
 
 - Activities: a link to one is shown as a card with a picture and **Play** in chats, with the title and the picture its developer gave the link. An activity can also be shared from a private chat, and it is told by which link somebody came and when a friend who plays it comes or goes.
+- **Private threads.** A thread can be for the people you add only: switch on "Private thread" when you start it, and add or remove people later from the thread's menu.
+- Threads archive themselves after a quiet time, from an hour to a week. The channel's settings hold the choice for new ones.
+- **Follow announcement channels.** Right-click one and choose "Follow channel": what is published there arrives in a channel of your own server. Whoever manages messages publishes with "Publish" in the message's menu.
 - Screen share: 1440p and 4K where your server allows them, 24 pictures a second for films, and "Internet use" for a slow or a fast upload.
 - The volume you set for a person stays after a restart, and somebody you silenced stays silent when they leave a call and come back.
 - Voice: "Even out voices" makes quiet and loud people about equally loud, "Voices over streams" turns a shared screen down while someone talks.

@@ -55073,6 +55073,78 @@ msgstr "الأصوات فوق البث"
 msgid "The sound of a shared screen gets quieter while someone talks."
 msgstr "ينخفض صوت الشاشة المشاركة عندما يتحدث أحد."
 
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "People in this thread"
+msgstr "الأشخاص في هذا الخيط"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Leave thread"
+msgstr "مغادرة الخيط"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Archive when quiet for"
+msgstr "الأرشفة بعد هدوء لمدة"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Private thread"
+msgstr "خيط خاص"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only the people you add and moderators can see it."
+msgstr "لا يراه إلا من تضيفهم والمشرفون."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only they and moderators can see it."
+msgstr "لا يراه إلا هؤلاء والمشرفون."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Started it"
+msgstr "بدأ الخيط"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nobody found."
+msgstr "لم يُعثر على أحد."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow channel"
+msgstr "متابعة القناة"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow"
+msgstr "متابعة"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow"
+msgstr "إلغاء المتابعة"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow this channel?"
+msgstr "هل تريد إلغاء متابعة هذه القناة؟"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nothing new arrives from it. The messages already here stay."
+msgstr "لن يصل منها شيء جديد. وتبقى الرسائل الموجودة هنا."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed channels"
+msgstr "القنوات المتابَعة"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "What is published in {0} arrives in a channel of your server."
+msgstr "ما يُنشر في {0} يصل إلى قناة في السيرفر الخاص بك."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed. What is published there now arrives in your channel."
+msgstr "تمت المتابعة. ما يُنشر هناك يصل الآن إلى قناتك."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Publish message"
+msgstr "نشر الرسالة"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "It is sent to every channel that follows this one. If you edit or delete it later, it changes there too."
+msgstr "تُرسل إلى كل قناة تتابع هذه القناة. وإذا عدّلتها أو حذفتها لاحقًا، فإنها تتغير هناك أيضًا."
+
 #: apps/desktop/src/controls/settings.rs
 msgid "Stream Deck and other controllers"
 msgstr "Stream Deck وأجهزة التحكم الأخرى"
