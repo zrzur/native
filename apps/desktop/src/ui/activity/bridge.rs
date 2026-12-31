@@ -1129,6 +1129,20 @@ mod tests {
         }
     }
 
+    /// The page asks for a token again and again after a lost connection: one
+    /// question that failed does not close the way for the next
+    #[test]
+    fn no_token_is_an_answer_too() {
+        let mut b = Bridge::new("draw", lina(), Some(Seat { launch_token: "T".into(), ..Default::default() }), "en");
+        b.hear(HELLO);
+        let ask = |b: &mut Bridge| b.hear(&with("ZRZUR_LAUNCH_TOKEN", None, json!({})));
+        assert!(matches!(ask(&mut b), Some(Do::Token { nonce: Some(_), .. })));
+        assert!(is_error(ask(&mut b), 4000), "one at a time");
+        assert_eq!(b.token_answer(Some("n"), None).unwrap()[1]["evt"], "ERROR");
+        b.token.last = Instant::now().checked_sub(TOKEN_AGAIN);
+        assert!(matches!(ask(&mut b), Some(Do::Token { nonce: Some(_), .. })));
+    }
+
     #[test]
     fn signing_in_goes_through_the_app() {
         let new = || {
