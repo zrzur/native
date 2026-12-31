@@ -118,6 +118,7 @@ pub fn entity(cx: &mut App) -> Entity<VoiceState> {
     let e = cx.new(|_| VoiceState::new());
     crate::startup::watch("voice notify", &e, cx);
     cx.set_global(VoiceGlobal(e.clone()));
+    crate::controls::voice_made(&e, cx);
     // Zrzur closes: the others see it at once. Without a word the voice
     // server kept the person, and what they streamed, for half a minute.
     cx.on_app_quit(|cx| {

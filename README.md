@@ -65,7 +65,8 @@ Get it from [zrzur.com/download](https://zrzur.com/download) or from the [newest
 | [`scripts/`](./scripts) | Build, signing and checking scripts |
 | [`tools/`](./tools) | Small tools for development and for signing updates |
 | [`tests/`](./tests) | Small programs that show a fixed bug again |
-| [`docs/`](./docs) | How to build, how to build on the core, and what we changed |
+| [`integrations/`](./integrations) | Plugins for Stream Deck and StreamController |
+| [`docs/`](./docs) | [Steering a call from outside](./docs/CALL-CONTROL.md), how to build, how to build on the core, and what we changed |
 | [`vendor/`](./vendor) | Our modified copies of the GPUI crates |
 | [`.github/`](./.github) | Checks that run on GitHub, how to contribute, and how to report a security problem |
 | [`Cargo.toml`](./Cargo.toml), [`Cargo.lock`](./Cargo.lock), [`rust-toolchain.toml`](./rust-toolchain.toml), [`.cargo/`](./.cargo) | Settings of the Rust tools |

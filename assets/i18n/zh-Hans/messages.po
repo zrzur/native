@@ -53262,3 +53262,27 @@ msgstr "发布消息"
 #: apps/desktop/src/ui/modals/thread_follow
 msgid "It is sent to every channel that follows this one. If you edit or delete it later, it changes there too."
 msgstr "消息会发送到所有关注此频道的频道。之后你编辑或删除它，那里也会随之改变。"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Stream Deck and other controllers"
+msgstr "Stream Deck 和其他控制器"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Control calls from outside the window"
+msgstr "在窗口外控制通话"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "For Stream Deck, StreamController and similar. A new controller asks you first."
+msgstr "适用于 Stream Deck、StreamController 等。新的控制器会先征求你的同意。"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Another program on this computer uses the connection. Close it, then switch this on again."
+msgstr "此电脑上的另一个程序正在使用该连接。请关闭它，然后重新开启此选项。"
+
+#: apps/desktop/src/controls/ask.rs
+msgid "Allow {0} to control your calls?"
+msgstr "允许 {0} 控制你的通话吗？"
+
+#: apps/desktop/src/controls/ask.rs
+msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
+msgstr "它可以打开或关闭你的麦克风、声音和摄像头，还可以打开或停止屏幕共享，以及离开通话。它能看到你是否在通话中，但看不到你和谁通话，也看不到任何消息。"

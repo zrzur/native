@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px};
+use gpui::{AppContext as _, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -22,6 +22,7 @@ pub struct StaticPage {
     /// (`ShortcutRow`'s phase); the key listener while recording.
     kb: Option<(ShortcutId, KbPhase)>,
     kb_listen: Option<gpui::Subscription>,
+    controllers: Option<Entity<crate::controls::settings::Rows>>,
 }
 
 use zrzur_logic::keybinds::keymap::{Combo, ShortcutId};
@@ -39,7 +40,8 @@ impl StaticPage {
     pub fn new(state: Entity<AppState>, page: String, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         let flags = HashMap::from([("profile_effects", false), ("name_styles", false), ("blur", false)]);
-        Self { state, page, flags, choice: HashMap::new(), kb: None, kb_listen: None }
+        let controllers = (page == "keybinds").then(|| cx.new(crate::controls::settings::Rows::new));
+        Self { state, page, flags, choice: HashMap::new(), kb: None, kb_listen: None, controllers }
     }
 
     /// A switch that keeps its state in this page.
@@ -499,7 +501,7 @@ impl StaticPage {
                 }),
             ),
         );
-        let mut out = parts::page().child(reset.render(&p));
+        let mut out = parts::page().child(reset.render(&p)).children(self.controllers.clone());
         for (g, group) in crate::logic::keys::groups(false).into_iter().enumerate() {
             let mut sec = section(t(group.title));
             for (i, r) in group.rows.into_iter().enumerate() {

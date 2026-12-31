@@ -47212,7 +47212,7 @@ msgstr "حلب"
 
 #: components/auth/src/AuthPage.tsx
 msgid "Talk, play and meet up, all in one place"
-msgstr "تحدّث والعب والتقِ بأصحابك، كل ذلك في مكان واحد"
+msgstr "تحدّث والعب والتق بأصحابك، كل ذلك في مكان واحد"
 
 #: components/auth/src/AuthPage.tsx
 msgid "Text and voice channels, events and tournaments for your friends and communities, in your own language."
@@ -55104,3 +55104,27 @@ msgstr "نشر الرسالة"
 #: apps/desktop/src/ui/modals/thread_follow
 msgid "It is sent to every channel that follows this one. If you edit or delete it later, it changes there too."
 msgstr "تُرسل إلى كل قناة تتابع هذه القناة. وإذا عدّلتها أو حذفتها لاحقًا، فإنها تتغير هناك أيضًا."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Stream Deck and other controllers"
+msgstr "Stream Deck وأجهزة التحكم الأخرى"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Control calls from outside the window"
+msgstr "التحكم بالمكالمات من خارج النافذة"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "For Stream Deck, StreamController and similar. A new controller asks you first."
+msgstr "لأجهزة Stream Deck وبرنامج StreamController وما شابه. كل جهاز جديد يسألك أولًا."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Another program on this computer uses the connection. Close it, then switch this on again."
+msgstr "برنامج آخر على هذا الكمبيوتر يستخدم الاتصال. أغلقه ثم شغّل هذا الخيار من جديد."
+
+#: apps/desktop/src/controls/ask.rs
+msgid "Allow {0} to control your calls?"
+msgstr "السماح لـ {0} بالتحكم بمكالماتك؟"
+
+#: apps/desktop/src/controls/ask.rs
+msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
+msgstr "يمكنه تشغيل الميكروفون والسماع والكاميرا وإيقافها، وفتح مشاركة الشاشة أو إيقافها، ومغادرة المكالمة. يرى إن كنت في مكالمة، لكن ليس مع مَن، ولا يرى أي رسائل."

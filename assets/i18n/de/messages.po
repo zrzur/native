@@ -54943,3 +54943,27 @@ msgstr "Nachricht veröffentlichen"
 #: apps/desktop/src/ui/modals/thread_follow
 msgid "It is sent to every channel that follows this one. If you edit or delete it later, it changes there too."
 msgstr "Sie geht an jeden Kanal, der diesem folgt. Wenn du sie später bearbeitest oder löschst, ändert sie sich auch dort."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Stream Deck and other controllers"
+msgstr "Stream Deck und andere Steuergeräte"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Control calls from outside the window"
+msgstr "Anrufe von außerhalb des Fensters steuern"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "For Stream Deck, StreamController and similar. A new controller asks you first."
+msgstr "Für Stream Deck, StreamController und Ähnliches. Ein neues Steuergerät fragt dich zuerst."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Another program on this computer uses the connection. Close it, then switch this on again."
+msgstr "Ein anderes Programm auf diesem Computer nutzt die Verbindung. Schließe es und schalte dies dann wieder ein."
+
+#: apps/desktop/src/controls/ask.rs
+msgid "Allow {0} to control your calls?"
+msgstr "{0} deine Anrufe steuern lassen?"
+
+#: apps/desktop/src/controls/ask.rs
+msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
+msgstr "Es kann dein Mikrofon, dein Hören und deine Kamera ein- und ausschalten, die Bildschirmübertragung öffnen oder beenden und den Anruf verlassen. Es sieht, ob du in einem Anruf bist, aber nicht mit wem, und keine Nachrichten."

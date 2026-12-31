@@ -18,10 +18,12 @@ The web client's own record of changes is its `MODIFICATIONS.md`.
   `revolt-permissions` and `revolt-result` (derived from `stoatchat/stoatchat`), used as
   pinned Git dependencies and not modified here. `crates/zrzur-types` copies the events
   protocol enums from the backend's database crate; the file headers say so.
-- `crates/zrzur-mls` is an unmodified copy of the web client's encryption core
+- `crates/zrzur-mls` is a copy (since 2026-12-31 with `join_as`) of the web client's encryption core
   (`packages/e2ee-core`), with its source commit and hashes in `crates/zrzur-mls/UPSTREAM.md`.
 - The interface sounds in `apps/desktop/assets/sounds` are the web client's (from Stoat's
   for-web), unmodified.
+- `apps/desktop/src/controls` and `integrations/` are new: calls controlled from a Stream Deck,
+  StreamController, the Windows taskbar and the Mac's menus (`docs/CALL-CONTROL.md`).
 - Product identity is Zrzur; nothing points at Stoat or Revolt services.
 
 ## Vendored crates (Apache-2.0)
