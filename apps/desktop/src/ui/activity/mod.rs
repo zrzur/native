@@ -1054,6 +1054,10 @@ fn running_app() -> Option<(String, String, String)> {
     })
 }
 
+/// For a new launch token: the page itself waits twenty seconds
+#[cfg(windows)]
+const TOKEN_WAIT: Duration = Duration::from_secs(15);
+
 #[cfg(windows)]
 fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
     match e {
@@ -1129,13 +1133,19 @@ fn page_event(state: &Entity<AppState>, turn: u64, e: host::Ev, cx: &mut App) {
                     .detach();
                 }
                 Some(bridge::Do::Token { nonce, wait }) => {
-                    let Some(api) = state.read(cx).api.clone() else { return };
-                    let Some((room, app, session)) = running_app() else { return };
+                    let about = state.read(cx).api.clone().zip(running_app());
                     cx.spawn(async move |cx| {
                         cx.background_executor().timer(wait).await;
-                        let path = format!("/channels/{room}/room_apps/{app}/launch_token");
-                        let r = crate::runtime::run(async move { api.post::<Value>(&path, &json!({"session": session})).await }).await;
-                        let token = r.ok().and_then(Result::ok).and_then(|v| v["launch_token"].as_str().map(str::to_owned));
+                        // the page always gets an answer: until then it may not ask again
+                        let token = match about {
+                            Some((api, (room, app, session))) => {
+                                let path = format!("/channels/{room}/room_apps/{app}/launch_token");
+                                let ask = async move { tokio::time::timeout(TOKEN_WAIT, api.post::<Value>(&path, &json!({"session": session}))).await };
+                                let r = crate::runtime::run(ask).await;
+                                r.ok().and_then(Result::ok).and_then(Result::ok).and_then(|v| v["launch_token"].as_str().map(str::to_owned))
+                            }
+                            None => None,
+                        };
                         let v = ui(|u| (u.turn == turn).then(|| u.session.as_mut()?.bridge.as_mut()?.token_answer(nonce.as_deref(), token))?);
                         if let Some(v) = v {
                             let _ = cx.update(|cx| later(cx, move || host::post(&v)));
