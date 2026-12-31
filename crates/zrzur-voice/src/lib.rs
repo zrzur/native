@@ -86,6 +86,10 @@ pub struct Settings {
     pub suppression: Suppression,
     pub echo_cancellation: bool,
     pub auto_gain: bool,
+    /// Everybody in a call about equally loud
+    pub even_voices: bool,
+    /// A shared screen's sound steps back while somebody talks
+    pub voices_over_streams: bool,
 }
 
 impl Default for Settings {
@@ -98,6 +102,8 @@ impl Default for Settings {
             suppression: Suppression::Standard,
             echo_cancellation: true,
             auto_gain: true,
+            even_voices: false,
+            voices_over_streams: false,
         }
     }
 }
@@ -306,6 +312,7 @@ impl Voice {
     fn sync_flags(&mut self) {
         let s = &self.settings;
         self.shared.set_volumes(s.input_volume, s.output_volume);
+        self.shared.set_listening(s.even_voices, s.voices_over_streams);
         let in_test = self.test.is_some() && self.call.is_none();
         let send = in_test || (!self.muted && !self.deafened && self.can_speak);
         self.shared.transmit.store(send, Ordering::Relaxed);

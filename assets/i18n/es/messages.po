@@ -53170,3 +53170,23 @@ msgstr "{host} usa Zrzur {version}. Esta aplicación necesita la versión {oldes
 #: apps/desktop/src/ui/login_server.rs
 msgid "This address leads on to {host}. Enter that one if it is the server you mean."
 msgstr "Esta dirección lleva a {host}. Escribe esa si es el servidor que buscas."
+
+#: apps/desktop/src/ui/voice_settings
+msgid "What you hear"
+msgstr "Lo que oyes"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Even out voices"
+msgstr "Igualar las voces"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Quiet people sound louder and loud people quieter. The volume you set for a person still counts."
+msgstr "Las voces bajas suenan más fuertes y las altas más bajas. El volumen que elijas para una persona sigue contando."
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Voices over streams"
+msgstr "Voces por encima de las transmisiones"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "The sound of a shared screen gets quieter while someone talks."
+msgstr "El sonido de una pantalla compartida baja mientras alguien habla."

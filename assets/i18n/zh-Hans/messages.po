@@ -53170,3 +53170,23 @@ msgstr "{host} 运行的是 Zrzur {version}。此应用需要 {oldest} 或更高
 #: apps/desktop/src/ui/login_server.rs
 msgid "This address leads on to {host}. Enter that one if it is the server you mean."
 msgstr "此地址会跳转到 {host}。如果那就是你要的服务器，请输入那个地址。"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "What you hear"
+msgstr "你听到的声音"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Even out voices"
+msgstr "均衡人声"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Quiet people sound louder and loud people quieter. The volume you set for a person still counts."
+msgstr "声音小的人会变大，声音大的人会变小。你为某人设置的音量仍然有效。"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Voices over streams"
+msgstr "人声优先于直播"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "The sound of a shared screen gets quieter while someone talks."
+msgstr "有人说话时，共享屏幕的声音会变小。"

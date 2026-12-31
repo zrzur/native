@@ -55012,3 +55012,23 @@ msgstr "يعمل {host} بإصدار زرزور {version}. يحتاج هذا ا�
 #: apps/desktop/src/ui/login_server.rs
 msgid "This address leads on to {host}. Enter that one if it is the server you mean."
 msgstr "يحوّل هذا العنوان إلى {host}. أدخل ذلك العنوان إذا كان هو السيرفر الذي تقصده."
+
+#: apps/desktop/src/ui/voice_settings
+msgid "What you hear"
+msgstr "ما تسمعه"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Even out voices"
+msgstr "موازنة الأصوات"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Quiet people sound louder and loud people quieter. The volume you set for a person still counts."
+msgstr "يعلو صوت الأشخاص الهادئين وينخفض صوت المرتفعين. ويبقى مستوى الصوت الذي اخترته لكل شخص محسوبًا."
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Voices over streams"
+msgstr "الأصوات فوق البث"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "The sound of a shared screen gets quieter while someone talks."
+msgstr "ينخفض صوت الشاشة المشاركة عندما يتحدث أحد."
