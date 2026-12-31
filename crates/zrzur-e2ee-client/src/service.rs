@@ -915,7 +915,7 @@ impl E2ee {
         for _ in 0..3 {
             let info = self.inner.wire.group_info(channel).await?;
             let Some(group_info) = info.group_info.as_deref().and_then(from_b64) else { return Ok(false) };
-            let (_, change) = h.keys.join_external(&group_info)?;
+            let (_, change) = h.keys.join_external(channel, &group_info)?;
             if let Err(e) =
                 self.inner.wire.commit(channel, info.epoch, &change.commit, vec![], change.group_info.as_deref()).await
             {
