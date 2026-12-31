@@ -5413,7 +5413,7 @@ msgstr "申请加入"
 
 #: components/app/menus/VoiceParticipantContextMenu.tsx
 msgid "Applying…"
-msgstr "正在申请…"
+msgstr "正在应用…"
 
 #: src/interface/admin/ranksView.tsx
 msgid "Appointed"
@@ -8913,6 +8913,10 @@ msgstr "干净的浅色界面，深墨色文字，搭配覆盆子色的操作按
 msgid "Clear"
 msgstr "清除"
 
+msgctxt "font"
+msgid "Clear"
+msgstr "清晰"
+
 #: components/modal/modals/CustomStatus.tsx
 msgid "Clear after"
 msgstr "清除时间"
@@ -9268,6 +9272,10 @@ msgstr "副队长：{0}/{1}。"
 
 #: components/app/interface/settings/user/profile/styleLabels.tsx
 #: components/modal/modals/JoinServer.tsx
+msgid "Code"
+msgstr "代码"
+
+msgctxt "font"
 msgid "Code"
 msgstr "代码"
 
@@ -15007,6 +15015,10 @@ msgid "Frosted menus and overlays. Turn off on older computers."
 msgstr "磨砂玻璃效果的菜单和浮层。在较旧的电脑上请关闭。"
 
 #: components/app/interface/settings/user/appearance/AnimationSettings.tsx
+msgid "Full"
+msgstr "完整"
+
+msgctxt "activity"
 msgid "Full"
 msgstr "已满"
 
@@ -23314,7 +23326,7 @@ msgstr "噪声抑制"
 #: components/app/menus/shared/NotificationContextMenu.tsx
 #: src/interface/admin/botsView.tsx
 msgid "None"
-msgstr "不通知"
+msgstr "无"
 
 #: src/interface/developers/docs/EndpointReference.tsx
 msgid "None beyond access to the resource."
@@ -25247,7 +25259,7 @@ msgstr "开启了解说房间"
 
 #: components/app/interface/settings/user/appearance/AnimationSettings.tsx
 msgid "Opening"
-msgstr "正在打开"
+msgstr "打开"
 
 #: components/app/interface/settings/server/LobbySettings.tsx
 msgid "Opens"
@@ -25647,7 +25659,7 @@ msgstr "页面未找到"
 #: components/app/interface/settings/user/subscriptions/PlusPage.tsx
 #: src/interface/admin/labels.ts
 msgid "Paid"
-msgstr "已付款"
+msgstr "付费"
 
 #. placeholder {0}: date(plus()!.current_period_end)
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
@@ -26854,7 +26866,7 @@ msgstr "政策变更"
 
 #: components/app/interface/settings/user/appearance/AnimationSettings.tsx
 msgid "Pop"
-msgstr "流行"
+msgstr "弹出"
 
 #: components/app/interface/settings/user/appearance/AnimationSettings.tsx
 msgid "Popouts"
@@ -26928,7 +26940,7 @@ msgstr "发布面板"
 
 #: components/app/interface/settings/channel/ForumTags.tsx
 msgid "Posting"
-msgstr "发布中"
+msgstr "发帖"
 
 #: src/interface/channels/forum/ForumChannel.tsx
 msgid "Posts couldn't be loaded."
@@ -27886,7 +27898,7 @@ msgstr "反应"
 
 #: components/app/interface/support/NoticeCenter.tsx
 msgid "Read"
-msgstr "读取"
+msgstr "阅读"
 
 #: components/app/interface/settings/user/plugins/text.ts
 msgid "Read a message you pick"
@@ -28299,7 +28311,7 @@ msgstr "裁判处理争议、设定结果，并可取消资格，且都需填写
 #: components/modal/modals/ReportContent.tsx
 #: src/interface/developers/docs/DocsPortal.tsx
 msgid "Reference"
-msgstr "参考"
+msgstr "编号"
 
 #. placeholder {0}: inventory.generated.backend
 #. placeholder {1}: inventory.generated.openapi
@@ -34660,6 +34672,10 @@ msgstr "标签由 2–24 个字母、数字、- 或 _ 组成。"
 msgid "Take"
 msgstr "撤销"
 
+msgctxt "linked role"
+msgid "Take"
+msgstr "领取"
+
 #: src/interface/admin/usersView.tsx
 msgid "Take a badge"
 msgstr "撤销徽章"
@@ -40695,6 +40711,10 @@ msgstr "查看频道"
 #: components/app/interface/settings/user/Feedback.tsx
 #~ msgid "View currently active bug reports here."
 #~ msgstr "在此处查看当前活跃的错误报告。"
+
+#: src/interface/events/EventLinkCard.tsx
+msgid "Interested"
+msgstr "感兴趣"
 
 #: src/interface/events/EventLinkCard.tsx
 msgid "View event"

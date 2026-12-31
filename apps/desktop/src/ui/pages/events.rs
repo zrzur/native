@@ -80,6 +80,14 @@ impl EventStore {
         self.answers.get(id)
     }
 
+    /// Your answer to one event, before the server has said it (or taken back).
+    pub(crate) fn set_answer(&mut self, id: &str, answer: Option<Rsvp>) {
+        match answer {
+            Some(a) => self.answers.insert(id.to_owned(), a),
+            None => self.answers.remove(id),
+        };
+    }
+
     pub(crate) fn put(&mut self, event: Value, rsvp: Option<Option<Rsvp>>, organiser: Option<bool>) {
         let Some(id) = js(&event, "_id").map(str::to_owned) else { return };
         if let Some(r) = rsvp {

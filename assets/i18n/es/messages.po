@@ -523,7 +523,7 @@ msgstr "{0} — Zrzur Designs"
 #: components/app/interface/discover/Detail.tsx
 #: components/app/interface/discover/ServerPage.tsx
 msgid "{0} — Zrzur Discover"
-msgstr "{0} — Zrzur Discover"
+msgstr "{0} — Zrzur Descubrir"
 
 #. placeholder {0}: question.label
 #: src/interface/tournaments/EntryPanel.tsx
@@ -1222,7 +1222,7 @@ msgstr "{0} de {max, plural, one {# plaza} other {# plazas}}"
 #. placeholder {0}: tierName("TopRow")
 #: components/app/interface/settings/user/subscriptions/BillingHistory.tsx
 msgid "{0} on Discover, {name}"
-msgstr "{0} en Discover, {name}"
+msgstr "{0} en Descubrir, {name}"
 
 #. placeholder {0}: bytes(db().storage_bytes)
 #. placeholder {1}: bytes(db().index_bytes)
@@ -1802,11 +1802,11 @@ msgstr "{RESULT_LIMIT}+ resultados"
 
 #: src/interface/admin/discoverView.tsx
 msgid "{servers} servers and {bots} bots on Discover"
-msgstr "{servers} servidores y {bots} bots en Discover"
+msgstr "{servers} servidores y {bots} bots en Descubrir"
 
 #: components/app/interface/settings/user/subscriptions/BillingHistory.tsx
 msgid "{tier} on Discover, {name}"
-msgstr "{tier} en Discover, {name}"
+msgstr "{tier} en Descubrir, {name}"
 
 #: components/ui/components/features/messaging/elements/Reactions.tsx
 msgid "{unknown} reacted"
@@ -2078,7 +2078,7 @@ msgstr "<0>¡Cuidado!</0><1/>Este no es el mismo enlace que se mostraba:"
 #. placeholder {0}: number(s().weekly_browsers)
 #: components/modal/modals/PromoteServer.tsx
 msgid "~{0} people browsed Discover this week"
-msgstr "~{0} personas exploraron Discover esta semana"
+msgstr "~{0} personas exploraron Descubrir esta semana"
 
 #: src/interface/tournaments/TournamentForm.tsx
 msgid "0 lets every account in. Keeps out new throwaway accounts."
@@ -2616,7 +2616,7 @@ msgstr "El emoji de un tipo tiene como máximo 32 caracteres y su descripción c
 
 #: src/interface/tournaments/TournamentForm.tsx
 msgid "A label for Discover; nobody is kept out by it."
-msgstr "Una etiqueta para Discover; no deja fuera a nadie."
+msgstr "Una etiqueta para Descubrir; no deja fuera a nadie."
 
 #: components/app/interface/settings/user/bots/CommandManager.tsx
 msgid "A language tag is not valid."
@@ -3617,7 +3617,7 @@ msgstr "Añadir {0} días"
 #. placeholder {0}: server().name
 #: src/interface/Discover.tsx
 msgid "Add <0>{0}</0> to Discover"
-msgstr "Añadir <0>{0}</0> a Discover"
+msgstr "Añadir <0>{0}</0> a Descubrir"
 
 #: components/app/interface/settings/server/tickets/MessageStudio.tsx
 msgid "Add a block or start from a template."
@@ -4274,7 +4274,7 @@ msgstr "Sonidos de alerta"
 
 #: components/app/interface/settings/server/AutoModSettings.tsx
 msgid "alerts"
-msgstr "alertas"
+msgstr "avisa"
 
 #: components/app/interface/settings/user/notifications/Notifications.tsx
 msgid "Alerts"
@@ -5149,7 +5149,7 @@ msgstr "Cualquiera puede añadirlo a un servidor"
 
 #: src/interface/tournaments/TournamentForm.tsx
 msgid "Anyone on Zrzur can find it in Discover → Tournaments."
-msgstr "Cualquiera en Zrzur puede encontrarlo en Discover → Torneos."
+msgstr "Cualquiera en Zrzur puede encontrarlo en Descubrir → Torneos."
 
 #: components/app/interface/settings/user/appearance/LivePreview.tsx
 msgid "Anyone up for ranked tonight?"
@@ -6318,7 +6318,7 @@ msgstr "vetó o eligió un mapa"
 #: components/app/interface/teams/TeamForm.tsx
 #: components/ui/components/features/profiles/teamPerkList.tsx
 msgid "Banner"
-msgstr "Cartel"
+msgstr "Banner"
 
 #: components/app/interface/teams/TeamForm.tsx
 #~ msgid "Banner and tag colour with Feather"
@@ -6659,7 +6659,7 @@ msgstr "Bloqueado: nunca se muestra"
 
 #: components/app/interface/settings/server/AutoModSettings.tsx
 msgid "blocks"
-msgstr "bloques"
+msgstr "bloquea"
 
 #: components/ui/components/features/profiles/pack/labels.generated.ts
 #~ msgid "Bloom Frame"
@@ -6768,7 +6768,7 @@ msgstr "ID del bot"
 
 #: src/interface/admin/labels.ts
 msgid "Bot in Discover"
-msgstr "Bot en Discover"
+msgstr "Bot en Descubrir"
 
 #: components/app/interface/settings/server/tickets/MessageStudio.tsx
 msgid "Bot menu"
@@ -6999,7 +6999,7 @@ msgstr "Explorar Designs"
 
 #: components/app/interface/discover/ServerPage.tsx
 msgid "Browse Discover"
-msgstr "Explorar Discover"
+msgstr "Explorar Descubrir"
 
 #: components/app/interface/settings/user/plugins/BrowseTab.tsx
 msgid "Browse plugins"
@@ -8913,6 +8913,10 @@ msgstr "Superficies claras y limpias con texto en tinta oscura y acciones en fra
 msgid "Clear"
 msgstr "Borrar"
 
+msgctxt "font"
+msgid "Clear"
+msgstr "Nítido"
+
 #: components/modal/modals/CustomStatus.tsx
 msgid "Clear after"
 msgstr "Borrar después de"
@@ -9268,6 +9272,10 @@ msgstr "Cocapitanes: {0} de {1}."
 
 #: components/app/interface/settings/user/profile/styleLabels.tsx
 #: components/modal/modals/JoinServer.tsx
+msgid "Code"
+msgstr "Código"
+
+msgctxt "font"
 msgid "Code"
 msgstr "Código"
 
@@ -12114,7 +12122,7 @@ msgstr "Al desconectar se elimina de inmediato todo lo que Zrzur copió de Steam
 #: src/interface/Discover.tsx
 #: src/interface/navigation/PhoneTabs.tsx
 msgid "Discover"
-msgstr "Discover"
+msgstr "Descubrir"
 
 #: components/app/interface/settings/server/insights/InsightsPage.tsx
 msgctxt "server insights"
@@ -12124,19 +12132,19 @@ msgstr "Descubrir"
 #: components/app/interface/settings/server/ServerAccess.tsx
 msgctxt "server-settings"
 msgid "Discover"
-msgstr "Discover"
+msgstr "Descubrir"
 
 #: components/app/interface/safety/labels.tsx
 msgid "Discover bot listing"
-msgstr "Ficha del bot en Discover"
+msgstr "Ficha del bot en Descubrir"
 
 #: src/interface/Discover.tsx
 msgid "Discover couldn't be loaded right now."
-msgstr "No se pudo cargar Discover en este momento."
+msgstr "No se pudo cargar Descubrir en este momento."
 
 #: src/interface/admin/parts.tsx
 msgid "Discover Lead"
-msgstr "Responsable de Discover"
+msgstr "Responsable de Descubrir"
 
 #: src/interface/Discover.tsx
 #~ msgid "Discover on the web"
@@ -12152,20 +12160,20 @@ msgstr "Responsable de Discover"
 
 #: src/interface/admin/waitingView.tsx
 msgid "Discover requests"
-msgstr "Solicitudes de Discover"
+msgstr "Solicitudes de Descubrir"
 
 #: components/app/interface/settings/user/subscriptions/PlusPage.tsx
 msgid "Discover review"
-msgstr "Revisión de Discover"
+msgstr "Revisión de Descubrir"
 
 #: src/interface/admin/parts.tsx
 msgid "Discover Reviewer"
-msgstr "Revisor de Discover"
+msgstr "Revisor de Descubrir"
 
 #: components/app/interface/discover/SiteFrame.tsx
 #: src/interface/Discover.tsx
 msgid "Discover rules"
-msgstr "Reglas de Discover"
+msgstr "Reglas de Descubrir"
 
 #: src/interface/Discover.tsx
 #~ msgid "Discover sections"
@@ -12173,7 +12181,7 @@ msgstr "Reglas de Discover"
 
 #: components/app/interface/safety/labels.tsx
 msgid "Discover server listing"
-msgstr "Ficha del servidor en Discover"
+msgstr "Ficha del servidor en Descubrir"
 
 #: src/interface/Discover.tsx
 #~ msgid "Discover Zrzur"
@@ -13565,7 +13573,7 @@ msgstr "Cada semana"
 #: src/interface/admin/announcementsView.tsx
 #: src/interface/admin/officialView.tsx
 msgid "Everyone"
-msgstr "Permisos predeterminados"
+msgstr "Todos"
 
 #: components/app/interface/settings/server/roles/ServerRoleOverview.tsx
 msgid "Everyone can post under another name"
@@ -13974,7 +13982,7 @@ msgstr "Destacados"
 
 #: components/ui/components/features/profiles/teamPerkList.tsx
 msgid "Featured on Discover"
-msgstr "Destacado en Discover"
+msgstr "Destacado en Descubrir"
 
 #: components/app/interface/teams/TeamsDiscover.tsx
 msgid "Featured teams"
@@ -14258,7 +14266,7 @@ msgstr "Encuentra servidores nuevos a los que unirte"
 
 #: components/auth/src/invite/InvitePage.tsx
 msgid "Find servers in Discover"
-msgstr "Busca servidores en Discover"
+msgstr "Busca servidores en Descubrir"
 
 #: components/ui/components/features/messaging/composition/picker/EmojiPicker.tsx
 msgid "Find the perfect emoji"
@@ -15008,7 +15016,11 @@ msgstr "Menús y superposiciones esmerilados. Desactívalo en ordenadores antigu
 
 #: components/app/interface/settings/user/appearance/AnimationSettings.tsx
 msgid "Full"
-msgstr "Lleno"
+msgstr "Completo"
+
+msgctxt "activity"
+msgid "Full"
+msgstr "Completa"
 
 #. placeholder {0}: s().promoted_waiting
 #. placeholder {0}: tier.waiting
@@ -16489,7 +16501,7 @@ msgstr "Cómo se muestra"
 
 #: src/interface/admin/discoverView.tsx
 msgid "How it will look on Discover"
-msgstr "Cómo se verá en Discover"
+msgstr "Cómo se verá en Descubrir"
 
 #: components/modal/modals/PromoteServer.tsx
 msgid "How long"
@@ -18197,7 +18209,7 @@ msgstr "Teclas: j / k siguiente y anterior, r recargar"
 #: components/app/interface/settings/server/assistant/labels.ts
 #: components/modal/modals/KickMember.tsx
 msgid "Kick"
-msgstr "Expulsar temporalmente"
+msgstr "Expulsar"
 
 #: components/app/interface/settings/server/assistant/labels.ts
 msgid "Kick at this many strikes (0 is off)"
@@ -19023,7 +19035,7 @@ msgstr "Publicarlo"
 
 #: src/interface/Discover.tsx
 msgid "List it from Server settings → Discover."
-msgstr "Publícalo desde Ajustes del servidor → Discover."
+msgstr "Publícalo desde Ajustes del servidor → Descubrir."
 
 #: src/interface/Discover.tsx
 msgid "List it from the bot's settings."
@@ -19031,7 +19043,7 @@ msgstr "Publícalo desde los ajustes del bot."
 
 #: src/interface/admin/discoverView.tsx
 msgid "List it in Discover"
-msgstr "Publicarlo en Discover"
+msgstr "Publicarlo en Descubrir"
 
 #: components/app/interface/settings/server/roles/ServerRoleEditor.tsx
 msgid "List members with this role in their own group in the member list."
@@ -19039,11 +19051,11 @@ msgstr "Muestra a los miembros con este rol en su propio grupo de la lista de mi
 
 #: components/app/interface/settings/server/TournamentsSettings.tsx
 msgid "List new tournaments on Discover"
-msgstr "Mostrar los torneos nuevos en Discover"
+msgstr "Mostrar los torneos nuevos en Descubrir"
 
 #: src/interface/tournaments/TournamentForm.tsx
 msgid "List on Discover"
-msgstr "Mostrar en Discover"
+msgstr "Mostrar en Descubrir"
 
 #: src/interface/admin/discoverView.tsx
 #: src/interface/admin/serversView.tsx
@@ -19056,15 +19068,15 @@ msgstr "Publicado ahora"
 
 #: src/interface/admin/botsView.tsx
 msgid "Listed on Discover"
-msgstr "Aparece en Discover"
+msgstr "Aparece en Descubrir"
 
 #: components/app/interface/settings/server/ServerAccess.tsx
 msgid "Listed on Discover."
-msgstr "Aparece en Discover."
+msgstr "Aparece en Descubrir."
 
 #: src/interface/tournaments/TournamentForm.tsx
 msgid "Listed on Discover. A place in Discover's featured row comes with level 3."
-msgstr "Aparece en Discover. Un lugar en la fila destacada llega con el nivel 3."
+msgstr "Aparece en Descubrir. Un lugar en la fila destacada llega con el nivel 3."
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 #: components/modal/modals/permissionTitles.ts
@@ -23229,7 +23241,7 @@ msgstr "Nadie respondió."
 
 #: components/app/interface/settings/server/ServerEmergency.tsx
 msgid "Nobody can join with an invite, the custom link or Discover."
-msgstr "Nadie puede unirse con una invitación, el enlace personalizado ni Discover."
+msgstr "Nadie puede unirse con una invitación, el enlace personalizado ni Descubrir."
 
 #: components/modal/modals/PollVoters.tsx
 msgid "Nobody chose this answer yet."
@@ -23751,7 +23763,7 @@ msgstr "No hay nada retenido."
 
 #: src/interface/admin/discoverView.tsx
 msgid "Nothing is listed on Discover."
-msgstr "No hay nada publicado en Discover."
+msgstr "No hay nada publicado en Descubrir."
 
 #: components/app/interface/settings/user/bots/BotVerification.tsx
 msgid "Nothing is locked. Its description, links and other details can be changed in every state. On a verified bot, changes go live at once and the team is told about changed links or a new name so it can look again."
@@ -23768,7 +23780,7 @@ msgstr "No se graba ni se envía nada."
 
 #: src/interface/admin/discoverView.tsx
 msgid "Nothing is waiting for Discover."
-msgstr "No hay nada pendiente para Discover."
+msgstr "No hay nada pendiente para Descubrir."
 
 #: components/app/interface/settings/user/plugins/ReviewTab.tsx
 msgid "Nothing is waiting for review."
@@ -24183,7 +24195,7 @@ msgstr "En designs.zrzur.com. Tu #etiqueta nunca se muestra."
 #: src/interface/admin/botsView.tsx
 #: src/interface/admin/serversView.tsx
 msgid "On Discover"
-msgstr "En Discover"
+msgstr "En Descubrir"
 
 #: src/interface/designs/FrameGuide.tsx
 msgid "On each side"
@@ -24663,7 +24675,7 @@ msgstr "Solo el propietario de un servidor puede solicitarlo. Aún no tienes nin
 
 #: components/app/interface/settings/server/pages.tsx
 msgid "Only the owner of the server can change how it appears in Discover."
-msgstr "Solo el propietario del servidor puede cambiar cómo aparece en Discover."
+msgstr "Solo el propietario del servidor puede cambiar cómo aparece en Descubrir."
 
 #: src/interface/events/EventDetail.tsx
 msgid "Only the people taking part see the names."
@@ -25534,7 +25546,7 @@ msgstr "Revocada"
 #: src/interface/admin/sectionNames.ts
 #: src/interface/developers/docs/DocsPortal.tsx
 msgid "Overview"
-msgstr "General"
+msgstr "Vista general"
 
 #: components/ui/components/features/profiles/badges/useBadgeText.ts
 #~ msgid "Own a server that reaches 1,000 members. It stays if the server gets smaller."
@@ -25647,7 +25659,7 @@ msgstr "Página no encontrada"
 #: components/app/interface/settings/user/subscriptions/PlusPage.tsx
 #: src/interface/admin/labels.ts
 msgid "Paid"
-msgstr "Pagado"
+msgstr "De pago"
 
 #. placeholder {0}: date(plus()!.current_period_end)
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
@@ -25673,12 +25685,12 @@ msgstr "Pago único. Nada se renueva y no se vuelve a cobrar nada."
 #. placeholder {0}: name()
 #: components/app/interface/discover/AdLabel.tsx
 msgid "Paid placement for <0>{0}</0>, bought by a manager of this server. Everyone who can see this server on Discover sees it in the same place. It is not chosen using your data or messages."
-msgstr "Posición de pago para <0>{0}</0>, comprada por un gestor de este servidor. Todos los que ven este servidor en Discover lo ven en el mismo lugar. No se elige con tus datos ni tus mensajes."
+msgstr "Posición de pago para <0>{0}</0>, comprada por un gestor de este servidor. Todos los que ven este servidor en Descubrir lo ven en el mismo lugar. No se elige con tus datos ni tus mensajes."
 
 #. placeholder {0}: name()
 #: components/app/interface/discover/AdLabel.tsx
 msgid "Paid placement for <0>{0}</0>, bought by the owner of this bot. Everyone browsing bots on Discover sees it in the same place. It is not chosen using your data or messages."
-msgstr "Posición de pago para <0>{0}</0>, comprada por el propietario de este bot. Todos los que exploran bots en Discover lo ven en el mismo lugar. No se elige con tus datos ni tus mensajes."
+msgstr "Posición de pago para <0>{0}</0>, comprada por el propietario de este bot. Todos los que exploran bots en Descubrir lo ven en el mismo lugar. No se elige con tus datos ni tus mensajes."
 
 #. placeholder {0}: done()!.name
 #: components/modal/modals/PromoteServer.tsx
@@ -26538,7 +26550,7 @@ msgstr "Cuadrícula de píxeles"
 
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
 msgid "Place"
-msgstr "Lugar"
+msgstr "Colocar"
 
 #: components/app/interface/teams/labels.tsx
 msgid "Place {value}"
@@ -27358,7 +27370,7 @@ msgstr "Promocionar ahora"
 #: components/app/interface/settings/shared/Discoverable.tsx
 #: components/app/menus/ServerContextMenu.tsx
 msgid "Promote on Discover"
-msgstr "Promocionar en Discover"
+msgstr "Promocionar en Descubrir"
 
 #: components/modal/modals/PromoteServer.tsx
 msgid "Promote your bot"
@@ -27374,11 +27386,11 @@ msgstr "Promocionado"
 
 #: src/interface/Discover.tsx
 msgid "Promoted bots show up first for everyone who looks for bots on Discover. Get added to more servers."
-msgstr "Los bots promocionados aparecen primero para todos los que buscan bots en Discover. Consigue que te añadan a más servidores."
+msgstr "Los bots promocionados aparecen primero para todos los que buscan bots en Descubrir. Consigue que te añadan a más servidores."
 
 #: src/interface/Discover.tsx
 msgid "Promoted servers show up first for everyone who opens Discover. Get seen and grow faster."
-msgstr "Los servidores promocionados aparecen primero para todos los que abren Discover. Hazte ver y crece más rápido."
+msgstr "Los servidores promocionados aparecen primero para todos los que abren Descubrir. Hazte ver y crece más rápido."
 
 #: components/app/interface/settings/user/account/ChangeRequests.tsx
 #: components/app/interface/settings/user/profile/UserProfileEditor.tsx
@@ -27465,7 +27477,7 @@ msgstr "Aquí aparecen los torneos públicos de todos los servidores."
 
 #: components/app/interface/settings/server/TournamentsSettings.tsx
 msgid "Public tournaments show in Discover → Tournaments for everyone on Zrzur, with this server's name. Others are seen only by its members."
-msgstr "Los torneos públicos aparecen en Discover → Torneos para todo Zrzur, con el nombre de este servidor. Los demás solo los ven sus miembros."
+msgstr "Los torneos públicos aparecen en Descubrir → Torneos para todo Zrzur, con el nombre de este servidor. Los demás solo los ven sus miembros."
 
 #: components/app/interface/settings/user/profile/studio/StudioDesign.tsx
 #: components/app/interface/settings/user/profile/studio/StudioEditor.tsx
@@ -27749,7 +27761,7 @@ msgstr "¿Preguntas sobre diseños? Pregunta en el <0>servidor Zrzur Designs</0>
 
 #: src/interface/OfficialServerLink.tsx
 msgid "Questions about Discover? Ask in the <0>Zrzur Discover server</0>."
-msgstr "¿Preguntas sobre Discover? Pregunta en el <0>servidor Zrzur Discover</0>."
+msgstr "¿Preguntas sobre Descubrir? Pregunta en el <0>servidor Zrzur Descubrir</0>."
 
 #: components/app/interface/settings/server/LobbySettings.tsx
 #: components/modal/modals/ServerEventEditor.tsx
@@ -27886,7 +27898,7 @@ msgstr "Reacciones"
 
 #: components/app/interface/support/NoticeCenter.tsx
 msgid "Read"
-msgstr "Leído"
+msgstr "Leer"
 
 #: components/app/interface/settings/user/plugins/text.ts
 msgid "Read a message you pick"
@@ -28775,7 +28787,7 @@ msgstr "Eliminar amigo"
 #: src/interface/admin/discoverView.tsx
 #: src/interface/admin/labels.ts
 msgid "Remove from Discover"
-msgstr "Quitar de Discover"
+msgstr "Quitar de Descubrir"
 
 #: components/app/interface/settings/user/profile/StyleEditors.tsx
 #: src/interface/Designs.tsx
@@ -28805,7 +28817,7 @@ msgstr "Quitar imagen"
 
 #: src/interface/admin/discoverView.tsx
 msgid "Remove it from Discover"
-msgstr "Quitarlo de Discover"
+msgstr "Quitarlo de Descubrir"
 
 #. placeholder {0}: index + 1
 #: components/app/interface/settings/user/profile/ProfileExtras.tsx
@@ -29039,7 +29051,7 @@ msgstr "quitó a {0} del servidor"
 
 #: components/app/interface/safety/labels.tsx
 msgid "Removed from Discover"
-msgstr "Quitado de Discover"
+msgstr "Quitado de Descubrir"
 
 #: components/app/menus/MessageContextMenu.tsx
 msgid "Removed from saved messages."
@@ -29236,7 +29248,7 @@ msgstr "Respondiendo a {name}"
 #: components/ui/components/design/ReportButton.tsx
 #: src/interface/tournaments/MatchView.tsx
 msgid "Report"
-msgstr "Reportar"
+msgstr "Denunciar"
 
 #: components/app/interface/settings/user/badges/BugReportDialog.tsx
 #: components/app/interface/settings/user/badges/MyBadges.tsx
@@ -29274,7 +29286,7 @@ msgstr "Denunciar diseño"
 
 #: components/modal/modals/ReportContent.tsx
 msgid "Report Discover listing"
-msgstr "Denunciar publicación de Discover"
+msgstr "Denunciar publicación de Descubrir"
 
 #: components/modal/modals/ReportContent.tsx
 msgid "Report invite"
@@ -31023,7 +31035,7 @@ msgstr "Buscar diseños"
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "Search Discover"
-msgstr "Buscar en Discover"
+msgstr "Buscar en Descubrir"
 
 #: components/app/interface/settings/user/profile/EffectDialog.tsx
 #~ msgid "Search effects"
@@ -31315,7 +31327,7 @@ msgstr "Cabeza de serie {0}"
 
 #: src/interface/tournaments/Organiser.tsx
 msgid "Seeding"
-msgstr "Siembra"
+msgstr "Cabezas de serie"
 
 #: src/interface/tournaments/Organiser.tsx
 msgid "Seeding order"
@@ -31634,7 +31646,7 @@ msgstr "Revisor de diseños sénior"
 
 #: src/interface/admin/parts.tsx
 msgid "Senior Discover Reviewer"
-msgstr "Revisor de Discover sénior"
+msgstr "Revisor de Descubrir sénior"
 
 #: src/interface/admin/parts.tsx
 msgid "Senior Moderator"
@@ -31870,7 +31882,7 @@ msgstr "ID del servidor"
 
 #: src/interface/admin/labels.ts
 msgid "Server in Discover"
-msgstr "Servidor en Discover"
+msgstr "Servidor en Descubrir"
 
 #: components/app/menus/ServerContextMenu.tsx
 msgid "Server info"
@@ -33849,7 +33861,7 @@ msgstr "Exposición de motivos y recibos"
 #: src/interface/tournaments/DiscoverTournaments.tsx
 #: src/interface/You.tsx
 msgid "Status"
-msgstr "Estatus"
+msgstr "Estado"
 
 #: src/interface/developers/docs/DocsPortal.tsx
 msgid "Status and coverage"
@@ -34192,7 +34204,7 @@ msgstr "Enviar a revisión"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Submit to Discover"
-msgstr "Aplicar para Discover"
+msgstr "Aplicar para Descubrir"
 
 #: components/app/interface/safety/labels.tsx
 #: components/app/interface/settings/user/profile/ReviewQueue.tsx
@@ -34659,6 +34671,10 @@ msgstr "Las etiquetas usan de 2 a 24 letras, números, - o _."
 #: src/interface/admin/usersView.tsx
 msgid "Take"
 msgstr "Quitar"
+
+msgctxt "linked role"
+msgid "Take"
+msgstr "Obtener"
 
 #: src/interface/admin/usersView.tsx
 msgid "Take a badge"
@@ -35547,7 +35563,7 @@ msgstr "El bot no respondió a tiempo."
 
 #: components/i18n/errors.tsx
 msgid "The bot has been removed from discover by moderators, the user must contact support."
-msgstr "El bot ha sido eliminado de Discover por los moderadores; ponte en contacto con nosotros."
+msgstr "El bot ha sido eliminado de Descubrir por los moderadores; ponte en contacto con nosotros."
 
 #: components/app/interface/settings/user/badges/useProgramText.ts
 msgid "The bot has harmful commands, collects data it may not, or deceives people."
@@ -35559,7 +35575,7 @@ msgstr "El bot ya está en ese servidor."
 
 #: components/i18n/errors.tsx
 msgid "The bot is already on discover, the user must contact support to have it removed"
-msgstr "El bot ya está en Discover; ponte en contacto con nosotros para quitarlo"
+msgstr "El bot ya está en Descubrir; ponte en contacto con nosotros para quitarlo"
 
 #. placeholder {0}: props.date(waitUntil())
 #: components/app/interface/settings/user/bots/BotVerification.tsx
@@ -35850,11 +35866,11 @@ msgstr "La página atenuada detrás de un cuadro de diálogo."
 
 #: components/i18n/errors.tsx
 msgid "The Discover request is approved or the item has been removed from discover. In either case, the user must contact support."
-msgstr "La solicitud de Discover ha sido aprobada o el elemento se ha eliminado de Discover. En cualquier caso, ponte en contacto con nosotros."
+msgstr "La solicitud de Descubrir ha sido aprobada o el elemento se ha eliminado de Descubrir. En cualquier caso, ponte en contacto con nosotros."
 
 #: components/i18n/errors.tsx
 msgid "The Discover request was declined. Declined requests cannot be removed, but the user may submit again."
-msgstr "La solicitud de Discover ha sido rechazada. Las solicitudes rechazadas no se pueden quitar, pero puedes volver a enviar otra."
+msgstr "La solicitud de Descubrir ha sido rechazada. Las solicitudes rechazadas no se pueden quitar, pero puedes volver a enviar otra."
 
 #: components/app/interface/settings/user/profile/studio/LivePreview.tsx
 msgid "The effect plays once when this profile opens."
@@ -36485,7 +36501,7 @@ msgstr "El servidor no acepta inicios de sesión en el panel desde esta direcci�
 
 #: components/i18n/errors.tsx
 msgid "The server has been removed from discover by moderators, the user must contact support."
-msgstr "El servidor ha sido eliminado de Discover por los moderadores; ponte en contacto con nosotros."
+msgstr "El servidor ha sido eliminado de Descubrir por los moderadores; ponte en contacto con nosotros."
 
 #: components/app/interface/settings/user/badges/useProgramText.ts
 msgid "The server has no published rules, or they are too thin."
@@ -36497,7 +36513,7 @@ msgstr "El servidor no ha confirmado el cambio de voz. Comprueba el estado del p
 
 #: components/i18n/errors.tsx
 msgid "The server is already on discover, the user must contact support to have it removed."
-msgstr "El servidor ya está en Discover; ponte en contacto con nosotros para quitarlo."
+msgstr "El servidor ya está en Descubrir; ponte en contacto con nosotros para quitarlo."
 
 #: components/app/interface/settings/user/badges/useProgramText.ts
 msgid "The server or bot exists"
@@ -37111,7 +37127,7 @@ msgstr "Este enlace de autorización no es válido."
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "This bot is listed on Discover"
-msgstr "Este bot aparece en Discover"
+msgstr "Este bot aparece en Descubrir"
 
 #: components/app/interface/channels/text/interactions/errorText.ts
 msgid "This bot is not available in this channel."
@@ -37136,7 +37152,7 @@ msgstr "Este bot no tiene permiso para hacer esto."
 
 #: components/modal/modals/PromoteServer.tsx
 msgid "This bot isn't on Discover yet. Make it public and submit it from its settings. Moderators review every bot before it can be promoted."
-msgstr "Este bot aún no está en Discover. Hazlo público y envíalo desde sus ajustes. Los moderadores revisan cada bot antes de que pueda promocionarse."
+msgstr "Este bot aún no está en Descubrir. Hazlo público y envíalo desde sus ajustes. Los moderadores revisan cada bot antes de que pueda promocionarse."
 
 #: components/i18n/errors.tsx
 msgid "This bot needs to be verified before it can join more servers."
@@ -37571,7 +37587,7 @@ msgstr "Esta es una cuenta oficial de Zrzur. No se puede añadir."
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "This is how it will look on Discover."
-msgstr "Así se verá en Discover."
+msgstr "Así se verá en Descubrir."
 
 #: components/app/interface/settings/user/profile/studio/LivePreview.tsx
 msgid "This is how your decoration looks on a profile."
@@ -38042,11 +38058,11 @@ msgstr "Este servidor no tiene ningún canal de voz que puedas ver."
 
 #: components/modal/modals/billingErrors.ts
 msgid "This server has to be approved for Discover first."
-msgstr "Este servidor debe ser aprobado primero para Discover."
+msgstr "Este servidor debe ser aprobado primero para Descubrir."
 
 #: components/i18n/errors.tsx
 msgid "This server has to be on Discover first."
-msgstr "Este servidor debe estar primero en Discover."
+msgstr "Este servidor debe estar primero en Descubrir."
 
 #: components/app/interface/settings/server/Overview.tsx
 msgid "This server is about..."
@@ -38070,7 +38086,7 @@ msgstr "Este servidor está por debajo del nivel {0}. El enlace sigue funcionand
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "This server is listed on Discover"
-msgstr "Este servidor aparece en Discover"
+msgstr "Este servidor aparece en Descubrir"
 
 #: components/modal/modals/Invite.tsx
 msgid "This server is private. Send a request, and you'll join once someone who runs it approves you."
@@ -38083,11 +38099,11 @@ msgstr "Este servidor lleva tantos torneos como permite su nivel ({0}). Termina 
 
 #: components/modal/modals/PromoteServer.tsx
 msgid "This server isn't on Discover yet. Submit it in Server settings, Discover. Moderators review every server before it can be promoted."
-msgstr "Este servidor aún no está en Discover. Envíalo en Ajustes del servidor, Discover. Los moderadores revisan cada servidor antes de que pueda promocionarse."
+msgstr "Este servidor aún no está en Descubrir. Envíalo en Ajustes del servidor, Descubrir. Los moderadores revisan cada servidor antes de que pueda promocionarse."
 
 #: components/app/interface/discover/ServerPage.tsx
 msgid "This server isn't on Discover."
-msgstr "Este servidor no está en Discover."
+msgstr "Este servidor no está en Descubrir."
 
 #: components/auth/src/invite/InvitePage.tsx
 msgid "This server isn't taking new people right now"
@@ -38994,7 +39010,7 @@ msgstr "Revisor de diseños en prueba"
 
 #: src/interface/admin/parts.tsx
 msgid "Trial Discover Reviewer"
-msgstr "Revisor de Discover en prueba"
+msgstr "Revisor de Descubrir en prueba"
 
 #: src/interface/admin/parts.tsx
 msgid "Trial Helper"
@@ -40697,6 +40713,10 @@ msgstr "Ver canales"
 #~ msgstr "Ver informes de errores activos actualmente."
 
 #: src/interface/events/EventLinkCard.tsx
+msgid "Interested"
+msgstr "Me interesa"
+
+#: src/interface/events/EventLinkCard.tsx
 msgid "View event"
 msgstr "Ver evento"
 
@@ -40719,7 +40739,7 @@ msgstr "Ver en {0}"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "View on Discover"
-msgstr "Ver en Discover"
+msgstr "Ver en Descubrir"
 
 #: components/modal/modals/SteamGames.tsx
 msgid "View on Steam"
@@ -42002,7 +42022,7 @@ msgstr "Dónde los miembros nuevos dicen hola. Vacío: el primer botón."
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Where people browsing Discover will find it."
-msgstr "Dónde lo encontrarán las personas que exploren Discover."
+msgstr "Dónde lo encontrarán las personas que exploren Descubrir."
 
 #: components/app/interface/settings/user/bots/ViewBot.tsx
 msgid "Where people get help, e.g. a support server."
@@ -42072,7 +42092,7 @@ msgstr "Determina si otros usuarios pueden cambiar estos ajustes"
 
 #: components/app/interface/settings/ServerSettings.tsx
 msgid "Whether people can find the server in Discover."
-msgstr "Si las personas pueden encontrar el servidor en Discover."
+msgstr "Si las personas pueden encontrar el servidor en Descubrir."
 
 #: components/modal/modals/ReportContent.tsx
 msgid "Which describes it best?"
@@ -43524,7 +43544,7 @@ msgstr "Te uniste a la voz desde otra pestaña o dispositivo."
 
 #: components/i18n/errors.tsx
 msgid "You may not submit this item to discover."
-msgstr "No puedes enviar este elemento a Discover."
+msgstr "No puedes enviar este elemento a Descubrir."
 
 #: components/ui/components/features/voice/VoiceStatefulUserIcons.tsx
 msgid "You muted this user."
@@ -44048,7 +44068,7 @@ msgstr "Tu bot está en revisión"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Your bot isn't on Discover"
-msgstr "Tu bot no está en Discover"
+msgstr "Tu bot no está en Descubrir"
 
 #: components/app/interface/settings/user/bots/MyBots.tsx
 #~ msgid "Your bots"
@@ -44184,11 +44204,11 @@ msgstr "Los emojis de tu dispositivo"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Your discover request has been denied"
-msgstr "Tu solicitud de Discover ha sido rechazada"
+msgstr "Tu solicitud de Descubrir ha sido rechazada"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Your discover request has been removed"
-msgstr "Tu solicitud de Discover ha sido eliminada"
+msgstr "Tu solicitud de Descubrir ha sido eliminada"
 
 #: components/i18n/errors.tsx
 #~ msgid "Your discriminator change has been ratelimited, please try again later."
@@ -44523,7 +44543,7 @@ msgstr "Tu servidor está en revisión"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Your server isn't on Discover"
-msgstr "Tu servidor no está en Discover"
+msgstr "Tu servidor no está en Descubrir"
 
 #: components/modal/modals/InteractionsEndpoint.tsx
 msgid "Your server took longer than 3 seconds to answer."
@@ -44789,7 +44809,7 @@ msgstr "Zrzur no respondió a tiempo."
 
 #: components/app/interface/discover/SiteFrame.tsx
 msgid "Zrzur Discover server"
-msgstr "Servidor Zrzur Discover"
+msgstr "Servidor Zrzur Descubrir"
 
 #: components/app/interface/settings/user/Native.tsx
 msgid "Zrzur draws its own title bar instead of the system's. Changes after a restart."
@@ -45655,7 +45675,7 @@ msgstr "No se pudo copiar el token. Vuelve a intentarlo."
 
 #: components/modal/modals/billingErrors.ts
 msgid "This bot has to be public and listed on Discover first."
-msgstr "Este bot debe ser público y estar en Discover primero."
+msgstr "Este bot debe ser público y estar en Descubrir primero."
 
 #: components/modal/modals/billingErrors.ts
 msgid "This server needs a higher Wings level for this."
@@ -49666,12 +49686,12 @@ msgstr "Añade una imagen, un banner y una descripción para enviar."
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgctxt "discover listing"
 msgid "Discover lists only servers and bots with a picture, a banner and a description. Add what's missing, then try again."
-msgstr "Discover solo muestra servidores y bots con imagen, banner y descripción. Añade lo que falta y vuelve a intentarlo."
+msgstr "Descubrir solo muestra servidores y bots con imagen, banner y descripción. Añade lo que falta y vuelve a intentarlo."
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgctxt "discover listing"
 msgid "Not shown on Discover until all three are added."
-msgstr "No aparece en Discover hasta que añadas los tres."
+msgstr "No aparece en Descubrir hasta que añadas los tres."
 
 #: apps/desktop (native)
 msgid "Connect to another server?"

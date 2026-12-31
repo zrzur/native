@@ -309,31 +309,31 @@ pub mod shape {
     }
 
     /// A coloured stripe on a card's start edge (an embed's or a bot card's
-    /// colour, a notice's tone) that takes the card's rounded corners, as
-    /// the web's `border-inline-start` / clipped strip does. A narrow strip
-    /// child cannot: GPUI clamps a quad's radius to half its width (a 4 px
-    /// strip gets 2 px, square-looking ends) and clips children to a
-    /// rectangle. So the stripe is the start border of an overlay the size
-    /// of the card's border box, with the card's radius `r`; GPUI draws a
-    /// border that follows the corner and thins out along it. Add it as a
-    /// child of a `relative()` card; `border`: the card's own border width
-    /// (absolute children sit inside it). Takes no mouse; Arabic: right.
+    /// colour, a notice's tone): `width` wide to its very ends, its inner
+    /// edge straight, cut only by the card's rounded corners. A narrow strip
+    /// alone cannot do that: GPUI clamps a quad's radius to half its width
+    /// (a 4 px strip gets 2 px). A start border can't either: it thins out
+    /// along the corner and curves into the card. So a wide box with the
+    /// card's radius `r` is painted, and a `width` wide window shows only its
+    /// start (GPUI clips children to a rectangle, here just what is wanted).
+    /// Add it as a child of a `relative()` card; `border`: the card's own
+    /// border width, which the stripe covers (absolute children sit inside
+    /// it); 0 keeps the border outside it. Takes no mouse; Arabic: right.
     pub fn start_stripe(width: f32, colour: gpui::Hsla, r: f32, border: f32) -> gpui::Div {
         start_stripe_dir(width, colour, r, border, super::rtl())
     }
     /// `start_stripe` for a card with its own direction (an embed written
     /// in Arabic in an English app): `rtl` puts the stripe on the right.
     pub fn start_stripe_dir(width: f32, colour: gpui::Hsla, r: f32, border: f32, rtl: bool) -> gpui::Div {
-        use gpui::{Styled as _, div, px};
-        let d = div()
-            .absolute()
-            .top(px(-border))
-            .left(px(-border))
-            .right(px(-border))
-            .bottom(px(-border))
-            .rounded(px(r))
-            .border_color(colour);
-        if rtl { d.border_r(px(width)) } else { d.border_l(px(width)) }
+        use gpui::{ParentElement as _, Styled as _, div, px};
+        // wide enough that its far corners stay out of the window
+        let body = div().absolute().top_0().bottom_0().w(px(width + 2. * r)).rounded(px(r)).bg(colour);
+        let window = div().absolute().top(px(-border)).bottom(px(-border)).w(px(width)).overflow_hidden();
+        if rtl {
+            window.right(px(-border)).child(body.right_0())
+        } else {
+            window.left(px(-border)).child(body.left_0())
+        }
     }
 
     /// (lane detailA) A panel's rounded top-start corner that its children

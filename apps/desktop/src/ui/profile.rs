@@ -40,6 +40,7 @@ pub mod name_style;
 pub mod server_card;
 pub(crate) mod sections;
 pub mod tone;
+pub mod warm;
 
 pub use card::{close as close_card, is_open as card_is_open, overlay as card_overlay};
 #[allow(unused_imports)]
@@ -283,6 +284,7 @@ impl ProfileView {
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let state = self.state.clone();
         let user = self.user.clone();
+        warm::restore(&state, cx);
         let (me, known, bot) = {
             let s = state.read(cx);
             (
@@ -337,7 +339,7 @@ impl ProfileView {
                         designs::load(&state, &user, window, cx, |v: &mut Self| &mut v.designs);
                     }
                     this.bio = profile.content.as_deref().filter(|c| !c.trim().is_empty()).map(zrzur_markdown::parse);
-                    keep_profile(&this.user, &profile);
+                    warm::keep(&this.state, &this.user, &profile, cx);
                     this.profile = Load::Ready(profile);
                 }
                 // the last copy stays when there is one
@@ -1483,8 +1485,21 @@ pub(crate) fn cached_profile(user: &str) -> Option<v0::UserProfile> {
     PROFILES.with(|l| l.borrow().iter().find(|(k, _)| k == user).map(|(_, v)| v.clone()))
 }
 
-pub(crate) fn keep_profile(user: &str, profile: &v0::UserProfile) {
+fn keep_profile(user: &str, profile: &v0::UserProfile) {
     PROFILES.with(|l| keep(l, user.to_owned(), profile));
+}
+
+/// The kept profiles of another account go, these come (`warm.rs`)
+fn replace_profiles(list: Vec<(String, v0::UserProfile)>) {
+    PROFILES.with(|l| *l.borrow_mut() = list);
+}
+
+/// The newest `n`, the newest last
+fn newest_profiles(n: usize) -> Vec<(String, v0::UserProfile)> {
+    PROFILES.with(|l| {
+        let l = l.borrow();
+        l[l.len().saturating_sub(n)..].to_vec()
+    })
 }
 
 fn cached_mutual(me: &str, user: &str) -> Option<v0::MutualResponse> {

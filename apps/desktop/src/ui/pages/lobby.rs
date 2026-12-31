@@ -1495,21 +1495,30 @@ impl Render for Page {
                     .and_then(|b| crate::ui::avatar::file_url(s, b))
             })
             .flatten();
-        let banner_h = ap.banner_height.map(|h| h as f32).unwrap_or(200.);
+        let banner_h = ap.banner_height.map(|h| h as f32);
         let banner = (!hidden).then(|| {
-            let frame = div().w_full().h(px(banner_h)).overflow_hidden().relative();
+            // the picture in its own shape, 3 to 1, up to 320 high: a strip of
+            // 200 showed only its middle. A height the managers chose wins
+            let frame = div().w_full().overflow_hidden().relative().map(|d| match banner_h {
+                Some(h) => d.h(px(h)),
+                None if banner_url.is_some() => d.max_h(px(320.)).child(div().w_full().aspect_ratio(3.)),
+                None => d.h(px(200.)),
+            });
             match banner_url {
                 Some(url) => frame
                     .child(
                         img(SharedString::from(url))
+                            .absolute()
+                            .inset_0()
                             .size_full()
                             .object_fit(ObjectFit::Cover),
                     )
+                    // only its foot fades, under the server's name
                     .child(div().absolute().inset_0().bg(gpui::linear_gradient(
                         180.,
                         // the page's own colour, clear: from clear black the
                         // fade went through a muddy grey on a light theme
-                        gpui::linear_color_stop(tok::bg_page().opacity(0.), if crate::ui::frame::tok::current().dark { 0.4 } else { 0.6 }),
+                        gpui::linear_color_stop(tok::bg_page().opacity(0.), 0.7),
                         gpui::linear_color_stop(tok::bg_page(), 1.),
                     ))),
                 None => frame.bg(gpui::linear_gradient(

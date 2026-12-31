@@ -23,6 +23,12 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ### Changed
 
+- Embeds and bots' cards: the coloured stripe is equally wide to its ends and cut only by the card's corners, instead of thinning out along them. More room inside, titles and field names a size larger, a grey stripe where an embed has no colour.
+- A link to an event is a full card: its picture, when it is, how many are interested, a few lines about it, the server and the place, and **Interested**, which answers right there.
+- File sizes are written in the units of your language (Mo, МБ, م.ب).
+- Profiles open at once: the last 60 you looked at are kept in the encrypted store of the account, and a profile is asked for while the pointer rests on somebody, its banner too.
+- Your profile in the settings: the name, the pronouns and the text about you are written on the card itself, see-through, at the same place and in the same letters. The name is never an empty field.
+- Lobby: the server's banner has its own shape again (3 to 1, up to 320 px high) instead of a strip that showed only its middle.
 - The repository's front page is shorter and its README says what is where: `BUILDING.md` and `MODIFICATIONS.md` are in `docs/`, how to contribute and the security policy in `.github/`.
 - Plain `http` to a server on a private network is possible once you agreed to it, and the sign-in page says that it is not encrypted. Everywhere else the app still needs `https`.
 
@@ -36,6 +42,8 @@ Zrzur 27.0.4 for the desktop: a security fix and small corrections, for Windows,
 
 ### Fixed
 
+- Chinese on Windows: every character of a word has the same font and weight.
+- Wrong words in the translations (Spanish "Everyone" and Discover, French Discard, Russian theme modes, Chinese Paid and Full), Arabic texts of the screen share in dialect; words with two meanings have a translation for each place.
 - **Full screen** stays over the whole screen instead of shrinking a moment later.
 - **A deleted channel** is left at once instead of staying open and empty.
 - **Loading placeholders** come to rest instead of moving for ever, which saves power.

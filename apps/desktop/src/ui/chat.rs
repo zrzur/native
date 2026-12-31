@@ -2478,6 +2478,7 @@ impl ChatView {
                 .items_center()
                 .child(
                     div()
+                        .id(SharedString::from(format!("who-name:{id}")))
                         .min_w_0()
                         .flex()
                         .text_size(px(16.))
@@ -2489,6 +2490,7 @@ impl ChatView {
                         // `floatingUserMenusFromMessage`: a webhook is no person, nothing opens
                         .when(!is_webhook, |d| {
                             d.cursor_pointer()
+                                .on_hover(crate::ui::profile::warm::on_hover(&state, &m.author))
                                 .on_mouse_down(MouseButton::Left, user_card)
                                 .on_mouse_down(MouseButton::Right, user_menu)
                         })
@@ -2672,10 +2674,12 @@ impl ChatView {
                 .pt(px(2.))
                 .child(
                     div()
+                        .id(SharedString::from(format!("who-picture:{id}")))
                         .relative()
                         .child(probe(&avatar_box))
                         .when(!is_webhook, |d| {
                             d.cursor_pointer()
+                                .on_hover(crate::ui::profile::warm::on_hover(&state, &m.author))
                                 .on_mouse_down(MouseButton::Left, user_card2)
                                 .on_mouse_down(MouseButton::Right, user_menu2)
                         })

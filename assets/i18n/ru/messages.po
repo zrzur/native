@@ -4274,7 +4274,7 @@ msgstr "Звуки оповещений"
 
 #: components/app/interface/settings/server/AutoModSettings.tsx
 msgid "alerts"
-msgstr "уведомления"
+msgstr "предупреждает"
 
 #: components/app/interface/settings/user/notifications/Notifications.tsx
 msgid "Alerts"
@@ -6659,7 +6659,7 @@ msgstr "Заблокировано: никогда не показывается
 
 #: components/app/interface/settings/server/AutoModSettings.tsx
 msgid "blocks"
-msgstr "блоки"
+msgstr "блокирует"
 
 #: components/ui/components/features/profiles/pack/labels.generated.ts
 #~ msgid "Bloom Frame"
@@ -8913,6 +8913,10 @@ msgstr "Чистые светлые поверхности, глубокий ч�
 msgid "Clear"
 msgstr "Очистить"
 
+msgctxt "font"
+msgid "Clear"
+msgstr "Чёткий"
+
 #: components/modal/modals/CustomStatus.tsx
 msgid "Clear after"
 msgstr "Очистить через"
@@ -9268,6 +9272,10 @@ msgstr "Сокапитаны: {0} из {1}."
 
 #: components/app/interface/settings/user/profile/styleLabels.tsx
 #: components/modal/modals/JoinServer.tsx
+msgid "Code"
+msgstr "Код"
+
+msgctxt "font"
 msgid "Code"
 msgstr "Код"
 
@@ -9813,7 +9821,7 @@ msgstr "Подключить Zrzur Assistant"
 
 #: components/ui/components/features/voice/callCard/VoiceCallCardStatus.tsx
 msgid "Connected"
-msgstr "Присоединён"
+msgstr "Подключено"
 
 #: components/app/interface/settings/user/activity/ActivitySettings.tsx
 #: components/app/interface/settings/UserSettings.tsx
@@ -9836,7 +9844,7 @@ msgstr "Подключено {0}"
 #: components/ui/components/features/voice/callCard/VoiceCallCardStatus.tsx
 #: src/interface/navigation/channels/AccountBar.tsx
 msgid "Connecting"
-msgstr "Присоединение"
+msgstr "Подключение"
 
 #: components/app/interface/desktop/Titlebar.tsx
 #: components/ui/components/features/voice/dmCall/DmCallRoom.tsx
@@ -10967,7 +10975,7 @@ msgstr "Опасная зона"
 #: components/app/interface/settings/user/profile/studio/StudioEditor.tsx
 #: src/interface/designs/FrameGuide.tsx
 msgid "Dark"
-msgstr "Тёмные"
+msgstr "Тёмный"
 
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Dark navy panels with bright blue actions and gold highlights."
@@ -15010,6 +15018,10 @@ msgstr "Матовые меню и наложения. Отключите на �
 msgid "Full"
 msgstr "Полный"
 
+msgctxt "activity"
+msgid "Full"
+msgstr "Заполнено"
+
 #. placeholder {0}: s().promoted_waiting
 #. placeholder {0}: tier.waiting
 #: components/modal/modals/PromoteServer.tsx
@@ -18790,7 +18802,7 @@ msgstr "Снять этот бан?"
 #: components/app/interface/settings/user/profile/StyleEditors.tsx
 #: components/app/interface/settings/user/profile/UserProfileEditor.tsx
 msgid "Lifted"
-msgstr "Снято"
+msgstr "Рельефный"
 
 #: components/ui/components/features/profiles/pack/labels.generated.ts
 #~ msgid "Liftoff"
@@ -18801,7 +18813,7 @@ msgstr "Снято"
 #: components/app/interface/settings/user/profile/studio/StudioEditor.tsx
 #: src/interface/designs/FrameGuide.tsx
 msgid "Light"
-msgstr "Светлая"
+msgstr "Светлый"
 
 #: src/interface/designs/FrameGuide.tsx
 msgid "Light and dark"
@@ -26854,7 +26866,7 @@ msgstr "Изменения правил"
 
 #: components/app/interface/settings/user/appearance/AnimationSettings.tsx
 msgid "Pop"
-msgstr "Поп"
+msgstr "Скачок"
 
 #: components/app/interface/settings/user/appearance/AnimationSettings.tsx
 msgid "Popouts"
@@ -27886,7 +27898,7 @@ msgstr "Реакции"
 
 #: components/app/interface/support/NoticeCenter.tsx
 msgid "Read"
-msgstr "Чтение"
+msgstr "Прочитать"
 
 #: components/app/interface/settings/user/plugins/text.ts
 msgid "Read a message you pick"
@@ -28299,7 +28311,7 @@ msgstr "Судьи решают споры, ставят результаты и
 #: components/modal/modals/ReportContent.tsx
 #: src/interface/developers/docs/DocsPortal.tsx
 msgid "Reference"
-msgstr "Справочник"
+msgstr "Номер"
 
 #. placeholder {0}: inventory.generated.backend
 #. placeholder {1}: inventory.generated.openapi
@@ -34587,7 +34599,7 @@ msgstr "Синхронизировать ваша текущий язык."
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 #: components/app/interface/settings/user/safety/SafetyDashboard.tsx
 msgid "System"
-msgstr "Системная"
+msgstr "Системный"
 
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 #~ msgid "System emoji"
@@ -34659,6 +34671,10 @@ msgstr "Теги состоят из 2–24 букв, цифр, - или _."
 #: src/interface/admin/usersView.tsx
 msgid "Take"
 msgstr "Забрать"
+
+msgctxt "linked role"
+msgid "Take"
+msgstr "Получить"
 
 #: src/interface/admin/usersView.tsx
 msgid "Take a badge"
@@ -40695,6 +40711,10 @@ msgstr "Просматривать каналы"
 #: components/app/interface/settings/user/Feedback.tsx
 #~ msgid "View currently active bug reports here."
 #~ msgstr "Посмотреть активные в настоящее время отчеты об ошибках можно здесь."
+
+#: src/interface/events/EventLinkCard.tsx
+msgid "Interested"
+msgstr "Интересно"
 
 #: src/interface/events/EventLinkCard.tsx
 msgid "View event"

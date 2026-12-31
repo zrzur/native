@@ -9127,6 +9127,10 @@ msgstr "Klare helle Flächen mit dunkler Schrift und Himbeer-Aktionen."
 #: components/app/interface/settings/user/safety/SafetyDashboard.tsx
 #: src/interface/admin/labels.ts
 msgid "Clear"
+msgstr "Leeren"
+
+msgctxt "font"
+msgid "Clear"
 msgstr "Klar"
 
 #: components/modal/modals/CustomStatus.tsx
@@ -9483,6 +9487,10 @@ msgstr "Co-Kapitäne: {0} von {1}."
 
 #: components/app/interface/settings/user/profile/styleLabels.tsx
 #: components/modal/modals/JoinServer.tsx
+msgid "Code"
+msgstr "Code"
+
+msgctxt "font"
 msgid "Code"
 msgstr "Code"
 
@@ -15459,6 +15467,10 @@ msgid "Frosted menus and overlays. Turn off on older computers."
 msgstr "Milchglas-Menüs und -Overlays. Auf älteren Computern ausschalten."
 
 #: components/app/interface/settings/user/appearance/AnimationSettings.tsx
+msgid "Full"
+msgstr "Voll"
+
+msgctxt "activity"
 msgid "Full"
 msgstr "Voll"
 
@@ -35808,6 +35820,10 @@ msgstr "Tags bestehen aus 2–24 Buchstaben, Zahlen, - oder _."
 msgid "Take"
 msgstr "Entziehen"
 
+msgctxt "linked role"
+msgid "Take"
+msgstr "Nehmen"
+
 #: src/interface/admin/usersView.tsx
 msgid "Take a badge"
 msgstr "Ein Badge entziehen"
@@ -42089,6 +42105,10 @@ msgstr "Kanäle ansehen"
 #: components/app/interface/settings/user/Feedback.tsx
 #~ msgid "View currently active bug reports here."
 #~ msgstr "Aktuelle Fehlerberichte werden hier aufgelistet."
+
+#: src/interface/events/EventLinkCard.tsx
+msgid "Interested"
+msgstr "Interessiert"
 
 #: src/interface/events/EventLinkCard.tsx
 msgid "View event"

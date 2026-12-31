@@ -5,7 +5,7 @@
 //! and their translated names (`styleLabels.tsx`, `Looks.tsx`).
 
 use serde_json::{Map, Value, json};
-use zrzur_i18n::t;
+use zrzur_i18n::{t, t_ctx};
 
 // ------------------------------------------------------------ the views
 
@@ -325,13 +325,13 @@ pub fn font_label(id: &str) -> String {
         "modern" => t("Modern"),
         "elegant" => t("Elegant"),
         "strong" => t("Strong"),
-        "clear" => t("Clear"),
+        "clear" => t_ctx("font", "Clear"),
         "soft" => t("Soft"),
         "slab" => t("Slab"),
         "classic" => t("Classic"),
         "comic" => t("Comic"),
         "typewriter" => t("Typewriter"),
-        "code" => t("Code"),
+        "code" => t_ctx("font", "Code"),
         "kufi" => t("Arabic sans"),
         _ => return id.to_owned(),
     }

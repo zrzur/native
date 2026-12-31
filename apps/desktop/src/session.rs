@@ -93,12 +93,12 @@ fn secret_key(name: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KE
         if let Some(key) = from_hex(stored.trim()) {
             return Some((key, false));
         }
-        log::warn!("{name}: unreadable, making a new one");
+        log::warn!("the key of the local cache is unreadable, making a new one");
     }
     let key = zrzur_cache::XChaCha::new_key().ok()?;
     let hex = zrzur_cache::Zeroizing::new(key.iter().map(|b| format!("{b:02x}")).collect::<String>());
     if let Err(e) = entry.set_password(&hex) {
-        log::warn!("{name}: the credential store refused it: {e}");
+        log::warn!("the credential store refused the key of the local cache: {e}");
         return None;
     }
     // read back: a store that forgets would leave a cache nobody can open

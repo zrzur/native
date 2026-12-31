@@ -9129,6 +9129,10 @@ msgstr "Clean light surfaces with deep ink text and Raspberry actions."
 msgid "Clear"
 msgstr "Clear"
 
+msgctxt "font"
+msgid "Clear"
+msgstr "Clear"
+
 #: components/modal/modals/CustomStatus.tsx
 msgid "Clear after"
 msgstr "Clear after"
@@ -9483,6 +9487,10 @@ msgstr "Co-captains: {0} of {1}."
 
 #: components/app/interface/settings/user/profile/styleLabels.tsx
 #: components/modal/modals/JoinServer.tsx
+msgid "Code"
+msgstr "Code"
+
+msgctxt "font"
 msgid "Code"
 msgstr "Code"
 
@@ -15460,6 +15468,10 @@ msgid "Frosted menus and overlays. Turn off on older computers."
 msgstr "Frosted menus and overlays. Turn off on older computers."
 
 #: components/app/interface/settings/user/appearance/AnimationSettings.tsx
+msgid "Full"
+msgstr "Full"
+
+msgctxt "activity"
 msgid "Full"
 msgstr "Full"
 
@@ -35809,6 +35821,10 @@ msgstr "Tags use 2–24 letters, numbers, - or _."
 msgid "Take"
 msgstr "Take"
 
+msgctxt "linked role"
+msgid "Take"
+msgstr "Take"
+
 #: src/interface/admin/usersView.tsx
 msgid "Take a badge"
 msgstr "Take a badge"
@@ -42090,6 +42106,10 @@ msgstr "View channels"
 #: components/app/interface/settings/user/Feedback.tsx
 #~ msgid "View currently active bug reports here."
 #~ msgstr "View currently active bug reports here."
+
+#: src/interface/events/EventLinkCard.tsx
+msgid "Interested"
+msgstr "Interested"
 
 #: src/interface/events/EventLinkCard.tsx
 msgid "View event"

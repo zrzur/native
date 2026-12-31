@@ -123,6 +123,12 @@ on an upgrade and offered upstream.
   already arranged (marks, visual-order runs) is shaped as before. Tested
   against DirectWrite: `right_to_left_lines_read_as_right_to_left_paragraphs`
   in `gpui_platform_windows` (`src/direct_write.rs`).
+- Chinese text has one font (2026-12-31): Windows chooses the fallback font by
+  the text's locale, and with a western one it mixed a Japanese and a Chinese
+  font within a word, in two weights. A line with Chinese characters is laid
+  out in `zh-CN`, one with kana in `ja-JP`, unless the system's own locale is
+  Chinese, Japanese or Korean (`east_asian_locale` in
+  `gpui_platform_windows/src/direct_write.rs`, with its test).
 - A right-to-left text over several rows starts on its first row (2026-12-23):
   GPUI cut the line from the left, so the end of an Arabic sentence stood
   above its start. `LineLayout::wrap_right_to_left` fills the rows in reading

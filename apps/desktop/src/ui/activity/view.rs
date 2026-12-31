@@ -12,7 +12,7 @@ use gpui::{
 use gpui_component::v_flex;
 use serde_json::json;
 use zrzur_core::room_activity::{RoomActivity, RoomActivityKind as Kind, WatchItem};
-use zrzur_i18n::t;
+use zrzur_i18n::{t, t_ctx};
 
 use crate::ui::room_apps::apart;
 
@@ -170,7 +170,7 @@ fn running(state: &Entity<AppState>, channel: &str, vs: Option<&VoiceState>, a: 
         }))
         .children(may.then(|| {
             Button::new(("activity-join", i))
-                .label(if full { t("Full") } else { t("Join") }.into_owned())
+                .label(if full { t_ctx("activity", "Full") } else { t("Join") }.into_owned())
                 .when(full, |b| b.variant(ButtonVariant::Tonal))
                 .loading(busy)
                 .disabled(full || vs.is_some_and(|vs| vs.phase != Phase::Connected))

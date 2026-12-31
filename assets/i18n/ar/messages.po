@@ -9158,6 +9158,10 @@ msgstr "أسطح فاتحة نظيفة مع نص داكن وإجراءات با�
 #: components/app/interface/settings/user/safety/SafetyDashboard.tsx
 #: src/interface/admin/labels.ts
 msgid "Clear"
+msgstr "مسح"
+
+msgctxt "font"
+msgid "Clear"
 msgstr "واضح"
 
 #: components/modal/modals/CustomStatus.tsx
@@ -9514,6 +9518,10 @@ msgstr "نواب القائد: {0} من {1}."
 
 #: components/app/interface/settings/user/profile/styleLabels.tsx
 #: components/modal/modals/JoinServer.tsx
+msgid "Code"
+msgstr "الرمز"
+
+msgctxt "font"
 msgid "Code"
 msgstr "برمجي"
 
@@ -14432,11 +14440,11 @@ msgstr "تفاصيل أقل"
 
 #: components/ui/components/features/voice/connection/ConnectionDetailsPanel.tsx
 msgid "Fewer frames: the screen hardly changes, or the sharer's upload or computer is short."
-msgstr "إطارات أقل: الشاشة بالكاد عم تتغيّر، أو الرفع أو الجهاز عند يلي عم يشارك ما بيكفي."
+msgstr "إطارات أقل: الشاشة بالكاد تتغيّر، أو أن سرعة الرفع أو جهاز المشارِك لا يكفيان."
 
 #: components/ui/components/features/voice/connection/ConnectionDetailsPanel.tsx
 msgid "Fewer frames: the screen hardly changes, so fewer are sent. This is normal."
-msgstr "إطارات أقل: الشاشة بالكاد عم تتغيّر، فبينبعت أقل. هاد طبيعي."
+msgstr "إطارات أقل: الشاشة بالكاد تتغيّر، فيُرسَل عدد أقل. هذا طبيعي."
 
 #: components/ui/components/features/voice/rooms/RoomControlsPanel.tsx
 msgid "Fewer people"
@@ -15500,6 +15508,10 @@ msgstr "قوائم وطبقات بتأثير الزجاج المصقول. أوق
 #: components/app/interface/settings/user/appearance/AnimationSettings.tsx
 msgid "Full"
 msgstr "كاملة"
+
+msgctxt "activity"
+msgid "Full"
+msgstr "ممتلئ"
 
 #. placeholder {0}: s().promoted_waiting
 #. placeholder {0}: tier.waiting
@@ -20225,19 +20237,19 @@ msgstr "خطورة منخفضة"
 
 #: components/ui/components/features/voice/connection/ConnectionDetailsPanel.tsx
 msgid "Lower: your computer can't encode this quality fast enough."
-msgstr "أقل: جهازك ما عم يلحق يرمّز هالجودة بالسرعة الكافية."
+msgstr "أقل: لا يستطيع جهازك ترميز هذه الجودة بالسرعة الكافية."
 
 #: components/ui/components/features/voice/connection/ConnectionDetailsPanel.tsx
 msgid "Lower: your connection can't take the full quality right now, so the server sends a smaller version."
-msgstr "أقل: اتصالك ما بيتحمّل الجودة الكاملة هلّق، فالسيرفر عم يبعت نسخة أصغر."
+msgstr "أقل: لا يتحمّل اتصالك الجودة الكاملة الآن، لذا يرسل السيرفر نسخة أصغر."
 
 #: components/ui/components/features/voice/connection/ConnectionDetailsPanel.tsx
 msgid "Lower: your connection is weak, so the call receives video at a lower quality."
-msgstr "أقل: اتصالك ضعيف، فالمكالمة عم تستقبل الفيديو بجودة أقل."
+msgstr "أقل: اتصالك ضعيف، لذا تستقبل المكالمة الفيديو بجودة أقل."
 
 #: components/ui/components/features/voice/connection/ConnectionDetailsPanel.tsx
 msgid "Lower: your upload is too slow for this quality."
-msgstr "أقل: سرعة الرفع عندك ما بتكفي لهالجودة."
+msgstr "أقل: سرعة الرفع لديك لا تكفي لهذه الجودة."
 
 #: components/app/interface/settings/user/bots/CommandManager.tsx
 msgid "Lowercase letters of any script, digits, - and _."
@@ -20943,7 +20955,7 @@ msgstr "المعنى"
 
 #: components/ui/components/features/voice/connection/ConnectionDetailsPanel.tsx
 msgid "Measuring…"
-msgstr "عم نقيس…"
+msgstr "جارٍ القياس…"
 
 #: src/interface/channels/text/ChannelDetailsPhone.tsx
 msgid "Media"
@@ -32882,7 +32894,7 @@ msgstr "يُرسل كما هو."
 #. placeholder {0}: targetLine(target())
 #: components/ui/components/features/voice/connection/ConnectionDetailsPanel.tsx
 msgid "Sent at up to: {0}"
-msgstr "بيتبعت لحد: {0}"
+msgstr "يُرسَل حتى: {0}"
 
 #: src/interface/admin/announcementsView.tsx
 msgid "Sent by"
@@ -35917,6 +35929,10 @@ msgstr "يتكوّن الوسم من 2 إلى 24 حرفاً أو رقماً أو
 #: src/interface/admin/usersView.tsx
 msgid "Take"
 msgstr "سحب"
+
+msgctxt "linked role"
+msgid "Take"
+msgstr "خذها"
 
 #: src/interface/admin/usersView.tsx
 msgid "Take a badge"
@@ -42242,6 +42258,10 @@ msgstr "عرض القنوات"
 #: components/app/interface/settings/user/Feedback.tsx
 #~ msgid "View currently active bug reports here."
 #~ msgstr "اطّلع هنا على بلاغات الأخطاء المفتوحة حاليًا."
+
+#: src/interface/events/EventLinkCard.tsx
+msgid "Interested"
+msgstr "مهتم"
 
 #: src/interface/events/EventLinkCard.tsx
 msgid "View event"

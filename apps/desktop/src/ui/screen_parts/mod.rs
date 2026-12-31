@@ -543,7 +543,7 @@ fn shows_menu(state: &Entity<AppState>, part: &Part) -> Build {
             )
         };
         let mut e = vec![
-            Entry::Heading(t("Place").into_owned().into()),
+            Entry::Heading(t("Location").into_owned().into()),
             kind("here", t("Where I am (main page)").into_owned(), "compass"),
             Entry::Item(Item::new("part-place", t("A place of its own: channel or chat").into_owned()).icon("at").selected(now == "place").on({
                 let id = id.clone();

@@ -22,7 +22,7 @@ use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
 use zrzur_core::models as v0;
 use zrzur_core::permissions::{self as perms, Permission};
-use zrzur_i18n::t;
+use zrzur_i18n::{t, t_ctx};
 
 use super::frame::{self, Action, ActionVariant, Frame, Size};
 use super::{call, kit};
@@ -883,7 +883,7 @@ impl ServerIdentity {
             };
             let has = self.have.contains(&role);
             let busy = self.linked_busy.as_deref() == Some(role.as_str());
-            let label = if has { t("Drop") } else { t("Take") }.into_owned();
+            let label = if has { t("Drop") } else { t_ctx("linked role", "Take") }.into_owned();
             let btn = parts::button(
                 &p,
                 SharedString::from(format!("linked-{role}")),

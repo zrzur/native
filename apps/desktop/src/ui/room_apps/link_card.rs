@@ -11,7 +11,7 @@ use gpui::{AnyElement, App, Entity, IntoElement, ParentElement as _, SharedStrin
 use gpui_component::v_flex;
 use zrzur_core::models::Message;
 use zrzur_core::room_app::{RoomAppCard, RoomAppLink, RoomAppLinkCard};
-use zrzur_i18n::t;
+use zrzur_i18n::{t, t_ctx};
 
 use super::{cover, offered, shelf};
 use crate::state::AppState;
@@ -90,7 +90,7 @@ pub fn of(state: &Entity<AppState>, message: &Message, p: &Palette, cx: &App) ->
                     .when(crate::ui::activity::supported(), |d| {
                         d.child(
                             Button::new(SharedString::from(format!("activity-link-{}", message.id)))
-                                .label(t("Play").into_owned())
+                                .label(t_ctx("activity", "Play").into_owned())
                                 .variant(ButtonVariant::Filled)
                                 .size(ButtonSize::Sm)
                                 .on_click(move |_, window, cx| shelf::open_link(&st, &link, window, cx)),

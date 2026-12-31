@@ -349,19 +349,17 @@ fn block(
                 .unwrap_or(z::border_strong());
             let rtl = rtl();
             // the web's `Card`: the box with its border, the accent a 4 px
-            // strip on the start edge in the box's rounded corners
+            // strip just inside it, cut by the box's rounded corners
             at_start(v_flex())
                 .relative()
                 .gap(px(8.))
-                .max_w(px(520.))
-                .p(px(12.))
-                .when(rtl, |d| d.pr(px(16.)))
-                .when(!rtl, |d| d.pl(px(16.)))
+                .max_w(px(600.))
+                .p(px(16.))
                 .rounded(px(8.))
                 .bg(z::box_bg())
                 .border_1()
                 .border_color(z::box_border())
-                .child(crate::ui::kit::shape::start_stripe_dir(4., colour, 8., 1., rtl))
+                .child(crate::ui::kit::shape::start_stripe_dir(4., colour, 7., 0., rtl))
                 .child(veil(
                     *spoiler,
                     || format!("{message}:card:{}", hash_of(b)),

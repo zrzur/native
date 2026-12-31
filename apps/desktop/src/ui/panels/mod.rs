@@ -1422,6 +1422,7 @@ fn preview(state: Entity<AppState>, what: String, cx: &mut App) {
                 // bot cards with text and live progress bars (ui/progress_bar.rs),
                 // local only, never sent
                 "embed-progress" => Some(crate::ui::embeds::dev_progress_preview(state.clone(), cx)),
+                "embed-cards" => Some(crate::ui::embeds::dev_cards_preview(state.clone(), cx)),
                 "interactions" => Some(crate::ui::interactions::dev_preview(
                     state.clone(),
                     channel.clone(),

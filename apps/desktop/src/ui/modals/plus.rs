@@ -362,7 +362,7 @@ pub fn format_price(minor: u32, currency: &str) -> String {
 
 /// `formatMegabytes`
 pub fn format_megabytes(bytes: u64) -> String {
-    format!("{} MB", digits(((bytes as f64) / 1_000_000.).round() as u64))
+    crate::ui::composer_files::with_unit(format!("{} MB", digits(((bytes as f64) / 1_000_000.).round() as u64)))
 }
 
 /// A gift's length in words (`1 month`, `3 months`, `1 year`).

@@ -40,7 +40,7 @@ use serde_json::Value;
 /// letter spacing in em, and the scripts it has
 pub struct NameFont {
     pub id: &'static str,
-    family: &'static str,
+    pub family: &'static str,
     pub weight: u16,
     file: Option<&'static [u8]>,
     upper: bool,
