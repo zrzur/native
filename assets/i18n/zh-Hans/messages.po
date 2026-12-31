@@ -53094,3 +53094,7 @@ msgstr "较多流量"
 #: apps/desktop/src/ui/voice/screen
 msgid "For films: fewer pictures a second, each one sharper."
 msgstr "适合电影：每秒画面较少，但每一帧更清晰。"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Others hear only this app, nothing else from your computer."
+msgstr "其他人只会听到此应用的声音，听不到电脑上的其他声音。"

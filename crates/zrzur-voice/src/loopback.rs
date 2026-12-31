@@ -60,6 +60,147 @@ pub enum Hear {
     Only(u32),
 }
 
+/// What goes with a shared window: its app alone, so a call, music or a
+/// message sound beside it stays private. Everything but us when the app
+/// can't be told, or when Zrzur itself belongs to it (Zrzur's own window, or
+/// the Explorer or terminal that started it): the call's voices would go back.
+pub fn of_window(id: u64) -> Hear {
+    #[cfg(windows)]
+    {
+        static LAST: std::sync::Mutex<Option<(u64, Hear)>> = std::sync::Mutex::new(None);
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((of, hear)) = *last
+            && of == id
+        {
+            return hear;
+        }
+        let hear = match owner::process(id) {
+            Some(pid) => choose(pid, &owner::family()),
+            None => Hear::AllButUs,
+        };
+        *last = Some((id, hear));
+        hear
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = id;
+        Hear::AllButUs
+    }
+}
+
+/// `family`: this process, the one that started it, and so on
+#[cfg_attr(not(windows), allow(dead_code))]
+fn choose(pid: u32, family: &[u32]) -> Hear {
+    if pid == 0 || family.contains(&pid) { Hear::AllButUs } else { Hear::Only(pid) }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn line(of: u32, parent: impl Fn(u32) -> Option<u32>) -> Vec<u32> {
+    let mut out = vec![of];
+    while let Some(p) = parent(*out.last().unwrap_or(&0)) {
+        // Windows gives numbers again: a circle ends here
+        if p == 0 || out.contains(&p) {
+            break;
+        }
+        out.push(p);
+    }
+    out
+}
+
+/// Whose a window is
+#[cfg(windows)]
+mod owner {
+    use std::collections::HashMap;
+    use std::ffi::c_void;
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetWindowThreadProcessId(hwnd: *mut c_void, pid: *mut u32) -> u32;
+        fn EnumChildWindows(hwnd: *mut c_void, each: unsafe extern "system" fn(*mut c_void, isize) -> i32, with: isize) -> i32;
+        fn GetClassNameW(hwnd: *mut c_void, name: *mut u16, len: i32) -> i32;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> *mut c_void;
+        fn Process32FirstW(snap: *mut c_void, entry: *mut Entry) -> i32;
+        fn Process32NextW(snap: *mut c_void, entry: *mut Entry) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+
+    /// PROCESSENTRY32W
+    #[repr(C)]
+    struct Entry {
+        size: u32,
+        usage: u32,
+        pid: u32,
+        heap: usize,
+        module: u32,
+        threads: u32,
+        parent: u32,
+        priority: i32,
+        flags: u32,
+        name: [u16; 260],
+    }
+
+    fn pid_of(hwnd: *mut c_void) -> u32 {
+        let mut pid = 0;
+        // SAFETY: a window that is gone gives 0
+        unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        pid
+    }
+
+    /// The process a window sounds from
+    pub fn process(id: u64) -> Option<u32> {
+        let hwnd = id as usize as *mut c_void;
+        let frame = pid_of(hwnd);
+        if frame == 0 {
+            return None;
+        }
+        let mut name = [0u16; 64];
+        // SAFETY: the length is the buffer's
+        let len = unsafe { GetClassNameW(hwnd, name.as_mut_ptr(), name.len() as i32) }.max(0) as usize;
+        if String::from_utf16_lossy(&name[..len]) != "ApplicationFrameWindow" {
+            return Some(frame);
+        }
+        // a Store app: Windows' own frame, and the app in a window inside it
+        unsafe extern "system" fn each(child: *mut c_void, with: isize) -> i32 {
+            // SAFETY: `with` is the pair below, alive for the whole call
+            let found = unsafe { &mut *(with as *mut (u32, u32)) };
+            let pid = pid_of(child);
+            if pid != 0 && pid != found.0 {
+                found.1 = pid;
+                return 0;
+            }
+            1
+        }
+        let mut found = (frame, 0u32);
+        // SAFETY: calls `each` only before it comes back
+        unsafe { EnumChildWindows(hwnd, each, &mut found as *mut (u32, u32) as isize) };
+        // minimised or not ready: the app can't be told
+        (found.1 != 0).then_some(found.1)
+    }
+
+    /// This process and all it comes from
+    pub fn family() -> Vec<u32> {
+        let mut parents = HashMap::new();
+        // SAFETY: the entry's size is told, the list is closed
+        unsafe {
+            let snap = CreateToolhelp32Snapshot(2, 0);
+            if snap as isize != -1 {
+                let mut e: Entry = std::mem::zeroed();
+                e.size = std::mem::size_of::<Entry>() as u32;
+                let mut more = Process32FirstW(snap, &mut e);
+                while more != 0 {
+                    parents.insert(e.pid, e.parent);
+                    more = Process32NextW(snap, &mut e);
+                }
+                CloseHandle(snap);
+            }
+        }
+        super::line(std::process::id(), |p| parents.get(&p).copied())
+    }
+}
+
 /// Start sending the computer's sound in `room`. Run on the call's runtime.
 pub async fn start(room: &Room, hear: Hear) -> anyhow::Result<SystemAudio> {
     let stop = Arc::new(AtomicBool::new(false));
@@ -294,5 +435,37 @@ mod tests {
     fn an_activity_sends_its_own_sound_only() {
         assert_eq!(win::target(Hear::AllButUs), (std::process::id(), PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE));
         assert_eq!(win::target(Hear::Only(7)), (7, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE));
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+
+    #[test]
+    fn an_app_that_started_us_is_never_heard_alone() {
+        // terminal 7 started Explorer's child 5, which started us (3)
+        let family = line(3, |p| match p {
+            3 => Some(5),
+            5 => Some(7),
+            // its number was given again to one of ours
+            7 => Some(3),
+            _ => None,
+        });
+        assert_eq!(family, [3, 5, 7]);
+        assert_eq!(choose(5, &family), Hear::AllButUs);
+        assert_eq!(choose(3, &family), Hear::AllButUs);
+        assert_eq!(choose(0, &family), Hear::AllButUs);
+        assert_eq!(choose(9, &family), Hear::Only(9));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn our_own_line_starts_with_us() {
+        let family = owner::family();
+        assert_eq!(family[0], std::process::id());
+        assert!(family.len() > 1, "cargo started this test");
+        assert_eq!(owner::process(0), None);
+        assert_eq!(of_window(0), Hear::AllButUs);
     }
 }

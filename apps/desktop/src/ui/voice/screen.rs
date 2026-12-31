@@ -733,6 +733,11 @@ impl Picker {
         }
     }
 
+    /// The chosen window's app is heard alone
+    fn one_app(&self) -> bool {
+        matches!(self.chosen, Some((Kind::Window, id)) if matches!(zrzur_voice::loopback::of_window(id), zrzur_voice::loopback::Hear::Only(_)))
+    }
+
     fn is_hd(&self) -> bool {
         self.limit().height >= 1080
     }
@@ -1215,7 +1220,7 @@ impl Picker {
                             .min_w_0()
                             .when(rtl, |d| d.items_end())
                             .child(div().text_color(tok::fg_primary()).text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).line_height(px(20.)).child(t("Share audio").into_owned()))
-                            .child(div().text_color(tok::fg_muted()).text_size(px(12.)).line_height(px(16.)).child(crate::ui::dir_text::says(if self.page.is_some() { t("Others hear the activity, not the call.") } else { t("Others hear what plays on your computer.") }))),
+                            .child(div().text_color(tok::fg_muted()).text_size(px(12.)).line_height(px(16.)).child(crate::ui::dir_text::says(if self.page.is_some() { t("Others hear the activity, not the call.") } else if self.one_app() { t("Others hear only this app, nothing else from your computer.") } else { t("Others hear what plays on your computer.") }))),
                     )
                     .child(crate::ui::settings::parts::toggle(&p, "share-audio", self.audio, move |on, _, cx| {
                         let _ = me.update(cx, |picker, cx| {

@@ -54773,3 +54773,7 @@ msgstr "More data"
 #: apps/desktop/src/ui/voice/screen
 msgid "For films: fewer pictures a second, each one sharper."
 msgstr "For films: fewer pictures a second, each one sharper."
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Others hear only this app, nothing else from your computer."
+msgstr "Others hear only this app, nothing else from your computer."

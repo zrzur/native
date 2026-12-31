@@ -60,6 +60,8 @@ pub struct VoiceState {
     pub share_busy: bool,
     /// Your share is the activity you are in, and the process it sounds from
     activity_share: Option<u32>,
+    /// What is heard with your share: the shared window's app alone, or all
+    share_hear: zrzur_voice::loopback::Hear,
     /// Whose streamed activity you watch: its picture and sound come only then
     watching: std::collections::HashSet<String>,
     /// Your camera in the call, and a start or stop on its way
@@ -183,6 +185,7 @@ impl VoiceState {
             share_audio: None,
             share_busy: false,
             activity_share: None,
+            share_hear: zrzur_voice::loopback::Hear::AllButUs,
             watching: Default::default(),
             camera: None,
             camera_busy: false,
@@ -1328,6 +1331,12 @@ fn share(what: screen::What, process: Option<u32>, limit: screen::Limit, content
         screen::set_data(crate::ui::modals::voice_dialogs::screen_share_saved().data.percent());
         // (lane toggles) `followScreenShare(true)`: streamer mode on while sharing, if chosen
         let own = matches!(what, screen::What::Screen(screen::Kind::Window, Some(id)) if crate::ui::stream_privacy::own_window(id));
+        let hear = match (process, &what) {
+            // an activity's stream: its own sound only, never the call's voices
+            (Some(pid), _) => zrzur_voice::loopback::Hear::Only(pid),
+            (None, screen::What::Screen(screen::Kind::Window, Some(id))) => zrzur_voice::loopback::of_window(*id),
+            _ => zrzur_voice::loopback::Hear::AllButUs,
+        };
         // (nothing of the app is in the picture of an activity)
         if process.is_none() {
             crate::ui::stream_privacy::sharing(true, cx);
@@ -1348,6 +1357,7 @@ fn share(what: screen::What, process: Option<u32>, limit: screen::Limit, content
                     Ok(Ok(share)) if vs.session.channel == channel && vs.session.voice.in_call() => {
                         vs.share = Some(share);
                         vs.activity_share = process;
+                        vs.share_hear = hear;
                         // "Share audio" (chosen for this share): what the computer plays goes with it
                         if audio && zrzur_voice::loopback::supported() {
                             vs.start_share_audio(cx);
@@ -1451,8 +1461,7 @@ impl VoiceState {
     fn start_share_audio(&mut self, cx: &mut Context<Self>) {
         let Some(call) = self.session.voice.call() else { return };
         let room = call.room();
-        // an activity's stream: its own sound only, never the call's voices
-        let hear = self.activity_share.map_or(zrzur_voice::loopback::Hear::AllButUs, zrzur_voice::loopback::Hear::Only);
+        let hear = self.share_hear;
         cx.spawn(async move |this, cx| {
             let started = crate::runtime::run(async move { zrzur_voice::loopback::start(&room, hear).await }).await;
             let _ = this.update(cx, |vs, cx| match started {

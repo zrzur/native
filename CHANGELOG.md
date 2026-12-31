@@ -7,6 +7,7 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 ### New
 
 - Screen share: 1440p and 4K where your server allows them, 24 pictures a second for films, and "Internet use" for a slow or a fast upload.
+- Windows: with a shared window others hear only its app, not your music or messages.
 - Windows: games and video you share are compressed by the graphics card, so the game keeps its frame rate. Without one, the share takes only what the processor can carry.
 
 ### Changed
