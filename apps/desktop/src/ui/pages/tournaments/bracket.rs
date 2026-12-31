@@ -1006,7 +1006,7 @@ impl Detail {
             // side A reads towards the score: its picture next to the score
             let row = hrow().flex_1().flex_basis(px(0.)).min_w_0().items_center().gap(px(10.)).text_color(color);
             if key == "a" {
-                row.justify_end().children(seed).child(label).child(pic)
+                crate::ui::kit::justify_row_end(row).children(seed).child(label).child(pic)
             } else {
                 row.child(pic).child(label).children(seed)
             }

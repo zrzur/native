@@ -55102,3 +55102,27 @@ msgstr "Zurück zur Abstimmung"
 
 msgid "{n, plural, one {# hour} other {# hours}}"
 msgstr "{n, plural, one {# Stunde} other {# Stunden}}"
+
+#: desktop
+msgid "Mute post"
+msgstr "Beitrag stummschalten"
+
+#: desktop
+msgid "Unmute post"
+msgstr "Beitragsstummschaltung aufheben"
+
+#: desktop
+msgid "Mute thread"
+msgstr "Thread stummschalten"
+
+#: desktop
+msgid "Unmute thread"
+msgstr "Thread-Stummschaltung aufheben"
+
+#: desktop
+msgid "Report post"
+msgstr "Beitrag melden"
+
+#: desktop
+msgid "Report thread"
+msgstr "Thread melden"

@@ -61,12 +61,18 @@ pub fn notification_entries(state: &Entity<AppState>, channel: &v0::Channel, cx:
     let server_id = prefs::server_of(channel).map(str::to_owned);
     // a person or a group is no channel to the one who reads it
     let talk = server_id.is_none();
+    let is_thread = matches!(channel, v0::Channel::TextChannel { thread: Some(_), .. });
+    let s = state.read(cx);
+    let is_post = is_thread
+        && crate::ui::channel_glyph::parent(s, &id)
+            .and_then(|p| s.store.channels.get(&p))
+            .is_some_and(|p| matches!(p, v0::Channel::TextChannel { forum: Some(_), .. }));
     let mut out = Vec::new();
 
     match prefs::channel_mute(cx, &id) {
         Some(mute) => {
             let (st, c) = (state.clone(), id.clone());
-            let mut item = Item::new("unmute-channel", (if talk { t("Unmute conversation") } else { t("Unmute channel") }).into_owned())
+            let mut item = Item::new("unmute-channel", match (talk, is_post, is_thread) { (true, ..) => t("Unmute conversation"), (_, true, _) => t("Unmute post"), (_, _, true) => t("Unmute thread"), _ => t("Unmute channel") }.into_owned())
                 .icon("bell-ringing")
                 .on(move |_, cx| prefs::set_channel_mute(&st, &c, None, cx));
             if let Some(s) = muted_until(&mute) {
@@ -76,7 +82,7 @@ pub fn notification_entries(state: &Entity<AppState>, channel: &v0::Channel, cx:
         }
         None => {
             let (st, c) = (state.clone(), id.clone());
-            let row = Item::new("mute-channel", (if talk { t("Mute conversation") } else { t("Mute channel") }).into_owned())
+            let row = Item::new("mute-channel", match (talk, is_post, is_thread) { (true, ..) => t("Mute conversation"), (_, true, _) => t("Mute post"), (_, _, true) => t("Mute thread"), _ => t("Mute channel") }.into_owned())
                 .icon("bell-slash")
                 .on(move |_, cx| prefs::set_channel_mute(&st, &c, Some(Mute::default()), cx));
             let children = mute_lengths()

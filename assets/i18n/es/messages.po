@@ -53421,3 +53421,27 @@ msgstr "Volver a votar"
 
 msgid "{n, plural, one {# hour} other {# hours}}"
 msgstr "{n, plural, one {# hora} other {# horas}}"
+
+#: desktop
+msgid "Mute post"
+msgstr "Silenciar publicación"
+
+#: desktop
+msgid "Unmute post"
+msgstr "Dejar de silenciar la publicación"
+
+#: desktop
+msgid "Mute thread"
+msgstr "Silenciar hilo"
+
+#: desktop
+msgid "Unmute thread"
+msgstr "Dejar de silenciar el hilo"
+
+#: desktop
+msgid "Report post"
+msgstr "Denunciar publicación"
+
+#: desktop
+msgid "Report thread"
+msgstr "Denunciar hilo"

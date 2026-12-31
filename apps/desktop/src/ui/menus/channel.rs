@@ -352,7 +352,7 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
         out.push(Entry::Divider);
         let (st, c, name) = (state.clone(), id.clone(), channel_name(&channel));
         out.push(
-            Item::new("report-channel", t("Report channel").into_owned())
+            Item::new("report-channel", (if is_post { t("Report post") } else if is_thread { t("Report thread") } else { t("Report channel") }).into_owned())
                 .icon("report")
                 .destructive()
                 .on(move |w, cx| {

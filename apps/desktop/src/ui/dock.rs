@@ -4,6 +4,7 @@
 //! `controlButton`, `chevronButton`, `MentionCount`), with the call's
 //! voice section above the account row while in a call.
 
+use crate::ui::side::Side as _;
 use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
@@ -327,7 +328,7 @@ fn chevron(id: &'static str, label: String, state: &Entity<AppState>, cx: &App) 
         .flex_none()
         .w(px(16.))
         .h(px(32.))
-        .ml(px(-4.))
+        .space_start(px(-4.))
         .rounded(px(8.))
         .flex()
         .items_center()

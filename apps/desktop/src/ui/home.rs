@@ -6,6 +6,7 @@
 //! `FirstScreen.tsx` is the loading screen before the app connects; on wide
 //! screens it is the logo alone, which the app's own start screen draws.
 
+use crate::ui::side::Side as _;
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, TimeZone, Timelike};
@@ -1318,7 +1319,7 @@ fn server_tile(id: SharedString, unread: bool) -> gpui::Stateful<gpui::Div> {
                 div()
                     .absolute()
                     .top(px(12.))
-                    .right(px(28.))
+                    .at_end_edge(px(28.))
                     .size(px(8.))
                     .rounded_full()
                     .bg(tok::unread()),

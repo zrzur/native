@@ -7,6 +7,7 @@
 //! every other menu.
 
 #[allow(unused_imports)]
+use crate::ui::side::Side as _;
 use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -1178,7 +1179,7 @@ impl MembersPage {
                             .icon_el(avatar(url, 32., &p, None))
                             .person(crate::ui::people::profile_click(&self.state, &ban.id.user, None))
                             .title_extra(
-                                text(tag, 14., 20., FontWeight::NORMAL, p.fg_muted).ml(px(-6.)),
+                                text(tag, 14., 20., FontWeight::NORMAL, p.fg_muted).space_start(px(-6.)),
                             )
                             .description(reason)
                             .control(

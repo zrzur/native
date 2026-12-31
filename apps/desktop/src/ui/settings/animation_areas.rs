@@ -383,6 +383,7 @@ fn phase_rows(p: &Palette, area: MotionArea, phase: &'static str, v: motion::Pha
                         .line_height(px(18.))
                         .text_color(p.fg_secondary)
                         .when(!is_rtl(), |d| d.text_right())
+                        .when(is_rtl(), |d| d.text_left())
                         .child(crate::ui::dir_text::says_line(zrzur_i18n::t_args("{v} ms", &[("v", zrzur_i18n::Arg::Int(ms as i64))]))),
                 )
                 .into_any_element(),

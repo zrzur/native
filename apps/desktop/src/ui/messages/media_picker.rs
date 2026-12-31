@@ -684,7 +684,7 @@ impl Render for MediaPicker {
                 .items_center()
                 .justify_center()
                 .hover(|d| d.bg(p.boxed))
-                .child(icons::icon("arrow-left", 18., p.fg_muted))
+                .child(icons::icon(if crate::ui::is_rtl() { "arrow-right" } else { "arrow-left" }, 18., p.fg_muted))
                 .tooltip(crate::ui::kit::tooltip::tooltip(t("Back to categories").into_owned()))
                 .on_click(move |_, window, cx| {
                     w.update(cx, |this, cx| this.reset(window, cx)).ok();

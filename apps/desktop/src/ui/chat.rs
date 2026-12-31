@@ -10,6 +10,7 @@
 //! `ConversationStart.tsx`, `composition/MessageBox.tsx` +
 //! `text/Composition.tsx` (composer) and `CompositionInfo.tsx` (typing).
 
+use crate::ui::side::Side as _;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
@@ -2843,6 +2844,7 @@ impl ChatView {
             v_flex()
                 .gap_1()
                 .w(px(360.))
+                .self_on_start()
                 .py(px(8.))
                 .px(px(12.))
                 .rounded(px(crate::ui::kit::shape::card()))

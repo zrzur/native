@@ -5,6 +5,7 @@
 //! moods. "Add friend" opens the web's `AddFriendModal`
 //! (`components/modal/modals/AddFriend.tsx`): [`open_add_friend`].
 
+use crate::ui::side::Side as _;
 use std::collections::HashSet;
 
 use gpui::{
@@ -643,8 +644,8 @@ impl FriendsView {
                     div()
                         .absolute()
                         .top_0()
-                        .left(px(62.))
-                        .right(px(14.))
+                        .at_start_edge(px(62.))
+                        .at_end_edge(px(14.))
                         .h(px(1.))
                         .bg(tok::border_subtle()),
                 )

@@ -3,6 +3,7 @@
 //! `webhookFilter.ts` and `webhookName.ts`. A token is shown once, when it
 //! is made: it is stored as a hash, so a lost address can only be replaced.
 
+use crate::ui::side::Side as _;
 use std::path::PathBuf;
 
 use gpui::{
@@ -1091,7 +1092,7 @@ impl Render for WebhooksPanel {
                         if Self::made_by_bot(s, &hook.creator_id) {
                             // (lane badges) ServerWebhooks.tsx: `BotLabel` of the creator
                             let u = s.store.users.get(&hook.creator_id);
-                            description = description.child(div().flex().mt(px(4.)).child(crate::ui::profile::bot_label(
+                            description = description.child(div().from_start().mt(px(4.)).child(crate::ui::profile::bot_label(
                                 u.is_some_and(|u| u.official_bot),
                                 u.and_then(|u| u.bot.as_ref()).is_some_and(|b| b.verified),
                                 &hook.id,

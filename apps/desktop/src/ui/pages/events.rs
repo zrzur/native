@@ -14,6 +14,7 @@
 //! `GET /users/@me/events`, `PUT|DELETE …/rsvp`, `POST …/start|end|cancel|publish|copy`,
 //! `DELETE …/:id[?series=true]`.
 
+use crate::ui::side::Side as _;
 use std::collections::HashMap;
 
 use chrono::{DateTime, Local, Utc};
@@ -612,6 +613,7 @@ pub fn seat_bar(v: &Value) -> Option<AnyElement> {
     let fill = if seats.full { tok::warning() } else { tok::success() };
     Some(
         div()
+            .from_start()
             .w_full()
             .h(px(6.))
             .rounded_full()
@@ -1404,7 +1406,7 @@ impl EventsPage {
             None
         };
         let heading = v_flex()
-            .items_start()
+            .items_on_start()
             .gap(px(8.))
             .when_some(state_word, |d, w| {
                 d.child(

@@ -14,6 +14,7 @@
 //! (GPUI has no transform for a box), the effect playing on hover (its still
 //! shows), and a look's whole profile card (a smaller card in its colours).
 
+use crate::ui::side::Side as _;
 use gpui::{
     AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, StyledImage, div, img, prelude::FluentBuilder, px,
@@ -602,7 +603,7 @@ impl Page {
             .relative()
             .size_full()
             .justify_end()
-            .items_start()
+            .items_on_start()
             .overflow_hidden()
             .p(px(20.))
             .rounded(px(14.))

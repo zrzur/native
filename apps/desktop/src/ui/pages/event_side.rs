@@ -13,6 +13,7 @@
 //! `DELETE …/attendees/:user`, `POST …/attendees/:user/seat`, `GET …/stats`,
 //! `PUT|DELETE …/link`, `GET|POST …/invitations`, `DELETE …/invitations/:code`.
 
+use crate::ui::side::Side as _;
 use chrono::{DateTime, Utc};
 use gpui::{
     AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit,
@@ -648,7 +649,7 @@ impl EventPeople {
                                 .items_center()
                                 .text_size(px(12.))
                                 .child(div().w(px(56.)).flex_none().text_color(tok::fg_muted()).child(label))
-                                .child(div().flex_1().h(px(8.)).rounded(px(4.)).bg(tok::border_subtle()).child(div().h_full().w(gpui::relative(width / 100.)).rounded(px(4.)).bg(tok::accent())))
+                                .child(div().from_start().flex_1().h(px(8.)).rounded(px(4.)).bg(tok::border_subtle()).child(div().h_full().w(gpui::relative(width / 100.)).rounded(px(4.)).bg(tok::accent())))
                                 .child(div().w(px(28.)).flex_none().font_weight(FontWeight::BOLD).child(total.to_string())),
                         );
                     }
@@ -663,7 +664,7 @@ impl EventPeople {
                         v_flex()
                             .p(px(16.))
                             .gap(px(8.))
-                            .items_start()
+                            .items_on_start()
                             .child(div().text_size(px(13.)).text_color(tok::danger()).child(e.clone()))
                             .child(parts::button(&p, "event-stats-retry", t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
                                 let _ = this.update(cx, |v, cx| v.load_stats(cx));

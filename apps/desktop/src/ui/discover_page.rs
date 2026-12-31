@@ -5,6 +5,7 @@
 //! permissions it asks for, its legal links, Report). Everything shown
 //! comes from the listing and, for a bot, its public invite and commands.
 
+use crate::ui::side::Side as _;
 use gpui::{
     AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, StyledImage, Window, div, img, prelude::FluentBuilder, px,
@@ -128,9 +129,9 @@ fn loading_page(s: &AppState, compact: bool, cx: &gpui::App) -> AnyElement {
     v_flex()
         .gap(px(16.))
         .child(banner_area(s, None, compact))
-        .child(div().mt(px(24.)).child(skeleton(0.4, 32., cx)))
-        .child(skeleton(0.7, 16., cx))
-        .child(skeleton(0.7, 16., cx))
+        .child(div().from_start().mt(px(24.)).child(skeleton(0.4, 32., cx)))
+        .child(div().from_start().child(skeleton(0.7, 16., cx)))
+        .child(div().from_start().child(skeleton(0.7, 16., cx)))
         .into_any_element()
 }
 

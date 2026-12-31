@@ -12,6 +12,7 @@
 //! other than "Off" are shown disabled.
 
 #[allow(unused_imports)]
+use crate::ui::side::Side as _;
 use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::sync::Arc;
 use std::time::Duration;
@@ -256,7 +257,7 @@ impl Render for CameraPage {
                 None => div().into_any_element(),
             };
             test = test.child(
-                div().px(px(16.)).pb(px(16.)).child(
+                div().from_start().px(px(16.)).pb(px(16.)).child(
                     div().w_full().max_w(px(480.)).h(px(270.)).rounded(px(16.)).overflow_hidden().bg(p.bg_input).child(picture),
                 ),
             );

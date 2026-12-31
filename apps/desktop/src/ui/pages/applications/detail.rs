@@ -2,6 +2,7 @@
 //! reviewer sees it. The applicant across the top; below it the answers and
 //! the private notes, and beside them the decision and the votes.
 
+use crate::ui::side::Side as _;
 use std::sync::Arc;
 
 use gpui::{
@@ -408,8 +409,7 @@ pub fn render(
             if !reason.is_empty() {
                 b = b.child(
                     kit::auto_dir(reason)
-                        .pl(px(12.))
-                        .border_l_2()
+                        .quote_line(px(12.))
                         .border_color(tok::border_strong())
                         .text_size(px(14.))
                         .line_height(px(20.))

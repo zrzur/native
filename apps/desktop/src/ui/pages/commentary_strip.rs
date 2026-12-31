@@ -6,6 +6,7 @@
 //! button for organisers, referees and the commentators. Any other voice
 //! room shows nothing. Times come from the server only (`commentaryTime.ts`).
 
+use crate::ui::side::Side as _;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -420,7 +421,7 @@ impl Render for CommentaryStrip {
             t("Level 3 has no commentary time limit.").into_owned()
         };
         let mut col = v_flex()
-            .items_start()
+            .items_on_start()
             .gap(px(6.))
             .mx(px(12.))
             .mb(px(8.))

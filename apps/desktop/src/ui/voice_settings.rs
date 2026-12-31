@@ -9,6 +9,7 @@
 //! view that observes `voice::entity`.
 
 #[allow(unused_imports)]
+use crate::ui::side::Side as _;
 use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{StatefulInteractiveElement, AnyElement, App, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px, relative};
 use gpui_kit_assets::IconName as L;
@@ -124,6 +125,7 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
             .child(
                 div().px(px(16.)).pb(px(12.)).child(
                     div()
+                        .from_start()
                         .h(px(6.))
                         .rounded(px(999.))
                         .overflow_hidden()

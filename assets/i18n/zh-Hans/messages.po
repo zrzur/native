@@ -53421,3 +53421,27 @@ msgstr "返回投票"
 
 msgid "{n, plural, one {# hour} other {# hours}}"
 msgstr "{n, plural, other {# 小时}}"
+
+#: desktop
+msgid "Mute post"
+msgstr "将帖子静音"
+
+#: desktop
+msgid "Unmute post"
+msgstr "取消帖子静音"
+
+#: desktop
+msgid "Mute thread"
+msgstr "将子区静音"
+
+#: desktop
+msgid "Unmute thread"
+msgstr "取消子区静音"
+
+#: desktop
+msgid "Report post"
+msgstr "举报帖子"
+
+#: desktop
+msgid "Report thread"
+msgstr "举报子区"

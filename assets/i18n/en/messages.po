@@ -55100,3 +55100,27 @@ msgstr "Back to voting"
 
 msgid "{n, plural, one {# hour} other {# hours}}"
 msgstr "{n, plural, one {# hour} other {# hours}}"
+
+#: desktop
+msgid "Mute post"
+msgstr "Mute post"
+
+#: desktop
+msgid "Unmute post"
+msgstr "Unmute post"
+
+#: desktop
+msgid "Mute thread"
+msgstr "Mute thread"
+
+#: desktop
+msgid "Unmute thread"
+msgstr "Unmute thread"
+
+#: desktop
+msgid "Report post"
+msgstr "Report post"
+
+#: desktop
+msgid "Report thread"
+msgstr "Report thread"

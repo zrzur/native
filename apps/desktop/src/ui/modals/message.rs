@@ -8,6 +8,7 @@
 //! | `RemindMessage.tsx` (+ `saved/savedModel.ts`) | [`open_remind_message`] |
 //! | `ForwardMessage.tsx` (+ `forwardTargets.ts`)  | [`open_forward_message`] |
 
+use crate::ui::side::Side as _;
 use chrono::{DateTime, Local, TimeZone, Timelike};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
@@ -565,8 +566,7 @@ impl Render for RemindMessage {
         if !self.words.is_empty() {
             fields = fields.child(
                 div()
-                    .pl(px(12.))
-                    .border_l_2()
+                    .quote_line(px(12.))
                     .border_color(parts::rgba(255, 255, 255, 0.12))
                     .text_size(px(14.))
                     .line_height(px(20.))

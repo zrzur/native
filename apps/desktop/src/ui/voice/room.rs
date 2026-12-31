@@ -7,6 +7,7 @@
 //!
 //! Used by the voice channel page and by a direct message or group call.
 
+use crate::ui::side::Side as _;
 use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, Window, canvas, div, prelude::FluentBuilder, px,
@@ -454,7 +455,7 @@ pub fn status(vs: &VoiceState, notices_only: bool, state: &Entity<AppState>) -> 
     }
     if let Some(n) = vs.notice {
         row = row.child(
-            div().min_w_0().ml(px(8.)).text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(tok::fg_secondary()).child(notice_text(n)),
+            div().min_w_0().space_start(px(8.)).text_size(px(13.)).line_height(px(18.)).font_weight(FontWeight::MEDIUM).text_color(tok::fg_secondary()).child(notice_text(n)),
         );
     }
     // (fixU) after reconnecting failed (or the room closed): one press

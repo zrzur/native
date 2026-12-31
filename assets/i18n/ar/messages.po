@@ -37693,7 +37693,7 @@ msgstr "انتهى الاستطلاع «{0}» دون أي صوت."
 #. placeholder {3}: total()
 #: components/ui/components/features/messaging/elements/PollEnded.tsx
 msgid "The poll “{0}” ended: “{1}” won with {2} of {3}."
-msgstr "انتهى الاستطلاع «{0}»: فازت «{1}» بـ{2} من {3}."
+msgstr "انتهى الاستطلاع «{0}»: فازت «{1}» بعدد أصوات {2} (المجموع: {3})."
 
 #: components/app/interface/settings/user/bots/BotVerification.tsx
 msgid "The possible answers"
@@ -55245,7 +55245,7 @@ msgstr "بقي {0}"
 
 msgctxt "poll"
 msgid "Poll closed"
-msgstr "انتهى التصويت"
+msgstr "انتهى الاستطلاع"
 
 msgctxt "poll button"
 msgid "Vote"
@@ -55253,7 +55253,7 @@ msgstr "تصويت"
 
 msgctxt "message label"
 msgid "Poll"
-msgstr "تصويت"
+msgstr "استطلاع"
 
 msgid "Remove vote"
 msgstr "إزالة صوتي"
@@ -55263,3 +55263,27 @@ msgstr "العودة إلى التصويت"
 
 msgid "{n, plural, one {# hour} other {# hours}}"
 msgstr "{n, plural, zero {# ساعة} one {ساعة واحدة} two {ساعتان} few {# ساعات} many {# ساعة} other {# ساعة}}"
+
+#: desktop
+msgid "Mute post"
+msgstr "كتم المنشور"
+
+#: desktop
+msgid "Unmute post"
+msgstr "إلغاء كتم المنشور"
+
+#: desktop
+msgid "Mute thread"
+msgstr "كتم الخيط"
+
+#: desktop
+msgid "Unmute thread"
+msgstr "إلغاء كتم الخيط"
+
+#: desktop
+msgid "Report post"
+msgstr "الإبلاغ عن المنشور"
+
+#: desktop
+msgid "Report thread"
+msgstr "الإبلاغ عن الخيط"

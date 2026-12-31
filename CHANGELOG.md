@@ -25,6 +25,8 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ### Changed
 
+- Polls: choose first, then vote; the results on request, after voting or when the poll is over.
+- Right to left: cards in messages, event pages, dialogs, bars and settings start on the right.
 - A link to an activity: the card stands in its place, without the bare address above it, and its button says **Start** when nothing is open there and **Join** when people play.
 - Embeds and bots' cards: the coloured stripe is equally wide to its ends and cut only by the card's corners, instead of thinning out along them. More room inside, titles and field names a size larger, a grey stripe where an embed has no colour.
 - A link to an event is a full card: its picture, when it is, how many are interested, a few lines about it, the server and the place, and **Interested**, which answers right there.

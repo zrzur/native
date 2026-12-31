@@ -3,6 +3,7 @@
 //! `UserLimitSlider.tsx`, the room maker and the room's chat; Chat: slow
 //! mode and announcement; Mark as Mature) and `ChannelCard.tsx`.
 
+use crate::ui::side::Side as _;
 use std::path::PathBuf;
 
 use gpui::{
@@ -601,13 +602,14 @@ impl ChannelOverviewPage {
                     ))
                     .child(pill),
             )
-            .child(div().w_full().relative().child(slider).when(disabled, |d| {
+            .child(div().from_start().w_full().relative().child(slider).when(disabled, |d| {
                 d.opacity(0.5)
                     .child(div().absolute().size_full().top_0().left_0().occlude())
             }))
             .child(
                 hrow()
                     .w(px(520.))
+                    .self_on_start()
                     .justify_between()
                     .text_size(px(11.))
                     .font_weight(FontWeight::SEMIBOLD)

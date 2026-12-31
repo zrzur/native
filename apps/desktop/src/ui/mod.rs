@@ -9,6 +9,7 @@ pub mod spellcheck;
 #[cfg(debug_assertions)]
 pub mod selection_dev;
 pub mod channel_glyph;
+pub mod side;
 pub mod chat;
 pub mod composer_files;
 pub mod dock;

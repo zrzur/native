@@ -1114,8 +1114,7 @@ pub fn timeline_row(state: &Entity<AppState>, channel: &str, key: &str, docs: &m
                     .map(|u| crate::ui::people::name_in(&s.store, &u.id, server.as_deref()))
                     .unwrap_or_else(|| t("The bot").into_owned());
                 // `Thinking` with its `Dots` (zThinking, lane motion)
-                div()
-                    .flex()
+                crate::ui::kit::hrow()
                     .items_center()
                     .gap(px(8.))
                     .italic()

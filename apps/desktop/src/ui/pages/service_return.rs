@@ -6,6 +6,7 @@
 //! the link, then Settings → Connections opens. The one-use code is kept
 //! only until it is sent: never in the route, so it is not saved.
 
+use crate::ui::side::Side as _;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -187,7 +188,7 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
         .w_full()
         .max_w(px(460.))
         .h_auto()
-        .items_start()
+        .items_on_start()
         .gap(px(12.))
         .p(px(24.))
         .rounded(px(crate::ui::kit::shape::card()))

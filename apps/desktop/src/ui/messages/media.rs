@@ -553,6 +553,7 @@ pub fn voice_message(
         .text_size(px(12.))
         .text_color(p.fg_muted)
         .when(!rtl, |d| d.text_right())
+        .when(rtl, |d| d.text_left())
         .child(if failed {
             t("Try again").into_owned()
         } else {

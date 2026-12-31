@@ -53421,3 +53421,27 @@ msgstr "Вернуться к голосованию"
 
 msgid "{n, plural, one {# hour} other {# hours}}"
 msgstr "{n, plural, one {# час} few {# часа} many {# часов} other {# часа}}"
+
+#: desktop
+msgid "Mute post"
+msgstr "Отключить уведомления публикации"
+
+#: desktop
+msgid "Unmute post"
+msgstr "Включить уведомления публикации"
+
+#: desktop
+msgid "Mute thread"
+msgstr "Отключить уведомления ветки"
+
+#: desktop
+msgid "Unmute thread"
+msgstr "Включить уведомления ветки"
+
+#: desktop
+msgid "Report post"
+msgstr "Пожаловаться на публикацию"
+
+#: desktop
+msgid "Report thread"
+msgstr "Пожаловаться на ветку"

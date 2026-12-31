@@ -15,6 +15,7 @@
 //! (`GET /servers/:id/members?limit=100&newest=true`) and, for the team,
 //! every member (`GET /servers/:id/members`); the rest comes from the store.
 
+use crate::ui::side::Side as _;
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
@@ -842,6 +843,7 @@ impl Page {
                     .gap(px(8.))
                     .child(
                         div()
+                            .from_start()
                             .w(px(80.))
                             .h(px(6.))
                             .rounded_full()
@@ -1038,7 +1040,7 @@ impl Page {
                     let faces =
                         hrow().children(people.iter().take(FACES).enumerate().map(|(i, u)| {
                             div()
-                                .when(i > 0, |d| d.ml(px(-6.)))
+                                .when(i > 0, |d| d.space_start(px(-6.)))
                                 .child(crate::ui::avatar::avatar(
                                     crate::ui::avatar::user_avatar(s, u, Some(server)),
                                     26.,

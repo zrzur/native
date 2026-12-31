@@ -7,6 +7,7 @@
 //! `formatPrice`, `newOrderKey`, `isProviderUrl`).
 
 
+use crate::ui::side::Side as _;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
     Render, SharedString, StatefulInteractiveElement, Styled, Window, div, linear_color_stop, linear_gradient,
@@ -1112,7 +1113,7 @@ impl Render for PromoteServer {
             let known = BOOST_KINDS.contains(&tier.kind.as_str());
             let t2 = tier.clone();
             let head = v_flex()
-                .items_start()
+                .items_on_start()
                 .gap(px(2.))
                 .pt(px(16.))
                 .px(px(14.))
@@ -1189,6 +1190,7 @@ impl Render for PromoteServer {
                         .gap(px(4.))
                         .child(
                             div()
+                                .from_start()
                                 .h(px(4.))
                                 .rounded_full()
                                 .bg(bg_input())

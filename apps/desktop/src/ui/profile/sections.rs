@@ -3,6 +3,7 @@
 //! `ProfileMutuals`, `ProfileJoined`, `ProfileNote`, `BotLabel`, the
 //! private notices and the skeleton.
 
+use crate::ui::side::Side as _;
 use std::time::Duration;
 
 use gpui::{
@@ -88,6 +89,7 @@ pub fn lock_notice(strong: Option<String>, text: String) -> gpui::Div {
 pub fn skeleton() -> gpui::Div {
     let bar = |w: f32| div().h(px(16.)).w(gpui::relative(w)).rounded(px(8.)).bg(super::tone::bg_raised());
     v_flex()
+        .items_on_start()
         .gap(px(12.))
         .child(bar(0.4))
         .child(bar(1.))

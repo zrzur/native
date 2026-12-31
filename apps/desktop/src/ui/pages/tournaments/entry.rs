@@ -4,6 +4,7 @@
 //! hero (questions, team name, the rules, invitations, your team and its
 //! substitutes, your match) and the vote for the most valuable player.
 
+use crate::ui::side::Side as _;
 use std::collections::HashMap;
 
 #[allow(unused_imports)]
@@ -866,6 +867,7 @@ impl Detail {
                     .child(kit::auto_dir(&name).flex_none().max_w(px(160.)).min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap())
                     .child(
                         div()
+                            .from_start()
                             .flex_1()
                             .h(px(6.))
                             .rounded(px(999.))

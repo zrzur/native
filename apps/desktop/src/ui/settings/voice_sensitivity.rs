@@ -10,6 +10,7 @@
 //! the microphone thread (`zrzur_voice::Shared::set_threshold`, through
 //! [`super::voice_live`]): quieter sound is not sent, 300 ms hold.
 
+use crate::ui::side::Side as _;
 use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder, px, relative};
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
@@ -57,17 +58,17 @@ pub fn rows(p: &Palette, cx: &App, redraw: impl Fn(&mut App) + Clone + 'static) 
             .gap(px(4.))
             .child(
                 // `Meter` (52px end padding) / `MeterTrack` 8 high, pill
-                div().pr(px(52.)).child(
+                div().when(!crate::ui::is_rtl(), |d| d.pr(px(52.))).when(crate::ui::is_rtl(), |d| d.pl(px(52.))).child(
                     div()
                         .relative()
                         .h(px(8.))
                         .rounded(px(999.))
                         .bg(p.field)
                         .overflow_hidden()
-                        .child(div().absolute().top_0().bottom_0().left_0().w(relative(fraction(db))).rounded(px(999.)).bg(if open { success } else { p.fg_muted }))
+                        .child(div().absolute().top_0().bottom_0().at_start_edge(px(0.)).w(relative(fraction(db))).rounded(px(999.)).bg(if open { success } else { p.fg_muted }))
                         .child(
                             // `MeterMark`: 2px at calc(9px + (100% - 18px) * pos)
-                            div().absolute().top_0().bottom_0().left(relative(fraction(prefs.input_threshold))).w(px(2.)).ml(px(-1.)).bg(p.fg_primary),
+                            div().absolute().top_0().bottom_0().at_start_edge(relative(fraction(prefs.input_threshold))).w(px(2.)).space_start(px(-1.)).bg(p.fg_primary),
                         ),
                 ),
             )

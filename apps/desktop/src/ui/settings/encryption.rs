@@ -5,6 +5,7 @@
 //! one and unlocking with one wait for the desktop's passkey PRF (the web
 //! hides them where `passkeysAvailable()` is false, as here).
 
+use crate::ui::side::Side as _;
 use gpui::{AppContext, Context, Entity, Focusable, FontWeight, IntoElement, StatefulInteractiveElement, ParentElement, Render, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder, px};
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_kit_assets::IconName as L;
@@ -337,6 +338,7 @@ impl EncryptionPage {
                         div()
                             .flex()
                             .flex_col()
+                            .items_on_start()
                             .child(
                                 div()
                                     .text_size(px(12.))

@@ -9,6 +9,7 @@
 //! | `SteamGames.tsx`        | [`open_steam_games`]            |
 
 #[allow(unused_imports)]
+use crate::ui::side::Side as _;
 use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::rc::Rc;
 
@@ -879,6 +880,7 @@ impl Render for SteamGames {
                             .when(total > 0., |d| {
                                 d.child(
                                     div()
+                                        .from_start()
                                         .w_full()
                                         .h(px(4.))
                                         .my(px(4.))

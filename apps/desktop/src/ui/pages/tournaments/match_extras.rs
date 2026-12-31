@@ -5,6 +5,7 @@
 //! (captains ban in turn, side A first, then pick a map per game; the last
 //! map left is the decider). Rules from `tournamentRules.ts`.
 
+use crate::ui::side::Side as _;
 use chrono::{DateTime, Local, TimeZone, Utc};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
@@ -265,7 +266,7 @@ impl Detail {
                     .flex_1()
                     .flex_basis(px(132.))
                     .min_w(px(132.))
-                    .items_start()
+                    .items_on_start()
                     .gap(px(4.))
                     .min_h(px(56.))
                     .py(px(10.))

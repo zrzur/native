@@ -284,7 +284,7 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
             // your own gift waits for someone else: no Redeem, as in its window
             .when(open && !mine, |d| {
                 d.child(
-                    div().flex_none().ml_auto().child(
+                    div().flex_none().when(!crate::ui::is_rtl(), |d| d.ml_auto()).when(crate::ui::is_rtl(), |d| d.mr_auto()).child(
                         parts::button(
                             &p,
                             SharedString::from(format!("gift-redeem-{code}")),
