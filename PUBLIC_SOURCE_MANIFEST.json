@@ -4702,8 +4702,8 @@
     },
     {
       "path": "apps/desktop/src/controls/server.rs",
-      "sha256": "011f940c86fe61c248617ca04717903e5723cea9e9a6bb718692ee8419eb9ffa",
-      "bytes": 23801,
+      "sha256": "315d909575e9f2a14183eb1c4367ee4f596a495451c27228fd710786bc3d21d6",
+      "bytes": 23986,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -5518,7 +5518,7 @@
     },
     {
       "path": "apps/desktop/src/ui/home.rs",
-      "sha256": "220534c3f33c0e11b8c7c4d99bc9030c4ba1d3022ef12838270ffe886567a72a",
+      "sha256": "d1a40c60a3b281a798247769e2877b160f259c60416b11924e3029a48e4b0cb2",
       "bytes": 62773,
       "category": "product-source-or-build-manifest"
     },
@@ -7390,8 +7390,8 @@
     },
     {
       "path": "apps/desktop/src/ui/settings/server/safety.rs",
-      "sha256": "ac75cd08bcdf680c3e5750f7aba99b7009090ba03d48a2fa7c43018f8d05e0eb",
-      "bytes": 57142,
+      "sha256": "e4ece091facd7555d1a5ddda62cbce0375fa70f9e115ad7800bb794e5ed64a07",
+      "bytes": 57127,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -9792,6 +9792,12 @@
       "path": "crates/zrzur-voice/examples/chrome_colours.rs",
       "sha256": "148c056bb768a8014721e23f02b44f40a5c0613a28d97e44463dcd808488a3bc",
       "bytes": 13716,
+      "category": "product-source-or-build-manifest"
+    },
+    {
+      "path": "crates/zrzur-voice/examples/encoder_stress.rs",
+      "sha256": "82588042bd0f8f3d86782a8932e77c0772c2754203e46d39874237d2b37a8a08",
+      "bytes": 1695,
       "category": "product-source-or-build-manifest"
     },
     {
