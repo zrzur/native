@@ -101,6 +101,21 @@ impl Limit {
         Limit { width, height, fps: self.fps.min(fps) }
     }
 
+    /// What a processor may be asked to compress beside a game, by its
+    /// threads: without a hardware encoder 1080p60 takes about 1.4 cores,
+    /// which a small computer does not have to give. Never above `self`.
+    pub fn for_processor(self, threads: usize) -> Limit {
+        let (w, h, fps) = match threads {
+            0..=2 => (1280, 720, 15),
+            3..=4 => (1280, 720, 30),
+            5..=8 => (1920, 1080, 30),
+            _ => (self.width, self.height, 60),
+        };
+        let fits = self.width * self.height <= w * h;
+        let (width, height) = if fits { (self.width, self.height) } else { (w, h) };
+        Limit { width, height, fps: self.fps.min(fps) }
+    }
+
     /// The web's quality name: "720p30", "1080p60"…
     pub fn name(self) -> String {
         format!("{}p{}", self.height, self.fps)
@@ -554,9 +569,22 @@ struct Sender {
     preview_small: bool,
     /// The colour matrix of the codec (your own tile reads it back the same way)
     matrix: Matrix,
+    /// The graphics card compresses the share; without it `source` does
+    #[cfg(windows)]
+    gpu: Option<crate::gpu_share::GpuShare>,
 }
 
 impl Sender {
+    /// One picture to whoever compresses it
+    fn give(&self, frame: &VideoFrame<I420Buffer>) {
+        #[cfg(windows)]
+        if let Some(gpu) = &self.gpu {
+            gpu.push(&frame.buffer, frame.timestamp_us);
+            return;
+        }
+        self.source.capture_frame(frame);
+    }
+
     /// One frame from the screen into the call
     fn send(&mut self, frame: &DesktopFrame) {
         let Some(mut full) = frame_to_i420(frame, self.matrix) else { return };
@@ -583,7 +611,7 @@ impl Sender {
             self.preview_small = hidden;
         }
         let frame = VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: self.started.elapsed().as_micros() as i64, frame_metadata: None, buffer };
-        self.source.capture_frame(&frame);
+        self.give(&frame);
         if let Ok(mut l) = self.last.lock() {
             *l = Some(frame);
         }
@@ -595,7 +623,7 @@ impl Sender {
             && let Some(frame) = l.as_mut()
         {
             frame.timestamp_us = self.started.elapsed().as_micros() as i64;
-            self.source.capture_frame(frame);
+            self.give(frame);
             // your tile is on screen again and the picture shared stands
             // still: made once at its size (it stayed the blurred still)
             if self.preview_small
@@ -614,8 +642,37 @@ impl Sender {
 /// Put a screen or window in the call. `preview`: where your own tile's
 /// picture goes (the videos of the call and your id).
 pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, content: Content, preview: Option<(Arc<Videos>, String)>) -> anyhow::Result<Share> {
-    let source = NativeVideoSource::new(VideoResolution { width: limit.width, height: limit.height }, true);
     let stop = Arc::new(AtomicBool::new(false));
+    // games and video on the graphics card: at 1080p60 VP8 took 1.4 cores from
+    // the game, the card's own encoder 0.13 (RTX 3060, 2026-12-30). Text and
+    // slides stay VP9, which is much sharper for them.
+    #[cfg(windows)]
+    let gpu = {
+        let stop = stop.clone();
+        match content {
+            Content::Motion => tokio::task::spawn_blocking(move || crate::gpu_share::GpuShare::start(limit, stop)).await?,
+            Content::Detail => None,
+        }
+    };
+    #[cfg(windows)]
+    let ready = gpu.as_ref().map(|g| g.source.clone());
+    #[cfg(not(windows))]
+    let ready: Option<NativeVideoSource> = None;
+    let on_gpu = ready.is_some();
+    // no hardware encoder: only as much as this processor has to give
+    let limit = if on_gpu || content == Content::Detail {
+        limit
+    } else {
+        let fits = limit.for_processor(std::thread::available_parallelism().map_or(4, |n| n.get()));
+        if fits != limit {
+            log::info!("screen share: {} instead of {}, for this processor", fits.name(), limit.name());
+        }
+        fits
+    };
+    let source = ready.unwrap_or_else(|| NativeVideoSource::new(VideoResolution { width: limit.width, height: limit.height }, true));
+    let (codec, encoder) =
+        if on_gpu { (VideoCodec::H264, VideoEncoderBackend::PreEncoded) } else { (content.codec(), VideoEncoderBackend::Software) };
+    let matrix = Matrix::of_codec(codec.as_str());
     let sent = Arc::new(AtomicU32::new(0));
     let done = Arc::new(AtomicBool::new(false));
 
@@ -642,7 +699,7 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
                 let _ = ready_tx.send(Err("No screen found to share.".into()));
                 return;
             }
-            let sender = Arc::new(Mutex::new(Sender { source, limit, sent, started: Instant::now(), last: Arc::new(Mutex::new(None)), preview, count: 0, preview_small: false, matrix: content.matrix() }));
+            let sender = Arc::new(Mutex::new(Sender { source, limit, sent, started: Instant::now(), last: Arc::new(Mutex::new(None)), preview, count: 0, preview_small: false, matrix, #[cfg(windows)] gpu }));
             let failed = Arc::new(AtomicBool::new(false));
             let fresh = Arc::new(AtomicBool::new(false));
             let (f, fr, s) = (failed.clone(), fresh.clone(), sender.clone());
@@ -699,7 +756,8 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
                 // (lane perffix) a few tiny black frames before the track is
                 // unpublished: the encoder WebRTC keeps behind shrinks to them
                 // (see `Share::end`)
-                for _ in 0..4 {
+                // (the card's encoder goes with its share, nothing stays behind)
+                for _ in 0..if on_gpu { 0 } else { 4 } {
                     let frame = VideoFrame {
                         rotation: VideoRotation::VideoRotation0,
                         timestamp_us: s.started.elapsed().as_micros() as i64,
@@ -733,8 +791,9 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
         // rate control. Now libwebrtc's own (`Content::codec`), and each
         // frame in the colour matrix viewers read that codec with
         // (`Content::matrix`, Maher 2026-12-18 "the colours are wrong").
-        video_codec: content.codec(),
-        video_encoder: VideoEncoderBackend::Software,
+        // On Windows the card's encoder is ours (`gpu_share`), for games.
+        video_codec: codec,
+        video_encoder: encoder,
         video_encoding: Some(VideoEncoding { max_bitrate: limit.bitrate(), max_framerate: limit.fps as f64 }),
         // one layer, the chosen one, as the web (screenShare.ts
         // `publishOptions`): with smaller copies the voice server moved
@@ -760,6 +819,18 @@ pub async fn start(room: &Room, kind: Kind, id: Option<u64>, limit: Limit, conte
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_small_processor_is_asked_for_less() {
+        use super::Limit;
+        let hd = Limit { width: 1920, height: 1080, fps: 120 };
+        assert_eq!(hd.for_processor(2), Limit { width: 1280, height: 720, fps: 15 });
+        assert_eq!(hd.for_processor(4), Limit { width: 1280, height: 720, fps: 30 });
+        assert_eq!(hd.for_processor(8), Limit { width: 1920, height: 1080, fps: 30 });
+        assert_eq!(hd.for_processor(16), Limit { width: 1920, height: 1080, fps: 60 });
+        // never more than was chosen
+        assert_eq!(Limit::BASIC.for_processor(16), Limit::BASIC);
+    }
+
     #[test]
     fn each_share_is_sent_in_the_matrix_its_codec_is_read_with() {
         use crate::colour::Matrix;

@@ -5,8 +5,9 @@
 //! app. Writes the received pictures as PNG and prints their sharpness
 //! (PSNR of the brightness against what was sent) and the bitrate.
 //!
-//!   cargo run -p zrzur-voice --example share_viewer -- <picture.png> <out dir> [vp8|vp9] [still|scroll] [seconds]
+//!   cargo run -p zrzur-voice --example share_viewer -- <picture.png> <out dir> [vp8|vp9|gpu] [still|scroll] [seconds]
 //!
+//! "gpu": H.264 made by the graphics card, as `gpu_share.rs` sends games.
 //! "still": the same picture (text and slides); "scroll": the picture moves
 //! 2 px a frame (a chat scrolling, a game panning).
 
@@ -60,17 +61,24 @@ fn copy(b: &I420Buffer) -> I420Buffer {
 
 /// PSNR of the Y planes (dB); higher is sharper, about 40+ reads as clean text
 fn psnr_y(a: &I420Buffer, b: &I420Buffer) -> f64 {
+    psnr_rows(a, b, 1)
+}
+
+/// [`psnr_y`] of every `step`th row (to find the picture that was sent)
+fn psnr_rows(a: &I420Buffer, b: &I420Buffer, step: usize) -> f64 {
     let (w, h) = (a.width().min(b.width()), a.height().min(b.height()));
     let (ya, yb) = (a.data().0, b.data().0);
     let (sa, sb) = (a.strides().0 as usize, b.strides().0 as usize);
     let mut sum = 0f64;
-    for r in 0..h as usize {
+    let mut count = 0f64;
+    for r in (0..h as usize).step_by(step) {
+        count += w as f64;
         for c in 0..w as usize {
             let d = ya[r * sa + c] as f64 - yb[r * sb + c] as f64;
             sum += d * d;
         }
     }
-    let mse = sum / (w as f64 * h as f64);
+    let mse = sum / count;
     if mse == 0. { 99. } else { 10. * (255f64 * 255. / mse).log10() }
 }
 
@@ -90,6 +98,7 @@ async fn main() -> anyhow::Result<()> {
     let pic = args.get(1).expect("picture.png");
     let out = std::path::PathBuf::from(args.get(2).expect("out dir"));
     let vp9 = args.get(3).map(|s| s == "vp9").unwrap_or(false);
+    let gpu = args.get(3).map(|s| s == "gpu").unwrap_or(false);
     let scroll = args.get(4).map(|s| s == "scroll").unwrap_or(false);
     let seconds: u64 = args.get(5).and_then(|s| s.parse().ok()).unwrap_or(8);
     std::fs::create_dir_all(&out)?;
@@ -101,7 +110,17 @@ async fn main() -> anyhow::Result<()> {
 
     // as screen.rs: a screencast source, 60 fps, 10 Mbps for 1080p60
     let factory = PeerConnectionFactory::default();
-    let source = NativeVideoSource::new(VideoResolution { width: w, height: h }, true);
+    let limit = zrzur_voice::screen::Limit { width: w, height: h, fps: 60 };
+    let card = if gpu {
+        let card = zrzur_voice::gpu_share::GpuShare::start(limit, Arc::default());
+        Some(card.expect("no hardware encoder on this computer"))
+    } else {
+        None
+    };
+    let source = match &card {
+        Some(c) => c.source.clone(),
+        None => NativeVideoSource::new(VideoResolution { width: w, height: h }, true),
+    };
     let track = factory.create_video_track("screen", source.clone());
     let a = factory.create_peer_connection(RtcConfiguration::default())?;
     let b = factory.create_peer_connection(RtcConfiguration::default())?;
@@ -126,15 +145,15 @@ async fn main() -> anyhow::Result<()> {
         MediaStreamTrack::Video(track),
         RtpTransceiverInit { direction: RtpTransceiverDirection::SendOnly, stream_ids: vec!["s".into()], send_encodings: vec![encoding] },
     )?;
-    let want = if vp9 { "video/VP9" } else { "video/VP8" };
+    let want = if gpu { "video/H264" } else if vp9 { "video/VP9" } else { "video/VP8" };
     let codecs: Vec<_> = factory
         .get_rtp_sender_capabilities(MediaType::Video)
         .codecs
         .into_iter()
-        .filter(|c| c.mime_type.eq_ignore_ascii_case(want) && c.sdp_fmtp_line.as_deref().is_none_or(|f| !f.contains("profile-id=2")))
+        .filter(|c| c.mime_type.eq_ignore_ascii_case(want) && (!gpu || c.sdp_fmtp_line.as_deref().is_some_and(|f| f.contains("packetization-mode=1") && f.contains("42e01f"))) && c.sdp_fmtp_line.as_deref().is_none_or(|f| !f.contains("profile-id=2")))
         .collect();
     tr.set_codec_preferences(codecs)?;
-    tr.sender().set_video_encoder_backend(VideoEncoderBackend::Software);
+    tr.sender().set_video_encoder_backend(if gpu { VideoEncoderBackend::PreEncoded } else { VideoEncoderBackend::Software });
 
     let offer = a.create_offer(OfferOptions::default()).await?;
     a.set_local_description(offer.clone()).await?;
@@ -174,7 +193,12 @@ async fn main() -> anyhow::Result<()> {
                         s.remove(0);
                     }
                 }
-                source.capture_frame(&VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: ts, frame_metadata: None, buffer: buf });
+                match &card {
+                    Some(c) => c.push(&buf, ts),
+                    None => {
+                        source.capture_frame(&VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: ts, frame_metadata: None, buffer: buf });
+                    }
+                }
                 n += 1;
             }
         });
@@ -193,11 +217,15 @@ async fn main() -> anyhow::Result<()> {
         let t = started.elapsed();
         if t >= next_report {
             let got = frame.buffer.to_i420();
-            let reference = if scroll {
-                let s = sent.lock();
-                s.iter().min_by_key(|(ts, _)| (ts - frame.timestamp_us).abs()).map(|(_, b)| copy(b))
+            // the received time is not the sent one: the picture sent is the one
+            // it looks like most, and its age is the delay
+            let now = started.elapsed().as_micros() as i64;
+            let (reference, delay) = if scroll {
+                let last: Vec<(i64, I420Buffer)> = sent.lock().iter().rev().take(24).map(|(ts, b)| (*ts, copy(b))).collect();
+                let best = last.into_iter().map(|(ts, b)| (psnr_rows(&b, &got, 27), ts, b)).max_by(|x, y| x.0.total_cmp(&y.0));
+                best.map_or((None, 0), |(_, ts, b)| (Some(b), (now - ts) / 1000))
             } else {
-                Some(copy(&still))
+                (Some(copy(&still)), 0)
             };
             let q = reference.as_ref().map(|r| psnr_y(r, &got)).unwrap_or(0.);
             let mut bytes = 0u64;
@@ -208,11 +236,11 @@ async fn main() -> anyhow::Result<()> {
             }
             let kbps = (bytes.saturating_sub(last_bytes)) as f64 * 8. / last_at.elapsed().as_secs_f64() / 1000.;
             (last_bytes, last_at) = (bytes, Instant::now());
-            println!("{:>4.1}s  {}x{}  {:>3} fps  {:>6.0} kbps  PSNR {:.1} dB", t.as_secs_f64(), got.width(), got.height(), frames, kbps, q);
+            println!("{:>4.1}s  {}x{}  {:>3} fps  {:>6.0} kbps  PSNR {:.1} dB  {delay} ms behind", t.as_secs_f64(), got.width(), got.height(), frames, kbps, q);
             frames = 0;
             if [1u64, 3, seconds].contains(&next_report.as_secs()) {
                 let img = image::RgbaImage::from_raw(got.width(), got.height(), rgba_of_i420(&got)).unwrap();
-                img.save(out.join(format!("viewer-{}-{}-{}s.png", if vp9 { "vp9" } else { "vp8" }, if scroll { "scroll" } else { "still" }, next_report.as_secs())))?;
+                img.save(out.join(format!("viewer-{}-{}-{}s.png", if gpu { "gpu" } else if vp9 { "vp9" } else { "vp8" }, if scroll { "scroll" } else { "still" }, next_report.as_secs())))?;
                 saved += 1;
             }
             next_report += Duration::from_secs(1);

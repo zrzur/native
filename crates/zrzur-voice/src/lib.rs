@@ -26,6 +26,10 @@ mod call;
 pub mod camera;
 // (lane e2ee) end-to-end encrypted calls (0029)
 pub mod e2ee;
+#[cfg(windows)]
+pub mod gpu_encode;
+#[cfg(all(windows, feature = "screen"))]
+pub mod gpu_share;
 pub mod keys;
 pub mod loopback;
 // (fixU) rejoining a dropped call, and what a failed join says
