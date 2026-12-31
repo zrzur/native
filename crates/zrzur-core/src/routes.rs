@@ -497,12 +497,15 @@ impl Api {
         data: &v0::DataMessageSend,
         idempotency_key: Option<&str>,
     ) -> Result<v0::Message> {
+        let body = to_json(data)?;
+        crate::known_encrypted::check(channel, &body)?;
         let extra = Extra { idempotency_key: idempotency_key.map(Into::into), ..Default::default() };
-        self.request(Method::POST, &format!("/channels/{}/messages", seg(channel)), Some(to_json(data)?), &extra)
+        self.request(Method::POST, &format!("/channels/{}/messages", seg(channel)), Some(body), &extra)
             .await
     }
 
     pub async fn edit_message(&self, channel: &str, id: &str, data: &v0::DataEditMessage) -> Result<v0::Message> {
+        crate::known_encrypted::check(channel, &to_json(data)?)?;
         self.patch(&format!("/channels/{}/messages/{}", seg(channel), seg(id)), data).await
     }
 
@@ -1245,6 +1248,7 @@ impl Api {
 
     /// `POST /channels/:id/messages` with a free-form body (flags, replies).
     pub async fn send_message_value(&self, channel: &str, body: &Value) -> Result<Value> {
+        crate::known_encrypted::check(channel, body)?;
         self.post(&format!("/channels/{}/messages", seg(channel)), body).await
     }
 

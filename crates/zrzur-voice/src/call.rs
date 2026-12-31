@@ -180,11 +180,20 @@ fn mic_published(room: &Room) -> Option<TrackSid> {
 }
 
 /// Put the microphone in the call, or take it out, as the server allows.
-async fn follow_rights(room: &Room, mic: &LocalAudioTrack, bitrate: Bitrate, speak: bool) {
+/// `open`: frames go into the track. In an encrypted call it opens only once
+/// the server has taken the track encrypted: a server that answers "not
+/// encrypted" gets no microphone.
+async fn follow_rights(room: &Room, mic: &LocalAudioTrack, bitrate: Bitrate, speak: bool, open: &AtomicBool) {
     let published = mic_published(room);
     if speak && published.is_none() {
-        if let Err(e) = room.local_participant().publish_track(LocalTrack::Audio(mic.clone()), publish_options(bitrate)).await {
-            log::warn!("microphone not allowed in this call: {e}");
+        open.store(false, Ordering::Release);
+        match room.local_participant().publish_track(LocalTrack::Audio(mic.clone()), publish_options(bitrate)).await {
+            Ok(p) if room.e2ee_manager().enabled() && p.encryption_type() == livekit::e2ee::EncryptionType::None => {
+                log::error!("the microphone could not be encrypted: it stays out of this call");
+                let _ = room.local_participant().unpublish_track(&p.sid()).await;
+            }
+            Ok(_) => open.store(true, Ordering::Release),
+            Err(e) => log::warn!("microphone not allowed in this call: {e}"),
         }
     } else if !speak && let Some(sid) = published {
         let _ = room.local_participant().unpublish_track(&sid).await;
@@ -342,14 +351,19 @@ impl Call {
         }
         let rights = room.local_participant().permission();
         let (speak, hear) = (may_speak(&rights), may_hear(&rights));
-        follow_rights(&room, &mic, bitrate, speak).await;
+        let open = Arc::new(AtomicBool::new(false));
+        follow_rights(&room, &mic, bitrate, speak, &open).await;
         let speak = speak && mic_published(&room).is_some();
         let _ = events.send(CallEvent::Rights { speak, hear });
 
         // microphone frames -> the call
         let (frame_tx, mut frame_rx) = mpsc::channel::<Vec<i16>>(32);
+        let may_leave = open.clone();
         let feeder = tokio::spawn(async move {
             while let Some(samples) = frame_rx.recv().await {
+                if !may_leave.load(Ordering::Acquire) {
+                    continue;
+                }
                 let frame = AudioFrame {
                     data: samples.into(),
                     sample_rate: RATE,
@@ -444,11 +458,15 @@ impl Call {
                         {
                             decrypt.failed(Instant::now());
                         }
-                        let others: Vec<(bool, bool)> = room
+                        // your own tracks count too: the server names their encryption
+                        let own = room.local_participant().track_publications();
+                        let own = (!own.is_empty(), own.values().all(|t| t.encryption_type() != livekit::e2ee::EncryptionType::None));
+                        let mut others: Vec<(bool, bool)> = room
                             .remote_participants()
                             .values()
                             .map(|p| (!p.track_publications().is_empty(), p.is_encrypted()))
                             .collect();
+                        others.push(own);
                         let now = encryption_of(true, &others, decrypt.failing(Instant::now()));
                         if now != told {
                             told = now;
@@ -609,7 +627,7 @@ impl Call {
                         // a role, made you a stage speaker): follow it live
                         RoomEvent::ParticipantPermissionChanged { participant: Participant::Local(_), permission } => {
                             let speak = may_speak(&permission);
-                            follow_rights(&room, &mic, bitrate, speak).await;
+                            follow_rights(&room, &mic, bitrate, speak, &open).await;
                             let speak = speak && mic_published(&room).is_some();
                             let _ = events.send(CallEvent::Rights { speak, hear: may_hear(&permission) });
                         }

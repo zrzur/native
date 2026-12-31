@@ -138,7 +138,7 @@ pub async fn start(room: &Room, device: &str, preview: Option<(Arc<Videos>, Stri
     if !tokio::task::spawn_blocking(allowed).await? {
         anyhow::bail!(NOT_ALLOWED);
     }
-    let source = NativeVideoSource::new(VideoResolution { width: CAMERA_WIDTH, height: CAMERA_HEIGHT }, false);
+    let source = Door::new(false);
     let stop = Arc::new(AtomicBool::new(false));
     let done = Arc::new(AtomicBool::new(false));
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
@@ -186,7 +186,7 @@ pub async fn start(room: &Room, device: &str, preview: Option<(Arc<Videos>, Stri
             anyhow::bail!("The camera didn't start in time.");
         }
     }
-    let track = LocalVideoTrack::create_video_track("camera", RtcVideoSource::Native(source));
+    let track = LocalVideoTrack::create_video_track("camera", RtcVideoSource::Native(source.source.clone()));
     let options = TrackPublishOptions {
         source: TrackSource::Camera,
         video_codec: VideoCodec::VP8,
@@ -199,7 +199,16 @@ pub async fn start(room: &Room, device: &str, preview: Option<(Arc<Videos>, Stri
         ..Default::default()
     };
     match room.local_participant().publish_track(LocalTrack::Video(track), options).await {
-        Ok(publication) => Ok(Camera { stop, done, sid: publication.sid() }),
+        // never in the clear in an encrypted call
+        Ok(publication) if room.e2ee_manager().enabled() && publication.encryption_type() == livekit::e2ee::EncryptionType::None => {
+            stop.store(true, Ordering::Relaxed);
+            let _ = room.local_participant().unpublish_track(&publication.sid()).await;
+            anyhow::bail!("The camera could not be encrypted")
+        }
+        Ok(publication) => {
+            source.open.store(true, Ordering::Release);
+            Ok(Camera { stop, done, sid: publication.sid() })
+        }
         Err(e) => {
             stop.store(true, Ordering::Relaxed);
             anyhow::bail!("The call doesn't allow your camera here ({e}).")
@@ -234,7 +243,7 @@ pub fn test(device: &str, videos: Arc<Videos>, key: String) -> anyhow::Result<Ca
     if !allowed() {
         anyhow::bail!(NOT_ALLOWED);
     }
-    let source = NativeVideoSource::new(VideoResolution { width: CAMERA_WIDTH, height: CAMERA_HEIGHT }, false);
+    let source = Door::new(true);
     let stop = Arc::new(AtomicBool::new(false));
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
     {
@@ -266,7 +275,7 @@ pub fn test(device: &str, videos: Arc<Videos>, key: String) -> anyhow::Result<Ca
 
 /// (lane callvideo) A moving 720p test picture at 30 fps, through the same
 /// path as a camera's frames (`ZRZUR_TEST_CAMERA`)
-fn test_pattern(source: &NativeVideoSource, stop: &AtomicBool, preview: Option<(Arc<Videos>, String)>, ready: std::sync::mpsc::Sender<Result<(), String>>) {
+fn test_pattern(source: &Door, stop: &AtomicBool, preview: Option<(Arc<Videos>, String)>, ready: std::sync::mpsc::Sender<Result<(), String>>) {
     let (w, h) = (CAMERA_WIDTH, CAMERA_HEIGHT);
     let mut sink = Sink { source, preview, started: Instant::now(), count: 0 };
     let _ = ready.send(Ok(()));
@@ -294,9 +303,30 @@ fn test_pattern(source: &NativeVideoSource, stop: &AtomicBool, preview: Option<(
     }
 }
 
+/// The camera's way into the call. Closed until the call is known to take the
+/// track encrypted (where it must be): no picture goes in before.
+#[derive(Clone)]
+struct Door {
+    source: NativeVideoSource,
+    open: Arc<AtomicBool>,
+}
+
+impl Door {
+    fn new(open: bool) -> Self {
+        let source = NativeVideoSource::new(VideoResolution { width: CAMERA_WIDTH, height: CAMERA_HEIGHT }, false);
+        Door { source, open: Arc::new(AtomicBool::new(open)) }
+    }
+
+    fn capture_frame(&self, frame: &VideoFrame<I420Buffer>) {
+        if self.open.load(Ordering::Acquire) {
+            self.source.capture_frame(frame);
+        }
+    }
+}
+
 /// Sends frames: the full one into the call, a small one to your tile
 struct Sink<'a> {
-    source: &'a NativeVideoSource,
+    source: &'a Door,
     preview: Option<(Arc<Videos>, String)>,
     started: Instant,
     count: u32,
@@ -332,7 +362,7 @@ mod mf {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Instant;
 
-    use livekit::webrtc::video_source::native::NativeVideoSource;
+    use super::Door;
     use windows::Win32::Media::MediaFoundation::*;
     use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
     use windows::core::PWSTR;
@@ -450,7 +480,7 @@ mod mf {
         }
     }
 
-    pub fn run(device: &str, source: &NativeVideoSource, stop: &Arc<AtomicBool>, preview: Option<(Arc<Videos>, String)>, ready: std::sync::mpsc::Sender<Result<(), String>>) {
+    pub fn run(device: &str, source: &Door, stop: &Arc<AtomicBool>, preview: Option<(Arc<Videos>, String)>, ready: std::sync::mpsc::Sender<Result<(), String>>) {
         let session = match Session::new() {
             Ok(s) => s,
             Err(e) => {
