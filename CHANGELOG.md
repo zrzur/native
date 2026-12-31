@@ -28,6 +28,8 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 - An invitation in a message is a full card: the banner, the icon, the name with the server's tag, who is online and how many members there are, since when, the description, keywords behind **Show details**, and one wide button. Up to five invitations in one message.
 - Cards of bots, gifts and events are equally wide.
 - Server lobby: the banner stands on its own as a rounded picture, with the icon, the name and the buttons in one row under it; no bar above it.
+- A new server's picture is chosen and cropped in the shape servers have, a rounded square.
+- The server's menu has **Create channel** and **Create category**, for who may do so.
 - New event, new channel and new server: each choice is a box of its own with its sign, and a button that cannot be pressed yet has no glow.
 - Polls: choose first, then vote; the results on request, after voting or when the poll is over.
 - Right to left: cards in messages, event pages, dialogs, bars and settings start on the right.
