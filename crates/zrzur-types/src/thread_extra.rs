@@ -23,6 +23,8 @@ pub struct ThreadExtra {
     pub default_quiet: Option<u32>,
     /// Forum post kept at the top of its forum
     pub pinned: bool,
+    /// Announcement channel: others can follow it
+    pub announcement: bool,
 }
 
 static REGISTRY: LazyLock<Mutex<HashMap<String, ThreadExtra>>> = LazyLock::new(Default::default);
@@ -43,6 +45,9 @@ fn note_channel(id: &str, c: &Value, whole: bool) {
     }
     if let Some(quiet) = minutes(c.get("default_auto_archive_minutes")) {
         extra.default_quiet = Some(quiet);
+    }
+    if let Some(news) = c.get("announcement").and_then(Value::as_bool) {
+        extra.announcement = news;
     }
     if extra == ThreadExtra::default() {
         r.remove(id);
@@ -131,6 +136,8 @@ mod tests {
         assert_eq!(of("te-t"), ThreadExtra::default());
         note_bytes(br#"[{"channel_type":"TextChannel","_id":"te-r","thread":{"private":true}}]"#);
         assert!(of("te-r").private);
+        note_value(&json!({ "type": "ChannelUpdate", "id": "te-n", "data": { "announcement": true } }));
+        assert!(of("te-n").announcement);
         // the posts of a forum
         note_bytes(br#"{"posts":[{"channel_type":"TextChannel","_id":"te-p","thread":{"pinned":true}}],"first_messages":[]}"#);
         assert!(of("te-p").pinned);

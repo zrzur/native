@@ -8,6 +8,7 @@ pub use zrzur_ui_kit::selection; // (K38 split) in the kit crate
 pub mod spellcheck;
 #[cfg(debug_assertions)]
 pub mod selection_dev;
+pub mod channel_glyph;
 pub mod chat;
 pub mod composer_files;
 pub mod dock;

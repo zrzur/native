@@ -311,8 +311,59 @@ impl Store {
         out
     }
 
+    /// The posts of a forum that are here: id, last activity, archived.
+    /// Empty for every other channel.
+    fn posts<'a>(&'a self, forum: &'a str) -> impl Iterator<Item = (&'a str, &'a str, bool)> {
+        let is_forum = matches!(self.channels.get(forum), Some(Channel::TextChannel { forum: Some(_), .. }));
+        self.channels.values().filter(move |_| is_forum).filter_map(move |c| match c {
+            Channel::TextChannel { id, parent: Some(p), thread: Some(t), last_message_id, .. } if p == forum => {
+                Some((id.as_str(), last_message_id.as_deref().unwrap_or(id), t.archived))
+            }
+            _ => None,
+        })
+    }
+
+    /// Whether a post has something new (`postUnread` of unreadRules.ts).
+    /// `seen`: what the reader has seen of the forum's list; it counts for
+    /// posts never opened.
+    pub fn post_unread(&self, post: &str, last: &str, archived: bool, seen: Option<&str>) -> bool {
+        if self.mention_count(post) > 0 {
+            return true;
+        }
+        // the newest message is one's own, or nobody wrote in one's own post
+        let own = self.messages.get(post).and_then(|m| m.by_id.get(last)).map(|m| m.author.as_str()).or_else(|| {
+            match self.channels.get(post) {
+                Some(Channel::TextChannel { thread: Some(t), .. }) if last == post => Some(t.owner.as_str()),
+                _ => None,
+            }
+        });
+        if archived || (own.is_some() && own == self.me.as_deref()) {
+            return false;
+        }
+        let mark = self.unreads.get(post).and_then(|u| u.last_id.as_deref()).or(seen);
+        mark.is_none_or(|mark| mark < last)
+    }
+
+    /// The posts of a forum with something new for the reader
+    pub fn unread_posts(&self, forum: &str) -> Vec<String> {
+        let seen = self.unreads.get(forum).and_then(|u| u.last_id.as_deref());
+        self.posts(forum).filter(|(id, last, old)| self.post_unread(id, last, *old, seen)).map(|(id, ..)| id.to_owned()).collect()
+    }
+
+    /// What a channel is read up to when all of it is read: its newest
+    /// message, for a forum the newest activity of its posts.
+    pub fn newest(&self, channel: &str) -> Option<String> {
+        let own = self.channels.get(channel).and_then(last_message_id);
+        own.or_else(|| self.posts(channel).map(|(_, last, _)| last).max()).map(str::to_owned)
+    }
+
     pub fn is_unread(&self, channel: &str) -> bool {
         let Some(c) = self.channels.get(channel) else { return false };
+        // a forum has no messages of its own: its posts carry them
+        if matches!(c, Channel::TextChannel { forum: Some(_), .. }) {
+            let seen = self.unreads.get(channel).and_then(|u| u.last_id.as_deref());
+            return self.posts(channel).any(|(id, last, old)| self.post_unread(id, last, old, seen));
+        }
         let Some(last) = last_message_id(c) else { return false };
         match self.unreads.get(channel).and_then(|u| u.last_id.as_deref()) {
             Some(seen) => seen < last,
@@ -324,6 +375,12 @@ impl Store {
         self.unreads.get(channel).map(|u| u.mentions.len()).unwrap_or(0)
     }
 
+    /// The mentions the channel list shows beside a channel: a forum adds
+    /// up those of its posts.
+    pub fn mentions_in(&self, channel: &str) -> usize {
+        self.mention_count(channel) + self.posts(channel).map(|(id, ..)| self.mention_count(id)).sum::<usize>()
+    }
+
     /// (unread, mentions) for a server.
     pub fn server_unread(&self, server: &str) -> (bool, usize) {
         let Some(s) = self.servers.get(server) else { return (false, 0) };
@@ -331,7 +388,7 @@ impl Store {
         let mut mentions = 0;
         for c in &s.channels {
             unread |= self.is_unread(c);
-            mentions += self.mention_count(c);
+            mentions += self.mentions_in(c);
         }
         (unread, mentions)
     }

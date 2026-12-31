@@ -152,25 +152,7 @@ pub fn pinned_in(s: &AppState, forum: &str) -> usize {
 /// Whether a post has something new for the reader (`postUnread`).
 /// `seen`: the forum's own read mark when the page opened.
 pub fn post_unread(s: &AppState, post: &Post, seen: Option<&str>) -> bool {
-    let unread = s.store.unreads.get(&post.id);
-    let mentions = s.store.mention_count(&post.id);
-    if mentions > 0 {
-        return true;
-    }
-    let own = post
-        .last
-        .as_ref()
-        .and_then(|l| s.store.messages.get(&post.id).and_then(|m| m.by_id.get(l)))
-        .is_some_and(|m| s.store.me().is_some_and(|me| me.id == m.author));
-    if post.thread.archived || own {
-        return false;
-    }
-    let latest = activity(&post.id, post.last.as_deref());
-    let mark = unread
-        .and_then(|u| u.last_id.clone())
-        .or(seen.map(str::to_owned))
-        .unwrap_or_else(|| "0".into());
-    mark < latest
+    s.store.post_unread(&post.id, post.last.as_deref().unwrap_or(&post.id), post.thread.archived, seen)
 }
 
 /// A tag's emoji, a character or one of a server's own.
@@ -234,8 +216,10 @@ fn tag_label(s: &AppState, tag: &v0::ForumTag) -> gpui::Div {
         .px(px(8.))
         .py(px(2.))
         .rounded_full()
-        .bg(z::accent_muted())
-        .text_color(z::fg_primary())
+        .border_1()
+        .border_color(z::box_border())
+        .bg(z::card_hover())
+        .text_color(z::fg_secondary())
         .children(tag_emoji(s, &tag.emoji))
         .child(tag.name.clone())
 }
@@ -532,9 +516,9 @@ impl ForumView {
         }
     }
 
-    fn sort_menu(&self, at: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    /// Never inside an update of the view: the menu reads it as it is built.
+    fn sort_menu(weak: WeakEntity<Self>, at: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut App) {
         use crate::ui::menus::{Entry, Item, Menu, open_at};
-        let weak = cx.weak_entity();
         let build: crate::ui::menus::Build = std::rc::Rc::new(move |_, cx: &mut App| {
             let Some(now) = weak.upgrade().map(|v| v.read(cx).filter.clone()) else {
                 return Menu::new(vec![]);
@@ -695,7 +679,7 @@ impl Render for ForumView {
                         .child(icon("caret-down", 14., z::fg_secondary())),
                     move |ev, window, cx| {
                         let at = ev.position();
-                        w.update(cx, |this, cx| this.sort_menu(at, window, cx)).ok();
+                        Self::sort_menu(w.clone(), at, window, cx);
                     },
                 ));
         }

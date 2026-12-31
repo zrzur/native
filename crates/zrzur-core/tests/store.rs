@@ -176,3 +176,46 @@ fn encrypted_messages_ignore_server_text() {
     s.apply(ev(json!({"type": "MessageUpdate", "id": "01E", "channel": "D", "data": {"content": "server edit"}, "clear": []})));
     assert_eq!(s.messages["D"].by_id["01E"].content.as_deref(), Some("decrypted"));
 }
+
+/// A forum has no messages of its own: its posts carry them
+#[test]
+fn a_forum_is_unread_when_one_of_its_posts_is() {
+    let mut s = ready();
+    let post = |id: &str, owner: &str, last: Option<&str>, archived: bool| {
+        let mut post = json!({
+            "type": "ChannelCreate", "channel_type": "TextChannel", "_id": id, "server": "S1", "name": id, "parent": "F",
+            "thread": { "owner": owner, "archived": archived, "locked": false, "tags": [] },
+        });
+        if let Some(last) = last {
+            post["last_message_id"] = last.into();
+        }
+        ev(post)
+    };
+    s.apply(ev(json!({
+        "type": "ChannelCreate", "channel_type": "TextChannel", "_id": "F", "server": "S1", "name": "help",
+        "forum": { "tags": [], "require_tag": false },
+    })));
+    assert!(!s.is_unread("F"), "nothing in it");
+    s.apply(post("P1", "ME", None, false));
+    s.apply(post("P2", "BOB", Some("Q2"), true));
+    assert!(!s.is_unread("F"), "one's own new post and an archived one say nothing");
+    s.apply(post("P3", "BOB", Some("Q3"), false));
+    assert!(s.is_unread("F"));
+    assert_eq!(s.unread_posts("F"), ["P3"]);
+    assert_eq!(s.newest("F").as_deref(), Some("Q3"));
+
+    // seen in the list: posts never opened are read with it
+    s.mark_read("F", "Q3");
+    assert!(!s.is_unread("F"));
+    // an opened one goes by its own mark
+    s.mark_read("P3", "Q1");
+    assert!(s.is_unread("F"));
+    s.mark_read("P3", "Q3");
+    assert!(!s.is_unread("F"));
+
+    let mut call = message("Q4", "P2", "BOB", "<@ME>");
+    call["mentions"] = json!(["ME"]);
+    s.apply(ev(call));
+    assert_eq!((s.is_unread("F"), s.mentions_in("F"), s.mention_count("F")), (true, 1, 0));
+    assert_eq!(s.mentions_in("C1"), s.mention_count("C1"));
+}

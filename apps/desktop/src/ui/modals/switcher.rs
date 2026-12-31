@@ -51,7 +51,8 @@ use crate::ui::{arg, colors, is_rtl, tf};
 pub struct Entry {
     pub item: SwitchItem,
     pub avatar: Option<String>,
-    pub voice: bool,
+    /// The drawing of a channel
+    pub glyph: &'static str,
     target: Target,
 }
 
@@ -90,7 +91,7 @@ impl Entry {
         Self {
             item: with_folds(item),
             avatar: None,
-            voice: false,
+            glyph: "hash",
             target,
         }
     }
@@ -246,7 +247,6 @@ fn build_entries(s: &AppState) -> Vec<Entry> {
             v0::Channel::TextChannel {
                 server,
                 name,
-                voice,
                 ..
             } => {
                 let place = s.store.servers.get(server).map(|sv| sv.name.clone());
@@ -260,7 +260,7 @@ fn build_entries(s: &AppState) -> Vec<Entry> {
                         channel: id.to_owned(),
                     },
                 );
-                item.voice = voice.is_some();
+                item.glyph = crate::ui::channel_glyph::channel_glyph(s, id);
                 item
             }
             v0::Channel::DirectMessage { .. } => {
@@ -514,7 +514,7 @@ impl QuickSwitcher {
                     // bare glyph, no tile (Maher 2026-12-15)
                     .child(
                         crate::ui::frame::icon(
-                            if entry.voice { "speaker-high" } else { "hash" },
+                            entry.glyph,
                             20.,
                         )
                         .text_color(icon_color),

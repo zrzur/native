@@ -1438,8 +1438,16 @@ impl AppState {
 
     /// Marks one channel read up to its last message (menu "Mark as read").
     pub fn ack_channel(&mut self, channel: &str, cx: &mut Context<Self>) {
-        let Some(last) = self.store.channels.get(channel).and_then(zrzur_core::store::last_message_id).map(str::to_owned)
-        else {
+        // posts opened before have a mark of their own
+        for post in self.store.unread_posts(channel) {
+            if self.store.unreads.contains_key(&post)
+                && let Some(last) = self.store.newest(&post)
+            {
+                self.store.mark_read(&post, &last);
+                self.core.ack(&post, &last);
+            }
+        }
+        let Some(last) = self.store.newest(channel) else {
             return;
         };
         self.store.mark_read(channel, &last);
@@ -1451,7 +1459,12 @@ impl AppState {
     pub fn ack_server(&mut self, server: &str, cx: &mut Context<Self>) {
         let channels = self.store.servers.get(server).map(|s| s.channels.clone()).unwrap_or_default();
         for c in channels {
-            if let Some(last) = self.store.channels.get(&c).and_then(zrzur_core::store::last_message_id).map(str::to_owned) {
+            for post in self.store.unread_posts(&c) {
+                if let Some(last) = self.store.newest(&post) {
+                    self.store.mark_read(&post, &last);
+                }
+            }
+            if let Some(last) = self.store.newest(&c) {
                 self.store.mark_read(&c, &last);
             }
         }

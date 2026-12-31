@@ -738,13 +738,17 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         let toggle_key = category.as_ref().map(|(cid, _)| format!("cat:{cid}"));
         let mut moving = 0;
         for id in channels {
-            let active = current.as_deref() == Some(id.as_str());
-            let kept = active || s.store.is_unread(&id);
+            // the forum of an open post stays marked, like the channel of a thread
+            let active = current.as_deref() == Some(id.as_str())
+                || current.as_deref().and_then(|c| super::channel_glyph::parent(s, c)).as_deref() == Some(id.as_str());
+            let news = s.store.is_unread(&id) && !super::menus::prefs::is_muted(cx, &s.store, &id);
+            let mentions = s.store.mentions_in(&id);
+            let kept = active || news || mentions > 0;
             if (!open && !kept && !super::dnd::channels::is_slot(&id)) || (dnd.folded && category.is_some()) {
                 continue;
             }
             let row = channel_entry(state, s, server_id, &id, active, cx);
-            let row = super::messages::unread_callout::mark(&id, !active && s.store.is_unread(&id), s.store.mention_count(&id), row);
+            let row = super::messages::unread_callout::mark(&id, !active && (news || mentions > 0), mentions, row);
             match &toggle_key {
                 Some(key) => {
                     let ix = moving;
@@ -1127,8 +1131,10 @@ fn channel_entry(
         || perms.can(id, Permission::ManagePermissions)
         || perms.can(id, Permission::ManageWebhooks);
     let tools = can_invite || can_edit;
-    let unread = s.store.is_unread(id);
-    let mentions = s.store.mention_count(id);
+    // a muted channel only shows mentions
+    let muted = super::menus::prefs::is_muted(cx, &s.store, id);
+    let mentions = s.store.mentions_in(id);
+    let unread = mentions > 0 || (!muted && s.store.is_unread(id));
     let in_call = crate::voice::current_channel(cx).as_deref() == Some(id);
     // ServerSidebar.tsx `locked`: read-only for you, or a room you can't join;
     // `hidden`: kept from people with no role, so private rooms read as
@@ -1144,9 +1150,9 @@ fn channel_entry(
     let closed_voice = is_voice && locked;
     let attention = if active {
         Attention::Selected
-    } else if in_call || unread {
+    } else if in_call || (unread && !muted) {
         Attention::Active
-    } else if locked {
+    } else if locked || muted {
         Attention::Muted
     } else {
         Attention::Normal
@@ -1155,7 +1161,7 @@ fn channel_entry(
     let maker = is_voice && crate::voice::is_room_maker(state, id, cx);
     // (fixV) ServerSidebar.tsx: a locked room shows a lock instead of the speaker
     let locked_room = voice.as_ref().is_some_and(|v| v.locked);
-    let glyph = if maker { "speaker-plus" } else if locked_room { "lock-simple" } else if is_voice { "speaker-high" } else { "hash" };
+    let glyph = if maker { "speaker-plus" } else if locked_room { "lock-simple" } else { super::channel_glyph::channel_glyph(s, id) };
     let rules = s.store.servers.get(server_id).is_some_and(|sv| sv.rules_channel.as_deref() == Some(id));
     let group: SharedString = format!("ch:{id}").into();
     let st = state.clone();

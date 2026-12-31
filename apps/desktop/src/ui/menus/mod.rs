@@ -884,7 +884,7 @@ pub mod unread {
 
     /// `channelUnread(...) || mentions`: something to mark read.
     pub fn channel_has_news(s: &AppState, channel: &str, cx: &App) -> bool {
-        (s.store.is_unread(channel) && !prefs::is_muted(cx, &s.store, channel)) || s.store.mention_count(channel) > 0
+        (s.store.is_unread(channel) && !prefs::is_muted(cx, &s.store, channel)) || s.store.mentions_in(channel) > 0
     }
 
     /// `serverHasNews`

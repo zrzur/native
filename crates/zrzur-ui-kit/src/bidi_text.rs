@@ -99,6 +99,7 @@ pub struct BidiText {
     /// (qa27) Min-content as GPUI's own text measures it: the unwrapped
     /// width ([`BidiText::plain_min_content`]).
     plain_min: bool,
+    one_line: bool,
 }
 
 /// `x` of `line`'s content origin in a box `available` wide: on the side
@@ -138,7 +139,14 @@ impl BidiText {
             chips: None,
             centre: false,
             plain_min: false,
+            one_line: false,
         }
+    }
+
+    /// One line only: what does not fit ends in "…" on the end side.
+    pub fn one_line(mut self) -> Self {
+        self.one_line = true;
+        self
     }
 
     /// (qa27) Min-content measured as GPUI's plain text does (the whole line,
@@ -314,6 +322,7 @@ impl Element for BidiText {
         let key = self.key(window);
         self.centre = window.text_style().text_align == TextAlign::Center;
         let plain_min = self.plain_min;
+        let one_line = self.one_line;
         let slot = self.measured.clone();
         let line_height = f32::from(key.line_height);
         let layout_id = window.request_keyed_measured_layout(gpui::Style::default(), key.clone(), move |known, available, window, _cx| {
@@ -325,7 +334,7 @@ impl Element for BidiText {
             };
             let reuse = slot.borrow().as_ref().is_some_and(|p| p.fits(&key, width));
             if !reuse {
-                *slot.borrow_mut() = Some(prepare(&key, width, window));
+                *slot.borrow_mut() = Some(prepare_lines(&key, width, one_line, window));
             }
             let slot = slot.borrow();
             let prepared = slot.as_ref().expect("prepared above");
@@ -345,6 +354,7 @@ impl Element for BidiText {
     ) -> PrepaintState {
         let key = self.key(window);
         let width = f32::from(bounds.size.width);
+        let one_line = self.one_line;
         let fresh = self.measured.borrow_mut().take();
         let id = id.expect("BidiText has an id");
         let prepared = window.with_element_state::<State, _>(id, |state, window| {
@@ -354,7 +364,7 @@ impl Element for BidiText {
                 .into_iter()
                 .flatten()
                 .find(|p| p.fits(&key, width))
-                .unwrap_or_else(|| prepare(&key, width, window));
+                .unwrap_or_else(|| prepare_lines(&key, width, one_line, window));
             state.prepared = Some(prepared.clone());
             (prepared, state)
         });
@@ -623,6 +633,44 @@ fn prepare(key: &Key, width: f32, window: &mut Window) -> Prepared {
             }
         }
     }
+    Prepared { key: key.clone(), max_width: width, layout: Rc::new(layout), pieces: Rc::new(pieces) }
+}
+
+/// [`prepare`], and with `one_line` only the first line, ending in "…"
+/// where the text went on.
+fn prepare_lines(key: &Key, width: f32, one_line: bool, window: &mut Window) -> Prepared {
+    let whole = prepare(key, width, window);
+    if !one_line || whole.layout.lines.len() < 2 {
+        return whole;
+    }
+    let mut run = window.text_style().to_run("…".len());
+    run.font = key.base_font.clone();
+    let dots = window.text_system().clone().shape_line("…".into(), key.font_size, &[run], None);
+    let room = f32::from(dots.width());
+    let cut = prepare(key, (width - room).max(0.), window);
+    let mut layout = (*cut.layout).clone();
+    layout.lines.truncate(1);
+    let mut pieces: Vec<Piece> = cut.pieces.iter().filter(|p| p.line == 0).cloned().collect();
+    let line = &mut layout.lines[0];
+    let rtl = line.direction == Direction::Rtl;
+    let end = line.range.end;
+    if rtl {
+        pieces.iter_mut().for_each(|p| p.x += room);
+    }
+    pieces.push(Piece {
+        line: 0,
+        x: if rtl { 0. } else { line.width },
+        width: room,
+        range: end..end,
+        rtl,
+        shaped: dots,
+        object: None,
+        dy: 0.,
+        pad: (0., 0.),
+        font_size: f32::from(key.font_size),
+        background: None,
+    });
+    line.width += room;
     Prepared { key: key.clone(), max_width: width, layout: Rc::new(layout), pieces: Rc::new(pieces) }
 }
 

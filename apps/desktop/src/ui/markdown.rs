@@ -520,6 +520,7 @@ pub fn simple_line(cx: &Ctx, content: &str, limit: usize, tail: &str) -> AnyElem
         .base(zrzur_bidi::BaseDirection::Auto { fallback })
         .align(Some(side_dir()))
         .highlights(runs.styles)
+        .one_line()
         .chips(code_chips(runs.chips))
         .into_any_element()
 }

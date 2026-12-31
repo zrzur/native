@@ -2954,6 +2954,16 @@ impl ChatView {
             Some(v0::Channel::SavedMessages { .. }) => {
                 Some(crate::ui::menus::icons::icon("notebook", 22., tokens::icon_muted()).into_any_element())
             }
+            // the same drawings as in the channel list
+            Some(v0::Channel::TextChannel { server, .. })
+                if s.store.servers.get(server).is_some_and(|sv| sv.rules_channel.as_deref() == Some(channel.as_str())) =>
+            {
+                Some(crate::ui::kit::icon::rules_icon(22., tokens::icon_muted()).into_any_element())
+            }
+            Some(v0::Channel::TextChannel { .. }) => {
+                let glyph = crate::ui::channel_glyph::channel_glyph(s, &channel);
+                Some(crate::ui::menus::icons::icon(glyph, 22., tokens::icon_muted()).into_any_element())
+            }
             _ => None,
         };
         // (lane sweep) ChannelHeader.tsx: a DM's name is followed by the
@@ -3036,6 +3046,32 @@ impl ChatView {
             .line_height(px(20.))
             .text_color(p.fg_primary)
             .child(name);
+        // ChannelHeader.tsx `ParentLink`: a thread or a post names where it
+        // belongs, and leads back there
+        let parent = crate::ui::channel_glyph::parent(s, &channel).and_then(|id| {
+            let Some(v0::Channel::TextChannel { name, server, .. }) = s.store.channels.get(&id) else { return None };
+            let (st, route) = (state.clone(), crate::state::Route::Channel { server: server.clone(), channel: id.clone() });
+            Some(
+                crate::ui::kit::hrow()
+                    .flex_none()
+                    .gap(px(6.))
+                    .text_size(px(16.))
+                    .line_height(px(20.))
+                    .text_color(p.fg_muted)
+                    .child(
+                        div()
+                            .id("header-parent")
+                            .max_w(px(200.))
+                            .truncate()
+                            .font_weight(FontWeight::MEDIUM)
+                            .cursor_pointer()
+                            .hover(|d| d.text_color(p.fg_primary))
+                            .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(route.clone(), cx)))
+                            .child(name.clone()),
+                    )
+                    .child(crate::ui::menus::icons::icon(if rtl { "caret-left" } else { "caret-right" }, 14., p.fg_muted)),
+            )
+        });
         // `isOfficialChannel`: a DM with an official account wears `OfficialLabel`
         let official_dm = matches!(s.store.channels.get(&channel), Some(c @ v0::Channel::DirectMessage { .. }) if s.store.dm_partner(c).is_some_and(|u| u.official));
         // (header) ChannelHeader.tsx: the name keeps its width (`NonBreakingText`)
@@ -3046,6 +3082,7 @@ impl ChatView {
             .min_w(px(name_floor))
             .gap(px(6.))
             .items_center()
+            .children(parent)
             .child(title)
             .children(dm_status)
             .when(official_dm, |d| d.child(crate::ui::profile::official_label()));
