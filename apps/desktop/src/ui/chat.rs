@@ -2133,6 +2133,14 @@ impl ChatView {
         let new_user = m.masquerade.is_none()
             && m.webhook.is_none()
             && (chrono::Utc::now().timestamp_millis() - time::ulid_ms(&m.author)) < 24 * 3_600_000;
+        // "New to the server": a member who joined in the last day
+        let new_member = !new_user
+            && m.masquerade.is_none()
+            && m.webhook.is_none()
+            && !m.user.as_ref().is_some_and(|u| u.bot.is_some())
+            && server.as_deref().and_then(|sv| s.store.member(sv, &m.author)).is_some_and(|member| {
+                chrono::Utc::now().timestamp_millis() - (member.joined_at.to_unix_timestamp_ms() as i64) < 24 * 3_600_000
+            });
         let actions = MessageActions {
             view: cx.weak_entity(),
             state: state.clone(),
@@ -2559,14 +2567,18 @@ impl ChatView {
                             .child(crate::ui::menus::icons::filled("webhook", 16., crate::ui::frame::tok::current().icon_muted)),
                     )
                 })
-                .when(new_user, |d| {
+                .when(new_user || new_member, |d| {
                     d.child(
                         div()
                             .id(SharedString::from(format!("new:{id}")))
                             .flex_none()
                             .w(px(16.))
                             .h(px(20.))
-                            .tooltip(crate::ui::kit::tooltip::tooltip(t("New to Zrzur").into_owned()))
+                            .flex()
+                            .items_center()
+                            .tooltip(crate::ui::kit::tooltip::tooltip(
+                                if new_user { t("New to Zrzur") } else { t("New to the server") }.into_owned(),
+                            ))
                             .child(icons::filled("sprout", 16., crate::ui::frame::tok::current().icon_muted)),
                     )
                 })
