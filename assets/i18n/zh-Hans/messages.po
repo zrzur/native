@@ -53078,3 +53078,75 @@ msgstr "在语音房间和文字频道一起看视频、一起玩。通话中和
 #: apps/desktop/src/ui/room_apps
 msgid "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
 msgstr "机器人可以在语音房间和文字频道中打开游戏和工具。打开前会询问每个人。关闭后，正在打开的内容会一并关闭。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This connection is not encrypted."
+msgstr "此连接未加密。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "I accept the rules of {host}."
+msgstr "我接受 {host} 的规则。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Choose your server"
+msgstr "选择你的服务器"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Does your community run its own Zrzur server? Enter its address."
+msgstr "你的社区有自己的 Zrzur 服务器吗？请输入它的地址。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Server address"
+msgstr "服务器地址"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Use zrzur.com"
+msgstr "使用 zrzur.com"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Connect to this server?"
+msgstr "连接到此服务器？"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Your email, password and messages go to this server. Continue only if you know who runs it."
+msgstr "你的邮箱、密码和消息都会发送到此服务器。只有在你知道它由谁运营时才继续。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address has letters of another alphabet in it. Make sure it is the one you were given."
+msgstr "此地址含有其他字母表的字母。请确认它就是别人给你的那个地址。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This connection is not encrypted. Anyone on the same network can read what you send, your password too."
+msgstr "此连接未加密。同一网络中的任何人都能看到你发送的内容，包括你的密码。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "{host} can't be reached. Check the address and your connection."
+msgstr "无法连接到 {host}。请检查地址和你的网络连接。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This is not a server address. One looks like chat.example.org."
+msgstr "这不是服务器地址。地址的格式类似 chat.example.org。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Leave out everything before the @ sign: no name and no password."
+msgstr "请去掉 @ 符号之前的所有内容：不要填写用户名或密码。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address starts with http://, which is not encrypted. Try it with https://."
+msgstr "此地址以 http:// 开头，未加密。请改用 https:// 试试。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "There is no Zrzur server at {host}."
+msgstr "{host} 上没有 Zrzur 服务器。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "The security certificate of {host} is not valid. The people who run this server have to renew it first."
+msgstr "{host} 的安全证书无效。需要先由此服务器的运营者更新证书。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "{host} runs Zrzur {version}. This app needs {oldest} or newer."
+msgstr "{host} 运行的是 Zrzur {version}。此应用需要 {oldest} 或更高版本。"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address leads on to {host}. Enter that one if it is the server you mean."
+msgstr "此地址会跳转到 {host}。如果那就是你要的服务器，请输入那个地址。"

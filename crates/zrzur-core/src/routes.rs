@@ -82,6 +82,20 @@ impl InstanceConfig {
         c.get("key").and_then(Value::as_str).map(str::to_owned)
     }
 
+    /// A page of the web app of this server (`/login/create`), from its own
+    /// `app` address. `None` when it names none the app may open.
+    pub fn app_page(&self, path: &str) -> Option<String> {
+        let app = self.app.trim().trim_end_matches('/');
+        crate::net_policy::api_url_allowed(app).then(|| format!("{app}{path}"))
+    }
+
+    /// A page the people who run this server wrote (`features.legal_links`):
+    /// `terms_of_service`, `privacy_policy`, `guidelines`, `contact`, …
+    pub fn legal_link(&self, name: &str) -> Option<String> {
+        let link = self.features.get("legal_links")?.get(name)?.as_str()?.trim();
+        crate::net_policy::api_url_allowed(link).then(|| link.to_owned())
+    }
+
     pub fn voice_nodes(&self) -> Vec<VoiceNode> {
         self.features
             .get("livekit")
@@ -1566,6 +1580,16 @@ mod tests {
         assert_eq!(config("http://127.0.0.1:14704").files_url().as_deref(), Some("http://127.0.0.1:14704"));
         assert_eq!(config("http://files.example.com").files_url(), None);
         assert_eq!(config("http://files.example.com").proxy_url(), None);
+        // its own web app and the pages of the people who run it
+        let own: InstanceConfig = serde_json::from_value(serde_json::json!({
+            "zrzur": "27.0.0", "app": "https://chat.example.org/", "ws": "wss://chat.example.org/ws",
+            "features": { "legal_links": { "terms_of_service": "https://example.org/terms", "privacy_policy": "", "guidelines": "javascript:x" } }
+        }))
+        .unwrap();
+        assert_eq!(own.app_page("/login/create").as_deref(), Some("https://chat.example.org/login/create"));
+        assert_eq!(own.legal_link("terms_of_service").as_deref(), Some("https://example.org/terms"));
+        assert_eq!((own.legal_link("privacy_policy"), own.legal_link("guidelines"), own.legal_link("contact")), (None, None, None));
+        assert_eq!(InstanceConfig { app: "file:///C:/x".into(), ..own }.app_page("/"), None);
     }
 
     /// (fixV) the room panel's routes, on the wire: method, path and body as

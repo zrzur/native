@@ -5,7 +5,8 @@
 //!   add ourselves (the session or bot token) never reaches another site
 //!   (reqwest only drops `Authorization`/`Cookie` on a host change).
 //! - A server address is `https`/`wss`, or plain `http`/`ws` on this
-//!   machine only (local development).
+//!   machine (local development) and on a private network address whose
+//!   server the person agreed to use without encryption ([`accept_plain`]).
 
 use reqwest::Url;
 
@@ -113,25 +114,71 @@ pub fn is_loopback(url: &Url) -> bool {
     host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
-/// An API (or file server) address the app may talk to: `https`, or
-/// `http` on this machine only
+/// This machine, or an address of a private network: `10/8`, `172.16/12`,
+/// `192.168/16`, `169.254/16`, `fc00::/7`, `fe80::/10`. Written as numbers
+/// only: a name could lead anywhere.
+pub fn is_private_host(url: &Url) -> bool {
+    if is_loopback(url) {
+        return true;
+    }
+    let Some(host) = url.host_str() else { return false };
+    match host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => is_private_v4(ip),
+        Ok(std::net::IpAddr::V6(ip)) => match ip.to_ipv4_mapped() {
+            Some(v4) => is_private_v4(v4),
+            None => (ip.segments()[0] & 0xfe00) == 0xfc00 || (ip.segments()[0] & 0xffc0) == 0xfe80,
+        },
+        Err(_) => false,
+    }
+}
+
+fn is_private_v4(ip: std::net::Ipv4Addr) -> bool {
+    ip.is_private() || ip.is_link_local() || ip.is_loopback()
+}
+
+/// Hosts of private networks the person signs in to without encryption.
+static PLAIN: parking_lot::RwLock<Vec<String>> = parking_lot::RwLock::new(Vec::new());
+
+/// The person agreed to use the server at `api` over plain `http`: its host
+/// (its files, events and calls have ports of their own) may then be talked
+/// to without TLS. Only for private network addresses; anything else stays
+/// refused, so no other server can send the app to an open address.
+pub fn accept_plain(api: &str) {
+    let Ok(url) = Url::parse(api) else { return };
+    if url.scheme() != "http" || !is_private_host(&url) {
+        return;
+    }
+    let Some(host) = url.host_str() else { return };
+    let mut plain = PLAIN.write();
+    if !plain.iter().any(|h| h == host) {
+        plain.push(host.to_owned());
+    }
+}
+
+/// Plain `http`/`ws` may go there
+fn plain_allowed(url: &Url) -> bool {
+    is_loopback(url) || url.host_str().is_some_and(|h| PLAIN.read().iter().any(|p| p == h))
+}
+
+/// An API (or file server) address the app may talk to: `https`, or `http`
+/// on this machine and where [`accept_plain`] allowed it
 pub fn api_url_allowed(text: &str) -> bool {
     match Url::parse(text) {
         Ok(u) => match u.scheme() {
             "https" => u.host().is_some(),
-            "http" => is_loopback(&u),
+            "http" => plain_allowed(&u),
             _ => false,
         },
         Err(_) => false,
     }
 }
 
-/// An events socket address: `wss`, or `ws` on this machine only
+/// An events socket address: `wss`, or `ws` as [`api_url_allowed`]
 pub fn ws_url_allowed(text: &str) -> bool {
     match Url::parse(text) {
         Ok(u) => match u.scheme() {
             "wss" => u.host().is_some(),
-            "ws" => is_loopback(&u),
+            "ws" => plain_allowed(&u),
             _ => false,
         },
         Err(_) => false,
@@ -243,6 +290,39 @@ mod tests {
         assert!(get_capped(&format!("{base}/long"), 1000).await.is_err());
         assert!(get_capped(&format!("{base}/chunked"), 10_000).await.is_err());
         assert!(get_capped("http://example.com/x", 10).await.is_err(), "no TLS, not this machine");
+    }
+
+    #[test]
+    fn private_hosts() {
+        for yes in [
+            "http://10.1.2.3", "http://172.16.0.1", "http://172.31.255.254", "http://192.168.1.5:8080", "http://169.254.3.4",
+            "http://127.0.0.1", "http://localhost", "http://[::1]", "http://[fd12::5]", "http://[fe80::1]", "http://[::ffff:192.168.1.5]",
+        ] {
+            assert!(is_private_host(&u(yes)), "{yes}");
+        }
+        for no in [
+            "http://8.8.8.8", "http://172.15.0.1", "http://172.32.0.1", "http://192.169.0.1", "http://100.64.0.1", "http://0.0.0.0",
+            "http://[2001:db8::1]", "http://[::ffff:8.8.8.8]", "http://home.example", "http://10.0.0.1.evil.example", "http://nas",
+        ] {
+            assert!(!is_private_host(&u(no)), "{no}");
+        }
+    }
+
+    #[test]
+    fn plain_http_only_where_the_person_agreed() {
+        assert!(!api_url_allowed("http://10.77.0.1:8080"));
+        assert!(!ws_url_allowed("ws://10.77.0.1/ws"));
+        accept_plain("http://10.77.0.1:8080/api");
+        // the host's files, events and calls too, on ports of their own
+        assert!(api_url_allowed("http://10.77.0.1:8080/api"));
+        assert!(api_url_allowed("http://10.77.0.1/autumn"));
+        assert!(ws_url_allowed("ws://10.77.0.1:14703"));
+        // no other address, and never one on the internet
+        assert!(!api_url_allowed("http://10.77.0.2"));
+        accept_plain("http://chat.example.org");
+        assert!(!api_url_allowed("http://chat.example.org"));
+        accept_plain("https://10.77.0.3");
+        assert!(!api_url_allowed("http://10.77.0.3"));
     }
 
     #[test]

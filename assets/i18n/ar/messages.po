@@ -54920,3 +54920,75 @@ msgstr "شاهدوا الفيديو معًا والعبوا في الغرف ال
 #: apps/desktop/src/ui/room_apps
 msgid "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
 msgstr "يمكن للبوتات فتح ألعاب وأدوات في الغرف الصوتية والقنوات النصية. يُسأل كل شخص قبل فتحها. الإيقاف يغلق ما هو مفتوح."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This connection is not encrypted."
+msgstr "هذا الاتصال غير مشفّر."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "I accept the rules of {host}."
+msgstr "أوافق على قواعد {host}."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Choose your server"
+msgstr "اختر سيرفرك"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Does your community run its own Zrzur server? Enter its address."
+msgstr "هل لمجتمعك سيرفر زرزور خاص به؟ أدخل عنوانه."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Server address"
+msgstr "عنوان السيرفر"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Use zrzur.com"
+msgstr "استخدم zrzur.com"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Connect to this server?"
+msgstr "هل تريد الاتصال بهذا السيرفر؟"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Your email, password and messages go to this server. Continue only if you know who runs it."
+msgstr "بريدك الإلكتروني وكلمة مرورك ورسائلك تذهب إلى هذا السيرفر. لا تتابع إلا إذا كنت تعرف من يديره."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address has letters of another alphabet in it. Make sure it is the one you were given."
+msgstr "في هذا العنوان حروف من أبجدية أخرى. تأكد من أنه العنوان الذي أُعطي لك."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This connection is not encrypted. Anyone on the same network can read what you send, your password too."
+msgstr "هذا الاتصال غير مشفّر. يستطيع أي شخص على الشبكة نفسها قراءة ما ترسله، وكلمة مرورك أيضًا."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "{host} can't be reached. Check the address and your connection."
+msgstr "تعذّر الوصول إلى {host}. تحقق من العنوان ومن اتصالك."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This is not a server address. One looks like chat.example.org."
+msgstr "هذا ليس عنوان سيرفر. يبدو العنوان هكذا: chat.example.org."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Leave out everything before the @ sign: no name and no password."
+msgstr "احذف كل ما قبل علامة @: لا اسم ولا كلمة مرور."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address starts with http://, which is not encrypted. Try it with https://."
+msgstr "يبدأ هذا العنوان بـ http://، وهو غير مشفّر. جرّبه مع https://."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "There is no Zrzur server at {host}."
+msgstr "لا يوجد سيرفر زرزور على {host}."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "The security certificate of {host} is not valid. The people who run this server have to renew it first."
+msgstr "شهادة الأمان الخاصة بـ {host} غير صالحة. على من يدير هذا السيرفر تجديدها أولًا."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "{host} runs Zrzur {version}. This app needs {oldest} or newer."
+msgstr "يعمل {host} بإصدار زرزور {version}. يحتاج هذا التطبيق إلى {oldest} أو أحدث."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address leads on to {host}. Enter that one if it is the server you mean."
+msgstr "يحوّل هذا العنوان إلى {host}. أدخل ذلك العنوان إذا كان هو السيرفر الذي تقصده."

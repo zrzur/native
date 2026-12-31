@@ -2,6 +2,17 @@
 
 Every version of Zrzur Desktop, newest first. The files of each version are on its [release page](https://github.com/zrzur/native/releases).
 
+## [Unreleased]
+
+### Added
+
+- **Your own server.** A community that runs its own Zrzur server signs in there: the sign-in and sign-up pages name the server in use, and **Change** takes another address (`chat.example.org`). The app looks for a Zrzur server behind it, says what is wrong when there is none it can use, and names the host before anything is sent there. The choice stays for the next sign-in; accounts already signed in keep their own server, and the account lists show where an account is when it is not on zrzur.com.
+- On another server the captcha, passkeys, terms, privacy policy and contact are that server's own; what it does not offer is not shown.
+
+### Changed
+
+- Plain `http` to a server on a private network is possible once you agreed to it, and the sign-in page says that it is not encrypted. Everywhere else the app still needs `https`.
+
 ## [27.0.3] - 2026-12-24
 
 Zrzur 27.0.3 for the desktop: fixes for the developer portal, for Windows, macOS and Linux. The server stays on 27.0.2 and the web app on 27.0.0.

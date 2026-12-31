@@ -77,6 +77,8 @@ pub mod routes_pagesx;
 pub mod errors;
 pub mod links;
 pub mod net_policy;
+// a self-hosted server's address, as typed on the sign-in screen (0087)
+pub mod own_server;
 pub mod revoke;
 // (lane e2ee) messages leave through the encryption codec when one is set
 pub mod codec;

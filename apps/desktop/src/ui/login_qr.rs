@@ -114,9 +114,19 @@ pub(crate) fn qr_platform() -> &'static str {
 }
 
 impl LoginView {
+    /// The code names no server and the phone app signs in to Zrzur's own:
+    /// on another one no phone could approve it, so it is not offered there
+    /// (a local development stack aside)
+    pub(super) fn qr_offered(&self, cx: &gpui::App) -> bool {
+        let api = &self.state.read(cx).api_base;
+        PHONE_CAN_SCAN
+            && (zrzur_core::accounts::is_default_server(api)
+                || url::Url::parse(api).is_ok_and(|u| zrzur_core::net_policy::is_loopback(&u)))
+    }
+
     /// Open the panel and draw a first code
     pub(super) fn qr_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.server_ok || self.busy {
+        if !self.server_ok || self.busy || !self.qr_offered(cx) {
             return;
         }
         self.error = None;

@@ -162,6 +162,7 @@ pub fn server_approved(api: &str) -> bool {
 
 /// Remembers that the person agreed to sign in to `api`'s server.
 pub fn approve_server(api: &str) {
+    zrzur_core::net_policy::accept_plain(api);
     if server_approved(api) {
         return;
     }
@@ -172,6 +173,41 @@ pub fn approve_server(api: &str) {
     list.push_str(&zrzur_core::accounts::origin_of(api));
     list.push('\n');
     let _ = std::fs::write(servers_file(), list);
+}
+
+/// At start: the servers on a private network the person agreed to use
+/// without encryption may be talked to again (their saved accounts too).
+pub fn accept_plain_servers() {
+    for origin in std::fs::read_to_string(servers_file()).unwrap_or_default().lines() {
+        zrzur_core::net_policy::accept_plain(origin.trim());
+    }
+}
+
+fn sign_in_server_file() -> PathBuf {
+    data_dir().join("sign-in-server")
+}
+
+/// Keeps the server chosen on the sign-in page for the next sign-in. Saved
+/// accounts keep their own ([`Accounts`]).
+pub fn save_sign_in_server(api: &str) {
+    let done = if zrzur_core::accounts::is_default_server(api) {
+        match std::fs::remove_file(sign_in_server_file()) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            r => r,
+        }
+    } else {
+        std::fs::write(sign_in_server_file(), api)
+    };
+    if let Err(e) = done {
+        log::warn!("the server chosen for signing in was not kept: {e}");
+    }
+}
+
+/// The server chosen last, when it is not Zrzur's own. Only one the person
+/// agreed to, and only an address the app may talk to.
+pub fn load_sign_in_server() -> Option<String> {
+    let api = std::fs::read_to_string(sign_in_server_file()).ok()?.trim().to_owned();
+    (zrzur_core::net_policy::api_url_allowed(&api) && server_approved(&api)).then_some(api)
 }
 
 /// The chosen interface language, kept outside any account (the sign-in

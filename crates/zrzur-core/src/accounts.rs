@@ -76,6 +76,12 @@ impl Account {
     pub fn key(&self) -> &str {
         if self.key.is_empty() { &self.user_id } else { &self.key }
     }
+
+    /// The host of this account's server when it is not Zrzur's own, to
+    /// show beside its name.
+    pub fn elsewhere(&self) -> Option<String> {
+        (!is_default_server(&self.api)).then(|| crate::own_server::shown_host(&self.api))
+    }
 }
 
 /// Most accounts one device keeps signed in at once (the web's
@@ -270,6 +276,7 @@ mod tests {
         a.upsert(away.clone());
         assert_eq!(a.list.len(), 2);
         assert_eq!(a.current().unwrap().api, away.api);
+        assert_eq!(a.list.iter().filter_map(Account::elsewhere).collect::<Vec<_>>(), ["chat.example.org"]);
         let secure = MemorySecureStore::default();
         secure.set("U1", "home-token").unwrap();
         secure.set(&away.key, "away-token").unwrap();

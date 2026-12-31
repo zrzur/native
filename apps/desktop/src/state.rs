@@ -120,6 +120,9 @@ pub enum StateEvent {
 /// through one task ([`AppState::on_core`]).
 pub struct AppState {
     pub api_base: String,
+    /// The server a new account signs in to: the one chosen on the sign-in
+    /// page (or given at the start). An open account may be elsewhere.
+    pub sign_in_api: String,
     /// The accounts on this computer (a copy of the core's).
     pub accounts: Accounts,
     /// The session's API client (a copy of the core's).
@@ -168,6 +171,7 @@ impl AppState {
         // (lane people) the one queue that asks for unknown people
         crate::ui::people::start(cx);
         let mut state = Self {
+            sign_in_api: api_base.clone(),
             api_base,
             accounts: core.accounts(),
             core,
@@ -560,6 +564,19 @@ impl AppState {
         self.open_account(user_id, token, cx);
     }
 
+    /// The person chose the server to sign in to (`ui/login_server.rs`, the
+    /// only caller: no link and no server answer sets it).
+    pub fn choose_server(&mut self, api: &str, cx: &mut Context<Self>) {
+        if self.phase != Phase::SignedOut {
+            return;
+        }
+        session::approve_server(api);
+        session::save_sign_in_server(api);
+        self.api_base = api.to_owned();
+        self.sign_in_api = api.to_owned();
+        cx.notify();
+    }
+
     /// (lane accounts) "Back to {name}" on the sign-in page: open an account
     /// already signed in here (the web's `returnToAccount`).
     pub fn return_to_account(&mut self, user_id: &str, cx: &mut Context<Self>) {
@@ -577,6 +594,7 @@ impl AppState {
             return;
         }
         self.leave_account(cx);
+        self.api_base = self.sign_in_api.clone();
         self.phase = Phase::SignedOut;
         cx.notify();
     }
