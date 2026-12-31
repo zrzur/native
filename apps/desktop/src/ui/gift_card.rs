@@ -277,7 +277,8 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
                                 .child(crate::ui::bidi_text::BidiText::new(
                                     SharedString::from(format!("gift-note-{code}")),
                                     format!("\u{201C}{n}\u{201D}"),
-                                )),
+                                )
+                                .align(crate::ui::side::of_text())),
                         )
                     }),
             )
@@ -395,7 +396,8 @@ pub fn redeem_frame(state: &Entity<AppState>, code: &str, cx: &mut App) -> frame
                             .child(crate::ui::bidi_text::BidiText::new(
                                 SharedString::from(format!("gift-dlg-note-{code}")),
                                 n,
-                            )),
+                            )
+                                .align(crate::ui::side::of_text())),
                     )
                 })
                 .when_some(status, |d, s| d.child(sentence(s, p.fg_muted)));

@@ -33,3 +33,10 @@ pub trait Side: Styled + Sized {
     }
 }
 impl<T: Styled> Side for T {}
+
+/// The side every line of a person's own words starts on, for
+/// [`crate::ui::bidi_text::BidiText::align`]: the interface's, whatever
+/// language they wrote in
+pub fn of_text() -> Option<zrzur_bidi::Direction> {
+    Some(if is_rtl() { zrzur_bidi::Direction::Rtl } else { zrzur_bidi::Direction::Ltr })
+}

@@ -681,26 +681,28 @@ impl Render for CreatePoll {
                 crate::ui::kit::hrow()
                     .items_center()
                     .gap(px(8.))
-                    .min_h(px(40.))
-                    .px(px(12.))
+                    .min_h(px(50.))
+                    .px(px(16.))
                     .py(px(8.))
                     .rounded(px(8.))
                     .border_1()
                     .border_color(border_subtle())
                     .bg(p.bg_input)
                     .text_size(px(14.))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .line_height(px(20.))
                     .text_color(p.fg_primary)
+                    .when_some(e.as_ref(), |d, e| d.child(emoji(state, e, 24.)))
+                    .child(div().flex_1().min_w_0().child(text.clone()))
+                    // at the row's end, as in the poll itself
                     .child(
                         div()
                             .flex_none()
-                            .size(px(16.))
-                            .rounded(px(if multiple { 4. } else { 9999. }))
+                            .size(px(24.))
+                            .rounded(px(if multiple { 6. } else { 9999. }))
                             .border_2()
                             .border_color(border_strong()),
-                    )
-                    .when_some(e.as_ref(), |d, e| d.child(emoji(state, e, 20.)))
-                    .child(div().min_w_0().child(text.clone())),
+                    ),
             );
         }
         let question_text = if question.trim().is_empty() {

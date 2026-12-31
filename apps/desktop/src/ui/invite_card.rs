@@ -295,7 +295,7 @@ pub fn render(
                         .disabled(e.joining)
                         .on_click(move |_, window, cx| join(&st, &c, window, cx))
                 };
-                base.child(Avatar::new(icon, server_name.clone(), 48.))
+                base.child(Avatar::new(icon, server_name.clone(), 48.).shape(crate::ui::kit::avatar::AvatarShape::RoundedSquare))
                     .child(
                         info()
                             .child(name(server_name.clone()))

@@ -526,7 +526,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
                 div().flex_1().min_w_0().font_weight(FontWeight::SEMIBOLD).child(crate::ui::bidi_text::BidiText::new(
                     SharedString::from(format!("poll-a-{message}-{id}")),
                     SharedString::from(answer.text.clone()),
-                )),
+                ).align(crate::ui::side::of_text())),
             )
             .when(results, |d| {
                 d.child(
@@ -628,7 +628,7 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
                     .child(crate::ui::bidi_text::BidiText::new(
                         SharedString::from(format!("poll-q-{message}")),
                         SharedString::from(poll.question.clone()),
-                    )),
+                    ).align(crate::ui::side::of_text())),
             )
             .when(!closed, |d| {
                 d.child(
