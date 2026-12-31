@@ -4,6 +4,10 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ## [Unreleased]
 
+## [27.1.0] - 2027-01-01
+
+Zrzur 27.1.0 for the desktop: forums, private threads, followed channels, activities, and better screen sharing. It works with a server of 27.0 too; what needs a newer server stays hidden or works as before.
+
 ### New
 
 - Activities: a link to one is shown as a card with a picture and **Play** in chats, with the title and the picture its developer gave the link. An activity can also be shared from a private chat, and it is told by which link somebody came and when a friend who plays it comes or goes.
@@ -168,6 +172,8 @@ Servers with text and voice channels, direct messages and groups (end-to-end enc
 
 
 
+[27.1.0]: https://github.com/zrzur/native/releases/tag/v27.1.0
+[27.0.4]: https://github.com/zrzur/native/releases/tag/v27.0.4
 [27.0.3]: https://github.com/zrzur/native/releases/tag/v27.0.3
 [27.0.2]: https://github.com/zrzur/native/releases/tag/v27.0.2
 [27.0.1]: https://github.com/zrzur/native/releases/tag/v27.0.1
