@@ -9,7 +9,7 @@
 #
 # The secret key: -Key <file>, or $env:ZRZUR_UPDATE_KEY (the key file's text,
 # for CI). An encrypted key's password: -PasswordFile <file>, or
-# $env:ZRZUR_UPDATE_KEY_PASSWORD. Never commit either. BUILDING.md: "Update signing".
+# $env:ZRZUR_UPDATE_KEY_PASSWORD. Never commit either. docs/BUILDING.md: "Update signing".
 param(
     [Parameter(Mandatory)][string]$File,
     [Parameter(Mandatory)][string]$Version,

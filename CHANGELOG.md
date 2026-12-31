@@ -2,6 +2,12 @@
 
 Every version of Zrzur Desktop, newest first. The files of each version are on its [release page](https://github.com/zrzur/native/releases).
 
+## [Unreleased]
+
+### Changed
+
+- The repository's front page is shorter and its README says what is where: `BUILDING.md` and `MODIFICATIONS.md` are in `docs/`, how to contribute and the security policy in `.github/`.
+
 ## [27.0.3] - 2026-12-24
 
 Zrzur 27.0.3 for the desktop: fixes for the developer portal, for Windows, macOS and Linux. The server stays on 27.0.2 and the web app on 27.0.0.

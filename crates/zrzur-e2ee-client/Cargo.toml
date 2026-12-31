@@ -10,7 +10,7 @@ publish.workspace = true
 # The web client's MLS core itself (OpenMLS 0.9.2), linked as a Rust
 # library: the same code as the WebAssembly the browser runs, so both speak
 # byte for byte the same MLS. TEMPORARY path into the web checkout until
-# Maher decides where the core lives (BUILDING.md, e2ee-native.md Q1).
+# Maher decides where the core lives (docs/BUILDING.md, e2ee-native.md Q1).
 mls = { package = "zrzur-mls", path = "../zrzur-mls" }
 # the same OpenMLS the core pins (already in Cargo.lock): read the identity
 # in a claimed KeyPackage before it is added to a group
