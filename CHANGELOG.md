@@ -23,6 +23,30 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 - The repository's front page is shorter and its README says what is where: `BUILDING.md` and `MODIFICATIONS.md` are in `docs/`, how to contribute and the security policy in `.github/`.
 - Plain `http` to a server on a private network is possible once you agreed to it, and the sign-in page says that it is not encrypted. Everywhere else the app still needs `https`.
 
+## [27.0.4] - 2026-12-31
+
+Zrzur 27.0.4 for the desktop: a security fix and small corrections, for Windows, macOS and Linux. **Everyone should update.** The server and the web app stay as they are.
+
+### Security
+
+- Drawings (formulas and pictures made of lines) in messages are handled more strictly.
+
+### Fixed
+
+- **Full screen** stays over the whole screen instead of shrinking a moment later.
+- **A deleted channel** is left at once instead of staying open and empty.
+- **Loading placeholders** come to rest instead of moving for ever, which saves power.
+- **The events list** follows the account when you switch.
+
+### Known limits
+
+- The installers are not code-signed yet. Windows SmartScreen may warn: choose **More info → Run anyway**. On macOS, open it once from **System Settings → Privacy & Security → Open Anyway**.
+- To update from an older version, download the installer for your system here and run it.
+
+### Changed
+
+- The repository's front page is shorter and its README says what is where: `BUILDING.md` and `MODIFICATIONS.md` are in `docs/`, how to contribute and the security policy in `.github/`.
+
 ## [27.0.3] - 2026-12-24
 
 Zrzur 27.0.3 for the desktop: fixes for the developer portal, for Windows, macOS and Linux. The server stays on 27.0.2 and the web app on 27.0.0.

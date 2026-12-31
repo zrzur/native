@@ -47212,7 +47212,7 @@ msgstr "حلب"
 
 #: components/auth/src/AuthPage.tsx
 msgid "Talk, play and meet up, all in one place"
-msgstr "تحدّث والعب والتقِ بأصحابك، كل ذلك في مكان واحد"
+msgstr "تحدّث والعب والتق بأصحابك، كل ذلك في مكان واحد"
 
 #: components/auth/src/AuthPage.tsx
 msgid "Text and voice channels, events and tournaments for your friends and communities, in your own language."
