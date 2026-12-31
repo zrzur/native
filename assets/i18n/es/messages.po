@@ -20662,7 +20662,7 @@ msgstr "Mensaje (opcional)"
 #: src/interface/channels/text/Composition.tsx
 #: src/interface/Home.tsx
 msgid "Message {0}"
-msgstr "Mensage {0}"
+msgstr "Mensaje a {0}"
 
 #. placeholder {0}: props.user.displayName
 #: components/ui/components/features/profiles/ProfileActions.tsx
