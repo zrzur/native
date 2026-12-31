@@ -244,6 +244,12 @@ impl Voice {
         self.shared.set_gain(user, v);
     }
 
+    /// The volumes changed for people, without the sounds of shared screens
+    /// (those are turned off and on by watching)
+    pub fn people_volumes(&self) -> std::collections::BTreeMap<&str, f32> {
+        self.volumes.iter().filter(|(id, v)| **v != 1. && !id.contains('#')).map(|(id, v)| (id.as_str(), *v)).collect()
+    }
+
     pub fn volume(&self, user: &str) -> f32 {
         self.volumes.get(user).copied().unwrap_or(1.0)
     }

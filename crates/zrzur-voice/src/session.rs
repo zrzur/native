@@ -145,6 +145,11 @@ pub fn save_settings(path: Option<&PathBuf>, s: &Settings) {
     }
 }
 
+/// Beside the voice settings: how loud you hear whom (`voice-people.json`)
+fn people_path(settings: Option<&PathBuf>) -> Option<PathBuf> {
+    settings.map(|p| p.with_file_name("voice-people.json"))
+}
+
 pub struct VoiceSession {
     /// The audio engine (devices, the call's room); the app's media glue
     /// (videos, share, camera) reads the call through it
@@ -196,8 +201,14 @@ pub struct VoiceSession {
 impl VoiceSession {
     /// With the settings saved at `settings_path` (none: defaults, unsaved)
     pub fn new(settings_path: Option<PathBuf>) -> Self {
+        let mut voice = Voice::new(load_settings(settings_path.as_ref()));
+        let people = people_path(settings_path.as_ref()).and_then(|p| std::fs::read_to_string(p).ok());
+        let people: std::collections::BTreeMap<String, f32> = people.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        for (user, volume) in people {
+            voice.set_volume(&user, volume);
+        }
         Self {
-            voice: Voice::new(load_settings(settings_path.as_ref())),
+            voice,
             settings_path,
             phase: Phase::Idle,
             channel: None,
@@ -227,6 +238,15 @@ impl VoiceSession {
     }
 
     /// Change the sound settings (saved on this device)
+    /// Keep the volumes chosen for people for the next start of the app
+    pub fn save_people_volumes(&self) {
+        if let Some(path) = people_path(self.settings_path.as_ref())
+            && let Ok(text) = serde_json::to_string(&self.voice.people_volumes())
+        {
+            let _ = std::fs::write(path, text);
+        }
+    }
+
     pub fn update_settings(&mut self, change: impl FnOnce(&mut Settings)) {
         let mut s = self.voice.settings().clone();
         change(&mut s);
@@ -624,6 +644,28 @@ mod tests {
 
     fn session() -> VoiceSession {
         VoiceSession::new(None)
+    }
+
+    #[test]
+    fn a_silenced_person_stays_silenced() {
+        let folder = std::env::temp_dir().join(format!("zrzur-volumes-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let settings = Some(folder.join("voice.json"));
+        let mut s = VoiceSession::new(settings.clone());
+        s.voice.set_volume("loud", 0.);
+        s.voice.set_volume("quiet", 2.);
+        s.voice.set_volume("same", 1.);
+        s.voice.set_volume("streamer#screen", 0.);
+        // gone and back in the same call
+        assert_eq!(s.voice.shared().chosen_gain("loud"), Some(0.));
+        s.save_people_volumes();
+        // the next start of the app
+        let s = VoiceSession::new(settings);
+        assert_eq!((s.voice.volume("loud"), s.voice.volume("quiet"), s.voice.volume("same")), (0., 2., 1.));
+        assert_eq!(s.voice.shared().chosen_gain("loud"), Some(0.));
+        // whether you watch a stream is asked anew
+        assert_eq!(s.voice.volume("streamer#screen"), 1.);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

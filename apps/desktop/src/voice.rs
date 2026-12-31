@@ -58,6 +58,8 @@ pub struct VoiceState {
     /// The computer's sound sent with the share ("Share audio")
     share_audio: Option<zrzur_voice::loopback::SystemAudio>,
     pub share_busy: bool,
+    /// The volumes of people, about to be written
+    volumes_saved: Option<gpui::Task<()>>,
     /// Your share is the activity you are in, and the process it sounds from
     activity_share: Option<u32>,
     /// What is heard with your share: the shared window's app alone, or all
@@ -185,6 +187,7 @@ impl VoiceState {
             share_audio: None,
             share_busy: false,
             activity_share: None,
+            volumes_saved: None,
             share_hear: zrzur_voice::loopback::Hear::AllButUs,
             watching: Default::default(),
             camera: None,
@@ -1107,6 +1110,11 @@ pub fn set_volume(user: &str, volume: f32, cx: &mut App) {
     let v = entity(cx);
     v.update(cx, |vs, cx| {
         vs.session.voice.set_volume(user, volume);
+        // written once the slider rests, not at every step of it
+        vs.volumes_saved = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(600)).await;
+            let _ = this.update(cx, |vs, _| vs.session.save_people_volumes());
+        }));
         cx.notify();
     });
 }

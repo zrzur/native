@@ -545,7 +545,9 @@ impl Call {
                                 TrackSource::ScreenshareAudio => screen_audio_key(participant.identity().as_str()),
                                 _ => continue,
                             };
-                            shared.add_call_peer(tag, &id, volumes.get(&id).copied().unwrap_or(1.0));
+                            // chosen now, not when this call began
+                            let gain = shared.chosen_gain(&id).or_else(|| volumes.get(&id).copied()).unwrap_or(1.0);
+                            shared.add_call_peer(tag, &id, gain);
                             let s = shared.clone();
                             let who = id.clone();
                             // a game or a film has two sides, a voice one

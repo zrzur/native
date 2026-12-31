@@ -7,6 +7,7 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 ### New
 
 - Screen share: 1440p and 4K where your server allows them, 24 pictures a second for films, and "Internet use" for a slow or a fast upload.
+- The volume you set for a person stays after a restart, and somebody you silenced stays silent when they leave a call and come back.
 - Voice: "Even out voices" makes quiet and loud people about equally loud, "Voices over streams" turns a shared screen down while someone talks.
 - Windows: with a shared window others hear only its app, not your music or messages.
 - Windows: games and video you share are compressed by the graphics card, so the game keeps its frame rate. Without one, the share takes only what the processor can carry.

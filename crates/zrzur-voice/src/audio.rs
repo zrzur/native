@@ -379,6 +379,9 @@ pub struct Shared {
     /// A shared screen's sound steps back while somebody talks ([`under_step`])
     under: AtomicBool,
     peers: Mutex<HashMap<String, Peer>>,
+    /// The volume chosen for each person, also while they are not in the call:
+    /// somebody you silenced comes back silent
+    chosen: Mutex<HashMap<String, f32>>,
     apm: Mutex<Option<Apm>>,
     /// WebRTC's automatic gain, after the cleaning (see `set_processing`)
     agc: Mutex<Option<Apm>>,
@@ -411,6 +414,7 @@ impl Shared {
             even: AtomicBool::new(false),
             under: AtomicBool::new(false),
             peers: Mutex::new(HashMap::new()),
+            chosen: Mutex::new(HashMap::new()),
             apm: Mutex::new(None),
             agc: Mutex::new(None),
             device_trouble: AtomicU8::new(0),
@@ -622,7 +626,12 @@ impl Shared {
             .collect()
     }
 
+    pub fn chosen_gain(&self, id: &str) -> Option<f32> {
+        self.chosen.lock().get(id).copied()
+    }
+
     pub fn set_gain(&self, id: &str, gain: f32) {
+        self.chosen.lock().insert(id.to_owned(), gain);
         if let Some(p) = self.peers.lock().get_mut(id) {
             p.gain = gain;
         }
