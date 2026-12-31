@@ -54,7 +54,10 @@ fn options() -> &'static usvg::Options<'static> {
                 monospaced: false,
             });
         }
-        usvg::Options { fontdb: Arc::new(db), ..usvg::Options::default() }
+        let mut options = usvg::Options { fontdb: Arc::new(db), ..usvg::Options::default() };
+        // a formula never opens a file
+        options.image_href_resolver.resolve_string = Box::new(|_, _| None);
+        options
     })
 }
 
