@@ -2143,6 +2143,19 @@ impl ChatView {
             && server.as_deref().and_then(|sv| s.store.member(sv, &m.author)).is_some_and(|member| {
                 chrono::Utc::now().timestamp_millis() - (member.joined_at.to_unix_timestamp_ms() as i64) < 24 * 3_600_000
             });
+        // Message.tsx, one mark beside a person's name: sent without a
+        // notification, or (for whoever may give timeouts) in a timeout now
+        let person = m.masquerade.is_none() && m.webhook.is_none() && !m.user.as_ref().is_some_and(|u| u.bot.is_some());
+        let silent = person && m.flags & zrzur_core::outbox::SILENT_FLAGS != 0;
+        let timed_out = server
+            .as_deref()
+            .filter(|_| person && !silent)
+            .and_then(|sv| s.store.member(sv, &m.author).and_then(|member| member.timeout).map(|until| (sv, until.to_unix_timestamp_ms() as i64)))
+            .filter(|(sv, until)| {
+                *until > chrono::Utc::now().timestamp_millis()
+                    && crate::ui::menus::perm::server(s, sv, Permission::TimeoutMembers)
+            })
+            .map(|(_, until)| time::timestamp(until / 1000, zrzur_markdown::TimestampStyle::ShortDateTime));
         let actions = MessageActions {
             view: cx.weak_entity(),
             state: state.clone(),
@@ -2569,6 +2582,22 @@ impl ChatView {
                             .child(crate::ui::menus::icons::filled("webhook", 16., crate::ui::frame::tok::current().icon_muted)),
                     )
                 })
+                .children(
+                    silent
+                        .then(|| (t("Silent").into_owned(), "bell-slash", crate::ui::frame::tok::current().icon_muted))
+                        .or_else(|| timed_out.map(|until| (tf("Timed Out until {0}", &[arg(until)]), "timer", crate::ui::frame::tok::danger())))
+                        .map(|(tip, icon, color)| {
+                            div()
+                                .id(SharedString::from(format!("mark:{id}")))
+                                .flex_none()
+                                .w(px(16.))
+                                .h(px(20.))
+                                .flex()
+                                .items_center()
+                                .tooltip(crate::ui::kit::tooltip::tooltip(tip))
+                                .child(crate::ui::menus::icons::filled(icon, 16., color))
+                        }),
+                )
                 .when(new_user || new_member, |d| {
                     d.child(
                         div()

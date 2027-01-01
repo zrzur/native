@@ -422,6 +422,7 @@ fn member_row(
     // row, the moving original while the row is hovered (`useDesignMotion`)
     let style = user.and_then(|u| u.style.as_ref());
     let hover_key = gpui::SharedString::from(format!("plate:{uid}"));
+    let picture_fade = if is_online { 1. } else if light { 0.55 } else { 0.3 };
     let row_hovered = crate::ui::profile::worn::hovered(&hover_key);
     let plate = crate::ui::profile::worn::nameplate(
         s,
@@ -516,8 +517,8 @@ fn member_row(
                 )
             },
         )
-        // `AvatarDecoration size 32` round the picture
-        .child(div().when(!is_online, |d| d.opacity(if light { 0.55 } else { 0.3 })).child(crate::ui::profile::worn::decorated(
+        // `AvatarDecoration size 32` round the picture, paler while offline
+        .child(crate::ui::profile::worn::decorated_faded(
             s,
             style,
             32.,
@@ -528,10 +529,11 @@ fn member_row(
                 &p,
                 Some(presence_of(&p, user)),
                 // the list's own surface, and the row's hover fill over it
-                Ring::on(p.bg_chat).hover(gpui::SharedString::from(format!("member-row:{uid}")), p.hover),
+                Ring::on(p.bg_chat).hover(gpui::SharedString::from(format!("member-row:{uid}")), p.hover).fade(picture_fade),
             ),
+            picture_fade,
             cx,
-        )))
+        ))
         .child(
             v_flex()
                 .flex_1()
@@ -729,7 +731,6 @@ pub fn slim(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<gpui::A
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .when(!*online, |d| d.opacity(0.55))
                         .tooltip(crate::ui::kit::tooltip::tooltip(name))
                         .on_hover(crate::ui::profile::warm::on_hover(&st2, &open_uid))
                         .on_click(move |ev, window, cx| {
@@ -743,7 +744,13 @@ pub fn slim(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<gpui::A
                                 if rtl { gpui::Anchor::TopLeft } else { gpui::Anchor::TopRight },
                             )
                         })
-                        .child(super::avatar::avatar(picture, 36., &p, Some(presence)))
+                        .child(avatar_on(
+                            picture,
+                            36.,
+                            &p,
+                            Some(presence),
+                            Ring::on(p.bg_chat).fade(if *online { 1. } else { 0.55 }),
+                        ))
                         .into_any_element()
                 }
             })

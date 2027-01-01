@@ -251,7 +251,7 @@ pub fn avatar_on(url: Option<String>, size: f32, p: &Palette, presence: Option<P
         .relative()
         .flex_none()
         .size(px(size))
-        .child(picture)
+        .child(div().when(ring.fade < 1., |d| d.opacity(ring.fade)).child(picture))
         .when_some(presence, |d, kind| d.child(status_dot(kind, size, p, &ring)))
         .into_any_element()
 }
@@ -271,15 +271,23 @@ pub struct Ring {
     under: Hsla,
     tint: Option<Hsla>,
     hover: Option<(SharedString, Hsla)>,
+    fade: f32,
 }
 
 impl Ring {
     pub fn on(under: Hsla) -> Self {
-        Self { under, tint: None, hover: None }
+        Self { under, tint: None, hover: None, fade: 1. }
     }
     /// A fill the row always has (selected).
     pub fn tint(mut self, fill: Hsla) -> Self {
         self.tint = Some(fill);
+        self
+    }
+    /// How strong the picture and the dot are (somebody who is offline). Never
+    /// fade the element itself: the hole round the dot is painted, so a faded
+    /// one lets the picture show through it.
+    pub fn fade(mut self, strength: f32) -> Self {
+        self.fade = strength;
         self
     }
     /// The fill the row (`.group(group)`) takes on hover.
@@ -294,8 +302,7 @@ impl Ring {
 /// (8.6 px at 32, 9.9 at 40, 16.3 at 80), in the bottom-right corner of
 /// the picture's box (the SVG is not mirrored in right-to-left), the hole
 /// `clamp(size×0.05, 2, 4)` px wider than the dot all round, and the
-/// presence's own shape (online a dot, idle a crescent, busy a bar, focus a
-/// ring around a dot, offline a ring).
+/// presence's colour: always a full dot (Maher, 2026-12-18).
 fn status_dot(kind: Presence, size: f32, p: &Palette, ring: &Ring) -> AnyElement {
     let (dot, gap) = zrzur_ui_kit::avatar::status_dot(size);
     let outer = dot + gap * 2.;
@@ -329,7 +336,7 @@ fn status_dot(kind: Presence, size: f32, p: &Palette, ring: &Ring) -> AnyElement
         .items_center()
         .justify_center()
         .child(hole)
-        .child(zrzur_ui_kit::badge::user_status_in(kind, color, dot))
+        .child(zrzur_ui_kit::badge::user_status_in(kind, color.opacity(ring.fade), dot))
         .into_any_element()
 }
 

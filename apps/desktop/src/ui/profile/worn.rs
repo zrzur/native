@@ -16,8 +16,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use gpui::{
-    AnyElement, App, Bounds, Corners, Hsla, ImageCache, ImageId, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+use gpui::{prelude::FluentBuilder as _, AnyElement, App, Bounds, Corners, Hsla, ImageCache, ImageId, InteractiveElement, IntoElement, ObjectFit, ParentElement,
     Pixels, RenderImage, Resource, SharedString, SharedUri, StatefulInteractiveElement, Styled, StyledImage, Window, canvas,
     div, img, linear_color_stop, linear_gradient, point, px, size,
 };
@@ -98,6 +97,12 @@ pub fn art(still: &str, w: f32, h: f32, fit: ObjectFit, moving: bool) -> gpui::I
 /// loaded. Without a decoration the avatar is returned as it is. `key`
 /// names this place (unique on screen).
 pub fn decorated(s: &AppState, style: Option<&v0::UserStyle>, size: f32, key: &str, avatar: AnyElement, cx: &App) -> AnyElement {
+    decorated_faded(s, style, size, key, avatar, 1., cx)
+}
+
+/// [`decorated`] with the decoration at `fade` strength; the avatar fades its
+/// own picture (`Ring::fade`).
+pub fn decorated_faded(s: &AppState, style: Option<&v0::UserStyle>, size: f32, key: &str, avatar: AnyElement, fade: f32, cx: &App) -> AnyElement {
     if !looks::effects_shown() {
         return avatar;
     }
@@ -117,7 +122,7 @@ pub fn decorated(s: &AppState, style: Option<&v0::UserStyle>, size: f32, key: &s
         .size(px(size))
         .on_hover(track_hover(key))
         .child(avatar)
-        .child(picture.absolute().top(px(-room)).left(px(-room)).size(px(art)))
+        .child(picture.absolute().top(px(-room)).left(px(-room)).size(px(art)).when(fade < 1., |d| d.opacity(fade)))
         .into_any_element()
 }
 

@@ -10,11 +10,14 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ### Changed
 
+- Beside a name: a small bell for a message sent without a notification, and a clock for somebody in a timeout (only for those who may give timeouts), as in the web app.
+- The list of devices says "Windows": 10 and 11 cannot be told apart there.
 - Icons: trying again, turning back, syncing, history, zooming in and out, light and dark, and "opens elsewhere" are drawn anew with whole lines; the old ones broke into dashes at small sizes.
 - A voice room in a sentence has the app's own speaker sign in place of an emoji, and mentions have a little room at both ends.
 
 ### Fixed
 
+- Somebody who is offline: the picture no longer shows through the mark at its corner.
 - The soundboard and games buttons of the small voice panel are filled like the ones beside them.
 - A server named in two scripts shows letters of one: «س», not «سa».
 - Round corners are round everywhere: the heading of a box no longer stands out over its corners as a dark square.
