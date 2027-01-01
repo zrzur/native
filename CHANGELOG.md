@@ -11,7 +11,6 @@ Zrzur 27.2.0 for the desktop: the last version you have to install by hand on Wi
 ### New
 
 - A voice room named in a message, by a mention or by its address, has a card under the text: its server, its name, who is in it right now, and **Join call**. A room that is full, locked or not open to you says so instead.
-
 - **Updates from inside the app, on Windows.** When a newer version is out, a download mark appears in the title bar. Press it, and the app fetches the version, checks that it comes from us, and offers to restart. On macOS and Linux it opens the download page. Version 27.1.0 and older cannot do this yet: install this version over the old one once.
 
 ### Changed
