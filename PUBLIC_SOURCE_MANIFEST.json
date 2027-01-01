@@ -6118,8 +6118,8 @@
     },
     {
       "path": "apps/desktop/src/ui/modals/thread_follow.rs",
-      "sha256": "7c1d27b69c275caa18104dff1eccc113083202e28298ed4f03e6f4d3abe5f722",
-      "bytes": 21833,
+      "sha256": "06e3873875d1c9dae66fbea5136bc14541ef880075b4985e32d429e4a5056e55",
+      "bytes": 21906,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7756,8 +7756,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice/room.rs",
-      "sha256": "fc2781d962c6a9a1f9039b1b6771a200f2986be986dc9d96647dd8724d90a251",
-      "bytes": 49473,
+      "sha256": "1b3e6492d9a12d8345de9d426d6bc25bbbd18e32e5a294a7447f8ced991d458c",
+      "bytes": 49588,
       "category": "product-source-or-build-manifest"
     },
     {
@@ -7804,8 +7804,8 @@
     },
     {
       "path": "apps/desktop/src/ui/voice_channel.rs",
-      "sha256": "e49a5f8b1420ac7a388e50b04ec77d1371a17e2da2615b3d7eb7f1c8dbf98828",
-      "bytes": 24119,
+      "sha256": "623f81bfc052b75f9367a041cbd40a7c34caa35784eda828fe4911f97131cbc2",
+      "bytes": 24214,
       "category": "product-source-or-build-manifest"
     },
     {
