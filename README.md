@@ -20,6 +20,10 @@
   <a href="https://github.com/zrzur">All projects</a>
 </p>
 
+<p align="center">
+  <img src="./docs/pictures/chat.png" alt="A server in Zrzur: channels, a poll in the chat and the member list" width="100%">
+</p>
+
 ## What is this
 
 This repository is the desktop app of [Zrzur](https://zrzur.com) (زرزور), the open-source group chat for friends and communities, and **Zrzur Core**, the Rust core it is built on. The app draws its own interface on the GPU with [GPUI](https://www.gpui.rs) instead of showing a web page in a window. Windows, Linux and macOS build from the same code.
@@ -35,6 +39,10 @@ It took the place of the earlier app in [desktop](https://github.com/zrzur/deskt
 - Zrzur Voice: a small window for talking only
 - On Windows: keys that work in a game, a game overlay, and a streamer mode that hides Zrzur from recordings
 - Seven languages, with Arabic from right to left
+
+<p align="center">
+  <img src="./docs/pictures/call.png" alt="A voice call with the chat of the room beside it" width="100%">
+</p>
 
 ## Download
 
