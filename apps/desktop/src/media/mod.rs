@@ -26,8 +26,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, IntoElement, ObjectFit, ParentElement as _,
-    Pixels, RenderImage, Styled as _, StyledImage as _, Window, canvas, div, img,
+    AnyElement, App, Bounds, IntoElement, ObjectFit, ParentElement as _, Pixels, RenderImage,
+    Styled as _, StyledImage as _, Window, canvas, div, img,
 };
 use parking_lot::Mutex;
 pub use zrzur_media::{Engine, Kind, State, media_time};
@@ -190,7 +190,12 @@ pub fn collect(after: Duration, cx: &mut App) -> usize {
                 return true;
             }
             s.asked.insert(src.clone(), Instant::now());
-            match s.images.get(src).map(|p| p.seen.lock().views.clone()).filter(|v| !v.is_empty()) {
+            match s
+                .images
+                .get(src)
+                .map(|p| p.seen.lock().views.clone())
+                .filter(|v| !v.is_empty())
+            {
                 Some(v) => views.extend(v),
                 None => refresh = true,
             }
@@ -349,7 +354,10 @@ pub fn surface_round(src: &str, radius: Pixels, window: &mut Window, cx: &mut Ap
         .and_then(|s| s.fullscreen.as_deref())
         != Some(src)
         || window.is_fullscreen()
-        || cx.try_global::<Surfaces>().and_then(|s| s.fullscreen_window) == Some(window.window_handle());
+        || cx
+            .try_global::<Surfaces>()
+            .and_then(|s| s.fullscreen_window)
+            == Some(window.window_handle());
     let e2 = e.clone();
     div()
         .relative()
@@ -449,7 +457,10 @@ fn ensure_pump(cx: &mut App) {
                         // a video drawn by a view: that view again (a
                         // window refresh alone skips cached views, so a
                         // poster or a paused seek would not show)
-                        match pic.map(|p| p.seen.lock().views.clone()).filter(|v| !v.is_empty()) {
+                        match pic
+                            .map(|p| p.seen.lock().views.clone())
+                            .filter(|v| !v.is_empty())
+                        {
                             Some(v) => views.extend(v),
                             None => redraw = true,
                         }
@@ -469,7 +480,12 @@ fn ensure_pump(cx: &mut App) {
                     last_tick = Instant::now();
                     for (src, e) in &engines {
                         if matches!(e.state(), State::Playing | State::Loading) {
-                            match s.images.get(src).map(|p| p.seen.lock().views.clone()).filter(|v| !v.is_empty()) {
+                            match s
+                                .images
+                                .get(src)
+                                .map(|p| p.seen.lock().views.clone())
+                                .filter(|v| !v.is_empty())
+                            {
                                 Some(v) => views.extend(v),
                                 None => redraw = true,
                             }

@@ -195,6 +195,23 @@ fn join_refusal(store: &Store, channel: &str, me: Option<&str>) -> Option<Refusa
     (!can_join(store, channel, me)).then_some(Refusal::Locked)
 }
 
+/// Why this person cannot join the room now, in words
+pub(crate) fn refused_words(store: &Store, channel: &str, me: Option<&str>) -> Option<String> {
+    match join_refusal(store, channel, me) {
+        Some(Refusal::Permission) => {
+            return Some(t("You don't have permission to join.").into_owned());
+        }
+        Some(Refusal::Locked) => {
+            return Some(t("This room is locked. Its owner can let you in.").into_owned());
+        }
+        None => {}
+    }
+    let full = room(store, channel)
+        .and_then(|r| r.max_users)
+        .is_some_and(|m| participants(store, channel).len() >= m);
+    full.then(|| t("This voice channel is full.").into_owned())
+}
+
 /// What a person found by the room's search is, seen from this room.
 enum Found {
     Owner,
@@ -237,7 +254,6 @@ fn found_state(store: &Store, channel: &str, r: &Room, user: &str) -> Found {
     }
     Found::Free
 }
-
 
 /// `--z-danger-muted` (dark): rgb(218 55 60 / 0.16)
 #[allow(dead_code)]
@@ -300,7 +316,7 @@ impl VoiceRoom {
 }
 
 /// Opens the room's page and joins its call.
-fn join_room(state: &Entity<AppState>, channel: &str, cx: &mut App) {
+pub(crate) fn join_room(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     let server = room(&state.read(cx).store, channel).map(|r| r.server);
     if let Some(server) = server {
         state.update(cx, |s, cx| {
@@ -324,16 +340,7 @@ impl Render for VoiceRoom {
         let r = room(&s.store, &self.channel);
         let ids = participants(&s.store, &self.channel);
         let count = ids.len();
-        let refused = join_refusal(&s.store, &self.channel, me.as_deref()).map(|r| match r {
-            Refusal::Permission => t("You don't have permission to join.").into_owned(),
-            Refusal::Locked => t("This room is locked. Its owner can let you in.").into_owned(),
-        });
-        let full = r
-            .as_ref()
-            .and_then(|r| r.max_users)
-            .is_some_and(|m| count >= m);
-        let refused =
-            refused.or_else(|| full.then(|| t("This voice channel is full.").into_owned()));
+        let refused = refused_words(&s.store, &self.channel, me.as_deref());
         let description = refused.clone().unwrap_or_else(|| match count {
             0 => t("No one is here yet. Start the call and others can join.").into_owned(),
             1 => t("1 person is here").into_owned(),
@@ -471,7 +478,9 @@ pub fn controls_room(state: &AppState, channel: &str) -> bool {
 
 /// The controls of the room you are in (the call's "Room controls" button).
 pub fn open_call_room_controls(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
-    let Some(channel) = crate::voice::current_channel(cx) else { return };
+    let Some(channel) = crate::voice::current_channel(cx) else {
+        return;
+    };
     if controls_room(state.read(cx), &channel) {
         open_room_controls(window, cx, state, &channel);
     }
@@ -509,7 +518,9 @@ pub fn toggle_room_panel(state: &Entity<AppState>, window: &mut Window, cx: &mut
         close_room_panel(cx);
         return;
     }
-    let Some(channel) = crate::voice::current_channel(cx) else { return };
+    let Some(channel) = crate::voice::current_channel(cx) else {
+        return;
+    };
     if !controls_room(state.read(cx), &channel) {
         return;
     }
@@ -533,8 +544,19 @@ pub fn room_panel_dock(cx: &App) -> Option<gpui::AnyElement> {
     }
     let card = crate::ui::voice::connection::card_bounds()?;
     let rtl = is_rtl();
-    let at = gpui::point(if rtl { card.origin.x + card.size.width } else { card.origin.x }, card.origin.y - px(8.));
-    let anchor = if rtl { gpui::Anchor::BottomRight } else { gpui::Anchor::BottomLeft };
+    let at = gpui::point(
+        if rtl {
+            card.origin.x + card.size.width
+        } else {
+            card.origin.x
+        },
+        card.origin.y - px(8.),
+    );
+    let anchor = if rtl {
+        gpui::Anchor::BottomRight
+    } else {
+        gpui::Anchor::BottomLeft
+    };
     Some(
         gpui::deferred(
             gpui::anchored()
@@ -595,7 +617,11 @@ impl RoomOp {
     }
 
     /// Sends it; the answer is the room as it is now.
-    async fn send(self, api: zrzur_core::Api, channel: String) -> Result<v0::Channel, zrzur_core::ApiError> {
+    async fn send(
+        self,
+        api: zrzur_core::Api,
+        channel: String,
+    ) -> Result<v0::Channel, zrzur_core::ApiError> {
         match self {
             Self::Rename(_) | Self::Limit(_) => {
                 let body = self.body().unwrap_or_default();
@@ -618,10 +644,20 @@ impl RoomOp {
         let mut v = serde_json::to_value(c).ok()?;
         let o = v.as_object_mut()?;
         let voice = o.entry("voice").or_insert_with(|| serde_json::json!({}));
-        let over = |o: &mut serde_json::Map<String, serde_json::Value>, user: &str, f: &dyn Fn(i64, i64) -> (i64, i64)| {
-            let map = o.entry("member_permissions").or_insert_with(|| serde_json::json!({}));
-            let cur = map.get(user).cloned().unwrap_or_else(|| serde_json::json!({ "a": 0, "d": 0 }));
-            let (a, d) = f(cur["a"].as_i64().unwrap_or(0), cur["d"].as_i64().unwrap_or(0));
+        let over = |o: &mut serde_json::Map<String, serde_json::Value>,
+                    user: &str,
+                    f: &dyn Fn(i64, i64) -> (i64, i64)| {
+            let map = o
+                .entry("member_permissions")
+                .or_insert_with(|| serde_json::json!({}));
+            let cur = map
+                .get(user)
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({ "a": 0, "d": 0 }));
+            let (a, d) = f(
+                cur["a"].as_i64().unwrap_or(0),
+                cur["d"].as_i64().unwrap_or(0),
+            );
             map[user] = serde_json::json!({ "a": a, "d": d });
         };
         match self {
@@ -649,7 +685,9 @@ impl RoomOp {
             Self::Remove(user) => over(o, user, &|a, d| (a & !CONNECT, d | CONNECT)),
             Self::Mute(user, mute) => {
                 let mute = *mute;
-                over(o, user, &move |a, d| (a, if mute { d | SPEAK } else { d & !SPEAK }))
+                over(o, user, &move |a, d| {
+                    (a, if mute { d | SPEAK } else { d & !SPEAK })
+                })
             }
         }
         serde_json::from_value(v).ok()
@@ -677,7 +715,11 @@ fn dev_fake_room(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
     let (me, name, server) = {
         let s = state.read(cx);
         let me = s.store.me.clone().unwrap_or_default();
-        let name = s.store.user(&me).map(|u| u.username.clone()).unwrap_or_default();
+        let name = s
+            .store
+            .user(&me)
+            .map(|u| u.username.clone())
+            .unwrap_or_default();
         let server = s
             .current_server()
             .map(str::to_owned)
@@ -695,7 +737,9 @@ fn dev_fake_room(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
         return;
     };
     FAKE_ROOM.with(|f| *f.borrow_mut() = Some(ID.to_owned()));
-    state.update(cx, |s, cx| s.apply_event(zrzur_core::types::EventV1::ChannelCreate(channel), cx));
+    state.update(cx, |s, cx| {
+        s.apply_event(zrzur_core::types::EventV1::ChannelCreate(channel), cx)
+    });
     let voice = crate::voice::entity(cx);
     voice.update(cx, |v, cx| {
         *v = crate::voice::VoiceState::dev_fake(ID, &me, &[], None);
@@ -703,7 +747,10 @@ fn dev_fake_room(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
     });
     close_room_panel(cx);
     toggle_room_panel(state, window, cx);
-    log::info!("room-fake: room {ID} in {server}, panel open {}", room_panel_open());
+    log::info!(
+        "room-fake: room {ID} in {server}, panel open {}",
+        room_panel_open()
+    );
 }
 
 pub struct RoomControls {
@@ -840,16 +887,38 @@ impl RoomControls {
             "mute" | "unmute" | "remove" | "letin" | "takeback" => {
                 let user = {
                     let s = self.state.read(cx);
-                    s.store.users.values().find(|u| u.username == arg.trim()).map(|u| u.id.clone())
+                    s.store
+                        .users
+                        .values()
+                        .find(|u| u.username == arg.trim())
+                        .map(|u| u.id.clone())
                 };
                 let Some(user) = user else { return };
                 match cmd {
                     "letin" => self.let_in(user, window, cx),
-                    "remove" => self.run(format!("remove-{user}"), None, RoomOp::Remove(user), window, cx),
-                    "takeback" => self.run(format!("out-{user}"), None, RoomOp::Guest(user, false), window, cx),
+                    "remove" => self.run(
+                        format!("remove-{user}"),
+                        None,
+                        RoomOp::Remove(user),
+                        window,
+                        cx,
+                    ),
+                    "takeback" => self.run(
+                        format!("out-{user}"),
+                        None,
+                        RoomOp::Guest(user, false),
+                        window,
+                        cx,
+                    ),
                     _ => {
                         let mute = cmd == "mute";
-                        self.run(format!("mute-{user}"), None, RoomOp::Mute(user, mute), window, cx)
+                        self.run(
+                            format!("mute-{user}"),
+                            None,
+                            RoomOp::Mute(user, mute),
+                            window,
+                            cx,
+                        )
                     }
                 }
             }
@@ -914,7 +983,9 @@ impl RoomControls {
             self.notice.clear();
             cx.notify();
             cx.spawn_in(window, async move |this, cx| {
-                cx.background_executor().timer(Duration::from_millis(300)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(300))
+                    .await;
                 let _ = this.update(cx, |this, cx| this.finish(&key, done, answer, cx));
             })
             .detach();
@@ -933,11 +1004,19 @@ impl RoomControls {
             window,
             cx,
             move |api| op.send(api, channel),
-            move |this: &mut Self, r: Result<v0::Channel, String>, _, cx| this.finish(&key, done, r, cx),
+            move |this: &mut Self, r: Result<v0::Channel, String>, _, cx| {
+                this.finish(&key, done, r, cx)
+            },
         );
     }
 
-    fn finish(&mut self, key: &str, done: Option<String>, r: Result<v0::Channel, String>, cx: &mut Context<Self>) {
+    fn finish(
+        &mut self,
+        key: &str,
+        done: Option<String>,
+        r: Result<v0::Channel, String>,
+        cx: &mut Context<Self>,
+    ) {
         self.pending = None;
         match r {
             Ok(channel) => {
@@ -969,7 +1048,13 @@ impl RoomControls {
         if next.is_empty() || next == self.known_name {
             return;
         }
-        self.run("rename".into(), Some(t("Saved.").into_owned()), RoomOp::Rename(next), window, cx);
+        self.run(
+            "rename".into(),
+            Some(t("Saved.").into_owned()),
+            RoomOp::Rename(next),
+            window,
+            cx,
+        );
     }
 
     fn limit(&self, cx: &App) -> usize {
@@ -980,7 +1065,13 @@ impl RoomControls {
 
     /// 0 takes the limit away; the server caps the rest
     fn set_limit(&mut self, next: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.run("limit".into(), None, RoomOp::Limit(next.min(99)), window, cx);
+        self.run(
+            "limit".into(),
+            None,
+            RoomOp::Limit(next.min(99)),
+            window,
+            cx,
+        );
     }
 
     fn step(&mut self, more: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -1010,7 +1101,13 @@ impl RoomControls {
 
     fn let_in(&mut self, user: String, window: &mut Window, cx: &mut Context<Self>) {
         let done = tf("{0} can join now.", &[arg(self.name_of(&user, cx))]);
-        self.run(format!("in-{user}"), Some(done), RoomOp::Guest(user, true), window, cx);
+        self.run(
+            format!("in-{user}"),
+            Some(done),
+            RoomOp::Guest(user, true),
+            window,
+            cx,
+        );
     }
 
     /// Live search: runs after a short pause, and only the latest answer counts.
@@ -1250,28 +1347,39 @@ fn switch_text(p: &crate::theme::Palette, title: String, line: String) -> impl I
 fn knob(p: &crate::theme::Palette, id: &'static str, on: bool) -> impl IntoElement {
     use crate::ui::kit::presence::{Curve, lerp, lerp_color, tweened};
     let tk = crate::ui::frame::tok::current();
-    let (off_bg, on_bg, off_dot, on_dot) = (p.fg_primary.opacity(0.18), tk.accent_fill, p.fg_secondary, tk.on_accent);
-    tweened(gpui::SharedString::from(format!("{id}-knob")), if on { 1. } else { 0. }, 150, Curve::Ease, move |v| {
-        let start = lerp(2., 18., v);
-        div()
-            .flex_none()
-            .relative()
-            .w(px(36.))
-            .h(px(20.))
-            .rounded_full()
-            .bg(lerp_color(off_bg, on_bg, v))
-            .child(
-                div()
-                    .absolute()
-                    .top(px(2.))
-                    .when(is_rtl(), |d| d.right(px(start)))
-                    .when(!is_rtl(), |d| d.left(px(start)))
-                    .size(px(16.))
-                    .rounded_full()
-                    .bg(lerp_color(off_dot, on_dot, v)),
-            )
-            .into_any_element()
-    })
+    let (off_bg, on_bg, off_dot, on_dot) = (
+        p.fg_primary.opacity(0.18),
+        tk.accent_fill,
+        p.fg_secondary,
+        tk.on_accent,
+    );
+    tweened(
+        gpui::SharedString::from(format!("{id}-knob")),
+        if on { 1. } else { 0. },
+        150,
+        Curve::Ease,
+        move |v| {
+            let start = lerp(2., 18., v);
+            div()
+                .flex_none()
+                .relative()
+                .w(px(36.))
+                .h(px(20.))
+                .rounded_full()
+                .bg(lerp_color(off_bg, on_bg, v))
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(2.))
+                        .when(is_rtl(), |d| d.right(px(start)))
+                        .when(!is_rtl(), |d| d.left(px(start)))
+                        .size(px(16.))
+                        .rounded_full()
+                        .bg(lerp_color(off_dot, on_dot, v)),
+                )
+                .into_any_element()
+        },
+    )
 }
 
 impl Render for RoomControls {
@@ -1279,8 +1387,12 @@ impl Render for RoomControls {
         let title = {
             let s = self.state.read(cx);
             let me = s.store.me.clone();
-            if room_role(&s.store, &self.channel, me.as_deref()) == Some(RoomRole::Moderator) { t("Moderate room") } else { t("Your room") }
-                .into_owned()
+            if room_role(&s.store, &self.channel, me.as_deref()) == Some(RoomRole::Moderator) {
+                t("Moderate room")
+            } else {
+                t("Your room")
+            }
+            .into_owned()
         };
         let body = self.body(window, cx);
         if !self.panel {
@@ -1298,7 +1410,10 @@ impl Render for RoomControls {
             .rounded(px(6.))
             .cursor_pointer()
             .text_color(crate::ui::frame::tok::fg_secondary())
-            .hover(|d| d.bg(crate::ui::frame::tok::nav_hover()).text_color(crate::ui::frame::tok::fg_primary()))
+            .hover(|d| {
+                d.bg(crate::ui::frame::tok::nav_hover())
+                    .text_color(crate::ui::frame::tok::fg_primary())
+            })
             .tooltip(crate::ui::kit::tooltip::tooltip(t("Close").into_owned()))
             .on_click(|_, _, cx| close_room_panel(cx))
             .child(crate::ui::frame::icon("x", 18.));
@@ -1365,7 +1480,13 @@ impl RoomControls {
                 .into_owned(),
             )
             .action(Action::new(t("Done").into_owned()).variant(ActionVariant::Text));
-        let Some(r) = r else { return if self.panel { div().into_any_element() } else { frame.into_any_element() } };
+        let Some(r) = r else {
+            return if self.panel {
+                div().into_any_element()
+            } else {
+                frame.into_any_element()
+            };
+        };
 
         let busy = self.busy();
         let pending = self.pending.clone();
@@ -1504,14 +1625,19 @@ impl RoomControls {
             .items_center()
             .gap(px(8.))
             // (lane inputs) the app's one field look
-            .child(div().flex_1().min_w_0().child(crate::ui::kit::text_field::input_field(
-                "room-name",
-                &self.name,
-                crate::ui::kit::text_field::FieldLook::default(),
-                false,
-                window,
-                cx,
-            )))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(crate::ui::kit::text_field::input_field(
+                        "room-name",
+                        &self.name,
+                        crate::ui::kit::text_field::FieldLook::default(),
+                        false,
+                        window,
+                        cx,
+                    )),
+            )
             .child(
                 small_button(fg, "room-rename", save_off, is("rename"))
                     .on_click(cx.listener(|this, _, window, cx| this.rename(window, cx)))
@@ -1566,10 +1692,18 @@ impl RoomControls {
                                     crate::ui::kit::tooltip::tooltip(tip.clone())(window, cx)
                                 }
                             })
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                let user = a.clone();
-                                this.run(format!("mute-{user}"), None, RoomOp::Mute(user, !muted), window, cx);
-                            })),
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    let user = a.clone();
+                                    this.run(
+                                        format!("mute-{user}"),
+                                        None,
+                                        RoomOp::Mute(user, !muted),
+                                        window,
+                                        cx,
+                                    );
+                                },
+                            )),
                         )
                         .child(
                             icon_button(
@@ -1594,7 +1728,13 @@ impl RoomControls {
                                     "{0} was removed and can't come back until you let them in.",
                                     &[arg(this.name_of(&user, cx))],
                                 );
-                                this.run(format!("remove-{user}"), Some(done), RoomOp::Remove(user), window, cx);
+                                this.run(
+                                    format!("remove-{user}"),
+                                    Some(done),
+                                    RoomOp::Remove(user),
+                                    window,
+                                    cx,
+                                );
                             })),
                         )
                         .child(
@@ -1739,7 +1879,13 @@ impl RoomControls {
                         )
                         .on_click(cx.listener(move |this, _, window, cx| {
                             let user = user.clone();
-                            this.run(format!("out-{user}"), None, RoomOp::Guest(user, false), window, cx);
+                            this.run(
+                                format!("out-{user}"),
+                                None,
+                                RoomOp::Guest(user, false),
+                                window,
+                                cx,
+                            );
                         }))
                         .child(t("Take back").into_owned()),
                     ),
@@ -1790,7 +1936,11 @@ impl RoomControls {
         if !self.notice.is_empty() {
             body = body.child(empty_line(&p, self.notice.clone()));
         }
-        if self.panel { body.into_any_element() } else { frame.child(body).into_any_element() }
+        if self.panel {
+            body.into_any_element()
+        } else {
+            frame.child(body).into_any_element()
+        }
     }
 }
 
@@ -2035,14 +2185,17 @@ impl Render for ScreenShareSettings {
                 .collect();
             let value = self.quality.clone();
             column = column.child(
-                v_flex().gap(px(8.)).child(frame::field_label(&p, t("Quality").into_owned())).child(button_group(
-                    &p,
-                    "share-quality",
-                    &value,
-                    options,
-                    cx,
-                    |this, v| this.quality = v,
-                )),
+                v_flex()
+                    .gap(px(8.))
+                    .child(frame::field_label(&p, t("Quality").into_owned()))
+                    .child(button_group(
+                        &p,
+                        "share-quality",
+                        &value,
+                        options,
+                        cx,
+                        |this, v| this.quality = v,
+                    )),
             );
         } else {
             // one quality on offer: say it, instead of a bar with one button
@@ -2057,7 +2210,10 @@ impl Render for ScreenShareSettings {
         column = column.child(
             v_flex()
                 .gap(px(8.))
-                .child(frame::field_label(&p, t("What you usually share").into_owned()))
+                .child(frame::field_label(
+                    &p,
+                    t("What you usually share").into_owned(),
+                ))
                 .child(button_group(
                     &p,
                     "share-content",
@@ -2075,9 +2231,10 @@ impl Render for ScreenShareSettings {
                     cx,
                     |this, v| this.content = v,
                 ))
-                .child(
-                    frame::helper(&p, t("Sharper text, or smoother movement.").into_owned()),
-                ),
+                .child(frame::helper(
+                    &p,
+                    t("Sharper text, or smoother movement.").into_owned(),
+                )),
         );
         if self.has_audio {
             let view = cx.entity();
@@ -2110,11 +2267,9 @@ impl Render for ScreenShareSettings {
             },
         ));
         if !self.has_audio {
-            column = column.child(
-                div()
-                    .text_size(px(13.))
-                    .child(crate::ui::dir_text::says(t("This browser cannot share sound from here."))),
-            );
+            column = column.child(div().text_size(px(13.)).child(crate::ui::dir_text::says(t(
+                "This browser cannot share sound from here.",
+            ))));
         }
         let view = cx.entity();
         Frame::new("screen-share-settings")
@@ -2202,7 +2357,6 @@ pub fn dev_open(
     }
 }
 
-
 #[cfg(test)]
 mod room_tests {
     use super::{RoomOp, room};
@@ -2215,16 +2369,36 @@ mod room_tests {
     /// the routes themselves: `zrzur-core` `routes::tests::room_routes`
     #[test]
     fn the_room_panel_sends_bodies_the_server_reads() {
-        assert_eq!(RoomOp::Rename("Hi".into()).body(), Some(json!({ "name": "Hi" })));
-        assert_eq!(RoomOp::Limit(3).body(), Some(json!({ "voice": { "max_users": 3 } })));
-        assert_eq!(RoomOp::Limit(0).body(), Some(json!({ "voice": { "max_users": 0 } })));
-        assert_eq!(RoomOp::Edit(json!({ "locked": true })).body(), Some(json!({ "locked": true })));
+        assert_eq!(
+            RoomOp::Rename("Hi".into()).body(),
+            Some(json!({ "name": "Hi" }))
+        );
+        assert_eq!(
+            RoomOp::Limit(3).body(),
+            Some(json!({ "voice": { "max_users": 3 } }))
+        );
+        assert_eq!(
+            RoomOp::Limit(0).body(),
+            Some(json!({ "voice": { "max_users": 0 } }))
+        );
+        assert_eq!(
+            RoomOp::Edit(json!({ "locked": true })).body(),
+            Some(json!({ "locked": true }))
+        );
         assert_eq!(RoomOp::Guest("U".into(), true).body(), None);
-        for op in [RoomOp::Rename("Hi".into()), RoomOp::Limit(0), RoomOp::Limit(99)] {
+        for op in [
+            RoomOp::Rename("Hi".into()),
+            RoomOp::Limit(0),
+            RoomOp::Limit(99),
+        ] {
             let data: v0::DataEditChannel = serde_json::from_value(op.body().unwrap()).unwrap();
             assert!(data.name.is_some() || data.voice.is_some_and(|v| v.max_users.is_some()));
         }
-        for body in [json!({ "locked": true }), json!({ "hidden": true }), json!({ "owner": "U" })] {
+        for body in [
+            json!({ "locked": true }),
+            json!({ "hidden": true }),
+            json!({ "owner": "U" }),
+        ] {
             assert!(serde_json::from_value::<v0::DataEditRoom>(body).is_ok());
         }
     }

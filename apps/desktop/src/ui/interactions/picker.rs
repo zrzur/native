@@ -17,9 +17,9 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, Entity, EntityId, Focusable as _, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div,
-    px,
+    AnyElement, App, Entity, EntityId, Focusable as _, FontWeight, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    WeakEntity, Window, div, px,
 };
 use gpui_component::input::TextareaState;
 use gpui_component::v_flex;
@@ -151,7 +151,9 @@ fn all(cx: &mut App) -> &mut Pickers {
         cx.set_global(Pickers::default());
     }
     if cx.global::<Pickers>()._interceptor.is_none() {
-        let sub = cx.intercept_keystrokes(|ev, window, cx| on_key(&ev.keystroke.key, &ev.keystroke.modifiers, window, cx));
+        let sub = cx.intercept_keystrokes(|ev, window, cx| {
+            on_key(&ev.keystroke.key, &ev.keystroke.modifiers, window, cx)
+        });
         cx.global_mut::<Pickers>()._interceptor = Some(sub);
     }
     cx.global_mut::<Pickers>()
@@ -212,7 +214,9 @@ fn app_state(cx: &App) -> Option<Entity<AppState>> {
 /// Whether the bar of a chosen command is shown: the mention list then
 /// stays closed, the bar suggests the values itself.
 pub fn bar_open(composer: &Entity<TextareaState>, cx: &App) -> bool {
-    cx.try_global::<Pickers>().and_then(|p| p.by.get(&composer.entity_id())).is_some_and(|p| p.chosen.is_some())
+    cx.try_global::<Pickers>()
+        .and_then(|p| p.by.get(&composer.entity_id()))
+        .is_some_and(|p| p.chosen.is_some())
 }
 
 // ---------------------------------------------------------------- edits
@@ -249,7 +253,9 @@ fn set_text(text: String, window: &mut Window, cx: &mut App) {
 }
 
 fn current_text(cx: &App) -> String {
-    composer(cx).map(|c| c.read(cx).value().to_string()).unwrap_or_default()
+    composer(cx)
+        .map(|c| c.read(cx).value().to_string())
+        .unwrap_or_default()
 }
 
 // --------------------------------------------------------------- picking
@@ -264,7 +270,9 @@ fn pick(command: v0::ApplicationCommand, path: &[String], window: &mut Window, c
             set_text(String::new(), window, cx);
             // a text set from here is no edit: its draft would come back
             let channel = g(cx).channel.clone();
-            crate::logic::stores().lock().update("draft", |st| st.draft.clear_draft(&channel));
+            crate::logic::stores()
+                .lock()
+                .update("draft", |st| st.draft.clear_draft(&channel));
         }
         if let Some(state) = state {
             crate::ui::room_apps::launch(&state, &command.application_id, cx);
@@ -318,12 +326,17 @@ fn application_of(c: &v0::ApplicationCommand, cx: &App) -> Option<v0::CommandApp
     let p = now(cx)?;
     let state = p.state.as_ref()?.upgrade()?;
     let key = commands_key(state.read(cx), &p.channel)?;
-    loaded(cx, &key)?.applications.into_iter().find(|a| a.id == c.application_id)
+    loaded(cx, &key)?
+        .applications
+        .into_iter()
+        .find(|a| a.id == c.application_id)
 }
 
 fn channel_nsfw(s: &AppState, channel: &str) -> bool {
     match s.store.channels.get(channel) {
-        Some(v0::Channel::TextChannel { nsfw, .. }) | Some(v0::Channel::Group { nsfw, .. }) => *nsfw,
+        Some(v0::Channel::TextChannel { nsfw, .. }) | Some(v0::Channel::Group { nsfw, .. }) => {
+            *nsfw
+        }
         _ => false,
     }
 }
@@ -347,7 +360,12 @@ fn on_key(key: &str, mods: &gpui::Modifiers, window: &mut Window, cx: &mut App) 
     let focused = cx.try_global::<Pickers>().and_then(|all| {
         all.by
             .iter()
-            .find(|(_, p)| p.composer.as_ref().and_then(|w| w.upgrade()).is_some_and(|c| c.read(cx).focus_handle(cx).is_focused(window)))
+            .find(|(_, p)| {
+                p.composer
+                    .as_ref()
+                    .and_then(|w| w.upgrade())
+                    .is_some_and(|c| c.read(cx).focus_handle(cx).is_focused(window))
+            })
             .map(|(id, _)| *id)
     });
     if !select(focused, cx) {
@@ -362,7 +380,11 @@ fn on_key(key: &str, mods: &gpui::Modifiers, window: &mut Window, cx: &mut App) 
                 let at = window.mouse_position();
                 let p = g(cx);
                 p.rest = at;
-                p.active = if key == "down" { (p.active + 1) % n } else { (p.active + n - 1) % n };
+                p.active = if key == "down" {
+                    (p.active + 1) % n
+                } else {
+                    (p.active + n - 1) % n
+                };
                 // the title is the list's first child: row i is child i + 1
                 p.scroll.scroll_to_item(p.active + 1);
             }
@@ -378,16 +400,28 @@ fn on_key(key: &str, mods: &gpui::Modifiers, window: &mut Window, cx: &mut App) 
         cx.refresh_windows();
         return;
     }
-    let Some(bar) = p.bar.as_ref().filter(|_| p.chosen.is_some()) else { return };
+    let Some(bar) = p.bar.as_ref().filter(|_| p.chosen.is_some()) else {
+        return;
+    };
     let n = bar.suggestions.len();
-    let (suggestions, highlight, here, fill, spans) = (bar.suggestions.clone(), bar.highlight, bar.here.clone(), bar.fill.clone(), bar.spans.clone());
+    let (suggestions, highlight, here, fill, spans) = (
+        bar.suggestions.clone(),
+        bar.highlight,
+        bar.here.clone(),
+        bar.fill.clone(),
+        bar.spans.clone(),
+    );
     match key {
         "up" | "down" if n > 0 => {
             let at = window.mouse_position();
             let p = g(cx);
             p.rest = at;
             if let Some(b) = p.bar.as_mut() {
-                b.highlight = if key == "down" { (b.highlight + 1) % n } else { (b.highlight + n - 1) % n };
+                b.highlight = if key == "down" {
+                    (b.highlight + 1) % n
+                } else {
+                    (b.highlight + n - 1) % n
+                };
                 // after the title
                 p.values_scroll.scroll_to_item(b.highlight + 1);
             }
@@ -401,13 +435,28 @@ fn on_key(key: &str, mods: &gpui::Modifiers, window: &mut Window, cx: &mut App) 
         "tab" if !fill.is_empty() => {
             let all = fill;
             let l = lang();
-            let index = here.as_ref().and_then(|h| all.iter().position(|o| l.option(o) == h.name));
-            let has = |o: &v0::ApplicationCommandOption| spans.iter().any(|s| s.name == l.option(o) && !s.value.is_empty());
+            let index = here
+                .as_ref()
+                .and_then(|h| all.iter().position(|o| l.option(o) == h.name));
+            let has = |o: &v0::ApplicationCommandOption| {
+                spans
+                    .iter()
+                    .any(|s| s.name == l.option(o) && !s.value.is_empty())
+            };
             let next = match index {
-                None => all.iter().find(|o| o.required && !has(o)).unwrap_or(&all[0]).clone(),
+                None => all
+                    .iter()
+                    .find(|o| o.required && !has(o))
+                    .unwrap_or(&all[0])
+                    .clone(),
                 Some(i) => {
                     let n = all.len();
-                    all[if mods.shift { (i + n - 1) % n } else { (i + 1) % n }].clone()
+                    all[if mods.shift {
+                        (i + n - 1) % n
+                    } else {
+                        (i + 1) % n
+                    }]
+                    .clone()
                 }
             };
             go_to(&next, window, cx);
@@ -423,7 +472,13 @@ fn on_key(key: &str, mods: &gpui::Modifiers, window: &mut Window, cx: &mut App) 
 /// `runActiveCommand`: the message box asks before sending its text. Runs
 /// the chosen command, or chooses one typed in full (`/close`), and says
 /// whether it took the text.
-pub fn run_active(state: &Entity<AppState>, channel: &str, composer: &Entity<TextareaState>, window: &mut Window, cx: &mut App) -> bool {
+pub fn run_active(
+    state: &Entity<AppState>,
+    channel: &str,
+    composer: &Entity<TextareaState>,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
     if !select(Some(composer.entity_id()), cx) {
         return false;
     }
@@ -437,8 +492,15 @@ pub fn run_active(state: &Entity<AppState>, channel: &str, composer: &Entity<Tex
 /// `chooseTyped`: `/name` then Enter with nothing chosen (the list closed or
 /// not loaded yet) chooses that command; a second Enter after a note sends
 /// the text.
-fn choose_typed(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut App) -> bool {
-    let Some(key) = commands_key(state.read(cx), channel) else { return false };
+fn choose_typed(
+    state: &Entity<AppState>,
+    channel: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let Some(key) = commands_key(state.read(cx), channel) else {
+        return false;
+    };
     let text = current_text(cx);
     let one_word = text.strip_prefix('/').is_some_and(|r| {
         let r = r.trim_end();
@@ -449,10 +511,15 @@ fn choose_typed(state: &Entity<AppState>, channel: &str, window: &mut Window, cx
     }
     let nsfw = channel_nsfw(state.read(cx), channel);
     let list = loaded(cx, &key);
-    let usable = list.as_ref().map(|l| ct::usable(&l.commands, nsfw)).unwrap_or_default();
+    let usable = list
+        .as_ref()
+        .map(|l| ct::usable(&l.commands, nsfw))
+        .unwrap_or_default();
     let l = lang();
     // `/shrug` alone is sent at once, unless a bot here has that name
-    if builtins::command(&text).is_some() && !(list.is_some() && ct::typed_in_full(&text, &usable, &l).is_some()) {
+    if builtins::command(&text).is_some()
+        && !(list.is_some() && ct::typed_in_full(&text, &usable, &l).is_some())
+    {
         return false;
     }
     let note = now(cx).and_then(|p| p.typed_note.clone());
@@ -476,33 +543,41 @@ fn choose_typed(state: &Entity<AppState>, channel: &str, window: &mut Window, cx
         let (who, handle) = (current_box(cx), window.window_handle());
         cx.spawn(async move |cx: &mut gpui::AsyncApp| {
             for _ in 0..200 {
-                cx.background_executor().timer(Duration::from_millis(50)).await;
-                let done = cx
-                    .update(|cx| match store(cx).and_then(|s| s.commands.get(&key)) {
-                        Some(CommandsLoad::Ready(_)) => Some(true),
-                        Some(CommandsLoad::Failed) => Some(false),
-                        _ => None,
-                    });
+                cx.background_executor()
+                    .timer(Duration::from_millis(50))
+                    .await;
+                let done = cx.update(|cx| match store(cx).and_then(|s| s.commands.get(&key)) {
+                    Some(CommandsLoad::Ready(_)) => Some(true),
+                    Some(CommandsLoad::Failed) => Some(false),
+                    _ => None,
+                });
                 let Some(ok) = done else { continue };
                 let _ = cx.update(|cx| {
                     if !select(who, cx) {
                         return;
                     }
-                    let still = now(cx).is_some_and(|p| p.typed_note.as_ref().is_some_and(|(t_, n)| *t_ == text && *n == Note::Loading));
+                    let still = now(cx).is_some_and(|p| {
+                        p.typed_note
+                            .as_ref()
+                            .is_some_and(|(t_, n)| *t_ == text && *n == Note::Loading)
+                    });
                     if !still {
                         return;
                     }
-                    let found = ok
-                        .then(|| loaded(cx, &key))
-                        .flatten()
-                        .and_then(|l| ct::typed_in_full(&text, &ct::usable(&l.commands, nsfw), &lang()).cloned());
+                    let found = ok.then(|| loaded(cx, &key)).flatten().and_then(|l| {
+                        ct::typed_in_full(&text, &ct::usable(&l.commands, nsfw), &lang()).cloned()
+                    });
                     match found {
                         Some(command) => {
                             g(cx).typed_note = None;
                             // its own window, in front or not
-                            let _ = handle.update(cx, |_, window, cx| pick(command, &[], window, cx));
+                            let _ =
+                                handle.update(cx, |_, window, cx| pick(command, &[], window, cx));
                         }
-                        None => g(cx).typed_note = Some((text.clone(), if ok { Note::Missing } else { Note::Failed })),
+                        None => {
+                            g(cx).typed_note =
+                                Some((text.clone(), if ok { Note::Missing } else { Note::Failed }))
+                        }
                     }
                     cx.refresh_windows();
                 });
@@ -513,7 +588,9 @@ fn choose_typed(state: &Entity<AppState>, channel: &str, window: &mut Window, cx
         cx.refresh_windows();
         return true;
     }
-    let Some(command) = ct::typed_in_full(&text, &usable, &l).cloned() else { return false };
+    let Some(command) = ct::typed_in_full(&text, &usable, &l).cloned() else {
+        return false;
+    };
     pick(command, &[], window, cx);
     true
 }
@@ -524,7 +601,9 @@ fn choose_typed(state: &Entity<AppState>, channel: &str, window: &mut Window, cx
 fn go_to(option: &v0::ApplicationCommandOption, window: &mut Window, cx: &mut App) {
     let label = lang().option(option);
     let text = current_text(cx);
-    let span = now(cx).and_then(|p| p.bar.as_ref()).and_then(|b| b.spans.iter().find(|s| s.name == label).cloned());
+    let span = now(cx)
+        .and_then(|p| p.bar.as_ref())
+        .and_then(|b| b.spans.iter().find(|s| s.name == label).cloned());
     match ct::go_to(&text, span.as_ref(), &label) {
         ct::GoTo::Cursor(at) => move_cursor(at, window, cx),
         ct::GoTo::Append(add) => {
@@ -544,10 +623,16 @@ fn choose(span: &OptionSpan, insert: &str, window: &mut Window, cx: &mut App) {
 
 /// `chooseSub`: the sub-command's words and its first required option.
 fn choose_sub(sub: &v0::ApplicationCommandOption, window: &mut Window, cx: &mut App) {
-    let Some((command, _)) = now(cx).and_then(|p| p.chosen.clone()) else { return };
+    let Some((command, _)) = now(cx).and_then(|p| p.chosen.clone()) else {
+        return;
+    };
     let text = current_text(cx);
     let l = lang();
-    let mut path: Vec<String> = ct::level(&command, &text, &l).path.iter().map(|o| l.option(o)).collect();
+    let mut path: Vec<String> = ct::level(&command, &text, &l)
+        .path
+        .iter()
+        .map(|o| l.option(o))
+        .collect();
     path.push(l.option(sub));
     let start = ct::command_start(&command, &path, &l);
     g(cx).text = start.clone();
@@ -556,14 +641,22 @@ fn choose_sub(sub: &v0::ApplicationCommandOption, window: &mut Window, cx: &mut 
 
 /// What the person can pick values from here.
 fn directory(state: &AppState, channel: &str) -> Directory {
-    let mut d = Directory { yes: t("Yes").into_owned(), no: t("No").into_owned(), ..Default::default() };
-    let Some(server) = crate::ui::settings::server::channel::server_of(state, channel) else { return d };
+    let mut d = Directory {
+        yes: t("Yes").into_owned(),
+        no: t("No").into_owned(),
+        ..Default::default()
+    };
+    let Some(server) = crate::ui::settings::server::channel::server_of(state, channel) else {
+        return d;
+    };
     if let Some(sv) = state.store.servers.get(&server) {
         d.channels = sv
             .channels
             .iter()
             .filter_map(|id| match state.store.channels.get(id)? {
-                v0::Channel::TextChannel { name, voice, .. } if perms::can(&state.store, id, Permission::ViewChannel) => {
+                v0::Channel::TextChannel { name, voice, .. }
+                    if perms::can(&state.store, id, Permission::ViewChannel) =>
+                {
                     Some((id.clone(), name.clone(), voice.is_some()))
                 }
                 _ => None,
@@ -577,11 +670,19 @@ fn directory(state: &AppState, channel: &str) -> Directory {
         .filter(|(sv, _)| *sv == server)
         .map(|(_, u)| {
             let user = state.store.users.get(u).map(|x| x.username.clone());
-            (u.clone(), crate::ui::people::name_in(&state.store, u, Some(server.as_str())), user)
+            (
+                u.clone(),
+                crate::ui::people::name_in(&state.store, u, Some(server.as_str())),
+                user,
+            )
         })
         .collect();
-    d.members.sort_by(|a, b| zrzur_logic::common::arabic_fold::compare_names(&a.1, &b.1));
-    d.roles = crate::ui::settings::server::channel::ordered_roles(state, &server).into_iter().map(|(id, r)| (id, r.name)).collect();
+    d.members
+        .sort_by(|a, b| zrzur_logic::common::arabic_fold::compare_names(&a.1, &b.1));
+    d.roles = crate::ui::settings::server::channel::ordered_roles(state, &server)
+        .into_iter()
+        .map(|(id, r)| (id, r.name))
+        .collect();
     d
 }
 
@@ -589,7 +690,9 @@ fn directory(state: &AppState, channel: &str) -> Directory {
 /// the bar says what is wrong when something is.
 fn run(window: &mut Window, cx: &mut App) {
     let Some(p) = now(cx) else { return };
-    let Some((command, _)) = p.chosen.clone() else { return };
+    let Some((command, _)) = p.chosen.clone() else {
+        return;
+    };
     let channel = p.channel.clone();
     let Some(state) = app_state(cx) else { return };
     if p.bar.as_ref().is_some_and(|b| b.sending) {
@@ -647,7 +750,9 @@ fn run(window: &mut Window, cx: &mut App) {
                         }
                     }
                     let same = select(who, cx)
-                        && now(cx).is_some_and(|p| p.channel == ch && p.chosen.as_ref().is_some_and(|(c, _)| c.id == id));
+                        && now(cx).is_some_and(|p| {
+                            p.channel == ch && p.chosen.as_ref().is_some_and(|(c, _)| c.id == id)
+                        });
                     if !same {
                         return;
                     }
@@ -661,7 +766,8 @@ fn run(window: &mut Window, cx: &mut App) {
                             }
                             // its own window: `active_window()` is none while
                             // another app is in front, and the command stayed
-                            let _ = handle.update(cx, |_, window, cx| set_text(String::new(), window, cx));
+                            let _ = handle
+                                .update(cx, |_, window, cx| set_text(String::new(), window, cx));
                         }
                         Err(kind) => {
                             if let Some(b) = g(cx).bar.as_mut() {
@@ -685,10 +791,17 @@ fn run(window: &mut Window, cx: &mut App) {
 /// A bot's suggestions arrived (`InteractionAutocompleteResult`).
 pub fn on_autocomplete(id: &str, choices: &[v0::CommandOptionChoice], cx: &mut App) {
     let all = all(cx);
-    let waiting = all.by.values_mut().filter_map(|p| p.bar.as_mut()).find(|b| b.auto_wait.as_ref().is_some_and(|(w, _)| w == id));
+    let waiting = all
+        .by
+        .values_mut()
+        .filter_map(|p| p.bar.as_mut())
+        .find(|b| b.auto_wait.as_ref().is_some_and(|(w, _)| w == id));
     match waiting {
         Some(b) => {
-            if b.auto_wait.as_ref().is_some_and(|(_, round)| *round == b.auto_gen) {
+            if b.auto_wait
+                .as_ref()
+                .is_some_and(|(_, round)| *round == b.auto_gen)
+            {
                 got_choices(b, choices.to_vec());
             }
         }
@@ -706,21 +819,38 @@ pub fn on_autocomplete(id: &str, choices: &[v0::CommandOptionChoice], cx: &mut A
 fn got_choices(b: &mut Bar, choices: Vec<v0::CommandOptionChoice>) {
     let l = lang();
     for c in &choices {
-        b.held.auto.insert(l.choice(c), match &c.value {
-            v0::CommandOptionValue::Integer(i) => json!(i),
-            v0::CommandOptionValue::Number(n) => json!(n),
-            v0::CommandOptionValue::String(s) => json!(s),
-        });
+        b.held.auto.insert(
+            l.choice(c),
+            match &c.value {
+                v0::CommandOptionValue::Integer(i) => json!(i),
+                v0::CommandOptionValue::Number(n) => json!(n),
+                v0::CommandOptionValue::String(s) => json!(s),
+            },
+        );
     }
-    b.auto = if choices.is_empty() { Auto::Empty } else { Auto::Idle };
+    b.auto = if choices.is_empty() {
+        Auto::Empty
+    } else {
+        Auto::Idle
+    };
     b.auto_choices = choices;
     b.auto_wait = None;
 }
 
 /// Asks the bot for suggestions 250 ms after the last keystroke; a newer
 /// one wins (`requestAutocomplete`).
-fn ask_bot(state: &Entity<AppState>, channel: &str, command: &v0::ApplicationCommand, options: Vec<Value>, focused: String, round: u64, cx: &mut App) {
-    let Some(api) = panels::api(state, cx) else { return };
+fn ask_bot(
+    state: &Entity<AppState>,
+    channel: &str,
+    command: &v0::ApplicationCommand,
+    options: Vec<Value>,
+    focused: String,
+    round: u64,
+    cx: &mut App,
+) {
+    let Some(api) = panels::api(state, cx) else {
+        return;
+    };
     let body = json!({
         "type": "Autocomplete",
         "application_id": command.application_id,
@@ -733,48 +863,61 @@ fn ask_bot(state: &Entity<AppState>, channel: &str, command: &v0::ApplicationCom
         "locale": locale(),
     });
     let who = current_box(cx);
-    let current = move |cx: &mut App| select(who, cx) && now(cx).and_then(|p| p.bar.as_ref()).is_some_and(|b| b.auto_gen == round);
+    let current = move |cx: &mut App| {
+        select(who, cx)
+            && now(cx)
+                .and_then(|p| p.bar.as_ref())
+                .is_some_and(|b| b.auto_gen == round)
+    };
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        cx.background_executor().timer(Duration::from_millis(250)).await;
+        cx.background_executor()
+            .timer(Duration::from_millis(250))
+            .await;
         if !cx.update(|cx| current(cx)) {
             return;
         }
         let result = panels::call(async move { api.interaction_autocomplete(&body).await }).await;
-        let id = cx
-            .update(|cx| {
-                if !current(cx) {
-                    return None;
-                }
-                match result {
-                    Ok(accepted) => {
-                        let id = accepted["_id"].as_str().unwrap_or_default().to_owned();
-                        let early = &mut all(cx).early;
-                        let came = early.iter().position(|(e, _)| *e == id).map(|i| early.remove(i).1);
-                        let b = g(cx).bar.as_mut()?;
-                        if let Some(choices) = came {
-                            got_choices(b, choices);
-                            cx.refresh_windows();
-                            return None;
-                        }
-                        b.auto_wait = Some((id.clone(), round));
-                        Some(id)
-                    }
-                    Err(_) => {
-                        let b = g(cx).bar.as_mut()?;
-                        b.auto = Auto::Failed;
-                        b.auto_choices.clear();
+        let id = cx.update(|cx| {
+            if !current(cx) {
+                return None;
+            }
+            match result {
+                Ok(accepted) => {
+                    let id = accepted["_id"].as_str().unwrap_or_default().to_owned();
+                    let early = &mut all(cx).early;
+                    let came = early
+                        .iter()
+                        .position(|(e, _)| *e == id)
+                        .map(|i| early.remove(i).1);
+                    let b = g(cx).bar.as_mut()?;
+                    if let Some(choices) = came {
+                        got_choices(b, choices);
                         cx.refresh_windows();
-                        None
+                        return None;
                     }
+                    b.auto_wait = Some((id.clone(), round));
+                    Some(id)
                 }
-            });
+                Err(_) => {
+                    let b = g(cx).bar.as_mut()?;
+                    b.auto = Auto::Failed;
+                    b.auto_choices.clear();
+                    cx.refresh_windows();
+                    None
+                }
+            }
+        });
         let Some(id) = id else { return };
         // `3000 + GRACE_MS`: the bot did not answer
-        cx.background_executor().timer(Duration::from_millis(4500)).await;
+        cx.background_executor()
+            .timer(Duration::from_millis(4500))
+            .await;
         let _ = cx.update(|cx| {
             if select(who, cx)
                 && let Some(b) = g(cx).bar.as_mut()
-                && b.auto_wait.as_ref().is_some_and(|(w, gn)| *w == id && *gn == round)
+                && b.auto_wait
+                    .as_ref()
+                    .is_some_and(|(w, gn)| *w == id && *gn == round)
             {
                 b.auto_wait = None;
                 b.auto = Auto::Silent;
@@ -789,7 +932,10 @@ fn ask_bot(state: &Entity<AppState>, channel: &str, command: &v0::ApplicationCom
 /// `upload`: a file for the attachment option the cursor is in.
 fn upload(span: OptionSpan, window: &mut Window, cx: &mut App) {
     let Some(state) = app_state(cx) else { return };
-    if now(cx).and_then(|p| p.bar.as_ref()).is_some_and(|b| b.uploading) {
+    if now(cx)
+        .and_then(|p| p.bar.as_ref())
+        .is_some_and(|b| b.uploading)
+    {
         return;
     }
     let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
@@ -800,33 +946,62 @@ fn upload(span: OptionSpan, window: &mut Window, cx: &mut App) {
     });
     // where the file goes: this option of this command here
     let (who, handle) = (current_box(cx), window.window_handle());
-    let Some(target) = now(cx).and_then(|p| Some((p.channel.clone(), p.chosen.as_ref()?.0.id.clone()))) else { return };
+    let Some(target) =
+        now(cx).and_then(|p| Some((p.channel.clone(), p.chosen.as_ref()?.0.id.clone())))
+    else {
+        return;
+    };
     let here = move |cx: &mut App| {
-        select(who, cx) && now(cx).is_some_and(|p| p.channel == target.0 && p.chosen.as_ref().is_some_and(|(c, _)| c.id == target.1))
+        select(who, cx)
+            && now(cx).is_some_and(|p| {
+                p.channel == target.0 && p.chosen.as_ref().is_some_and(|(c, _)| c.id == target.1)
+            })
     };
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let Ok(Ok(Some(paths))) = rx.await else { return };
-        let Some(path) = paths.into_iter().next() else { return };
-        let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else { return };
+        let Ok(Ok(Some(paths))) = rx.await else {
+            return;
+        };
+        let Some(path) = paths.into_iter().next() else {
+            return;
+        };
+        let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
+            return;
+        };
         // off the main thread: a large file must not stop the app
-        let Ok(bytes) = cx.background_executor().spawn(async move { std::fs::read(&path) }).await else { return };
-        let setup = cx
-            .update(|cx| {
-                if !here(cx) {
-                    return None;
-                }
-                if let Some(b) = g(cx).bar.as_mut() {
-                    b.uploading = true;
-                    b.error = None;
-                }
-                cx.refresh_windows();
-                let files_url = state.read(cx).config.as_ref().and_then(|c| c.files_url()).unwrap_or_default();
-                panels::api(&state, cx).map(|api| (api, files_url))
-            });
-        let Some((api, files_url)) = setup else { return };
+        let Ok(bytes) = cx
+            .background_executor()
+            .spawn(async move { std::fs::read(&path) })
+            .await
+        else {
+            return;
+        };
+        let setup = cx.update(|cx| {
+            if !here(cx) {
+                return None;
+            }
+            if let Some(b) = g(cx).bar.as_mut() {
+                b.uploading = true;
+                b.error = None;
+            }
+            cx.refresh_windows();
+            let files_url = state
+                .read(cx)
+                .config
+                .as_ref()
+                .and_then(|c| c.files_url())
+                .unwrap_or_default();
+            panels::api(&state, cx).map(|api| (api, files_url))
+        });
+        let Some((api, files_url)) = setup else {
+            return;
+        };
         let mime = zrzur_core::client::content_type_of(&name);
         let up_name = name.clone();
-        let result = panels::call(async move { api.upload(&files_url, "attachments", &up_name, &bytes, mime).await }).await;
+        let result = panels::call(async move {
+            api.upload(&files_url, "attachments", &up_name, &bytes, mime)
+                .await
+        })
+        .await;
         let _ = cx.update(|cx| {
             // another command or channel by now: the file goes nowhere
             if !here(cx) {
@@ -838,15 +1013,23 @@ fn upload(span: OptionSpan, window: &mut Window, cx: &mut App) {
                 Ok(id) => {
                     b.held.uploads.insert(name.clone(), id);
                     // the text may have changed meanwhile: where the option is now
-                    let Some((command, _)) = now(cx).and_then(|p| p.chosen.clone()) else { return };
+                    let Some((command, _)) = now(cx).and_then(|p| p.chosen.clone()) else {
+                        return;
+                    };
                     let (text, l) = (current_text(cx), lang());
                     let level = ct::level(&command, &text, &l);
                     let names: Vec<String> = level.fill().iter().map(|o| l.option(o)).collect();
-                    if let Some(at) = ct::parse_options(&text, level.prefix, &names).into_iter().find(|s| s.name == span.name) {
+                    if let Some(at) = ct::parse_options(&text, level.prefix, &names)
+                        .into_iter()
+                        .find(|s| s.name == span.name)
+                    {
                         let _ = handle.update(cx, |_, window, cx| choose(&at, &name, window, cx));
                     }
                 }
-                Err(_) => b.error = Some(t("The file could not be uploaded. It may be too large.").into_owned()),
+                Err(_) => {
+                    b.error =
+                        Some(t("The file could not be uploaded. It may be too large.").into_owned())
+                }
             }
             cx.refresh_windows();
         });
@@ -879,7 +1062,12 @@ fn title(text: String) -> gpui::Div {
 }
 
 fn empty_line(text: String) -> gpui::Div {
-    panels::start_text(div()).px(px(8.)).py(px(8.)).text_size(px(13.)).text_color(z::fg_muted()).child(text)
+    panels::start_text(div())
+        .px(px(8.))
+        .py(px(8.))
+        .text_size(px(13.))
+        .text_color(z::fg_muted())
+        .child(text)
 }
 
 /// Whether the pointer really moved since a key or new text chose the row.
@@ -894,8 +1082,14 @@ fn moved(to: gpui::Point<gpui::Pixels>, cx: &mut App) -> bool {
 /// The bots of this server or chat with the commands of each, for the
 /// launcher; `None`: on its way, `Err`: it did not come (asked again by
 /// [`apps_again`]). It keeps nothing of its own.
-pub(crate) fn apps_here(state: &Entity<AppState>, channel: &str, cx: &mut App) -> Option<Result<Vec<(v0::CommandApplication, Vec<v0::ApplicationCommand>)>, ()>> {
-    let Some(key) = commands_key(state.read(cx), channel) else { return Some(Ok(vec![])) };
+pub(crate) fn apps_here(
+    state: &Entity<AppState>,
+    channel: &str,
+    cx: &mut App,
+) -> Option<Result<Vec<(v0::CommandApplication, Vec<v0::ApplicationCommand>)>, ()>> {
+    let Some(key) = commands_key(state.read(cx), channel) else {
+        return Some(Ok(vec![]));
+    };
     load_commands(state, channel, cx);
     match store(cx)?.commands.get(&key)? {
         CommandsLoad::Loading => None,
@@ -907,7 +1101,10 @@ pub(crate) fn apps_here(state: &Entity<AppState>, channel: &str, cx: &mut App) -
 /// Those that did not come are asked for once more
 pub(crate) fn apps_again(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     if let Some(key) = commands_key(state.read(cx), channel)
-        && matches!(store(cx).and_then(|s| s.commands.get(&key)), Some(CommandsLoad::Failed))
+        && matches!(
+            store(cx).and_then(|s| s.commands.get(&key)),
+            Some(CommandsLoad::Failed)
+        )
     {
         store_mut(cx).commands.remove(&key);
     }
@@ -915,12 +1112,24 @@ pub(crate) fn apps_again(state: &Entity<AppState>, channel: &str, cx: &mut App) 
 }
 
 /// The bots that have a command one may use, by name, each with its commands
-fn by_app(list: &v0::ServerCommands, nsfw: bool) -> Vec<(v0::CommandApplication, Vec<v0::ApplicationCommand>)> {
+fn by_app(
+    list: &v0::ServerCommands,
+    nsfw: bool,
+) -> Vec<(v0::CommandApplication, Vec<v0::ApplicationCommand>)> {
     let usable = ct::usable(&list.commands, nsfw);
     let mut apps: Vec<_> = list
         .applications
         .iter()
-        .map(|a| (a.clone(), usable.iter().filter(|c| c.application_id == a.id).cloned().collect::<Vec<_>>()))
+        .map(|a| {
+            (
+                a.clone(),
+                usable
+                    .iter()
+                    .filter(|c| c.application_id == a.id)
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            )
+        })
         .filter(|(_, c)| !c.is_empty())
         .collect();
     apps.sort_by_key(|(a, _)| app_name(a).to_lowercase());
@@ -954,18 +1163,32 @@ pub(crate) fn command_text(name: String, line: Option<String>) -> gpui::Div {
         .flex_1()
         .min_w_0()
         .text_color(z::fg_primary())
-        .child(div().font_weight(FontWeight::BOLD).text_size(px(14.)).child(match name.chars().find(|c| c.is_alphabetic()) {
-            // the slash stands before an Arabic name, not after it
-            Some('\u{590}'..='\u{8FF}') => format!("\u{200F}{name}\u{200F}"),
-            _ => format!("\u{2068}{name}\u{2069}"),
-        }))
+        .child(
+            div()
+                .font_weight(FontWeight::BOLD)
+                .text_size(px(14.))
+                .child(match name.chars().find(|c| c.is_alphabetic()) {
+                    // the slash stands before an Arabic name, not after it
+                    Some('\u{590}'..='\u{8FF}') => format!("\u{200F}{name}\u{200F}"),
+                    _ => format!("\u{2068}{name}\u{2069}"),
+                }),
+        )
         .children(line.filter(|l| !l.is_empty()).map(|l| {
-            panels::start_text(div()).text_size(px(13.)).text_color(z::fg_muted()).truncate().child(l)
+            panels::start_text(div())
+                .text_size(px(13.))
+                .text_color(z::fg_muted())
+                .truncate()
+                .child(l)
         }))
 }
 
 /// `AppAvatar`: the bot's picture (its default one when it has none).
-pub(crate) fn app_avatar(state: &AppState, app: Option<&v0::CommandApplication>, size: f32, p: &crate::theme::Palette) -> AnyElement {
+pub(crate) fn app_avatar(
+    state: &AppState,
+    app: Option<&v0::CommandApplication>,
+    size: f32,
+    p: &crate::theme::Palette,
+) -> AnyElement {
     let url = app.and_then(|a| crate::ui::avatar::user_avatar(state, &a.id, None));
     crate::ui::avatar::avatar(url, size, p, None)
 }
@@ -976,7 +1199,13 @@ pub(crate) fn app_name(a: &v0::CommandApplication) -> String {
 
 /// The picker and the bar for `channel`'s message box, worked out from its
 /// text and cursor; `None` when the text is no command.
-pub fn render(state: &Entity<AppState>, channel: &str, composer_entity: &Entity<TextareaState>, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+pub fn render(
+    state: &Entity<AppState>,
+    channel: &str,
+    composer_entity: &Entity<TextareaState>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
     let (text, cursor) = {
         let c = composer_entity.read(cx);
         (c.value().to_string(), c.cursor())
@@ -990,7 +1219,9 @@ pub fn render(state: &Entity<AppState>, channel: &str, composer_entity: &Entity<
         let every = all(cx);
         if !every.by.contains_key(&id) {
             // message boxes that are gone take their pickers along
-            every.by.retain(|_, p| p.composer.as_ref().is_some_and(|c| c.upgrade().is_some()));
+            every
+                .by
+                .retain(|_, p| p.composer.as_ref().is_some_and(|c| c.upgrade().is_some()));
             every.by.insert(id, Picker::default());
         }
         every.current = Some(id);
@@ -998,7 +1229,12 @@ pub fn render(state: &Entity<AppState>, channel: &str, composer_entity: &Entity<
         p.composer = Some(composer_entity.downgrade());
         p.state = Some(state.downgrade());
         if p.channel != channel {
-            *p = Picker { composer: p.composer.take(), state: p.state.take(), rest: pointer, ..Default::default() };
+            *p = Picker {
+                composer: p.composer.take(),
+                state: p.state.take(),
+                rest: pointer,
+                ..Default::default()
+            };
             p.channel = channel.to_owned();
             p.text = text.clone();
         }
@@ -1035,19 +1271,31 @@ pub fn render(state: &Entity<AppState>, channel: &str, composer_entity: &Entity<
         && (text.starts_with('/') || super::has_request(channel))
     {
         // a list that could not load is asked for again as the person types
-        if changed && matches!(store(cx).and_then(|s| s.commands.get(k)), Some(CommandsLoad::Failed)) {
+        if changed
+            && matches!(
+                store(cx).and_then(|s| s.commands.get(k)),
+                Some(CommandsLoad::Failed)
+            )
+        {
             store_mut(cx).commands.remove(k);
         }
         load_commands(state, channel, cx);
         // a clicked command whose list cannot load is dropped (the next click
         // asks for the list again): kept, it filled in a later chat's box
-        if matches!(store(cx).and_then(|s| s.commands.get(k)), Some(CommandsLoad::Failed)) && super::take_request(channel).is_some() {
+        if matches!(
+            store(cx).and_then(|s| s.commands.get(k)),
+            Some(CommandsLoad::Failed)
+        ) && super::take_request(channel).is_some()
+        {
             store_mut(cx).commands.remove(k);
         }
     }
     let list = key.as_deref().and_then(|k| loaded(cx, k));
     let nsfw = channel_nsfw(state.read(cx), channel);
-    let usable = list.as_ref().map(|l| ct::usable(&l.commands, nsfw)).unwrap_or_default();
+    let usable = list
+        .as_ref()
+        .map(|l| ct::usable(&l.commands, nsfw))
+        .unwrap_or_default();
     // (G-036) a command mention was clicked: that command, its path
     if key.is_some()
         && let Some(list) = &list
@@ -1066,7 +1314,12 @@ pub fn render(state: &Entity<AppState>, channel: &str, composer_entity: &Entity<
             && key.is_some()
             && let Some(c) = ct::typed_with_space(&text, &usable, &l).cloned()
         {
-            let app = list.as_ref().and_then(|list| list.applications.iter().find(|a| a.id == c.application_id).cloned());
+            let app = list.as_ref().and_then(|list| {
+                list.applications
+                    .iter()
+                    .find(|a| a.id == c.application_id)
+                    .cloned()
+            });
             let p = g(cx);
             p.chosen = Some((c, app));
             p.bar = Some(Bar::new());
@@ -1075,7 +1328,13 @@ pub fn render(state: &Entity<AppState>, channel: &str, composer_entity: &Entity<
 
     let (typed_note, chosen, filter, dismissed, active) = {
         let p = now(cx).expect("render selects it");
-        (p.typed_note.clone(), p.chosen.clone(), p.app_filter.clone(), p.dismissed, p.active)
+        (
+            p.typed_note.clone(),
+            p.chosen.clone(),
+            p.app_filter.clone(),
+            p.dismissed,
+            p.active,
+        )
     };
     let mut out: Vec<AnyElement> = vec![];
     // ---- the note about `/name` + Enter
@@ -1083,28 +1342,62 @@ pub fn render(state: &Entity<AppState>, channel: &str, composer_entity: &Entity<
         let words = match note {
             Note::Loading => "Loading the commands…",
             Note::Missing => "No command has this name. Press Enter again to send it as a message.",
-            Note::Failed => "Couldn't load the commands. Press Enter again to send it as a message.",
+            Note::Failed => {
+                "Couldn't load the commands. Press Enter again to send it as a message."
+            }
         };
-        out.push(surface(v_flex().p(px(6.))).child(empty_line(t(words).into_owned())).into_any_element());
+        out.push(
+            surface(v_flex().p(px(6.)))
+                .child(empty_line(t(words).into_owned()))
+                .into_any_element(),
+        );
     }
 
     if let Some((command, app)) = chosen {
-        out.extend(bar(state, channel, &command, app.as_ref(), &text, cursor, window, cx));
+        out.extend(bar(
+            state,
+            channel,
+            &command,
+            app.as_ref(),
+            &text,
+            cursor,
+            window,
+            cx,
+        ));
         g(cx).show_list = false;
     } else {
         // ---- the list
         let typing_slash = text.starts_with('/') && !text.contains('\n');
         let typing_command = key.is_some() && typing_slash;
         let q = ct::query(&text);
-        let matches = if typing_command { ct::matching(&usable, &q, filter.as_deref(), &l) } else { vec![] };
-        let builtins = if typing_slash && filter.is_none() && !text.contains(char::is_whitespace) { builtins::matches(&q) } else { vec![] };
-        let entries: Vec<Entry> =
-            matches.into_iter().map(|(c, n)| Entry::Bot(c, n)).chain(builtins.into_iter().map(Entry::Builtin)).collect();
-        let show = typing_slash && !dismissed && (!entries.is_empty() || (typing_command && filter.is_some()));
+        let matches = if typing_command {
+            ct::matching(&usable, &q, filter.as_deref(), &l)
+        } else {
+            vec![]
+        };
+        let builtins = if typing_slash && filter.is_none() && !text.contains(char::is_whitespace) {
+            builtins::matches(&q)
+        } else {
+            vec![]
+        };
+        let entries: Vec<Entry> = matches
+            .into_iter()
+            .map(|(c, n)| Entry::Bot(c, n))
+            .chain(builtins.into_iter().map(Entry::Builtin))
+            .collect();
+        let show = typing_slash
+            && !dismissed
+            && (!entries.is_empty() || (typing_command && filter.is_some()));
         let active = active.min(entries.len().saturating_sub(1));
         let apps: Vec<v0::CommandApplication> = list
             .as_ref()
-            .map(|list| list.applications.iter().filter(|a| usable.iter().any(|c| c.application_id == a.id)).cloned().collect())
+            .map(|list| {
+                list.applications
+                    .iter()
+                    .filter(|a| usable.iter().any(|c| c.application_id == a.id))
+                    .cloned()
+                    .collect()
+            })
             .unwrap_or_default();
         {
             let p = g(cx);
@@ -1115,7 +1408,16 @@ pub fn render(state: &Entity<AppState>, channel: &str, composer_entity: &Entity<
         if show {
             // `min(320px, 50vh)`
             let tallest = (f32::from(window.viewport_size().height) * 0.5).min(320.);
-            out.push(list_panel(state, &entries, active, &apps, filter.as_deref(), list.as_ref(), tallest, cx));
+            out.push(list_panel(
+                state,
+                &entries,
+                active,
+                &apps,
+                filter.as_deref(),
+                list.as_ref(),
+                tallest,
+                cx,
+            ));
         }
     }
     let who = composer_entity.entity_id();
@@ -1132,12 +1434,16 @@ pub fn render(state: &Entity<AppState>, channel: &str, composer_entity: &Entity<
                     |bounds, _, _| bounds,
                     move |_, bounds, window, _| {
                         window.on_mouse_event(move |ev: &gpui::MouseMoveEvent, phase, _, cx| {
-                            if phase == gpui::DispatchPhase::Capture && bounds.contains(&ev.position) {
+                            if phase == gpui::DispatchPhase::Capture
+                                && bounds.contains(&ev.position)
+                            {
                                 select(Some(who), cx);
                             }
                         });
                         window.on_mouse_event(move |ev: &gpui::MouseDownEvent, phase, _, cx| {
-                            if phase == gpui::DispatchPhase::Capture && bounds.contains(&ev.position) {
+                            if phase == gpui::DispatchPhase::Capture
+                                && bounds.contains(&ev.position)
+                            {
                                 select(Some(who), cx);
                             }
                         });
@@ -1165,32 +1471,35 @@ fn list_panel(
     let s = state.read(cx);
     let application = |id: &str| list.and_then(|l| l.applications.iter().find(|a| a.id == id));
     let rail = (apps.len() > 1).then(|| {
-        let button = |id: SharedString, on: bool, tip: String, child: AnyElement, pick: Option<String>| {
-            div()
-                .id(id)
-                .flex_none()
-                .size(px(36.))
-                .rounded(px(10.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .when(on, |d| d.bg(z::nav_selected()))
-                .when(!on, |d| d.hover(|d| d.bg(crate::ui::menus::look::float_hover())))
-                .tooltip(crate::ui::kit::tooltip::tooltip(tip))
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    cx.stop_propagation();
-                    let p = g(cx);
-                    p.app_filter = pick.clone();
-                    p.active = 0;
-                    p.scroll.set_offset(gpui::point(px(0.), px(0.)));
-                    if let Some(c) = composer(cx) {
-                        c.update(cx, |s, cx| s.focus(window, cx));
-                    }
-                    cx.refresh_windows();
-                })
-                .child(child)
-        };
+        let button =
+            |id: SharedString, on: bool, tip: String, child: AnyElement, pick: Option<String>| {
+                div()
+                    .id(id)
+                    .flex_none()
+                    .size(px(36.))
+                    .rounded(px(10.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .when(on, |d| d.bg(z::nav_selected()))
+                    .when(!on, |d| {
+                        d.hover(|d| d.bg(crate::ui::menus::look::float_hover()))
+                    })
+                    .tooltip(crate::ui::kit::tooltip::tooltip(tip))
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        cx.stop_propagation();
+                        let p = g(cx);
+                        p.app_filter = pick.clone();
+                        p.active = 0;
+                        p.scroll.set_offset(gpui::point(px(0.), px(0.)));
+                        if let Some(c) = composer(cx) {
+                            c.update(cx, |s, cx| s.focus(window, cx));
+                        }
+                        cx.refresh_windows();
+                    })
+                    .child(child)
+            };
         let all_on = filter.is_none();
         // `Rail`: from the top, scrolls on its own when it is the longer one
         v_flex()
@@ -1209,7 +1518,15 @@ fn list_panel(
                 "command-rail-all".into(),
                 all_on,
                 t("All apps").into_owned(),
-                crate::ui::kit::icon::icon("squares-four", 20., if all_on { z::fg_primary() } else { z::fg_muted() }),
+                crate::ui::kit::icon::icon(
+                    "squares-four",
+                    20.,
+                    if all_on {
+                        z::fg_primary()
+                    } else {
+                        z::fg_muted()
+                    },
+                ),
                 None,
             ))
             .children(apps.iter().map(|a| {
@@ -1222,7 +1539,10 @@ fn list_panel(
                 )
             }))
     });
-    let heading = filter.and_then(application).map(app_name).unwrap_or_else(|| t("Commands").into_owned());
+    let heading = filter
+        .and_then(application)
+        .map(app_name)
+        .unwrap_or_else(|| t("Commands").into_owned());
     let rows = entries.iter().enumerate().map(|(i, e)| {
         let entry = e.clone();
         let (id, body): (SharedString, Vec<AnyElement>) = match e {
@@ -1232,8 +1552,14 @@ fn list_panel(
                     format!("command-{}", c.id).into(),
                     vec![
                         app_avatar(s, app, 28., &pal),
-                        command_text(format!("/{name}"), Some(lang().command_text(c))).into_any_element(),
-                        div().flex_none().text_size(px(12.)).text_color(z::fg_muted()).children(app.map(app_name)).into_any_element(),
+                        command_text(format!("/{name}"), Some(lang().command_text(c)))
+                            .into_any_element(),
+                        div()
+                            .flex_none()
+                            .text_size(px(12.))
+                            .text_color(z::fg_muted())
+                            .children(app.map(app_name))
+                            .into_any_element(),
                     ],
                 )
             }
@@ -1250,7 +1576,12 @@ fn list_panel(
                         .child(crate::ui::kit::icon::icon(b.icon(), 18., z::fg_secondary()))
                         .into_any_element(),
                     command_text(format!("/{}", b.name), Some(b.description())).into_any_element(),
-                    div().flex_none().text_size(px(12.)).text_color(z::fg_muted()).child("Zrzur").into_any_element(),
+                    div()
+                        .flex_none()
+                        .text_size(px(12.))
+                        .text_color(z::fg_muted())
+                        .child("Zrzur")
+                        .into_any_element(),
                 ],
             ),
         };
@@ -1292,7 +1623,9 @@ fn list_panel(
                 .track_scroll(&scroll)
                 .p(px(6.))
                 .child(title(heading))
-                .when(entries.is_empty(), |d| d.child(empty_line(t("No commands match").into_owned())))
+                .when(entries.is_empty(), |d| {
+                    d.child(empty_line(t("No commands match").into_owned()))
+                })
                 .children(rows),
         )
         .into_any_element()
@@ -1318,15 +1651,37 @@ fn bar(
     let names: Vec<String> = fill.iter().map(|o| l.option(o)).collect();
     let spans = ct::parse_options(text, level.prefix, &names);
     let here = ct::span_at_cursor(&spans, cursor).cloned();
-    let current = here.as_ref().and_then(|h| fill.iter().find(|o| l.option(o) == h.name)).cloned();
+    let current = here
+        .as_ref()
+        .and_then(|h| fill.iter().find(|o| l.option(o) == h.name))
+        .cloned();
     let dir = directory(state.read(cx), channel);
 
     // ---- the bot's suggestions for an autocomplete option
-    let auto_key = current.as_ref().filter(|o| o.autocomplete).map(|o| (o.name.clone(), here.as_ref().map(|h| h.value.clone()).unwrap_or_default()));
-    let was = now(cx).expect("render selects it").bar.as_ref().and_then(|b| b.auto_key.clone());
-    let current_key = current.as_ref().map(|o| (o.name.clone(), here.as_ref().map(|h| h.value.clone()).unwrap_or_default()));
+    let auto_key = current.as_ref().filter(|o| o.autocomplete).map(|o| {
+        (
+            o.name.clone(),
+            here.as_ref().map(|h| h.value.clone()).unwrap_or_default(),
+        )
+    });
+    let was = now(cx)
+        .expect("render selects it")
+        .bar
+        .as_ref()
+        .and_then(|b| b.auto_key.clone());
+    let current_key = current.as_ref().map(|o| {
+        (
+            o.name.clone(),
+            here.as_ref().map(|h| h.value.clone()).unwrap_or_default(),
+        )
+    });
     if current_key != was {
-        let held = now(cx).expect("render selects it").bar.as_ref().map(|b| b.held.clone()).unwrap_or_default();
+        let held = now(cx)
+            .expect("render selects it")
+            .bar
+            .as_ref()
+            .map(|b| b.held.clone())
+            .unwrap_or_default();
         let round = {
             let b = g(cx).bar.get_or_insert_with(Bar::new);
             b.auto_key = current_key.clone();
@@ -1340,11 +1695,21 @@ fn bar(
             }
             b.auto_gen
         };
-        if let (Some(option), Some((_, typed))) = (current.as_ref().filter(|o| o.autocomplete), auto_key) {
+        if let (Some(option), Some((_, typed))) =
+            (current.as_ref().filter(|o| o.autocomplete), auto_key)
+        {
             let mut leaf = ct::collect(&fill, &spans, &dir, &held, &l, true).unwrap_or_default();
             leaf.retain(|o| o["name"] != option.name);
             leaf.push(json!({ "name": option.name, "type": serde_json::to_value(option.kind).unwrap_or(Value::Null), "value": typed }));
-            ask_bot(state, channel, command, ct::wrap(&level.path, leaf), option.name.clone(), round, cx);
+            ask_bot(
+                state,
+                channel,
+                command,
+                ct::wrap(&level.path, leaf),
+                option.name.clone(),
+                round,
+                cx,
+            );
         }
     }
 
@@ -1355,7 +1720,9 @@ fn bar(
         (Some(o), Some(h)) => ct::suggestions(o, &h.value, &dir, &auto_choices, &l),
         _ => vec![],
     };
-    let (error, sending, show_missing, uploading) = b.map_or((None, false, false, false), |b| (b.error.clone(), b.sending, b.show_missing, b.uploading));
+    let (error, sending, show_missing, uploading) = b.map_or((None, false, false, false), |b| {
+        (b.error.clone(), b.sending, b.show_missing, b.uploading)
+    });
     {
         let b = g(cx).bar.get_or_insert_with(Bar::new);
         if b.suggestions != suggestions {
@@ -1373,39 +1740,66 @@ fn bar(
         b.fill = fill.clone();
         b.spans = spans.clone();
     }
-    let highlight = now(cx).expect("render selects it").bar.as_ref().map_or(0, |b| b.highlight);
+    let highlight = now(cx)
+        .expect("render selects it")
+        .bar
+        .as_ref()
+        .map_or(0, |b| b.highlight);
     let pal = crate::ui::colors(cx);
     let s = state.read(cx);
     let mut out: Vec<AnyElement> = vec![];
     // `Stack`: `min(320px, 50vh)`, scrolls with the wheel
     let tallest = (f32::from(window.viewport_size().height) * 0.5).min(320.);
     let values_scroll = now(cx).expect("render selects it").values_scroll.clone();
-    let stack = |id: &'static str| surface(v_flex()).id(id).max_h(px(tallest)).overflow_y_scroll().occlude().p(px(6.));
+    let stack = |id: &'static str| {
+        surface(v_flex())
+            .id(id)
+            .max_h(px(tallest))
+            .overflow_y_scroll()
+            .occlude()
+            .p(px(6.))
+    };
 
     // ---- the sub-commands
     if choosing_sub {
         let subs = level.options.iter().map(|o| {
             let sub = o.clone();
-            command_row(SharedString::from(format!("sub-command-{}-{}", command.id, o.name)), false)
-                .hover(|s| s.bg(crate::ui::menus::look::float_hover()))
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    cx.stop_propagation();
-                    choose_sub(&sub, window, cx);
-                })
-                .child(command_text(l.option(o), Some(l.option_text(o))))
-                .into_any_element()
+            command_row(
+                SharedString::from(format!("sub-command-{}-{}", command.id, o.name)),
+                false,
+            )
+            .hover(|s| s.bg(crate::ui::menus::look::float_hover()))
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                cx.stop_propagation();
+                choose_sub(&sub, window, cx);
+            })
+            .child(command_text(l.option(o), Some(l.option_text(o))))
+            .into_any_element()
         });
-        out.push(stack("command-subs").child(title(t("Choose a sub-command").into_owned())).children(subs).into_any_element());
+        out.push(
+            stack("command-subs")
+                .child(title(t("Choose a sub-command").into_owned()))
+                .children(subs)
+                .into_any_element(),
+        );
     }
     // ---- where the bot's suggestions are
-    if let Some(o) = current.as_ref().filter(|o| o.autocomplete && suggestions.is_empty() && auto != Auto::Idle) {
+    if let Some(o) = current
+        .as_ref()
+        .filter(|o| o.autocomplete && suggestions.is_empty() && auto != Auto::Idle)
+    {
         let words = match auto {
             Auto::Loading => "Asking the bot for suggestions…",
             Auto::Empty => "No suggestions match. You can still type a value.",
             Auto::Silent => "The bot did not answer. Type a value yourself.",
             _ => "Couldn't get suggestions. Type a value yourself.",
         };
-        out.push(stack("command-auto").child(title(l.option(o))).child(empty_line(t(words).into_owned())).into_any_element());
+        out.push(
+            stack("command-auto")
+                .child(title(l.option(o)))
+                .child(empty_line(t(words).into_owned()))
+                .into_any_element(),
+        );
     }
     // ---- values for the option the cursor is in
     if let (Some(o), Some(span)) = (current.as_ref(), here.as_ref())
@@ -1413,21 +1807,32 @@ fn bar(
     {
         let rows = suggestions.iter().enumerate().map(|(i, sg)| {
             let (span, insert) = (span.clone(), sg.insert.clone());
-            command_row(SharedString::from(format!("command-value-{}", sg.key)), i == highlight)
-                .on_mouse_move(move |ev, _, cx| {
-                    if moved(ev.position, cx) && let Some(b) = g(cx).bar.as_mut().filter(|b| b.highlight != i) {
-                        b.highlight = i;
-                        cx.refresh_windows();
-                    }
-                })
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                    cx.stop_propagation();
-                    choose(&span, &insert, window, cx);
-                })
-                .child(command_text(sg.label.clone(), sg.detail.clone()))
-                .into_any_element()
+            command_row(
+                SharedString::from(format!("command-value-{}", sg.key)),
+                i == highlight,
+            )
+            .on_mouse_move(move |ev, _, cx| {
+                if moved(ev.position, cx)
+                    && let Some(b) = g(cx).bar.as_mut().filter(|b| b.highlight != i)
+                {
+                    b.highlight = i;
+                    cx.refresh_windows();
+                }
+            })
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                cx.stop_propagation();
+                choose(&span, &insert, window, cx);
+            })
+            .child(command_text(sg.label.clone(), sg.detail.clone()))
+            .into_any_element()
         });
-        out.push(stack("command-values").track_scroll(&values_scroll).child(title(l.option(o))).children(rows).into_any_element());
+        out.push(
+            stack("command-values")
+                .track_scroll(&values_scroll)
+                .child(title(l.option(o)))
+                .children(rows)
+                .into_any_element(),
+        );
     }
     // ---- the file of an attachment option
     if let (Some(o), Some(span)) = (current.as_ref(), here.as_ref())
@@ -1455,14 +1860,30 @@ fn bar(
                         .text_color(tok.on_accent)
                         .font_weight(FontWeight::SEMIBOLD)
                         .when(uploading, |d| d.opacity(0.7))
-                        .when(!uploading, |d| d.cursor_pointer().hover(|d| d.bg(tok.accent_hover)))
+                        .when(!uploading, |d| {
+                            d.cursor_pointer().hover(|d| d.bg(tok.accent_hover))
+                        })
                         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                             cx.stop_propagation();
                             upload(span_c.clone(), window, cx);
                         })
-                        .child(t(if uploading { "Uploading…" } else { "Choose a file" }).into_owned()),
+                        .child(
+                            t(if uploading {
+                                "Uploading…"
+                            } else {
+                                "Choose a file"
+                            })
+                            .into_owned(),
+                        ),
                 )
-                .when(!span.value.is_empty(), |d| d.child(div().min_w_0().truncate().child(format!("\u{2068}{}\u{2069}", span.value))))
+                .when(!span.value.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(format!("\u{2068}{}\u{2069}", span.value)),
+                    )
+                })
                 .into_any_element(),
         );
     }
@@ -1471,7 +1892,9 @@ fn bar(
     let tok = crate::ui::frame::tok::current();
     let chip = |o: &v0::ApplicationCommandOption| {
         let label = l.option(o);
-        let filled = spans.iter().any(|sp| sp.name == label && !sp.value.is_empty());
+        let filled = spans
+            .iter()
+            .any(|sp| sp.name == label && !sp.value.is_empty());
         let on = here.as_ref().is_some_and(|h| h.name == label);
         let missing = show_missing && o.required && !filled;
         let option = o.clone();
@@ -1509,13 +1932,23 @@ fn bar(
     };
     let required: Vec<AnyElement> = fill.iter().filter(|o| o.required).map(chip).collect();
     let optional: Vec<AnyElement> = fill.iter().filter(|o| !o.required).map(chip).collect();
-    let words: Vec<String> = std::iter::once(format!("/{}", l.command(command))).chain(level.path.iter().map(|o| l.option(o))).collect();
+    let words: Vec<String> = std::iter::once(format!("/{}", l.command(command)))
+        .chain(level.path.iter().map(|o| l.option(o)))
+        .collect();
     let info = match &error {
-        Some(e) => div().flex_1().min_w_0().text_color(z::danger()).child(e.clone()),
+        Some(e) => div()
+            .flex_1()
+            .min_w_0()
+            .text_color(z::danger())
+            .child(e.clone()),
         None => div().flex_1().min_w_0().child(if sending {
             t("Sending…").into_owned()
         } else {
-            current.as_ref().map(|o| l.option_text(o)).filter(|d| !d.is_empty()).unwrap_or_else(|| l.command_text(command))
+            current
+                .as_ref()
+                .map(|o| l.option_text(o))
+                .filter(|d| !d.is_empty())
+                .unwrap_or_else(|| l.command_text(command))
         }),
     };
     out.push(
@@ -1541,9 +1974,22 @@ fn bar(
                     )
                     .children(required)
                     .when(!optional.is_empty(), |d| {
-                        d.child(div().flex_none().w(px(1.)).h(px(24.)).mx(px(4.)).bg(z::border_subtle()))
-                            .child(div().flex_none().text_size(px(13.)).text_color(z::fg_muted()).child(t("optional").into_owned()))
-                            .children(optional)
+                        d.child(
+                            div()
+                                .flex_none()
+                                .w(px(1.))
+                                .h(px(24.))
+                                .mx(px(4.))
+                                .bg(z::border_subtle()),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(px(13.))
+                                .text_color(z::fg_muted())
+                                .child(t("optional").into_owned()),
+                        )
+                        .children(optional)
                     }),
             )
             .child(
@@ -1585,13 +2031,17 @@ mod app_tests {
     fn apps_are_those_with_a_command_to_use() {
         zrzur_core::room_app::note_entry("open-2");
         let cmd = |id: &str, app: &str, name: &str| json!({ "_id": id, "application_id": app, "type": "ChatInput", "name": name, "description": "does it", "version": "1" });
-        let app = |id: &str, name: &str| json!({ "_id": id, "username": name, "display_name": name });
+        let app =
+            |id: &str, name: &str| json!({ "_id": id, "username": name, "display_name": name });
         let list: v0::ServerCommands = serde_json::from_value(json!({
             "applications": [app("z", "Zoo"), app("a", "ants"), app("e", "Only opens")],
             "commands": [cmd("1", "z", "feed"), cmd("2", "a", "dig"), cmd("3", "z", "count"), cmd("open-2", "e", "launch")],
         }))
         .unwrap();
-        let got: Vec<_> = by_app(&list, false).into_iter().map(|(a, c)| (a.id, c.len())).collect();
+        let got: Vec<_> = by_app(&list, false)
+            .into_iter()
+            .map(|(a, c)| (a.id, c.len()))
+            .collect();
         assert_eq!(got, [("a".to_owned(), 1), ("z".to_owned(), 2)]);
     }
 }

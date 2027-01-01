@@ -13,7 +13,10 @@ pub mod apps;
 
 use std::rc::Rc;
 
-use gpui::{App, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement, SharedString, Styled, div, px};
+use gpui::{
+    App, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement, SharedString,
+    Styled, div, px,
+};
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
@@ -47,21 +50,36 @@ pub fn datetime(ms: i64) -> String {
 
 /// "Muted until <time>"
 pub fn muted_until(mute: &Mute) -> Option<SharedString> {
-    mute.until.map(|u| t("Muted until <0/>").replace("<0/>", &datetime(u)).into())
+    mute.until
+        .map(|u| t("Muted until <0/>").replace("<0/>", &datetime(u)).into())
 }
 
 fn radio(on: bool) -> &'static str {
-    if on { "radio_button_checked" } else { "radio_button_unchecked" }
+    if on {
+        "radio_button_checked"
+    } else {
+        "radio_button_unchecked"
+    }
 }
 
 /// `NotificationContextMenu`: mute (with its lengths) or unmute, and the
 /// notification level, for a channel.
-pub fn notification_entries(state: &Entity<AppState>, channel: &v0::Channel, cx: &App) -> Vec<Entry> {
+pub fn notification_entries(
+    state: &Entity<AppState>,
+    channel: &v0::Channel,
+    cx: &App,
+) -> Vec<Entry> {
     let id = channel.id().to_owned();
     let server_id = prefs::server_of(channel).map(str::to_owned);
     // a person or a group is no channel to the one who reads it
     let talk = server_id.is_none();
-    let is_thread = matches!(channel, v0::Channel::TextChannel { thread: Some(_), .. });
+    let is_thread = matches!(
+        channel,
+        v0::Channel::TextChannel {
+            thread: Some(_),
+            ..
+        }
+    );
     let s = state.read(cx);
     let is_post = is_thread
         && crate::ui::channel_glyph::parent(s, &id)
@@ -72,9 +90,18 @@ pub fn notification_entries(state: &Entity<AppState>, channel: &v0::Channel, cx:
     match prefs::channel_mute(cx, &id) {
         Some(mute) => {
             let (st, c) = (state.clone(), id.clone());
-            let mut item = Item::new("unmute-channel", match (talk, is_post, is_thread) { (true, ..) => t("Unmute conversation"), (_, true, _) => t("Unmute post"), (_, _, true) => t("Unmute thread"), _ => t("Unmute channel") }.into_owned())
-                .icon("bell-ringing")
-                .on(move |_, cx| prefs::set_channel_mute(&st, &c, None, cx));
+            let mut item = Item::new(
+                "unmute-channel",
+                match (talk, is_post, is_thread) {
+                    (true, ..) => t("Unmute conversation"),
+                    (_, true, _) => t("Unmute post"),
+                    (_, _, true) => t("Unmute thread"),
+                    _ => t("Unmute channel"),
+                }
+                .into_owned(),
+            )
+            .icon("bell-ringing")
+            .on(move |_, cx| prefs::set_channel_mute(&st, &c, None, cx));
             if let Some(s) = muted_until(&mute) {
                 item = item.sub(s);
             }
@@ -82,9 +109,18 @@ pub fn notification_entries(state: &Entity<AppState>, channel: &v0::Channel, cx:
         }
         None => {
             let (st, c) = (state.clone(), id.clone());
-            let row = Item::new("mute-channel", match (talk, is_post, is_thread) { (true, ..) => t("Mute conversation"), (_, true, _) => t("Mute post"), (_, _, true) => t("Mute thread"), _ => t("Mute channel") }.into_owned())
-                .icon("bell-slash")
-                .on(move |_, cx| prefs::set_channel_mute(&st, &c, Some(Mute::default()), cx));
+            let row = Item::new(
+                "mute-channel",
+                match (talk, is_post, is_thread) {
+                    (true, ..) => t("Mute conversation"),
+                    (_, true, _) => t("Mute post"),
+                    (_, _, true) => t("Mute thread"),
+                    _ => t("Mute channel"),
+                }
+                .into_owned(),
+            )
+            .icon("bell-slash")
+            .on(move |_, cx| prefs::set_channel_mute(&st, &c, Some(Mute::default()), cx));
             let children = mute_lengths()
                 .into_iter()
                 .enumerate()
@@ -103,8 +139,14 @@ pub fn notification_entries(state: &Entity<AppState>, channel: &v0::Channel, cx:
     }
 
     let own = prefs::channel_level(cx, &id);
-    let server = server_id.as_ref().and_then(|s| state.read(cx).store.servers.get(s).cloned());
-    let default_label = if server.is_some() { t("Server default") } else { t("Default") };
+    let server = server_id
+        .as_ref()
+        .and_then(|s| state.read(cx).store.servers.get(s).cloned());
+    let default_label = if server.is_some() {
+        t("Server default")
+    } else {
+        t("Default")
+    };
     let computed = match &server {
         Some(sv) => prefs::compute_for_server(cx, sv),
         None => "all".into(),
@@ -114,7 +156,10 @@ pub fn notification_entries(state: &Entity<AppState>, channel: &v0::Channel, cx:
         "mention" => t("Mentions only"),
         _ => t("None"),
     };
-    let level = |key: &'static str, value: Option<&'static str>, label: SharedString, icon: Option<&'static str>| {
+    let level = |key: &'static str,
+                 value: Option<&'static str>,
+                 label: SharedString,
+                 icon: Option<&'static str>| {
         let (st, c) = (state.clone(), id.clone());
         let mut item = Item::new(key, label)
             .action(radio(own.as_deref() == value))
@@ -125,25 +170,53 @@ pub fn notification_entries(state: &Entity<AppState>, channel: &v0::Channel, cx:
         Entry::Item(item)
     };
     let mut children = vec![
-        match level("level-default", None, default_label.into_owned().into(), None) {
+        match level(
+            "level-default",
+            None,
+            default_label.into_owned().into(),
+            None,
+        ) {
             Entry::Item(i) => Entry::Item(i.sub(computed_label.into_owned())),
             e => e,
         },
-        level("level-all", Some("all"), t("All messages").into_owned().into(), Some("notifications_active")),
-        level("level-mention", Some("mention"), t("Mentions only").into_owned().into(), Some("alternate_email")),
-        level("level-none", Some("none"), t("None").into_owned().into(), Some("notifications_off")),
+        level(
+            "level-all",
+            Some("all"),
+            t("All messages").into_owned().into(),
+            Some("notifications_active"),
+        ),
+        level(
+            "level-mention",
+            Some("mention"),
+            t("Mentions only").into_owned().into(),
+            Some("alternate_email"),
+        ),
+        level(
+            "level-none",
+            Some("none"),
+            t("None").into_owned().into(),
+            Some("notifications_off"),
+        ),
     ];
     if server_id.is_some() {
         children.push(Entry::Divider);
         children.extend(suppress_entries(state, &id, server_id.as_deref(), cx));
     }
-    out.push(Entry::Sub(Item::new("notifications", t("Notifications").into_owned()).icon("notification_settings"), children));
+    out.push(Entry::Sub(
+        Item::new("notifications", t("Notifications").into_owned()).icon("notification_settings"),
+        children,
+    ));
     out
 }
 
 /// `SuppressMentionsMenuItems` for a server (`channel_server: None`) or a
 /// channel of `channel_server` (a channel inherits its server).
-pub fn suppress_entries(state: &Entity<AppState>, target: &str, channel_server: Option<&str>, cx: &App) -> Vec<Entry> {
+pub fn suppress_entries(
+    state: &Entity<AppState>,
+    target: &str,
+    channel_server: Option<&str>,
+    cx: &App,
+) -> Vec<Entry> {
     let item = |kind: Suppress, key: &'static str, label: SharedString| {
         let on = match channel_server {
             Some(server) => prefs::is_suppressed(cx, kind, target, Some(server)),
@@ -152,13 +225,25 @@ pub fn suppress_entries(state: &Entity<AppState>, target: &str, channel_server: 
         let (st, id) = (state.clone(), target.to_owned());
         Entry::Item(
             Item::new(key, label)
-                .action(if on { "check_box" } else { "check_box_outline_blank" })
+                .action(if on {
+                    "check_box"
+                } else {
+                    "check_box_outline_blank"
+                })
                 .on(move |_, cx| prefs::set_suppress(&st, kind, &id, Some(!on), cx)),
         )
     };
     vec![
-        item(Suppress::Everyone, "suppress-everyone", t("Suppress @everyone and @here").into_owned().into()),
-        item(Suppress::Roles, "suppress-roles", t("Suppress role mentions").into_owned().into()),
+        item(
+            Suppress::Everyone,
+            "suppress-everyone",
+            t("Suppress @everyone and @here").into_owned().into(),
+        ),
+        item(
+            Suppress::Roles,
+            "suppress-roles",
+            t("Suppress role mentions").into_owned().into(),
+        ),
     ]
 }
 
@@ -166,31 +251,43 @@ pub fn suppress_entries(state: &Entity<AppState>, target: &str, channel_server: 
 pub fn pin_entry(state: &Entity<AppState>, channel: &str, cx: &App) -> Entry {
     let pinned = prefs::is_pinned(cx, channel);
     let (st, c) = (state.clone(), channel.to_owned());
-    Item::new("pin-toggle", if pinned { t("Unpin") } else { t("Pin to top") }.into_owned())
-        .icon("push_pin")
-        .on(move |_window, cx| {
-            if !prefs::toggle_pin(&st, &c, cx) {
-                let text = zrzur_i18n::t_args(
-                    "You can pin up to {PINS_MAX} chats and channels. Unpin one first.",
-                    &[("PINS_MAX", zrzur_i18n::Arg::Int(prefs::PINS_MAX as i64))],
-                );
-                // (lane motion) the app's one toast
-                crate::ui::kit::snackbar::notify(text, cx);
-            }
-        })
-        .into()
+    Item::new(
+        "pin-toggle",
+        if pinned { t("Unpin") } else { t("Pin to top") }.into_owned(),
+    )
+    .icon("push_pin")
+    .on(move |_window, cx| {
+        if !prefs::toggle_pin(&st, &c, cx) {
+            let text = zrzur_i18n::t_args(
+                "You can pin up to {PINS_MAX} chats and channels. Unpin one first.",
+                &[("PINS_MAX", zrzur_i18n::Arg::Int(prefs::PINS_MAX as i64))],
+            );
+            // (lane motion) the app's one toast
+            crate::ui::kit::snackbar::notify(text, cx);
+        }
+    })
+    .into()
 }
 
 /// `SelectMessagesMenuItem`: for moderators in a server text channel, start
 /// selecting messages with this one. The selection itself belongs to the
 /// chat view: it registers [`set_select_handler`].
-pub fn select_messages_entry(state: &Entity<AppState>, channel: &str, message: &str, cx: &App) -> Option<Entry> {
+pub fn select_messages_entry(
+    state: &Entity<AppState>,
+    channel: &str,
+    message: &str,
+    cx: &App,
+) -> Option<Entry> {
     let s = state.read(cx);
     let c = s.store.channels.get(channel)?;
     if !matches!(c, v0::Channel::TextChannel { .. }) {
         return None;
     }
-    if !zrzur_core::permissions::can(&s.store, channel, zrzur_core::permissions::Permission::ManageMessages) {
+    if !zrzur_core::permissions::can(
+        &s.store,
+        channel,
+        zrzur_core::permissions::Permission::ManageMessages,
+    ) {
         return None;
     }
     let handler = cx.try_global::<SelectHandler>()?;
@@ -199,7 +296,12 @@ pub fn select_messages_entry(state: &Entity<AppState>, channel: &str, message: &
     }
     let start = handler.start.clone();
     let (c, m) = (channel.to_owned(), message.to_owned());
-    Some(Item::new("select-messages", t("Select messages").into_owned()).icon("check-square").on(move |w, cx| start(&c, &m, w, cx)).into())
+    Some(
+        Item::new("select-messages", t("Select messages").into_owned())
+            .icon("check-square")
+            .on(move |w, cx| start(&c, &m, w, cx))
+            .into(),
+    )
 }
 
 /// The chat view's message selection (`isSelecting`, `startSelection`).
@@ -215,32 +317,41 @@ pub fn set_select_handler(
     selecting: impl Fn(&str, &App) -> bool + 'static,
     start: impl Fn(&str, &str, &mut gpui::Window, &mut App) + 'static,
 ) {
-    cx.set_global(SelectHandler { selecting: Rc::new(selecting), start: Rc::new(start) });
+    cx.set_global(SelectHandler {
+        selecting: Rc::new(selecting),
+        start: Rc::new(start),
+    });
 }
 
 /// `QuickRow` / `QuickAction` (the phone sheet's row of large buttons).
 pub fn quick_row(actions: Vec<(&'static str, SharedString, bool)>) -> gpui::Div {
-    crate::ui::kit::hrow().gap(px(8.)).children(actions.into_iter().map(|(icon, label, danger)| {
-        let color = if danger { look::danger() } else { look::fg_primary() };
-        v_flex()
-            .flex_1()
-            .min_w_0()
-            .min_h(px(64.))
-            .items_center()
-            .justify_center()
-            .gap(px(6.))
-            .py(px(8.))
-            .px(px(2.))
-            .rounded(px(14.))
-            .bg(look::fg_primary().opacity(0.05))
-            .text_size(px(12.))
-            .line_height(px(16.))
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(color)
-            .child(icons::icon(icon, 22., color))
-            .child(div().max_w_full().truncate().child(label))
-            .into_any_element()
-    }))
+    crate::ui::kit::hrow()
+        .gap(px(8.))
+        .children(actions.into_iter().map(|(icon, label, danger)| {
+            let color = if danger {
+                look::danger()
+            } else {
+                look::fg_primary()
+            };
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .min_h(px(64.))
+                .items_center()
+                .justify_center()
+                .gap(px(6.))
+                .py(px(8.))
+                .px(px(2.))
+                .rounded(px(14.))
+                .bg(look::fg_primary().opacity(0.05))
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(color)
+                .child(icons::icon(icon, 22., color))
+                .child(div().max_w_full().truncate().child(label))
+                .into_any_element()
+        }))
 }
 
 // ------------------------------------------------------------- voice volume
@@ -252,7 +363,9 @@ thread_local! {
 
 /// The person's volume for me (0 when muted for me).
 pub fn user_volume(user: &str, cx: &App) -> f32 {
-    crate::voice::get(cx).map(|v| v.read(cx).volume(user)).unwrap_or(1.)
+    crate::voice::get(cx)
+        .map(|v| v.read(cx).volume(user))
+        .unwrap_or(1.)
 }
 
 /// `getUserMuted`
@@ -264,10 +377,15 @@ pub fn user_muted(user: &str) -> bool {
 pub fn set_user_muted(user: &str, muted: bool, cx: &mut App) {
     if muted {
         let before = user_volume(user, cx);
-        MUTED_FOR_ME.with(|m| m.borrow_mut().insert(user.to_owned(), if before > 0. { before } else { 1. }));
+        MUTED_FOR_ME.with(|m| {
+            m.borrow_mut()
+                .insert(user.to_owned(), if before > 0. { before } else { 1. })
+        });
         crate::voice::set_volume(user, 0., cx);
     } else {
-        let back = MUTED_FOR_ME.with(|m| m.borrow_mut().remove(user)).unwrap_or(1.);
+        let back = MUTED_FOR_ME
+            .with(|m| m.borrow_mut().remove(user))
+            .unwrap_or(1.);
         crate::voice::set_volume(user, back, cx);
     }
 }
@@ -280,7 +398,9 @@ pub fn set_user_volume(user: &str, volume: f32, cx: &mut App) {
 
 /// `getScreenShareVolume`
 pub fn stream_volume(user: &str, cx: &App) -> f32 {
-    crate::voice::get(cx).map(|v| v.read(cx).volume(&zrzur_voice::screen_audio_key(user))).unwrap_or(1.)
+    crate::voice::get(cx)
+        .map(|v| v.read(cx).volume(&zrzur_voice::screen_audio_key(user)))
+        .unwrap_or(1.)
 }
 
 /// `getScreenShareMuted`
@@ -331,7 +451,11 @@ pub fn volume_entry(
             }
             None => {
                 let state = cx.new(|_: &mut Context<SliderState>| {
-                    SliderState::new().min(0.).max(VOLUME_MAX).step(0.01).default_value(value)
+                    SliderState::new()
+                        .min(0.)
+                        .max(VOLUME_MAX)
+                        .step(0.01)
+                        .default_value(value)
                 });
                 let set = set.clone();
                 let sub = cx.subscribe(&state, move |_, ev: &SliderEvent, cx| {

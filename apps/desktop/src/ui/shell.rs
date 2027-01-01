@@ -1,7 +1,10 @@
 //! The signed-in layout: rail | sidebar | conversation | members, or the
 //! friends page at home (the web's `ClientLayout`).
 
-use gpui::{AppContext, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px};
+use gpui::{
+    AppContext, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    Render, Styled, Window, div, prelude::FluentBuilder, px,
+};
 use gpui_component::WindowExt as _;
 
 use super::{chat::ChatView, dock, friends::FriendsView, members, modals, rail, sidebar};
@@ -55,7 +58,12 @@ impl Shell {
             return part.clone().into_any_element();
         }
         gpui::AnyView::from(part.clone())
-            .cached(gpui::StyleRefinement::default().flex_none().w(px(width)).h_full())
+            .cached(
+                gpui::StyleRefinement::default()
+                    .flex_none()
+                    .w(px(width))
+                    .h_full(),
+            )
             .into_any_element()
     }
 
@@ -76,21 +84,43 @@ impl Shell {
         let discover = cx.new(|cx| super::discover::DiscoverView::new(state.clone(), window, cx));
         let teams = cx.new(|cx| super::teams::TeamsView::new(state.clone(), window, cx));
         let pages = cx.new(|cx| super::pages::Pages::new(state.clone(), window, cx));
-        let rail = cx.new(|_| SidePart { state: state.clone(), rail: true });
-        let list = cx.new(|_| SidePart { state: state.clone(), rail: false });
+        let rail = cx.new(|_| SidePart {
+            state: state.clone(),
+            rail: true,
+        });
+        let list = cx.new(|_| SidePart {
+            state: state.clone(),
+            rail: false,
+        });
         super::pages::support::start_notices(&state, window, cx);
         #[cfg(debug_assertions)]
-        cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &StateEvent, window, cx| {
-            if let StateEvent::Dev(d) = ev {
-                this.dev(&d.name, &d.arg, window, cx);
-            }
-        })
+        cx.subscribe_in(
+            &state,
+            window,
+            |this: &mut Self, _, ev: &StateEvent, window, cx| {
+                if let StateEvent::Dev(d) = ev {
+                    this.dev(&d.name, &d.arg, window, cx);
+                }
+            },
+        )
         .detach();
         // (lane voicex) in-app tabs follow the app
         crate::ui::tabs::start(&state, cx);
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        Self { state, chat, friends, home, discover, teams, pages, rail, list, room_chat: None, focus }
+        Self {
+            state,
+            chat,
+            friends,
+            home,
+            discover,
+            teams,
+            pages,
+            rail,
+            list,
+            room_chat: None,
+            focus,
+        }
     }
 
     /// Development commands for dialogs and menus (debug builds):
@@ -104,7 +134,9 @@ impl Shell {
         let first = it.next().unwrap_or_default().to_owned();
         let second = it.next().map(str::to_owned);
         match name {
-            "small" => window.defer(cx, move |window, cx| super::voice_mode::set(true, &state, window, cx)),
+            "small" => window.defer(cx, move |window, cx| {
+                super::voice_mode::set(true, &state, window, cx)
+            }),
             // Zrzur Voice as turned on in Settings (a test keeps nothing)
             "tools-voice" => {
                 let mut c = crate::desktop::current();
@@ -113,13 +145,22 @@ impl Shell {
                 cx.refresh_windows();
             }
             "modal" => {
-                let rest = arg.split_once(' ').map(|(_, r)| r.trim().to_owned()).unwrap_or_default();
-                let mut a = rest.split_whitespace().next().unwrap_or_default().to_owned();
+                let rest = arg
+                    .split_once(' ')
+                    .map(|(_, r)| r.trim().to_owned())
+                    .unwrap_or_default();
+                let mut a = rest
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned();
                 // "." is the server (or channel) on screen
                 if a == "." {
                     let s = state.read(cx);
                     a = match first.as_str() {
-                        "leave" | "create-channel" | "event-editor" | "events-window" => s.current_server().map(str::to_owned),
+                        "leave" | "create-channel" | "event-editor" | "events-window" => {
+                            s.current_server().map(str::to_owned)
+                        }
                         _ => s.current_channel(),
                     }
                     .unwrap_or_default();
@@ -153,17 +194,33 @@ impl Shell {
                     }
                     // lane routes: `modal profile-roles <server> <user>`
                     "profile-roles" => {
-                        modals::profile_roles::open_user_profile_roles(window, cx, &state, &a, b.as_deref().unwrap_or_default());
+                        modals::profile_roles::open_user_profile_roles(
+                            window,
+                            cx,
+                            &state,
+                            &a,
+                            b.as_deref().unwrap_or_default(),
+                        );
                     }
                     // lane dlgmsg: moderation, message, poll, event, bot dialogs
                     other if modals::misc::dev_modal(other, &rest, window, cx, &state) => {}
                     // lane dlgsrv: server, channel, account, switcher, voice dialogs
-                    other if modals::dev_open(other, &rest.split_whitespace().collect::<Vec<_>>(), window, cx, &state) => {}
+                    other
+                        if modals::dev_open(
+                            other,
+                            &rest.split_whitespace().collect::<Vec<_>>(),
+                            window,
+                            cx,
+                            &state,
+                        ) => {}
                     _ => {}
                 }
             }
             "dlg" => {
-                let rest = arg.split_once(' ').map(|(_, r)| r.trim()).unwrap_or_default();
+                let rest = arg
+                    .split_once(' ')
+                    .map(|(_, r)| r.trim())
+                    .unwrap_or_default();
                 modals::dev_dialog(&first, rest, window, cx);
             }
             // (lane dmove) `dmove [step|open <group>|agree|return <q>|bot-return <q>]`
@@ -171,24 +228,57 @@ impl Shell {
             "profile" => {
                 // (lane screens) `profile me`: the own profile
                 // (lane profile) `profile @name` too
-                let who = if first == "me" { state.read(cx).store.me().map(|u| u.id.clone()).unwrap_or_default() } else { super::people::dev_user(&state, &first, cx) };
+                let who = if first == "me" {
+                    state
+                        .read(cx)
+                        .store
+                        .me()
+                        .map(|u| u.id.clone())
+                        .unwrap_or_default()
+                } else {
+                    super::people::dev_user(&state, &first, cx)
+                };
                 super::profile::open(window, cx, &state, &who, second)
             }
             // lane profilex: the profile card (`UserCard`) at a fixed spot
             // (lane people) `card me` / `card @username` too
             "card" => {
                 let who = super::people::dev_user(&state, &first, cx);
-                super::profile::open_card(window, cx, &state, &who, second, gpui::point(gpui::px(320.), gpui::px(90.)))
+                super::profile::open_card(
+                    window,
+                    cx,
+                    &state,
+                    &who,
+                    second,
+                    gpui::point(gpui::px(320.), gpui::px(90.)),
+                )
             }
-            "server-card" => super::profile::server_card::open(&state, &first, gpui::point(gpui::px(420.), gpui::px(120.)), window, cx),
+            "server-card" => super::profile::server_card::open(
+                &state,
+                &first,
+                gpui::point(gpui::px(420.), gpui::px(120.)),
+                window,
+                cx,
+            ),
             #[cfg(debug_assertions)]
             "activity" => {
                 let who = super::people::dev_user(&state, &first, cx);
-                super::profile::activity::dev(&state, &who, second.as_deref().unwrap_or_default(), cx);
+                super::profile::activity::dev(
+                    &state,
+                    &who,
+                    second.as_deref().unwrap_or_default(),
+                    cx,
+                );
             }
             // lane profilex: one community design on the local stack, and away again
             #[cfg(debug_assertions)]
-            "seed-design" => super::profile::dev_seed::seed(&state, &first, second.as_deref().unwrap_or_default(), it.next().unwrap_or("Test design"), cx),
+            "seed-design" => super::profile::dev_seed::seed(
+                &state,
+                &first,
+                second.as_deref().unwrap_or_default(),
+                it.next().unwrap_or("Test design"),
+                cx,
+            ),
             #[cfg(debug_assertions)]
             "unseed-design" => super::profile::dev_seed::unseed(&state, &first, cx),
             // (lane badges) a worn server tag on the local stack: `wear-tag <server> <TAG> [badge] [#colour]`
@@ -210,7 +300,11 @@ impl Shell {
             // dialogs starts clean
             // `list-scroll top|bottom`: the rail and the list beside it
             "list-scroll" => {
-                let to = if first == "top" { gpui::px(0.) } else { gpui::px(-100_000.) };
+                let to = if first == "top" {
+                    gpui::px(0.)
+                } else {
+                    gpui::px(-100_000.)
+                };
                 let list = match state.read(cx).current_server() {
                     Some(sv) => super::messages::unread_callout::handle(sv),
                     None => super::scrolling::handle("home-list"),
@@ -248,7 +342,12 @@ impl Shell {
     /// The shortcuts the web hears anywhere in the app (`rtc/state.tsx`
     /// global keys, `MentionsPanel`, `ServerList` and `ServerSidebar`
     /// keybinds); the rest go on to the view that owns them.
-    fn shortcut(&mut self, a: &crate::logic::keys::Shortcut, window: &mut Window, cx: &mut Context<Self>) {
+    fn shortcut(
+        &mut self,
+        a: &crate::logic::keys::Shortcut,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         use zrzur_logic::keybinds::keymap::ShortcutId as K;
         let Some(id) = a.id() else {
             cx.propagate();
@@ -262,19 +361,36 @@ impl Shell {
                 modals::switcher::open_quick_switcher(window, cx, &state);
             }
             K::OpenShortcuts => {
-                state.update(cx, |s, cx| s.open_settings(SettingsTarget::User("keybinds".into()), cx));
+                state.update(cx, |s, cx| {
+                    s.open_settings(SettingsTarget::User("keybinds".into()), cx)
+                });
             }
-            K::ViewMentions if !dialog => super::inbox::open(window, cx, &state, super::inbox::View::Mentions),
-            K::ViewSaved if !dialog => super::inbox::open(window, cx, &state, super::inbox::View::Saved),
-            K::ViewReminders if !dialog => super::inbox::open(window, cx, &state, super::inbox::View::Reminders),
+            K::ViewMentions if !dialog => {
+                super::inbox::open(window, cx, &state, super::inbox::View::Mentions)
+            }
+            K::ViewSaved if !dialog => {
+                super::inbox::open(window, cx, &state, super::inbox::View::Saved)
+            }
+            K::ViewReminders if !dialog => {
+                super::inbox::open(window, cx, &state, super::inbox::View::Reminders)
+            }
             K::LeaveCall if in_call => crate::voice::leave(cx),
             K::ToggleMute if in_call => crate::voice::toggle_mute(&state, cx),
             K::ToggleDeafen if in_call => crate::voice::toggle_deafen(&state, cx),
             K::ToggleSoundboard if in_call => {
                 let channel = crate::voice::current_channel(cx).unwrap_or_default();
                 let s = state.read(cx);
-                let in_server = matches!(s.store.channels.get(&channel), Some(zrzur_core::models::Channel::TextChannel { .. }));
-                if in_server && zrzur_core::permissions::can(&s.store, &channel, zrzur_core::permissions::Permission::UseSoundboard) {
+                let in_server = matches!(
+                    s.store.channels.get(&channel),
+                    Some(zrzur_core::models::Channel::TextChannel { .. })
+                );
+                if in_server
+                    && zrzur_core::permissions::can(
+                        &s.store,
+                        &channel,
+                        zrzur_core::permissions::Permission::UseSoundboard,
+                    )
+                {
                     super::voice::soundboard::toggle(&state, cx);
                 }
             }
@@ -282,9 +398,18 @@ impl Shell {
             K::NavigationServerUp | K::NavigationServerDown => {
                 let step: isize = if id == K::NavigationServerUp { -1 } else { 1 };
                 let s = state.read(cx);
-                let order: Vec<String> = s.store.ordered_servers().iter().map(|sv| sv.id.clone()).collect();
-                let Some(current) = s.current_server().map(str::to_owned) else { return };
-                let Some(at) = order.iter().position(|id| *id == current) else { return };
+                let order: Vec<String> = s
+                    .store
+                    .ordered_servers()
+                    .iter()
+                    .map(|sv| sv.id.clone())
+                    .collect();
+                let Some(current) = s.current_server().map(str::to_owned) else {
+                    return;
+                };
+                let Some(at) = order.iter().position(|id| *id == current) else {
+                    return;
+                };
                 let next = at as isize + step;
                 if next == -1 {
                     state.update(cx, |s, cx| s.navigate(Route::Home, cx));
@@ -293,9 +418,14 @@ impl Shell {
                 }
             }
             // ServerSidebar: the channel above or below, or the nearest unread one
-            K::NavigationChannelUp | K::NavigationChannelDown | K::NavigationUnreadUp | K::NavigationUnreadDown => {
+            K::NavigationChannelUp
+            | K::NavigationChannelDown
+            | K::NavigationUnreadUp
+            | K::NavigationUnreadDown => {
                 let s = state.read(cx);
-                let (Some(server), Some(current)) = (s.current_server().map(str::to_owned), s.current_channel()) else {
+                let (Some(server), Some(current)) =
+                    (s.current_server().map(str::to_owned), s.current_channel())
+                else {
                     return;
                 };
                 let list = sidebar::visible_channels(s, &server);
@@ -303,16 +433,28 @@ impl Shell {
                     return;
                 }
                 let n = list.len() as isize;
-                let at = list.iter().position(|c| *c == current).map(|i| i as isize).unwrap_or(-1);
-                let step: isize = if matches!(id, K::NavigationChannelUp | K::NavigationUnreadUp) { -1 } else { 1 };
+                let at = list
+                    .iter()
+                    .position(|c| *c == current)
+                    .map(|i| i as isize)
+                    .unwrap_or(-1);
+                let step: isize = if matches!(id, K::NavigationChannelUp | K::NavigationUnreadUp) {
+                    -1
+                } else {
+                    1
+                };
                 let target = if matches!(id, K::NavigationChannelUp | K::NavigationChannelDown) {
                     Some((at + step).rem_euclid(n) as usize)
                 } else {
-                    (1..=n).map(|k| (at + step * k).rem_euclid(n) as usize).find(|i| s.store.is_unread(&list[*i]))
+                    (1..=n)
+                        .map(|k| (at + step * k).rem_euclid(n) as usize)
+                        .find(|i| s.store.is_unread(&list[*i]))
                 };
                 if let Some(i) = target {
                     let channel = list[i].clone();
-                    state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel }, cx));
+                    state.update(cx, |s, cx| {
+                        s.navigate(Route::Channel { server, channel }, cx)
+                    });
                 }
             }
             K::ChatMarkServerAsRead => {
@@ -323,8 +465,15 @@ impl Shell {
             // (lane parity) Composition.tsx and SearchBox.tsx: Ctrl+E, Ctrl+Shift+U,
             // Ctrl+Shift+8 and Ctrl+F for the conversation on screen
             K::OpenEmojiPicker | K::UploadFile | K::CreatePoll | K::SearchChannel if !dialog => {
-                let in_chat = matches!(state.read(cx).route, Route::Channel { .. } | Route::Conversation(_));
-                if !in_chat || !self.chat.update(cx, |c, cx| c.parity_shortcut(id, window, cx)) {
+                let in_chat = matches!(
+                    state.read(cx).route,
+                    Route::Channel { .. } | Route::Conversation(_)
+                );
+                if !in_chat
+                    || !self
+                        .chat
+                        .update(cx, |c, cx| c.parity_shortcut(id, window, cx))
+                {
                     cx.propagate();
                 }
             }
@@ -363,7 +512,12 @@ impl Render for Shell {
         #[cfg(windows)]
         if let Some(game) = crate::ui::activity::full::layer(&self.state, window, cx) {
             let ringing = crate::ui::voice::ringing::render(&self.state, window, cx);
-            return div().relative().size_full().child(game).children(ringing).into_any_element();
+            return div()
+                .relative()
+                .size_full()
+                .child(game)
+                .children(ringing)
+                .into_any_element();
         }
         let route = self.state.read(cx).route.clone();
         let route_now = route.clone();
@@ -403,17 +557,26 @@ impl Render for Shell {
             Route::Discover => self.discover.clone().into_any_element(),
             Route::Teams => self.teams.clone().into_any_element(),
             // (lane pagesx) `ServerHome`: the lobby, the first channel, or the empty state
-            Route::Server(id) => super::pages::server_home::render(&self.state, &id, window, cx).into_any_element(),
-            Route::Channel { channel, .. } if super::voice_channel::is_voice(self.state.read(cx), &channel) => {
+            Route::Server(id) => {
+                super::pages::server_home::render(&self.state, &id, window, cx).into_any_element()
+            }
+            Route::Channel { channel, .. }
+                if super::voice_channel::is_voice(self.state.read(cx), &channel) =>
+            {
                 room_chat_shown = super::voice_channel::chat_open();
                 let chat = super::voice_channel::chat_open().then(|| {
-                    let linked = super::voice_channel::room_chat_of(self.state.read(cx), &channel).0;
+                    let linked =
+                        super::voice_channel::room_chat_of(self.state.read(cx), &channel).0;
                     if self.room_chat.as_ref().is_none_or(|(c, _)| c != &linked) {
                         let st = self.state.clone();
                         let ch = linked.clone();
-                        self.room_chat = Some((linked, cx.new(|cx| ChatView::room_chat(st, ch, window, cx))));
+                        self.room_chat =
+                            Some((linked, cx.new(|cx| ChatView::room_chat(st, ch, window, cx))));
                     }
-                    self.room_chat.as_ref().map(|(_, v)| v.clone().into_any_element()).unwrap_or_else(|| self.chat.clone().into_any_element())
+                    self.room_chat
+                        .as_ref()
+                        .map(|(_, v)| v.clone().into_any_element())
+                        .unwrap_or_else(|| self.chat.clone().into_any_element())
                 });
                 super::voice_channel::render(&self.state, &channel, chat, window, cx)
             }
@@ -456,7 +619,14 @@ impl Render for Shell {
         // with the account card floating over both, 8 px from their edges
         // (Maher 2026-12-18) the video tab is the video alone: no channel
         // or conversation list beside it
-        let full_page = matches!(route_now, Route::Discover | Route::Designs { .. } | Route::Developers { .. } | Route::Badges | Route::Video { .. });
+        let full_page = matches!(
+            route_now,
+            Route::Discover
+                | Route::Designs { .. }
+                | Route::Developers { .. }
+                | Route::Badges
+                | Route::Video { .. }
+        );
         let main_bar = div()
             .relative()
             .flex()
@@ -470,60 +640,82 @@ impl Render for Shell {
             // own menu: no channel list, and the card shrinks to the picture
             // (lane voicex) Screen layout: a part shows the channel list instead
             // (lane screens) or the header's toggle folded it away
-            .when(!full_page && list_shown && !crate::ui::screen_parts::list_in_parts(), |d| match bar_motion {
-                Some(round) => d.child(crate::ui::kit::motion::enter(
-                    div().flex_none().when(phone, |d| d.flex_1().flex()).h_full().child(self.side_part(&self.list, crate::theme::sizes::SIDEBAR, cx)),
-                    ("route-bar-motion", round as usize),
-                    crate::ui::kit::motion::MotionArea::Servers,
-                    cx,
-                )),
-                None => d.child(self.side_part(&self.list, crate::theme::sizes::SIDEBAR, cx)),
-            })
+            .when(
+                !full_page && list_shown && !crate::ui::screen_parts::list_in_parts(),
+                |d| match bar_motion {
+                    Some(round) => d.child(crate::ui::kit::motion::enter(
+                        div()
+                            .flex_none()
+                            .when(phone, |d| d.flex_1().flex())
+                            .h_full()
+                            .child(self.side_part(&self.list, crate::theme::sizes::SIDEBAR, cx)),
+                        ("route-bar-motion", round as usize),
+                        crate::ui::kit::motion::MotionArea::Servers,
+                        cx,
+                    )),
+                    None => d.child(self.side_part(&self.list, crate::theme::sizes::SIDEBAR, cx)),
+                },
+            )
             // (lane voicex) Screen layout's channel-list part: no list beside
             // the rail for the card to sit over (Sidebar.tsx `compact`)
-            .child(if full_page || !list_shown || crate::ui::screen_parts::list_in_parts() {
-                rail::dock_small();
-                // on the frame's own colour: a server or Discover under it in a
-                // low window does not look out beside the picture
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .py(px(dock::GAP))
-                    .bg(crate::ui::frame::tok::bg_frame())
-                    .child(dock::render_compact(&self.state, cx))
-            } else {
-                // under the card the lists do not look out again, in a window
-                // too low for them
-                let under = div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .h(px(dock::GAP + 24.))
-                    .flex()
-                    .when(rtl, |d| d.flex_row_reverse())
-                    .child(div().flex_none().w(px(crate::theme::sizes::RAIL)).h_full().bg(crate::ui::frame::tok::bg_frame()))
-                    .child(
-                        div()
-                            .flex_1()
-                            .h_full()
-                            .bg(crate::ui::frame::tok::bg_sidebar())
-                            .border_l_1()
-                            .border_r_1()
-                            .border_color(crate::ui::frame::tok::border_subtle()),
-                    );
-                let card = div()
-                    .absolute()
-                    .left(px(dock::GAP))
-                    .right(px(dock::GAP))
-                    .bottom(px(dock::GAP))
-                    .child(dock::render(&self.state, cx))
-                    // the lists under it end above it, as tall as it is now
-                    .child(rail::dock_probe());
-                div().absolute().left_0().right_0().bottom_0().h_0().child(under).child(card)
-            });
+            .child(
+                if full_page || !list_shown || crate::ui::screen_parts::list_in_parts() {
+                    rail::dock_small();
+                    // on the frame's own colour: a server or Discover under it in a
+                    // low window does not look out beside the picture
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .py(px(dock::GAP))
+                        .bg(crate::ui::frame::tok::bg_frame())
+                        .child(dock::render_compact(&self.state, cx))
+                } else {
+                    // under the card the lists do not look out again, in a window
+                    // too low for them
+                    let under = div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h(px(dock::GAP + 24.))
+                        .flex()
+                        .when(rtl, |d| d.flex_row_reverse())
+                        .child(
+                            div()
+                                .flex_none()
+                                .w(px(crate::theme::sizes::RAIL))
+                                .h_full()
+                                .bg(crate::ui::frame::tok::bg_frame()),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .h_full()
+                                .bg(crate::ui::frame::tok::bg_sidebar())
+                                .border_l_1()
+                                .border_r_1()
+                                .border_color(crate::ui::frame::tok::border_subtle()),
+                        );
+                    let card = div()
+                        .absolute()
+                        .left(px(dock::GAP))
+                        .right(px(dock::GAP))
+                        .bottom(px(dock::GAP))
+                        .child(dock::render(&self.state, cx))
+                        // the lists under it end above it, as tall as it is now
+                        .child(rail::dock_probe());
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h_0()
+                        .child(under)
+                        .child(card)
+                },
+            );
         // the quieter notice (web snackbar) over the bottom centre of the main area
         // the call's card, unless its own page is on screen
         // (fixL) or a part / split view's side shows the call already
@@ -531,7 +723,8 @@ impl Render for Shell {
             || crate::ui::voice::float::call_shown_elsewhere(&route_now, cx);
         let float = crate::ui::voice::float::render(&self.state, on_call_page, window, cx);
         // (0072) the activity of a chat, while another place is open
-        let playing = crate::ui::activity::chat::card(&self.state, &route_now, float.is_some(), window, cx);
+        let playing =
+            crate::ui::activity::chat::card(&self.state, &route_now, float.is_some(), window, cx);
         // (lane voicex) Screen layout's parts on a tall window, else split view's side
         crate::ui::screen_parts::set_window(window, cx);
         crate::ui::tabs::set_wide(window.viewport_size().width >= px(crate::ui::tabs::WIDE));
@@ -568,17 +761,35 @@ impl Render for Shell {
             .when(folded, |d| d.overflow_hidden())
             .child(main)
             .when(folded, |d| {
-                d.children(crate::ui::kit::shape::top_start_corner(10., 0., super::frame::tok::bg_frame(), super::frame::tok::border_subtle(), rtl))
+                d.children(crate::ui::kit::shape::top_start_corner(
+                    10.,
+                    0.,
+                    super::frame::tok::bg_frame(),
+                    super::frame::tok::border_subtle(),
+                    rtl,
+                ))
             })
             .children(super::pages::support::notice_offer(cx).map(|n| {
-                div().absolute().bottom(px(16.)).left_0().right_0().flex().justify_center().child(n)
+                div()
+                    .absolute()
+                    .bottom(px(16.))
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(n)
             }));
         // (lane detailA) the line between the rail and the page stays when
         // the channel list is folded away or a full page has none: one
         // straight 1 px divider down the whole height, at every width
         let list_beside = !full_page && list_shown && !crate::ui::screen_parts::list_in_parts();
-        let divider = (!phone && !tall && !list_beside && !folded)
-            .then(|| div().flex_none().w(px(1.)).h_full().bg(super::frame::tok::border_subtle()));
+        let divider = (!phone && !tall && !list_beside && !folded).then(|| {
+            div()
+                .flex_none()
+                .w(px(1.))
+                .h_full()
+                .bg(super::frame::tok::border_subtle())
+        });
         let ringing = crate::ui::voice::ringing::render(&self.state, window, cx);
         div()
             .relative()
@@ -621,7 +832,8 @@ impl Render for Shell {
                 }
                 if ev.keystroke.key == "escape"
                     && !window.has_active_dialog(cx)
-                    && (crate::ui::screen_parts::tower::close_list(cx) || crate::ui::screen_parts::arrange::escape(cx))
+                    && (crate::ui::screen_parts::tower::close_list(cx)
+                        || crate::ui::screen_parts::arrange::escape(cx))
                 {
                     cx.stop_propagation();
                     return;

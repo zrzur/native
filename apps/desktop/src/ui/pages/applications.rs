@@ -199,7 +199,10 @@ pub fn store(cx: &mut App) -> Entity<AppsStore> {
 /// heading (reads only, so it works with `&App`).
 pub fn form_title(cx: &App, server: &str, form: &str) -> Option<String> {
     let st = cx.try_global::<Shared>()?;
-    st.0.read(cx).forms(server)?.form(form).map(|f| s(f, "title").to_owned())
+    st.0.read(cx)
+        .forms(server)?
+        .form(form)
+        .map(|f| s(f, "title").to_owned())
 }
 
 /// `applicationsAvailable`: this node has applications (`[features] applications`).
@@ -622,9 +625,13 @@ pub(crate) fn area(
                         .child(format!("{len}/{max}")),
                 ),
         )
-        .child(
-            crate::ui::kit::text_field::textarea_field(id, state, crate::ui::kit::text_field::FieldLook::default(), window, cx),
-        )
+        .child(crate::ui::kit::text_field::textarea_field(
+            id,
+            state,
+            crate::ui::kit::text_field::FieldLook::default(),
+            window,
+            cx,
+        ))
         .into_any_element()
 }
 
@@ -721,7 +728,8 @@ impl Page {
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         let note = cx.new(|cx| {
-            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(2, 6)
                 .placeholder(t("Write a private note").into_owned())
         });
@@ -897,7 +905,8 @@ impl Page {
             cx,
             move |api| async move {
                 let form = (!fm.is_empty()).then_some(fm.as_str());
-                api.member_applications_page(&sv, status.as_deref(), form, after2.as_deref()).await
+                api.member_applications_page(&sv, status.as_deref(), form, after2.as_deref())
+                    .await
             },
             move |this: &mut Self, r, cx| {
                 if this.asked.as_ref() != Some(&(server.clone(), tab, form.clone())) {
@@ -1017,7 +1026,10 @@ impl Page {
         kit::load(
             &self.state,
             cx,
-            move |api| async move { api.member_application_action(&sv, &app, path_end, &body).await },
+            move |api| async move {
+                api.member_application_action(&sv, &app, path_end, &body)
+                    .await
+            },
             move |this: &mut Self, r, cx| {
                 this.busy = false;
                 match r {
@@ -1247,16 +1259,13 @@ fn rows_skeleton() -> AnyElement {
 }
 
 fn rows_skeleton_still() -> gpui::Div {
-    v_flex()
-        .w_full()
-        .gap(px(8.))
-        .children((0..3).map(|_| {
-            div()
-                .w_full()
-                .h(px(60.))
-                .rounded(px(14.))
-                .bg(tok::bg_raised())
-        }))
+    v_flex().w_full().gap(px(8.)).children((0..3).map(|_| {
+        div()
+            .w_full()
+            .h(px(60.))
+            .rounded(px(14.))
+            .bg(tok::bg_raised())
+    }))
 }
 
 impl Render for Page {
@@ -1307,9 +1316,9 @@ impl Render for Page {
                             .gap(px(12.))
                             .text_size(px(15.))
                             .line_height(px(24.))
-                            .child(
-                                div().child(crate::ui::dir_text::says(t("Applications are off in this server."))),
-                            )
+                            .child(div().child(crate::ui::dir_text::says(t(
+                                "Applications are off in this server.",
+                            ))))
                             .when(manage, |d| {
                                 d.child(
                                     parts::button(
@@ -1466,16 +1475,15 @@ impl Render for Page {
                             for (id, label) in options.clone() {
                                 let this = this.clone();
                                 let checked = id == chosen;
-                                menu =
-                                    menu.item(SelectItem::new(label).checked(checked).on_click(
-                                        move |_, _, cx| {
-                                            let id = id.clone();
-                                            let _ = this.update(cx, |v, cx| {
-                                                v.form = id;
-                                                cx.notify();
-                                            });
-                                        },
-                                    ));
+                                menu = menu.item(SelectItem::new(label).checked(checked).on_click(
+                                    move |_, _, cx| {
+                                        let id = id.clone();
+                                        let _ = this.update(cx, |v, cx| {
+                                            v.form = id;
+                                            cx.notify();
+                                        });
+                                    },
+                                ));
                             }
                             menu
                         },
@@ -1512,13 +1520,13 @@ impl Render for Page {
                     )
                     .into_any_element()
             }
-            FormsState::Ready if !reviewer => {
-                super::problem_box()
-                    .text_size(px(15.))
-                    .line_height(px(24.))
-                    .child(div().child(crate::ui::dir_text::says(t("Only this server's reviewers see its applications."))))
-                    .into_any_element()
-            }
+            FormsState::Ready if !reviewer => super::problem_box()
+                .text_size(px(15.))
+                .line_height(px(24.))
+                .child(div().child(crate::ui::dir_text::says(t(
+                    "Only this server's reviewers see its applications.",
+                ))))
+                .into_any_element(),
             FormsState::Ready if forms.forms.is_empty() => {
                 let manage = can_manage_server(self.state.read(cx), &server);
                 let st = self.state.clone();
@@ -1527,9 +1535,9 @@ impl Render for Page {
                     .gap(px(12.))
                     .text_size(px(15.))
                     .line_height(px(24.))
-                    .child(
-                        div().child(crate::ui::dir_text::says(t("There is no application form yet. Make one, and members can apply."))),
-                    )
+                    .child(div().child(crate::ui::dir_text::says(t(
+                        "There is no application form yet. Make one, and members can apply.",
+                    ))))
                     .when(manage, |d| {
                         d.child(
                             parts::button(

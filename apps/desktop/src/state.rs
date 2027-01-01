@@ -32,7 +32,10 @@ pub enum Route {
     /// `/teams`: your teams, invites and applications (ui/teams.rs)
     Teams,
     /// (lane pages) `/server/:server/events/:event?`: a server's events, or one event (ui/pages/events.rs)
-    ServerEvents { server: String, event: Option<String> },
+    ServerEvents {
+        server: String,
+        event: Option<String>,
+    },
     /// (lane pages) `/events`: your events in every server (ui/pages/events.rs)
     MyEvents,
     /// (lane pages) `/badges`: the badge guide (ui/pages/badges.rs)
@@ -44,7 +47,10 @@ pub enum Route {
     /// (lane pages) `/designs/*` (ui/pages/designs.rs)
     Designs { path: Vec<String> },
     /// (lane pages) `/server/:server/applications/:application?` (ui/pages/applications.rs)
-    ServerApplications { server: String, application: Option<String> },
+    ServerApplications {
+        server: String,
+        application: Option<String>,
+    },
     /// (lane pages) `/server/:server/lobby` (ui/pages/lobby.rs)
     Lobby { server: String },
     /// (lane pages) `/developers/*`: bots and the docs (ui/pages/developers.rs)
@@ -52,7 +58,10 @@ pub enum Route {
     /// (lane pages) `/browse/:page?` (ui/pages/browse.rs)
     Browse { page: Option<String> },
     /// (lane pages) `/video/:site?/:id?` (ui/pages/video.rs)
-    Video { site: Option<String>, id: Option<String> },
+    Video {
+        site: Option<String>,
+        id: Option<String>,
+    },
     /// (lane pages) `/e/:path`: an event's share link (ui/pages/event_links.rs)
     EventLink { path: String },
     /// (lane pages) `/e/join/:code`: an invitation to an event (ui/pages/event_links.rs)
@@ -72,9 +81,15 @@ pub enum Route {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SettingsTarget {
     User(String),
-    Server { server: String, page: String },
+    Server {
+        server: String,
+        page: String,
+    },
     /// A channel's (or a category's) settings (`ChannelSettings.tsx`).
-    Channel { channel: String, page: String },
+    Channel {
+        channel: String,
+        page: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -198,7 +213,11 @@ impl AppState {
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             use futures::StreamExt as _;
             loop {
-                let busy = this.read_with(cx, |this, _| this.store.typing.values().any(|u| !u.is_empty())).unwrap_or(false);
+                let busy = this
+                    .read_with(cx, |this, _| {
+                        this.store.typing.values().any(|u| !u.is_empty())
+                    })
+                    .unwrap_or(false);
                 if busy {
                     cx.background_executor().timer(Duration::from_secs(2)).await;
                 } else if woken.next().await.is_none() {
@@ -283,10 +302,16 @@ impl AppState {
             }
             CoreEvent::Sent(message) => {
                 let channel = message.channel.clone();
-                self.store.apply(zrzur_core::types::EventV1::Message(*message));
+                self.store
+                    .apply(zrzur_core::types::EventV1::Message(*message));
                 cx.emit(StateEvent::Messages(channel));
             }
-            CoreEvent::Page { channel, page, newest, before } => {
+            CoreEvent::Page {
+                channel,
+                page,
+                newest,
+                before,
+            } => {
                 self.loading_older = None;
                 // pruned while the page was on its way: it would leave a hole.
                 // Scrolling up asks again from where the history starts now
@@ -298,18 +323,26 @@ impl AppState {
                 crate::ui::messages::load_failure::clear(&channel);
                 let (messages, users, members) = match page {
                     v0::BulkMessageResponse::JustMessages(m) => (m, vec![], vec![]),
-                    v0::BulkMessageResponse::MessagesAndUsers { messages, users, members } => {
-                        (messages, users, members.unwrap_or_default())
-                    }
+                    v0::BulkMessageResponse::MessagesAndUsers {
+                        messages,
+                        users,
+                        members,
+                    } => (messages, users, members.unwrap_or_default()),
                 };
-                self.store.apply_page(&channel, messages, users, members, Self::PAGE, newest);
-                cx.emit(if newest { StateEvent::Messages(channel) } else { StateEvent::OlderLoaded(channel) });
+                self.store
+                    .apply_page(&channel, messages, users, members, Self::PAGE, newest);
+                cx.emit(if newest {
+                    StateEvent::Messages(channel)
+                } else {
+                    StateEvent::OlderLoaded(channel)
+                });
                 if newest {
                     self.ack_current(cx);
                 }
             }
             CoreEvent::PageFailed { channel, error } => {
-                let older = self.loading_older.as_deref() == Some(channel.as_str()) && self.store.messages.contains_key(&channel);
+                let older = self.loading_older.as_deref() == Some(channel.as_str())
+                    && self.store.messages.contains_key(&channel);
                 self.loading_older = None;
                 // (lane people) a channel that is gone (404: a remembered
                 // last channel, a deleted DM) is forgotten and left quietly,
@@ -339,7 +372,9 @@ impl AppState {
                 self.navigate(Route::Conversation(id), cx);
             }
             CoreEvent::Members(page) => self.store.apply_members(page),
-            CoreEvent::MembersSynced { server, full, ok } => self.store.end_member_sync(&server, full, ok),
+            CoreEvent::MembersSynced { server, full, ok } => {
+                self.store.end_member_sync(&server, full, ok)
+            }
             CoreEvent::Error(f) => self.fail(failure_text(&f), cx),
         }
         cx.notify();
@@ -354,7 +389,14 @@ impl AppState {
             .into_iter()
             .map(|(nonce, job)| {
                 let error = job.error.as_ref().map(upload_error_text);
-                (nonce, UploadJob { files: job.files, ids: job.ids, error })
+                (
+                    nonce,
+                    UploadJob {
+                        files: job.files,
+                        ids: job.ids,
+                        error,
+                    },
+                )
             })
             .collect();
     }
@@ -365,7 +407,9 @@ impl AppState {
         // (lane people) the error line goes by itself after a while, like a
         // toast (a newer error keeps its own time)
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            cx.background_executor().timer(std::time::Duration::from_secs(8)).await;
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(8))
+                .await;
             let _ = this.update(cx, |s, cx| {
                 if s.error.as_deref() == Some(message.as_str()) {
                     s.error = None;
@@ -383,7 +427,11 @@ impl AppState {
     pub fn open_account_key(&self) -> Option<String> {
         let me = self.store.me.as_deref()?;
         match self.accounts.current() {
-            Some(a) if a.user_id == me && zrzur_core::accounts::origin_of(&a.api) == zrzur_core::accounts::origin_of(&self.api_base) => {
+            Some(a)
+                if a.user_id == me
+                    && zrzur_core::accounts::origin_of(&a.api)
+                        == zrzur_core::accounts::origin_of(&self.api_base) =>
+            {
                 Some(a.key().to_owned())
             }
             _ => Some(zrzur_core::accounts::account_key(&self.api_base, me)),
@@ -432,18 +480,28 @@ impl AppState {
         use crate::signin::{Effect, Event};
         match effect {
             Effect::Nothing => {}
-            Effect::Hello { token, after_ms, .. } => {
+            Effect::Hello {
+                token, after_ms, ..
+            } => {
                 let Some(api) = self.core.api() else { return };
                 cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                     if after_ms > 0 {
-                        cx.background_executor().timer(Duration::from_millis(after_ms)).await;
+                        cx.background_executor()
+                            .timer(Duration::from_millis(after_ms))
+                            .await;
                     }
-                    let answer = match crate::runtime::run(async move { api.onboard_hello().await }).await {
-                        // `({ onboarding }) => if (onboarding)`
-                        Ok(Ok(v)) => Ok(v.get("onboarding").and_then(serde_json::Value::as_bool).unwrap_or(false)),
-                        _ => Err(()),
-                    };
-                    let _ = this.update(cx, |s, cx| s.signin_event(Event::Hello { token, answer }, cx));
+                    let answer =
+                        match crate::runtime::run(async move { api.onboard_hello().await }).await {
+                            // `({ onboarding }) => if (onboarding)`
+                            Ok(Ok(v)) => Ok(v
+                                .get("onboarding")
+                                .and_then(serde_json::Value::as_bool)
+                                .unwrap_or(false)),
+                            _ => Err(()),
+                        };
+                    let _ = this.update(cx, |s, cx| {
+                        s.signin_event(Event::Hello { token, answer }, cx)
+                    });
                 })
                 .detach();
             }
@@ -483,8 +541,12 @@ impl AppState {
     /// (lane accounts) Opens the first other account signed in here, after
     /// the open one ended. False when there is none.
     fn open_next_account(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(next) = self.accounts.ordered().first().map(|a| a.key().to_owned()) else { return false };
-        let Some(token) = self.core.token_for(&next) else { return false };
+        let Some(next) = self.accounts.ordered().first().map(|a| a.key().to_owned()) else {
+            return false;
+        };
+        let Some(token) = self.core.token_for(&next) else {
+            return false;
+        };
         self.open_account(&next, token, cx);
         true
     }
@@ -544,7 +606,9 @@ impl AppState {
             log::warn!("accounts: a saved account's server address is not https; not opened");
             return;
         }
-        let Some(account) = self.core.select_account(user_id) else { return };
+        let Some(account) = self.core.select_account(user_id) else {
+            return;
+        };
         if let Some(kept) = crate::accounts::take_kept(user_id) {
             crate::logic::stores().lock().put_account(&kept);
         }
@@ -559,7 +623,9 @@ impl AppState {
         if self.accounts.get(user_id).is_none() {
             return;
         }
-        let Some(token) = self.core.token_for(user_id) else { return };
+        let Some(token) = self.core.token_for(user_id) else {
+            return;
+        };
         self.leave_account(cx);
         self.open_account(user_id, token, cx);
     }
@@ -583,7 +649,9 @@ impl AppState {
         if self.phase != Phase::SignedOut {
             return;
         }
-        let Some(token) = self.core.token_for(user_id) else { return };
+        let Some(token) = self.core.token_for(user_id) else {
+            return;
+        };
         self.open_account(user_id, token, cx);
     }
 
@@ -602,7 +670,9 @@ impl AppState {
     /// (lane accounts) Remembers how the open account looks in the account
     /// list (the web's `describeActive` on Ready).
     fn describe_open_account(&mut self) {
-        let Some(me) = self.store.me.clone() else { return };
+        let Some(me) = self.store.me.clone() else {
+            return;
+        };
         // debug builds: `ZRZUR_DEV_REMEMBER=1` keeps a lane's development
         // token as an account here (multi-account checks); never in release
         #[cfg(debug_assertions)]
@@ -617,12 +687,18 @@ impl AppState {
                 session::wipe_local_account(old.key());
             }
         }
-        let Some(user) = self.store.user(&me) else { return };
-        let name = user.display_name.clone().unwrap_or_else(|| user.username.clone());
+        let Some(user) = self.store.user(&me) else {
+            return;
+        };
+        let name = user
+            .display_name
+            .clone()
+            .unwrap_or_else(|| user.username.clone());
         let username = user.username.clone();
         let avatar = crate::ui::avatar::user_avatar(self, &me, None);
         let key = self.open_account_key().unwrap_or(me);
-        self.core.describe_account(&key, &name, &username, avatar.as_deref());
+        self.core
+            .describe_account(&key, &name, &username, avatar.as_deref());
         self.accounts = self.core.accounts();
     }
 
@@ -630,7 +706,11 @@ impl AppState {
     /// in on this device but not open (the web's `logoutSavedAccount`).
     pub fn log_out_saved(&mut self, user_id: &str, cx: &mut Context<Self>) {
         // (lane accounts) a lane's development token is shared: never ended
-        if self.accounts.get(user_id).is_some_and(crate::accounts::is_dev) {
+        if self
+            .accounts
+            .get(user_id)
+            .is_some_and(crate::accounts::is_dev)
+        {
             self.core.forget_account(user_id, true);
         } else {
             self.core.log_out_saved(user_id);
@@ -687,7 +767,9 @@ impl AppState {
         }
         match event {
             GatewayEvent::Connecting(n) => self.connection = Connection::Connecting(n),
-            GatewayEvent::Disconnected { retry_in, .. } => self.connection = Connection::Offline { retry_in },
+            GatewayEvent::Disconnected { retry_in, .. } => {
+                self.connection = Connection::Offline { retry_in }
+            }
             // (the core sends what waits in the outbox on Resumed and Ready)
             GatewayEvent::Resumed => self.connection = Connection::Online,
             GatewayEvent::LoggedOut => {
@@ -708,7 +790,9 @@ impl AppState {
                 {
                     let later = GatewayEvent::Event(e.clone());
                     cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-                        cx.background_executor().timer(Duration::from_millis(ms)).await;
+                        cx.background_executor()
+                            .timer(Duration::from_millis(ms))
+                            .await;
                         let _ = this.update(cx, |this, cx| this.on_gateway(later, cx));
                     })
                     .detach();
@@ -722,9 +806,22 @@ impl AppState {
                     }
                     let focused = cx.active_window().is_some();
                     let open = self.current_channel();
-                    if let Some((title, body)) = crate::logic::notifications::for_message(&self.store, m, open.as_deref(), focused, true, cx) {
+                    if let Some((title, body)) = crate::logic::notifications::for_message(
+                        &self.store,
+                        m,
+                        open.as_deref(),
+                        focused,
+                        true,
+                        cx,
+                    ) {
                         // (lane overlay) also over the game for a few seconds
-                        crate::overlay::note(title.clone(), body.clone(), m.author.clone(), m.channel.clone(), cx);
+                        crate::overlay::note(
+                            title.clone(),
+                            body.clone(),
+                            m.author.clone(),
+                            m.channel.clone(),
+                            cx,
+                        );
                         // (lane parity) click opens it, reply, picture, taskbar flash
                         crate::parity::toast::show(self, title, body, m);
                     }
@@ -738,8 +835,10 @@ impl AppState {
                 let typing = matches!(*e, zrzur_core::types::EventV1::ChannelStartTyping { .. });
                 // the channel on screen, if this may take it away
                 let shown = match e.as_ref() {
-                    zrzur_core::types::EventV1::ChannelDelete { id } | zrzur_core::types::EventV1::ChannelGroupLeave { id, .. }
-                        if self.current_channel().as_deref() == Some(id.as_str()) && self.store.channels.contains_key(id) =>
+                    zrzur_core::types::EventV1::ChannelDelete { id }
+                    | zrzur_core::types::EventV1::ChannelGroupLeave { id, .. }
+                        if self.current_channel().as_deref() == Some(id.as_str())
+                            && self.store.channels.contains_key(id) =>
                     {
                         Some(id.clone())
                     }
@@ -819,8 +918,14 @@ impl AppState {
 
     /// (privacy lane) Keeps (`Some`) or removes (`None`) a value in the
     /// encrypted local cache. Returns false when there is no cache.
-    pub fn set_cached_value<T: serde::Serialize + ?Sized>(&mut self, key: &str, value: Option<&T>) -> bool {
-        let Some(cache) = self.cache.as_mut() else { return false };
+    pub fn set_cached_value<T: serde::Serialize + ?Sized>(
+        &mut self,
+        key: &str,
+        value: Option<&T>,
+    ) -> bool {
+        let Some(cache) = self.cache.as_mut() else {
+            return false;
+        };
         match value {
             Some(v) => cache.set_value(key, v).is_ok(),
             None => cache.remove_value(key).is_ok(),
@@ -843,7 +948,9 @@ impl AppState {
         zrzur_core::known_encrypted::clear();
         // (secfix) the cache file and its key are the account's (server and
         // user), not the bare user id another server could also answer with
-        let Some(me) = self.open_account_key() else { return };
+        let Some(me) = self.open_account_key() else {
+            return;
+        };
         let dir = session::data_dir().join("cache");
         if let Err(e) = std::fs::create_dir_all(&dir) {
             log::warn!("cache folder: {e}");
@@ -861,7 +968,8 @@ impl AppState {
             let _ = zrzur_cache::Cache::wipe_account(&dir, &me);
         }
         let cipher = Box::new(zrzur_cache::XChaCha::new(&key));
-        let opened = zrzur_cache::Cache::open_with(&dir, &me, zrzur_cache::Options::default(), cipher);
+        let opened =
+            zrzur_cache::Cache::open_with(&dir, &me, zrzur_cache::Options::default(), cipher);
         log::info!("cache: key and open took {:?}", started.elapsed());
         match opened {
             Ok(cache) => {
@@ -872,7 +980,13 @@ impl AppState {
                     self.last_channel = last;
                 }
                 // (security M1) the chats this account knows to be encrypted
-                zrzur_core::known_encrypted::load(cache.get_value::<Vec<String>>("known_encrypted").ok().flatten().unwrap_or_default());
+                zrzur_core::known_encrypted::load(
+                    cache
+                        .get_value::<Vec<String>>("known_encrypted")
+                        .ok()
+                        .flatten()
+                        .unwrap_or_default(),
+                );
                 // (secfix) drafts and unsent messages are saved only here, in
                 // this account's encrypted cache (a handle of its own)
                 let own = zrzur_cache::Cache::open_with(
@@ -884,8 +998,15 @@ impl AppState {
                 if let Ok(own) = own {
                     let own = parking_lot::Mutex::new(own);
                     crate::logic::stores().lock().attach_private(
-                        Box::new(move |k, v| own.lock().set_value(&format!("store:{k}"), v).is_ok()),
-                        |k| cache.get_value::<serde_json::Value>(&format!("store:{k}")).ok().flatten(),
+                        Box::new(move |k, v| {
+                            own.lock().set_value(&format!("store:{k}"), v).is_ok()
+                        }),
+                        |k| {
+                            cache
+                                .get_value::<serde_json::Value>(&format!("store:{k}"))
+                                .ok()
+                                .flatten()
+                        },
                     );
                 }
                 self.cache = Some(cache);
@@ -904,10 +1025,14 @@ impl AppState {
             Route::Home | Route::Discover | Route::Teams => true,
             Route::ServerEvents { server, .. } => self.store.servers.contains_key(server),
             Route::MyEvents | Route::Badges => true,
-            Route::ServerTournaments { server, .. } | Route::ServerApplications { server, .. } | Route::Lobby { server } => {
-                self.store.servers.contains_key(server)
-            }
-            Route::Leagues { .. } | Route::Designs { .. } | Route::Developers { .. } | Route::Browse { .. } | Route::Video { .. } => true,
+            Route::ServerTournaments { server, .. }
+            | Route::ServerApplications { server, .. }
+            | Route::Lobby { server } => self.store.servers.contains_key(server),
+            Route::Leagues { .. }
+            | Route::Designs { .. }
+            | Route::Developers { .. }
+            | Route::Browse { .. }
+            | Route::Video { .. } => true,
             Route::EventLink { .. } | Route::EventInvitation { .. } => true,
             // nothing to finish after a restart
             Route::ConnectionReturn { .. } => false,
@@ -932,7 +1057,9 @@ impl AppState {
         match &self.route {
             Route::Channel { server, .. } | Route::Server(server) => Some(server),
             Route::ServerEvents { server, .. } => Some(server),
-            Route::ServerTournaments { server, .. } | Route::ServerApplications { server, .. } | Route::Lobby { server } => Some(server),
+            Route::ServerTournaments { server, .. }
+            | Route::ServerApplications { server, .. }
+            | Route::Lobby { server } => Some(server),
             _ => None,
         }
     }
@@ -956,7 +1083,8 @@ impl AppState {
     pub fn navigate(&mut self, route: Route, cx: &mut Context<Self>) {
         // (lane screens) a channel already on screen in another pane: that
         // pane takes the focus and flashes (ui/screens/unique.rs)
-        if !crate::ui::tabs::driving() && crate::ui::screens::unique::claim(&self.route, &route, cx) {
+        if !crate::ui::tabs::driving() && crate::ui::screens::unique::claim(&self.route, &route, cx)
+        {
             cx.notify();
             return;
         }
@@ -1003,10 +1131,18 @@ impl AppState {
     /// (members) The member list load `channel`'s server still needs:
     /// (server, online only). TextChannel.tsx `syncMembers(isLargeServer)`.
     pub fn member_sync_wanted(&self, channel: &str) -> Option<(String, bool)> {
-        let Some(v0::Channel::TextChannel { server, .. }) = self.store.channels.get(channel) else { return None };
+        let Some(v0::Channel::TextChannel { server, .. }) = self.store.channels.get(channel) else {
+            return None;
+        };
         // largeServer.ts: above 1000 members only the online ones load
-        let large = self.store.servers.get(server).is_some_and(|s| s.approximate_member_count > 1000);
-        self.store.needs_member_sync(server, large).then(|| (server.clone(), large))
+        let large = self
+            .store
+            .servers
+            .get(server)
+            .is_some_and(|s| s.approximate_member_count > 1000);
+        self.store
+            .needs_member_sync(server, large)
+            .then(|| (server.clone(), large))
     }
 
     /// (members) Loads the member list of `channel`'s server once per
@@ -1030,7 +1166,10 @@ impl AppState {
             .cloned()
             .or_else(|| self.first_text_channel(server));
         let route = match channel {
-            Some(channel) => Route::Channel { server: server.into(), channel },
+            Some(channel) => Route::Channel {
+                server: server.into(),
+                channel,
+            },
             None => Route::Server(server.into()),
         };
         self.navigate(route, cx);
@@ -1045,10 +1184,16 @@ impl AppState {
 
     pub fn first_text_channel(&self, server: &str) -> Option<String> {
         let s = self.store.servers.get(server)?;
-        self.store.server_layout(s)
+        self.store
+            .server_layout(s)
             .into_iter()
             .flat_map(|(_, list)| list)
-            .find(|id| matches!(self.store.channels.get(id), Some(v0::Channel::TextChannel { .. })))
+            .find(|id| {
+                matches!(
+                    self.store.channels.get(id),
+                    Some(v0::Channel::TextChannel { .. })
+                )
+            })
     }
 
     // ----------------------------------------------------------- messages
@@ -1093,7 +1238,9 @@ impl AppState {
         // the main view's channel, when a side view opens another one
         let main = self.current_channel();
         let shown = |id: &str| id == opening || main.as_deref() == Some(id) || on_screen(id);
-        self.store.messages.retain(|id, _| recent.contains(id) || shown(id));
+        self.store
+            .messages
+            .retain(|id, _| recent.contains(id) || shown(id));
         for (id, list) in self.store.messages.iter_mut() {
             if !shown(id) {
                 prune_hidden(id, list);
@@ -1123,7 +1270,9 @@ impl AppState {
 
     /// Fetches older messages before the oldest we hold.
     pub fn load_older(&mut self, channel: String, cx: &mut Context<Self>) {
-        let Some(list) = self.store.messages.get(&channel) else { return };
+        let Some(list) = self.store.messages.get(&channel) else {
+            return;
+        };
         if list.reached_start || self.loading_older.as_deref() == Some(channel.as_str()) {
             return;
         }
@@ -1138,15 +1287,26 @@ impl AppState {
 
     /// Marks the open channel read up to its newest message.
     pub fn ack_current(&mut self, _cx: &mut Context<Self>) {
-        let Some(channel) = self.current_channel() else { return };
-        let Some(newest) = self.store.messages.get(&channel).and_then(|l| l.newest()).map(str::to_owned) else {
+        let Some(channel) = self.current_channel() else {
+            return;
+        };
+        let Some(newest) = self
+            .store
+            .messages
+            .get(&channel)
+            .and_then(|l| l.newest())
+            .map(str::to_owned)
+        else {
             return;
         };
         // NewMessages: the last read mark as the channel opened (messages/bars.rs)
         crate::ui::messages::bars::note_last_read(
             &channel,
             self.store.is_unread(&channel),
-            self.store.unreads.get(&channel).and_then(|u| u.last_id.clone()),
+            self.store
+                .unreads
+                .get(&channel)
+                .and_then(|u| u.last_id.clone()),
             _cx,
         );
         if !self.store.is_unread(&channel) && self.store.mention_count(&channel) == 0 {
@@ -1163,7 +1323,13 @@ impl AppState {
     // -------------------------------------------------------------- send
 
     /// Queues a message and sends it (the web's outbox, in the core).
-    pub fn send_message(&mut self, channel: &str, content: &str, replies: Vec<(String, bool)>, cx: &mut Context<Self>) {
+    pub fn send_message(
+        &mut self,
+        channel: &str,
+        content: &str,
+        replies: Vec<(String, bool)>,
+        cx: &mut Context<Self>,
+    ) {
         if !self.core.send(channel, content, replies) {
             return;
         }
@@ -1201,7 +1367,13 @@ impl AppState {
 
     // ------------------------------------------------------- reactions
 
-    pub fn toggle_reaction(&mut self, channel: &str, message: &str, emoji: &str, _cx: &mut Context<Self>) {
+    pub fn toggle_reaction(
+        &mut self,
+        channel: &str,
+        message: &str,
+        emoji: &str,
+        _cx: &mut Context<Self>,
+    ) {
         let me = self.store.me.clone().unwrap_or_default();
         let reacted = self
             .store
@@ -1217,7 +1389,13 @@ impl AppState {
         self.core.delete_message(channel, message);
     }
 
-    pub fn edit_message(&mut self, channel: &str, message: &str, content: &str, _cx: &mut Context<Self>) {
+    pub fn edit_message(
+        &mut self,
+        channel: &str,
+        message: &str,
+        content: &str,
+        _cx: &mut Context<Self>,
+    ) {
         self.core.edit_message(channel, message, content);
     }
 
@@ -1237,7 +1415,11 @@ impl AppState {
     pub fn dev(&mut self, command: DevCommand, cx: &mut Context<Self>) {
         match command.name.as_str() {
             "settings" => {
-                let page = if command.arg.is_empty() { "account".to_owned() } else { command.arg.clone() };
+                let page = if command.arg.is_empty() {
+                    "account".to_owned()
+                } else {
+                    command.arg.clone()
+                };
                 self.open_settings(SettingsTarget::User(page), cx);
             }
             "server-settings" => {
@@ -1256,7 +1438,13 @@ impl AppState {
                 let mut it = command.arg.split_whitespace();
                 if let Some(channel) = it.next() {
                     let page = it.next().unwrap_or("overview").to_owned();
-                    self.open_settings(SettingsTarget::Channel { channel: channel.to_owned(), page }, cx);
+                    self.open_settings(
+                        SettingsTarget::Channel {
+                            channel: channel.to_owned(),
+                            page,
+                        },
+                        cx,
+                    );
                 }
             }
             "close" => self.close_settings(cx),
@@ -1269,18 +1457,29 @@ impl AppState {
                 }
             }
             "core-react" | "core-edit" | "core-delete" => {
-                let Some(c) = self.current_channel() else { return };
+                let Some(c) = self.current_channel() else {
+                    return;
+                };
                 let me = self.store.me.clone();
                 let mine = self
                     .store
                     .messages
                     .get(&c)
-                    .and_then(|l| l.by_id.values().rev().find(|m| Some(&m.author) == me.as_ref()))
+                    .and_then(|l| {
+                        l.by_id
+                            .values()
+                            .rev()
+                            .find(|m| Some(&m.author) == me.as_ref())
+                    })
                     .map(|m| m.id.clone());
                 let Some(m) = mine else { return };
                 match command.name.as_str() {
                     "core-react" => {
-                        let emoji = if command.arg.is_empty() { "\u{1F44D}".to_owned() } else { command.arg.clone() };
+                        let emoji = if command.arg.is_empty() {
+                            "\u{1F44D}".to_owned()
+                        } else {
+                            command.arg.clone()
+                        };
                         self.toggle_reaction(&c, &m, &emoji, cx)
                     }
                     "core-edit" => self.edit_message(&c, &m, &command.arg, cx),
@@ -1294,18 +1493,26 @@ impl AppState {
                 let name = command.arg.trim().to_owned();
                 let Some(api) = self.api.clone() else { return };
                 let found = self.store.channels.iter().find_map(|(id, c)| match c {
-                    v0::Channel::TextChannel { name: n, server, .. } if *n == name => Some((server.clone(), id.clone())),
+                    v0::Channel::TextChannel {
+                        name: n, server, ..
+                    } if *n == name => Some((server.clone(), id.clone())),
                     _ => None,
                 });
                 let Some((server, maker)) = found else { return };
                 let off = command.name == "core-room-off";
                 cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
                     let made = crate::runtime::run(async move {
-                        api.edit_channel_json(&maker, &serde_json::json!({ "voice": { "maker": !off } })).await?;
+                        api.edit_channel_json(
+                            &maker,
+                            &serde_json::json!({ "voice": { "maker": !off } }),
+                        )
+                        .await?;
                         if off {
                             return Ok::<_, zrzur_core::ApiError>(None);
                         }
-                        api.make_room_as::<serde_json::Value>(&maker).await.map(Some)
+                        api.make_room_as::<serde_json::Value>(&maker)
+                            .await
+                            .map(Some)
                     })
                     .await;
                     let room = match made {
@@ -1317,7 +1524,15 @@ impl AppState {
                         _ => None,
                     };
                     if let Some(room) = room {
-                        let _ = this.update(cx, |s, cx| s.navigate(Route::Channel { server, channel: room.clone() }, cx));
+                        let _ = this.update(cx, |s, cx| {
+                            s.navigate(
+                                Route::Channel {
+                                    server,
+                                    channel: room.clone(),
+                                },
+                                cx,
+                            )
+                        });
                         // joined outside the update: `join` reads the state
                         if let Some(me) = this.upgrade() {
                             let _ = cx.update(|cx| crate::voice::join(&me, &room, cx));
@@ -1344,11 +1559,21 @@ impl AppState {
                 });
             }
             "core-file" => {
-                let Some(c) = self.current_channel() else { return };
+                let Some(c) = self.current_channel() else {
+                    return;
+                };
                 let path = std::path::PathBuf::from(command.arg.trim());
                 let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let file = OutgoingFile { name, size, content_type: "text/plain".into(), source: FileSource::Path(path) };
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let file = OutgoingFile {
+                    name,
+                    size,
+                    content_type: "text/plain".into(),
+                    source: FileSource::Path(path),
+                };
                 self.send_with_files(&c, "file from the core", vec![], vec![file], cx);
             }
             "lang" => {
@@ -1375,7 +1600,9 @@ impl AppState {
         // page gets that page, settings in general start at the list
         let general = match &target {
             SettingsTarget::User(page) => page == "account",
-            SettingsTarget::Server { page, .. } | SettingsTarget::Channel { page, .. } => page == "overview",
+            SettingsTarget::Server { page, .. } | SettingsTarget::Channel { page, .. } => {
+                page == "overview"
+            }
         };
         crate::ui::screens::settings_start(self.settings.is_some() || !general);
         self.settings = Some(target);
@@ -1419,7 +1646,12 @@ impl AppState {
     }
 
     /// A server we created or joined: into the store, then open it.
-    pub fn joined_server(&mut self, server: v0::Server, channels: Vec<v0::Channel>, cx: &mut Context<Self>) {
+    pub fn joined_server(
+        &mut self,
+        server: v0::Server,
+        channels: Vec<v0::Channel>,
+        cx: &mut Context<Self>,
+    ) {
         let id = server.id.clone();
         self.store.apply(zrzur_core::types::EventV1::ServerCreate {
             id: id.clone(),
@@ -1457,7 +1689,12 @@ impl AppState {
 
     /// Marks every channel of a server read (`PUT /servers/:id/ack`).
     pub fn ack_server(&mut self, server: &str, cx: &mut Context<Self>) {
-        let channels = self.store.servers.get(server).map(|s| s.channels.clone()).unwrap_or_default();
+        let channels = self
+            .store
+            .servers
+            .get(server)
+            .map(|s| s.channels.clone())
+            .unwrap_or_default();
         for c in channels {
             for post in self.store.unread_posts(&c) {
                 if let Some(last) = self.store.newest(&post) {
@@ -1474,7 +1711,9 @@ impl AppState {
 
     /// We left (or lost) a server: out of the store, and away from it.
     pub fn forget_server(&mut self, server: &str, cx: &mut Context<Self>) {
-        self.store.apply(zrzur_core::types::EventV1::ServerDelete { id: server.to_owned() });
+        self.store.apply(zrzur_core::types::EventV1::ServerDelete {
+            id: server.to_owned(),
+        });
         if self.current_server() == Some(server) {
             self.navigate(Route::Friends, cx);
         }
@@ -1491,8 +1730,13 @@ impl AppState {
             Some(v0::Channel::TextChannel { server, .. }) => Some(server.clone()),
             _ => None,
         };
-        if !matches!(self.store.channels.get(channel), Some(v0::Channel::DirectMessage { .. })) {
-            self.store.apply(zrzur_core::types::EventV1::ChannelDelete { id: channel.to_owned() });
+        if !matches!(
+            self.store.channels.get(channel),
+            Some(v0::Channel::DirectMessage { .. })
+        ) {
+            self.store.apply(zrzur_core::types::EventV1::ChannelDelete {
+                id: channel.to_owned(),
+            });
         }
         if self.current_channel().as_deref() == Some(channel) {
             match server {
@@ -1534,7 +1778,8 @@ fn failure_text(f: &Failure) -> String {
 /// Why an upload stopped, in the person's language.
 fn upload_error_text(e: &zrzur_core::session::UploadError) -> String {
     use zrzur_core::session::UploadError;
-    let too_large = || zrzur_i18n::t("The file could not be uploaded. It may be too large.").into_owned();
+    let too_large =
+        || zrzur_i18n::t("The file could not be uploaded. It may be too large.").into_owned();
     match e {
         UploadError::Read => zrzur_i18n::t("That file can't be read.").into_owned(),
         UploadError::NoFileServer => too_large(),
@@ -1581,7 +1826,6 @@ pub struct UploadJob {
     pub ids: Vec<String>,
     pub error: Option<String>,
 }
-
 
 impl AppState {
     /// The biggest attachment and the most files per message, from the
@@ -1745,7 +1989,10 @@ mod history_tests {
         let before = store.messages["c"].oldest().map(str::to_owned);
         assert!(store.joins("c", before.as_deref()));
         store.messages.get_mut("c").expect("there").prune(100);
-        assert!(!store.joins("c", before.as_deref()), "it was pruned meanwhile");
+        assert!(
+            !store.joins("c", before.as_deref()),
+            "it was pruned meanwhile"
+        );
     }
 }
 

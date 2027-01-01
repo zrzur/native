@@ -35,7 +35,11 @@ pub fn data_dir() -> PathBuf {
     let base = dirs::data_dir()
         .or_else(|| dirs::home_dir().map(|h| h.join(".local").join("share")))
         .expect("no per-user data folder (set HOME)");
-    let dir = base.join(if cfg!(debug_assertions) { "Zrzur Native (dev)" } else { "Zrzur Native" });
+    let dir = base.join(if cfg!(debug_assertions) {
+        "Zrzur Native (dev)"
+    } else {
+        "Zrzur Native"
+    });
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
@@ -65,20 +69,26 @@ pub fn delete_token(user_id: &str) -> anyhow::Result<()> {
 /// Made on first use; the flag is true when it was just made (an older cache
 /// of the account, plain or under a lost key, is then wiped by the caller).
 /// `None` when the credential store cannot keep it: then no cache at all.
-pub fn cache_key(user_id: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
+pub fn cache_key(
+    user_id: &str,
+) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
     secret_key(&format!("cache-key/{user_id}"))
 }
 
 /// The key of this account's private profile notes kept on this device
 /// (`notes-key/<user>`). Unlike the cache key it stays at sign-out, like the
 /// web's notes in localStorage: the notes are the person's own data.
-pub fn notes_key(user_id: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
+pub fn notes_key(
+    user_id: &str,
+) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
     secret_key(&format!("notes-key/{user_id}"))
 }
 
 /// The key of the files kept of activities (`ui/activity/cache.rs`). It goes
 /// with the cache key.
-pub fn activity_key(user_id: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
+pub fn activity_key(
+    user_id: &str,
+) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
     secret_key(&activity_key_name(user_id))
 }
 
@@ -96,7 +106,8 @@ fn secret_key(name: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KE
         log::warn!("the key of the local cache is unreadable, making a new one");
     }
     let key = zrzur_cache::XChaCha::new_key().ok()?;
-    let hex = zrzur_cache::Zeroizing::new(key.iter().map(|b| format!("{b:02x}")).collect::<String>());
+    let hex =
+        zrzur_cache::Zeroizing::new(key.iter().map(|b| format!("{b:02x}")).collect::<String>());
     if let Err(e) = entry.set_password(&hex) {
         log::warn!("the credential store refused the key of the local cache: {e}");
         return None;
@@ -110,7 +121,13 @@ fn secret_key(name: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KE
 /// the files kept of its activities with their key.
 pub fn delete_cache_key(user_id: &str) {
     crate::ui::activity::cache::forget_account(user_id);
-    for entry in [cache_key_entry(user_id), keyring::Entry::new(SERVICE, &activity_key_name(user_id))].into_iter().flatten() {
+    for entry in [
+        cache_key_entry(user_id),
+        keyring::Entry::new(SERVICE, &activity_key_name(user_id)),
+    ]
+    .into_iter()
+    .flatten()
+    {
         match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => {}
             Err(e) => log::warn!("cache key: {e}"),
@@ -178,7 +195,10 @@ pub fn approve_server(api: &str) {
 /// At start: the servers on a private network the person agreed to use
 /// without encryption may be talked to again (their saved accounts too).
 pub fn accept_plain_servers() {
-    for origin in std::fs::read_to_string(servers_file()).unwrap_or_default().lines() {
+    for origin in std::fs::read_to_string(servers_file())
+        .unwrap_or_default()
+        .lines()
+    {
         zrzur_core::net_policy::accept_plain(origin.trim());
     }
 }
@@ -206,7 +226,10 @@ pub fn save_sign_in_server(api: &str) {
 /// The server chosen last, when it is not Zrzur's own. Only one the person
 /// agreed to, and only an address the app may talk to.
 pub fn load_sign_in_server() -> Option<String> {
-    let api = std::fs::read_to_string(sign_in_server_file()).ok()?.trim().to_owned();
+    let api = std::fs::read_to_string(sign_in_server_file())
+        .ok()?
+        .trim()
+        .to_owned();
     (zrzur_core::net_policy::api_url_allowed(&api) && server_approved(&api)).then_some(api)
 }
 
@@ -218,7 +241,10 @@ pub fn save_locale(code: &str) -> std::io::Result<()> {
 }
 
 pub fn load_locale() -> Option<String> {
-    std::fs::read_to_string(data_dir().join("locale")).ok().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
+    std::fs::read_to_string(data_dir().join("locale"))
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
 }
 
 pub fn save_text_size(size: f32) -> std::io::Result<()> {
@@ -227,5 +253,9 @@ pub fn save_text_size(size: f32) -> std::io::Result<()> {
 }
 
 pub fn load_text_size() -> Option<f32> {
-    std::fs::read_to_string(data_dir().join("text-size")).ok()?.trim().parse().ok()
+    std::fs::read_to_string(data_dir().join("text-size"))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
 }

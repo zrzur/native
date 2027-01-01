@@ -44,8 +44,7 @@ pub fn note_overlay(window: &Window) {
 /// (lane features) a dialog, a context menu or a profile card is up.
 fn overlay_up(window: &mut Window, cx: &mut App) -> bool {
     use gpui_component::WindowExt as _;
-    window.has_active_dialog(cx)
-        || crate::host::overlay_open(cx)
+    window.has_active_dialog(cx) || crate::host::overlay_open(cx)
 }
 
 /// `offset(5)`: the gap between the tooltip and its anchor.
@@ -76,19 +75,19 @@ impl Render for Tooltip {
         // FloatingManager's MotionPresence, area "tooltips" (rise 110ms
         // settle); GPUI removes tooltips itself, so only the enter plays
         let card = div()
-                .max_w(px(260.))
-                .py(px(6.))
-                .px(px(10.))
-                .rounded(px(t.radius))
-                .text_size(px(13.))
-                .line_height(px(20.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(t.fg_primary)
-                .bg(t.popover_bg)
-                .border_1()
-                .border_color(t.popover_border)
-                .shadow(t.popover_lift())
-                .child(tip_text(&self.text));
+            .max_w(px(260.))
+            .py(px(6.))
+            .px(px(10.))
+            .rounded(px(t.radius))
+            .text_size(px(13.))
+            .line_height(px(20.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(t.fg_primary)
+            .bg(t.popover_bg)
+            .border_1()
+            .border_color(t.popover_border)
+            .shadow(t.popover_lift())
+            .child(tip_text(&self.text));
         // (lane kit, review item 18) the web floats the tooltip above its
         // anchor (`placement: "top"`, `offset(5)`), centred, flipping below
         // when there is no room. GPUI puts tooltips at the pointer and does
@@ -108,7 +107,11 @@ impl Render for Tooltip {
             None => (band, true),
         };
         let (attach, anchor, gap) = if above {
-            (gpui::Anchor::TopCenter, gpui::Anchor::BottomCenter, -TIP_GAP)
+            (
+                gpui::Anchor::TopCenter,
+                gpui::Anchor::BottomCenter,
+                -TIP_GAP,
+            )
         } else {
             (gpui::Anchor::BottomCenter, gpui::Anchor::TopCenter, TIP_GAP)
         };
@@ -136,7 +139,14 @@ pub fn tooltip(
     move |window, cx| {
         let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let born_over = overlay_up(window, cx);
-        cx.new(|_| Tooltip { text: text.clone(), live: None, serial, born_over, anchor: None }).into()
+        cx.new(|_| Tooltip {
+            text: text.clone(),
+            live: None,
+            serial,
+            born_over,
+            anchor: None,
+        })
+        .into()
     }
 }
 
@@ -149,12 +159,20 @@ pub fn tooltip_at(
     anchor: impl Fn() -> Option<gpui::Bounds<gpui::Pixels>> + 'static,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text: SharedString = text.into();
-    let anchor: std::rc::Rc<dyn Fn() -> Option<gpui::Bounds<gpui::Pixels>>> = std::rc::Rc::new(anchor);
+    let anchor: std::rc::Rc<dyn Fn() -> Option<gpui::Bounds<gpui::Pixels>>> =
+        std::rc::Rc::new(anchor);
     move |window, cx| {
         let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let born_over = overlay_up(window, cx);
         let anchor = Some(anchor.clone());
-        cx.new(|_| Tooltip { text: text.clone(), live: None, serial, born_over, anchor }).into()
+        cx.new(|_| Tooltip {
+            text: text.clone(),
+            live: None,
+            serial,
+            born_over,
+            anchor,
+        })
+        .into()
     }
 }
 
@@ -169,7 +187,14 @@ pub fn tooltip_live(
         let first = text(cx);
         let live = Some(text.clone());
         let born_over = overlay_up(window, cx);
-        cx.new(|_| Tooltip { text: first, live, serial, born_over, anchor: None }).into()
+        cx.new(|_| Tooltip {
+            text: first,
+            live,
+            serial,
+            born_over,
+            anchor: None,
+        })
+        .into()
     }
 }
 
@@ -188,7 +213,10 @@ pub fn tooltip_box(text: impl Into<SharedString>, cx: &App) -> gpui::Div {
         // glass, not a black slab (Maher, 2026-12-16): the sheet lets what
         // is under it show through a little; the border and the lift keep
         // its edge, the words stay readable on any background
-        .bg(zrzur_design::tokens::Paint::vertical(t.popover_bg.top.opacity(0.82), t.popover_bg.bottom.opacity(0.74)))
+        .bg(zrzur_design::tokens::Paint::vertical(
+            t.popover_bg.top.opacity(0.82),
+            t.popover_bg.bottom.opacity(0.74),
+        ))
         .border_1()
         .border_color(t.popover_border)
         .shadow(t.popover_lift())

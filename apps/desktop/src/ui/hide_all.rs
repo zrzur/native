@@ -64,11 +64,14 @@ mod imp {
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
     use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CWPSTRUCT, CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EnumWindows, GA_ROOT, GetAncestor, GetClassNameW,
-        GetMessageW, GetWindowDisplayAffinity, GetWindowRect, GetWindowThreadProcessId, HHOOK, IsIconic, IsWindow, IsWindowVisible, LWA_ALPHA, MSG,
-        PM_NOREMOVE, PM_REMOVE, PeekMessageW, PostThreadMessageW, SW_SHOWNOACTIVATE, SWP_SHOWWINDOW, SetLayeredWindowAttributes,
-        SetWindowsHookExW, ShowWindow, UnhookWindowsHookEx, WH_CALLWNDPROC, WINDOWPOS, WM_QUIT, WM_SHOWWINDOW, WM_WINDOWPOSCHANGING, WS_DISABLED,
-        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+        CWPSTRUCT, CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow,
+        DispatchMessageW, EnumWindows, GA_ROOT, GetAncestor, GetClassNameW, GetMessageW,
+        GetWindowDisplayAffinity, GetWindowRect, GetWindowThreadProcessId, HHOOK, IsIconic,
+        IsWindow, IsWindowVisible, LWA_ALPHA, MSG, PM_NOREMOVE, PM_REMOVE, PeekMessageW,
+        PostThreadMessageW, SW_SHOWNOACTIVATE, SWP_SHOWWINDOW, SetLayeredWindowAttributes,
+        SetWindowsHookExW, ShowWindow, UnhookWindowsHookEx, WH_CALLWNDPROC, WINDOWPOS, WM_QUIT,
+        WM_SHOWWINDOW, WM_WINDOWPOSCHANGING, WS_DISABLED, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     };
 
     // (windows-sys keeps this behind its Gdi feature)
@@ -90,7 +93,15 @@ mod imp {
     #[link(name = "user32")]
     unsafe extern "system" {
         fn RegisterClassW(class: *const WNDCLASSW) -> u16;
-        fn SetWinEventHook(from: u32, to: u32, module: *mut core::ffi::c_void, f: unsafe extern "system" fn(*mut core::ffi::c_void, u32, HWND, i32, i32, u32, u32), pid: u32, thread: u32, flags: u32) -> *mut core::ffi::c_void;
+        fn SetWinEventHook(
+            from: u32,
+            to: u32,
+            module: *mut core::ffi::c_void,
+            f: unsafe extern "system" fn(*mut core::ffi::c_void, u32, HWND, i32, i32, u32, u32),
+            pid: u32,
+            thread: u32,
+            flags: u32,
+        ) -> *mut core::ffi::c_void;
         fn UnhookWinEvent(hook: *mut core::ffi::c_void) -> i32;
     }
 
@@ -116,7 +127,13 @@ mod imp {
         // SAFETY: plain questions about a window; one that is gone is refused
         unsafe {
             let mut now = 0u32;
-            if !super::on() || h.is_null() || GetAncestor(h, GA_ROOT) != h || is_wipe(h) || GetWindowDisplayAffinity(h, &mut now) == 0 || now != 0 {
+            if !super::on()
+                || h.is_null()
+                || GetAncestor(h, GA_ROOT) != h
+                || is_wipe(h)
+                || GetWindowDisplayAffinity(h, &mut now) == 0
+                || now != 0
+            {
                 return;
             }
         }
@@ -155,54 +172,66 @@ mod imp {
         // SAFETY: plain questions about a window; one that is gone is refused
         let area = unsafe {
             let mut r: RECT = std::mem::zeroed();
-            if IsWindowVisible(hwnd as HWND) == 0 || IsIconic(hwnd as HWND) != 0 || GetWindowRect(hwnd as HWND, &mut r) == 0 {
+            if IsWindowVisible(hwnd as HWND) == 0
+                || IsIconic(hwnd as HWND) != 0
+                || GetWindowRect(hwnd as HWND, &mut r) == 0
+            {
                 return;
             }
             r
         };
-        let started = std::thread::Builder::new().name("wipe".into()).spawn(move || {
-            // SAFETY: a window of this thread, made, shown and destroyed here
-            unsafe {
-                static ONCE: std::sync::Once = std::sync::Once::new();
-                ONCE.call_once(|| {
-                    let mut class: WNDCLASSW = std::mem::zeroed();
-                    class.proc = Some(DefWindowProcW);
-                    // COLOR_WINDOWTEXT + 1
-                    class.background = 9usize as _;
-                    class.name = WIPE.as_ptr();
-                    RegisterClassW(&class);
-                });
-                let (w, tall) = (area.right - area.left + 2 * SHADOW, area.bottom - area.top + 2 * SHADOW);
-                let h = CreateWindowExW(
-                    WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
-                    WIPE.as_ptr(),
-                    std::ptr::null(),
-                    WS_POPUP | WS_DISABLED,
-                    area.left - SHADOW,
-                    area.top - SHADOW,
-                    w,
-                    tall,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null(),
-                );
-                if h.is_null() {
-                    return;
-                }
-                SetLayeredWindowAttributes(h, 0, 1, LWA_ALPHA);
-                ShowWindow(h, SW_SHOWNOACTIVATE);
-                let end = std::time::Instant::now() + std::time::Duration::from_millis(120);
-                let mut m: MSG = std::mem::zeroed();
-                while std::time::Instant::now() < end {
-                    while PeekMessageW(&mut m, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
-                        DispatchMessageW(&m);
+        let started = std::thread::Builder::new()
+            .name("wipe".into())
+            .spawn(move || {
+                // SAFETY: a window of this thread, made, shown and destroyed here
+                unsafe {
+                    static ONCE: std::sync::Once = std::sync::Once::new();
+                    ONCE.call_once(|| {
+                        let mut class: WNDCLASSW = std::mem::zeroed();
+                        class.proc = Some(DefWindowProcW);
+                        // COLOR_WINDOWTEXT + 1
+                        class.background = 9usize as _;
+                        class.name = WIPE.as_ptr();
+                        RegisterClassW(&class);
+                    });
+                    let (w, tall) = (
+                        area.right - area.left + 2 * SHADOW,
+                        area.bottom - area.top + 2 * SHADOW,
+                    );
+                    let h = CreateWindowExW(
+                        WS_EX_LAYERED
+                            | WS_EX_TRANSPARENT
+                            | WS_EX_NOACTIVATE
+                            | WS_EX_TOOLWINDOW
+                            | WS_EX_TOPMOST,
+                        WIPE.as_ptr(),
+                        std::ptr::null(),
+                        WS_POPUP | WS_DISABLED,
+                        area.left - SHADOW,
+                        area.top - SHADOW,
+                        w,
+                        tall,
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                        std::ptr::null(),
+                    );
+                    if h.is_null() {
+                        return;
                     }
-                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    SetLayeredWindowAttributes(h, 0, 1, LWA_ALPHA);
+                    ShowWindow(h, SW_SHOWNOACTIVATE);
+                    let end = std::time::Instant::now() + std::time::Duration::from_millis(120);
+                    let mut m: MSG = std::mem::zeroed();
+                    while std::time::Instant::now() < end {
+                        while PeekMessageW(&mut m, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                            DispatchMessageW(&m);
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    DestroyWindow(h);
                 }
-                DestroyWindow(h);
-            }
-        });
+            });
         if let Err(e) = started {
             log::warn!("[streamer mode] an older picture may stay in a recording: {e}");
         }
@@ -229,7 +258,9 @@ mod imp {
                 let m = &*(l as *const CWPSTRUCT);
                 let shows = match m.message {
                     WM_SHOWWINDOW => m.wParam != 0,
-                    WM_WINDOWPOSCHANGING => (*(m.lParam as *const WINDOWPOS)).flags & SWP_SHOWWINDOW != 0,
+                    WM_WINDOWPOSCHANGING => {
+                        (*(m.lParam as *const WINDOWPOS)).flags & SWP_SHOWWINDOW != 0
+                    }
                     _ => false,
                 };
                 if shows {
@@ -240,7 +271,15 @@ mod imp {
         }
     }
 
-    unsafe extern "system" fn made(_: *mut core::ffi::c_void, _: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
+    unsafe extern "system" fn made(
+        _: *mut core::ffi::c_void,
+        _: u32,
+        h: HWND,
+        object: i32,
+        child: i32,
+        _: u32,
+        _: u32,
+    ) {
         // the window itself, not a part of it
         if object == 0 && child == 0 {
             take(h);
@@ -249,7 +288,14 @@ mod imp {
 
     pub fn thread() -> Option<isize> {
         // SAFETY: a hook on this thread only, with a function of this process
-        let hook = unsafe { SetWindowsHookExW(WH_CALLWNDPROC, Some(before), std::ptr::null_mut(), GetCurrentThreadId()) };
+        let hook = unsafe {
+            SetWindowsHookExW(
+                WH_CALLWNDPROC,
+                Some(before),
+                std::ptr::null_mut(),
+                GetCurrentThreadId(),
+            )
+        };
         (!hook.is_null()).then_some(hook as isize)
     }
 
@@ -260,27 +306,37 @@ mod imp {
 
     pub fn start() {
         MAIN.with(|m| m.set(thread().unwrap_or(0)));
-        let started = std::thread::Builder::new().name("hide-all".into()).spawn(|| {
-            // SAFETY: a message loop for the events of this process's windows
-            unsafe {
-                let mut m: MSG = std::mem::zeroed();
-                // (the queue exists before anyone posts to it)
-                PeekMessageW(&mut m, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
-                let me = GetCurrentThreadId();
-                let older = WATCH.swap(me, Ordering::AcqRel);
-                if older != 0 {
-                    PostThreadMessageW(older, WM_QUIT, 0, 0);
+        let started = std::thread::Builder::new()
+            .name("hide-all".into())
+            .spawn(|| {
+                // SAFETY: a message loop for the events of this process's windows
+                unsafe {
+                    let mut m: MSG = std::mem::zeroed();
+                    // (the queue exists before anyone posts to it)
+                    PeekMessageW(&mut m, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
+                    let me = GetCurrentThreadId();
+                    let older = WATCH.swap(me, Ordering::AcqRel);
+                    if older != 0 {
+                        PostThreadMessageW(older, WM_QUIT, 0, 0);
+                    }
+                    // EVENT_OBJECT_CREATE to EVENT_OBJECT_SHOW, out of context
+                    let hook = SetWinEventHook(
+                        0x8000,
+                        0x8002,
+                        std::ptr::null_mut(),
+                        made,
+                        GetCurrentProcessId(),
+                        0,
+                        0,
+                    );
+                    // turned off before this thread was ready
+                    while super::on() && GetMessageW(&mut m, std::ptr::null_mut(), 0, 0) > 0 {
+                        DispatchMessageW(&m);
+                    }
+                    UnhookWinEvent(hook);
+                    let _ = WATCH.compare_exchange(me, 0, Ordering::AcqRel, Ordering::Acquire);
                 }
-                // EVENT_OBJECT_CREATE to EVENT_OBJECT_SHOW, out of context
-                let hook = SetWinEventHook(0x8000, 0x8002, std::ptr::null_mut(), made, GetCurrentProcessId(), 0, 0);
-                // turned off before this thread was ready
-                while super::on() && GetMessageW(&mut m, std::ptr::null_mut(), 0, 0) > 0 {
-                    DispatchMessageW(&m);
-                }
-                UnhookWinEvent(hook);
-                let _ = WATCH.compare_exchange(me, 0, Ordering::AcqRel, Ordering::Acquire);
-            }
-        });
+            });
         if let Err(e) = started {
             log::warn!("[streamer mode] new windows are not watched: {e}");
         }

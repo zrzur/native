@@ -37,23 +37,44 @@ use zrzur_core::ApiError;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
     Login,
-    Create { code: Option<String> },
+    Create {
+        code: Option<String>,
+    },
     Reset,
-    ConfirmReset { token: String },
+    ConfirmReset {
+        token: String,
+    },
     Resend,
-    Check { email: String, reset: bool },
-    Verify { token: String },
-    ConfirmChange { token: String },
-    RevertEmail { id: String, token: String },
-    Delete { token: String },
+    Check {
+        email: String,
+        reset: bool,
+    },
+    Verify {
+        token: String,
+    },
+    ConfirmChange {
+        token: String,
+    },
+    RevertEmail {
+        id: String,
+        token: String,
+    },
+    Delete {
+        token: String,
+    },
     /// `/invite/:code`: the invite page (signed out)
-    Invite { code: String },
+    Invite {
+        code: String,
+    },
 }
 
 /// A token or id from a link: only the characters the server makes them
 /// of, so nothing else reaches a request path.
 fn token(s: &str) -> Option<String> {
-    let ok = !s.is_empty() && s.len() <= 128 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    let ok = !s.is_empty()
+        && s.len() <= 128
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     ok.then(|| s.to_owned())
 }
 
@@ -76,7 +97,9 @@ impl Route {
             parts.drain(..2);
         }
         if let ["invite", code] = parts[..] {
-            return invite::is_invite_code(code).then(|| Route::Invite { code: code.to_owned() });
+            return invite::is_invite_code(code).then(|| Route::Invite {
+                code: code.to_owned(),
+            });
         }
         if parts.first() != Some(&"login") {
             return None;
@@ -88,10 +111,16 @@ impl Route {
             ["reset"] => Route::Reset,
             ["reset", t] => Route::ConfirmReset { token: token(t)? },
             ["resend"] => Route::Resend,
-            ["check"] => Route::Check { email: String::new(), reset: false },
+            ["check"] => Route::Check {
+                email: String::new(),
+                reset: false,
+            },
             ["verify", t] => Route::Verify { token: token(t)? },
             ["confirm-change", t] => Route::ConfirmChange { token: token(t)? },
-            ["revert-email", id, t] => Route::RevertEmail { id: token(id)?, token: token(t)? },
+            ["revert-email", id, t] => Route::RevertEmail {
+                id: token(id)?,
+                token: token(t)?,
+            },
             ["delete", t] => Route::Delete { token: token(t)? },
             // the web's catch-all `/*` is the login form
             _ => Route::Login,
@@ -108,7 +137,9 @@ static PENDING: Mutex<Option<Route>> = Mutex::new(None);
 /// The page shows it on its next frame; a signed-in window keeps it until
 /// it shows the signed-out page again.
 pub fn open_link(link: &str, cx: &mut gpui::App) -> bool {
-    let Some(route) = Route::parse(link) else { return false };
+    let Some(route) = Route::parse(link) else {
+        return false;
+    };
     if let Ok(mut pending) = PENDING.lock() {
         *pending = Some(route);
     }
@@ -120,7 +151,9 @@ pub fn open_link(link: &str, cx: &mut gpui::App) -> bool {
 /// (for screenshots of every flow).
 pub(super) fn dev_link() {
     if cfg!(debug_assertions)
-        && let Some(route) = std::env::var("ZRZUR_AUTH_LINK").ok().and_then(|l| Route::parse(&l))
+        && let Some(route) = std::env::var("ZRZUR_AUTH_LINK")
+            .ok()
+            .and_then(|l| Route::parse(&l))
         && let Ok(mut pending) = PENDING.lock()
     {
         *pending = Some(route);
@@ -138,38 +171,77 @@ pub(super) enum Flow {
     Login,
     /// `FlowRestricted`, in place of the login form
     Restricted(Restriction),
-    Create { code: Option<String> },
+    Create {
+        code: Option<String>,
+    },
     Reset,
-    ConfirmReset { token: String },
+    ConfirmReset {
+        token: String,
+    },
     Resend,
-    Check { email: String, reset: bool },
-    Verify { token: String, state: Verify },
-    ConfirmChange { token: String, state: Change },
-    RevertEmail { id: String, token: String, state: Revert },
-    Delete { state: Deleted },
+    Check {
+        email: String,
+        reset: bool,
+    },
+    Verify {
+        token: String,
+        state: Verify,
+    },
+    ConfirmChange {
+        token: String,
+        state: Change,
+    },
+    RevertEmail {
+        id: String,
+        token: String,
+        state: Revert,
+    },
+    Delete {
+        state: Deleted,
+    },
     /// `InvitePage`, a page of its own
-    Invite { code: String, state: invite::Invite },
+    Invite {
+        code: String,
+        state: invite::Invite,
+    },
 }
 
 pub(super) enum Verify {
     Verifying,
     /// an account made from an invite link has no password yet
     Password,
-    Error { bad_link: bool, message: String },
-    Success { ticket: Option<String>, login_error: Option<String> },
+    Error {
+        bad_link: bool,
+        message: String,
+    },
+    Success {
+        ticket: Option<String>,
+        login_error: Option<String>,
+    },
 }
 
 pub(super) enum Change {
     Loading,
     Invalid,
-    Open { two_factor: bool, new_email: Option<String>, reason: String, failed: bool },
-    Done { accepted: bool, two_factor: bool },
+    Open {
+        two_factor: bool,
+        new_email: Option<String>,
+        reason: String,
+        failed: bool,
+    },
+    Done {
+        accepted: bool,
+        two_factor: bool,
+    },
 }
 
 pub(super) enum Revert {
     Ask,
     Done,
-    Error { kind: Option<String>, message: String },
+    Error {
+        kind: Option<String>,
+        message: String,
+    },
 }
 
 pub(super) enum Deleted {
@@ -203,7 +275,12 @@ pub(super) fn restriction_of(e: &ApiError) -> Option<Restriction> {
                 return None;
             }
             let r = v.get("restriction").cloned().unwrap_or(Value::Null);
-            let text = |k: &str| r.get(k).and_then(Value::as_str).map(str::to_owned).filter(|s| !s.is_empty());
+            let text = |k: &str| {
+                r.get(k)
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                    .filter(|s| !s.is_empty())
+            };
             Some(Restriction {
                 kind: text("kind").unwrap_or_else(|| "Disabled".into()),
                 until: text("until"),
@@ -218,7 +295,10 @@ pub(super) fn restriction_of(e: &ApiError) -> Option<Restriction> {
                 .into_iter()
                 .find(|k| body.contains(&format!("\"{k}\"")))
                 .unwrap_or("Disabled");
-            Some(Restriction { kind: kind.into(), ..Default::default() })
+            Some(Restriction {
+                kind: kind.into(),
+                ..Default::default()
+            })
         }
         Err(_) => None,
     }
@@ -242,30 +322,43 @@ pub(super) fn error_kind(e: &ApiError) -> Option<String> {
 pub fn mail_provider(email: &str) -> Option<(String, String)> {
     let domain = email.split_once('@')?.1.trim();
     // the address was typed by the person: keep only a plain host name
-    if domain.is_empty() || !domain.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+    if domain.is_empty()
+        || !domain
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+    {
         return None;
     }
     let named = |name: &str, url: &str| Some((name.to_owned(), url.to_owned()));
     match domain {
         "gmail.com" | "googlemail.com" => named("Gmail", "https://gmail.com"),
         "tuta.io" => named("Tutanota", "https://mail.tutanota.com"),
-        "outlook.com" | "hotmail.com" | "outlook.jp" | "outlook.fr" | "outlook.dk" | "outlook.com.ar"
-        | "outlook.com.au" | "outlook.at" | "outlook.be" | "outlook.com.br" | "outlook.cl" | "outlook.cz"
-        | "outlook.com.gr" | "outlook.co.il" | "outlook.in" | "outlook.co.id" | "outlook.ie" | "outlook.it"
-        | "outlook.hu" | "outlook.kr" | "outlook.lv" | "outlook.my" | "outlook.co.nz" | "outlook.com.pe"
-        | "outlook.ph" | "outlook.pt" | "outlook.sa" | "outlook.sg" | "outlook.sk" | "outlook.es"
-        | "outlook.co.th" | "outlook.com.tr" | "outlook.com.vn" => named("Outlook", "https://outlook.live.com"),
+        "outlook.com" | "hotmail.com" | "outlook.jp" | "outlook.fr" | "outlook.dk"
+        | "outlook.com.ar" | "outlook.com.au" | "outlook.at" | "outlook.be" | "outlook.com.br"
+        | "outlook.cl" | "outlook.cz" | "outlook.com.gr" | "outlook.co.il" | "outlook.in"
+        | "outlook.co.id" | "outlook.ie" | "outlook.it" | "outlook.hu" | "outlook.kr"
+        | "outlook.lv" | "outlook.my" | "outlook.co.nz" | "outlook.com.pe" | "outlook.ph"
+        | "outlook.pt" | "outlook.sa" | "outlook.sg" | "outlook.sk" | "outlook.es"
+        | "outlook.co.th" | "outlook.com.tr" | "outlook.com.vn" => {
+            named("Outlook", "https://outlook.live.com")
+        }
         "yahoo.com" => named("Yahoo", "https://mail.yahoo.com"),
         "wp.pl" => named("WP Poczta", "https://poczta.wp.pl"),
-        "protonmail.com" | "protonmail.ch" | "pm.me" => named("ProtonMail", "https://mail.protonmail.com"),
+        "protonmail.com" | "protonmail.ch" | "pm.me" => {
+            named("ProtonMail", "https://mail.protonmail.com")
+        }
         "seznam.cz" | "email.cz" | "post.cz" => named("Seznam", "https://email.seznam.cz"),
         "zoho.com" => named("Zoho Mail", "https://mail.zoho.com/zm/"),
         "aol.com" | "aim.com" => named("AOL Mail", "https://mail.aol.com/"),
         "icloud.com" => named("iCloud Mail", "https://mail.icloud.com/"),
         "mail.com" | "email.com" => named("mail.com", "https://www.mail.com/mail/"),
-        "yandex.ru" | "yandex.by" | "yandex.ua" | "yandex.com" => named("Yandex Mail", "https://mail.yandex.com/"),
+        "yandex.ru" | "yandex.by" | "yandex.ua" | "yandex.com" => {
+            named("Yandex Mail", "https://mail.yandex.com/")
+        }
         "hey.com" => named("HEY", "https://app.hey.com/"),
-        "mail.ru" | "bk.ru" | "inbox.ru" | "list.ru" | "internet.ru" => named("Mail.ru", "https://mail.ru/"),
+        "mail.ru" | "bk.ru" | "inbox.ru" | "list.ru" | "internet.ru" => {
+            named("Mail.ru", "https://mail.ru/")
+        }
         "rambler.ru" | "lenta.ru" | "autorambler.ru" | "myrambler.ru" | "ro.ru" | "rambler.ua" => {
             named("Rambler", "https://rambler.ru/")
         }
@@ -287,9 +380,15 @@ pub fn password_strength(value: &str) -> u8 {
     let upper = chars.iter().any(|c| c.is_uppercase());
     let digit = chars.iter().any(|c| c.is_numeric());
     let other = chars.iter().any(|c| !c.is_alphanumeric());
-    let kinds = [lower, upper, digit, other].into_iter().filter(|k| *k).count();
+    let kinds = [lower, upper, digit, other]
+        .into_iter()
+        .filter(|k| *k)
+        .count();
     // letters of scripts without case (Arabic, Chinese) count like a mix
-    let uncased = chars.iter().any(|c| c.is_alphabetic() && !c.is_lowercase() && !c.is_uppercase()) as usize;
+    let uncased = chars
+        .iter()
+        .any(|c| c.is_alphabetic() && !c.is_lowercase() && !c.is_uppercase())
+        as usize;
     let mut points = kinds + uncased;
     if chars.len() >= 14 {
         points += 1;
@@ -311,7 +410,12 @@ pub const MIN_PASSWORD: usize = 10;
 /// A light check of an address, like the browser's `type="email"`.
 pub fn looks_like_email(s: &str) -> bool {
     match s.split_once('@') {
-        Some((user, host)) => !user.is_empty() && !host.is_empty() && !s.contains(char::is_whitespace) && !host.starts_with('.'),
+        Some((user, host)) => {
+            !user.is_empty()
+                && !host.is_empty()
+                && !s.contains(char::is_whitespace)
+                && !host.starts_with('.')
+        }
         None => false,
     }
 }
@@ -324,18 +428,33 @@ mod tests {
     fn parses_web_paths_and_links() {
         assert_eq!(Route::parse("/login"), Some(Route::Login));
         assert_eq!(Route::parse("/login/auth"), Some(Route::Login));
-        assert_eq!(Route::parse("zrzur://login/verify/abc_D-1"), Some(Route::Verify { token: "abc_D-1".into() }));
+        assert_eq!(
+            Route::parse("zrzur://login/verify/abc_D-1"),
+            Some(Route::Verify {
+                token: "abc_D-1".into()
+            })
+        );
         assert_eq!(
             Route::parse("https://zrzur.com/login/reset/tok?x=1"),
-            Some(Route::ConfirmReset { token: "tok".into() })
+            Some(Route::ConfirmReset {
+                token: "tok".into()
+            })
         );
         assert_eq!(
             Route::parse("/i/example.org/login/revert-email/a/b"),
-            Some(Route::RevertEmail { id: "a".into(), token: "b".into() })
+            Some(Route::RevertEmail {
+                id: "a".into(),
+                token: "b".into()
+            })
         );
         assert_eq!(Route::parse("/login/verify/a%2Fb"), None);
         assert_eq!(Route::parse("/server/x"), None);
-        assert_eq!(Route::parse("zrzur://invite/Ab12"), Some(Route::Invite { code: "Ab12".into() }));
+        assert_eq!(
+            Route::parse("zrzur://invite/Ab12"),
+            Some(Route::Invite {
+                code: "Ab12".into()
+            })
+        );
     }
 
     /// A link opens a page, never a server: the host in it is dropped, and
@@ -347,9 +466,18 @@ mod tests {
             "https://evil.example/login/verify/abc",
             "/i/evil.example/login/verify/abc#server=evil.example",
         ] {
-            assert_eq!(Route::parse(link), Some(Route::Verify { token: "abc".into() }), "{link}");
+            assert_eq!(
+                Route::parse(link),
+                Some(Route::Verify {
+                    token: "abc".into()
+                }),
+                "{link}"
+            );
         }
-        assert_eq!(Route::parse("zrzur://login/server/evil.example"), Some(Route::Login));
+        assert_eq!(
+            Route::parse("zrzur://login/server/evil.example"),
+            Some(Route::Login)
+        );
         assert_eq!(Route::parse("zrzur://connect/evil.example"), None);
     }
 
@@ -368,7 +496,10 @@ mod tests {
     #[test]
     fn mail_providers() {
         assert_eq!(mail_provider("a@gmail.com").unwrap().0, "Gmail");
-        assert_eq!(mail_provider("a@example.org").unwrap().1, "https://example.org");
+        assert_eq!(
+            mail_provider("a@example.org").unwrap().1,
+            "https://example.org"
+        );
         assert!(mail_provider("a@bad host").is_none());
         assert!(mail_provider("nobody").is_none());
     }

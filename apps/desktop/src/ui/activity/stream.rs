@@ -2,11 +2,14 @@
 //! share: its page and its sound, nothing else of the app or the computer.
 
 use super::*;
-use crate::ui::kit::icon;
-use std::sync::Arc;
 use crate::ui::frame::tok;
+use crate::ui::kit::icon;
 use gpui::prelude::FluentBuilder as _;
-use gpui::{AnyElement, InteractiveElement as _, IntoElement as _, ParentElement as _, RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, div, px};
+use gpui::{
+    AnyElement, InteractiveElement as _, IntoElement as _, ParentElement as _, RenderImage,
+    SharedString, StatefulInteractiveElement as _, Styled as _, div, px,
+};
+use std::sync::Arc;
 use zrzur_voice::screen::{Content, Limit};
 
 /// The preview in the box: so wide at most, so often
@@ -42,9 +45,17 @@ pub fn now(state: &Entity<AppState>, cx: &App) -> Option<Now> {
     let on = vs.streaming();
     let room = vs.channel.as_deref()?;
     // the same right as for every share
-    let may = zrzur_core::permissions::can(&state.read(cx).store, room, zrzur_core::permissions::Permission::Video);
+    let may = zrzur_core::permissions::can(
+        &state.read(cx).store,
+        room,
+        zrzur_core::permissions::Permission::Video,
+    );
     (on || may).then(|| Now {
-        label: if on { t("Stop streaming").into_owned() } else { zrzur_i18n::t_args("Stream {0}", &[("0", name.into())]) },
+        label: if on {
+            t("Stop streaming").into_owned()
+        } else {
+            zrzur_i18n::t_args("Stream {0}", &[("0", name.into())])
+        },
         on,
         off: vs.share_busy || vs.phase != Phase::Connected,
     })
@@ -60,13 +71,25 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
     }
     let state = state.clone();
     cx.defer(move |cx| {
-        let Some(window) = cx.active_window().or_else(|| crate::redraw::main_handle(cx)) else { return };
-        let _ = window.update(cx, |_, window, cx| crate::ui::voice::screen::open_activity(&state, window, cx));
+        let Some(window) = cx
+            .active_window()
+            .or_else(|| crate::redraw::main_handle(cx))
+        else {
+            return;
+        };
+        let _ = window.update(cx, |_, window, cx| {
+            crate::ui::voice::screen::open_activity(&state, window, cx)
+        });
     });
 }
 
 /// The small round-cornered button, lit while it streams
-pub fn button(state: &Entity<AppState>, id: &'static str, size: f32, cx: &App) -> Option<AnyElement> {
+pub fn button(
+    state: &Entity<AppState>,
+    id: &'static str,
+    size: f32,
+    cx: &App,
+) -> Option<AnyElement> {
     let n = now(state, cx)?;
     let st = state.clone();
     Some(
@@ -82,19 +105,47 @@ pub fn button(state: &Entity<AppState>, id: &'static str, size: f32, cx: &App) -
             .rounded(px(size * 0.27))
             .when(n.on, |d| d.border_1().border_color(tok::accent()))
             .when(n.off, |d| d.opacity(0.4))
-            .when(!n.off, |d| d.cursor_pointer().hover(|d| d.bg(tok::nav_hover())).on_click(move |_, _, cx| toggle(&st, cx)))
-            .child(icon("monitor-arrow-up", 20., if n.on { tok::accent() } else { tok::fg_primary() }))
-            .tooltip(crate::ui::kit::tooltip::tooltip(SharedString::from(n.label)))
+            .when(!n.off, |d| {
+                d.cursor_pointer()
+                    .hover(|d| d.bg(tok::nav_hover()))
+                    .on_click(move |_, _, cx| toggle(&st, cx))
+            })
+            .child(icon(
+                "monitor-arrow-up",
+                20.,
+                if n.on {
+                    tok::accent()
+                } else {
+                    tok::fg_primary()
+                },
+            ))
+            .tooltip(crate::ui::kit::tooltip::tooltip(SharedString::from(
+                n.label,
+            )))
             .into_any_element(),
     )
 }
 
 /// Begins, with what the person chose in the box
-pub fn start(pressed: crate::ui::voice::screen::Pressed, limit: Limit, content: Content, audio: bool, cx: &mut App) {
+pub fn start(
+    pressed: crate::ui::voice::screen::Pressed,
+    limit: Limit,
+    content: Content,
+    audio: bool,
+    cx: &mut App,
+) {
     #[cfg(windows)]
     if let Some((mut take, process)) = host::take() {
         log::info!("activity stream: begins, by its box");
-        voice::stream_activity(pressed, Box::new(move |give| take.next(give)), process, limit, content, audio, cx);
+        voice::stream_activity(
+            pressed,
+            Box::new(move |give| take.next(give)),
+            process,
+            limit,
+            content,
+            audio,
+            cx,
+        );
     }
     #[cfg(not(windows))]
     let _ = (pressed, limit, content, audio, cx);
@@ -102,10 +153,15 @@ pub fn start(pressed: crate::ui::voice::screen::Pressed, limit: Limit, content: 
 
 /// Hands on small pictures of the page (`None`: nothing new) until `to` wants
 /// no more
-pub fn preview(to: impl Fn(Option<Arc<RenderImage>>, &mut gpui::AsyncApp) -> bool + 'static, cx: &mut App) {
+pub fn preview(
+    to: impl Fn(Option<Arc<RenderImage>>, &mut gpui::AsyncApp) -> bool + 'static,
+    cx: &mut App,
+) {
     #[cfg(windows)]
     {
-        let Some((take, _)) = host::take() else { return };
+        let Some((take, _)) = host::take() else {
+            return;
+        };
         cx.spawn(async move |cx| {
             let mut take = Some(take);
             while let Some(mut t) = take.take() {
@@ -113,7 +169,9 @@ pub fn preview(to: impl Fn(Option<Arc<RenderImage>>, &mut gpui::AsyncApp) -> boo
                     .background_executor()
                     .spawn(async move {
                         let mut picture = None;
-                        let got = t.next(&mut |bytes, row, w, h| picture = smaller(bytes, row, w, h, PREVIEW));
+                        let got = t.next(&mut |bytes, row, w, h| {
+                            picture = smaller(bytes, row, w, h, PREVIEW)
+                        });
                         (t, got, picture)
                     })
                     .await;
@@ -122,7 +180,10 @@ pub fn preview(to: impl Fn(Option<Arc<RenderImage>>, &mut gpui::AsyncApp) -> boo
                     cx.update(|cx| cx.refresh_windows());
                     break;
                 }
-                if !to(picture.map(|p| Arc::new(RenderImage::new(vec![image::Frame::new(p)]))), cx) {
+                if !to(
+                    picture.map(|p| Arc::new(RenderImage::new(vec![image::Frame::new(p)]))),
+                    cx,
+                ) {
                     break;
                 }
                 take = Some(t);
@@ -142,11 +203,14 @@ pub fn save(path: String, cx: &mut App) {
     preview(
         move |picture, _| {
             left.set(left.get() - 1);
-            let Some(p) = picture else { return left.get() > 0 };
+            let Some(p) = picture else {
+                return left.get() > 0;
+            };
             let size = p.size(0);
             let mut bytes = p.as_bytes(0).unwrap_or_default().to_vec();
             bytes.chunks_mut(4).for_each(|c| c.swap(0, 2));
-            let done = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bytes).map(|i| i.save(&path));
+            let done = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bytes)
+                .map(|i| i.save(&path));
             log::info!("activity: picture {size:?} {done:?}");
             false
         },
@@ -188,9 +252,15 @@ mod tests {
             b.extend([77; 4]);
         }
         let same = smaller(&b, 24, 5, 2, 5).unwrap();
-        assert_eq!((same.dimensions(), same.get_pixel(4, 1).0), ((5, 2), [4, 1, 9, 255]));
+        assert_eq!(
+            (same.dimensions(), same.get_pixel(4, 1).0),
+            ((5, 2), [4, 1, 9, 255])
+        );
         let half = smaller(&b, 24, 5, 2, 3).unwrap();
-        assert_eq!((half.dimensions(), half.get_pixel(1, 0).0), ((2, 1), [2, 0, 9, 255]));
+        assert_eq!(
+            (half.dimensions(), half.get_pixel(1, 0).0),
+            ((2, 1), [2, 0, 9, 255])
+        );
         assert!(smaller(&b, 24, 5, 3, 5).is_none(), "never past the end");
     }
 }

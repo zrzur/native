@@ -16,17 +16,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use livekit::webrtc::peer_connection_factory::{PeerConnectionFactory, RtcConfiguration};
+use livekit::webrtc::MediaType;
 use livekit::webrtc::peer_connection_factory::native::PeerConnectionFactoryExt;
+use livekit::webrtc::peer_connection_factory::{PeerConnectionFactory, RtcConfiguration};
 use livekit::webrtc::prelude::*;
 use livekit::webrtc::rtp_parameters::RtpEncodingParameters;
 use livekit::webrtc::rtp_sender::VideoEncoderBackend;
 use livekit::webrtc::rtp_transceiver::{RtpTransceiverDirection, RtpTransceiverInit};
 use livekit::webrtc::video_frame::{VideoFrame, VideoRotation};
-use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_source::VideoResolution;
+use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_stream::native::NativeVideoStream;
-use livekit::webrtc::MediaType;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const PATCHES: [(&str, [u8; 3]); 10] = [
@@ -65,7 +65,10 @@ fn measure(bgra: &[u8], w: u32, h: u32) -> Vec<[u32; 3]> {
 fn table(title: &str, got: &[[u32; 3]]) -> String {
     let mut out = format!("{title}\n");
     for ((name, want), g) in PATCHES.iter().zip(got) {
-        out += &format!("  {name:<12} sent {:3} {:3} {:3}  got {:3} {:3} {:3}\n", want[0], want[1], want[2], g[0], g[1], g[2]);
+        out += &format!(
+            "  {name:<12} sent {:3} {:3} {:3}  got {:3} {:3} {:3}\n",
+            want[0], want[1], want[2], g[0], g[1], g[2]
+        );
     }
     out
 }
@@ -132,7 +135,9 @@ const cols = ["#ff0000","#00ff00","#0000ff","#e0195a","#808080","#000000","#ffff
 })().catch(e => { say("error " + e); fetch("/result", { method: "POST", body: "error " + e }); });
 </script>"##;
 
-async fn http(listener: &tokio::net::TcpListener) -> anyhow::Result<(String, String, tokio::net::TcpStream)> {
+async fn http(
+    listener: &tokio::net::TcpListener,
+) -> anyhow::Result<(String, String, tokio::net::TcpStream)> {
     let (mut s, _) = listener.accept().await?;
     let mut buf = Vec::new();
     let mut tmp = [0u8; 8192];
@@ -146,7 +151,11 @@ async fn http(listener: &tokio::net::TcpListener) -> anyhow::Result<(String, Str
             let head = String::from_utf8_lossy(&buf[..end]).to_string();
             let len = head
                 .lines()
-                .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                .find_map(|l| {
+                    l.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                })
                 .unwrap_or(0);
             while buf.len() < end + 4 + len {
                 let n = s.read(&mut tmp).await?;
@@ -180,7 +189,13 @@ async fn main() -> anyhow::Result<()> {
     let bgra: Vec<u8> = img.pixels().flat_map(|p| [p[2], p[1], p[0], 255]).collect();
 
     let factory = PeerConnectionFactory::default();
-    let source = NativeVideoSource::new(VideoResolution { width: w, height: h }, true);
+    let source = NativeVideoSource::new(
+        VideoResolution {
+            width: w,
+            height: h,
+        },
+        true,
+    );
     let track = factory.create_video_track("screen", source.clone());
     let pc = factory.create_peer_connection(RtcConfiguration::default())?;
     let (track_tx, mut track_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -193,21 +208,40 @@ async fn main() -> anyhow::Result<()> {
     let want = format!("video/{codec}");
     // as the app: sent and read in the matrix of the codec (`ZRZUR_MATRIX=601`
     // sends and reads BT.601 whatever the codec: the app before 2026-12-18)
-    let matrix = if std::env::var("ZRZUR_MATRIX").is_ok_and(|v| v == "601") { zrzur_voice::Matrix::Bt601 } else { zrzur_voice::Matrix::of_codec(&want) };
+    let matrix = if std::env::var("ZRZUR_MATRIX").is_ok_and(|v| v == "601") {
+        zrzur_voice::Matrix::Bt601
+    } else {
+        zrzur_voice::Matrix::of_codec(&want)
+    };
     println!("colour matrix {matrix:?}");
     let codecs: Vec<_> = factory
         .get_rtp_sender_capabilities(MediaType::Video)
         .codecs
         .into_iter()
-        .filter(|c| c.mime_type.eq_ignore_ascii_case(&want) && c.sdp_fmtp_line.as_deref().is_none_or(|f| !f.contains("profile-id=2")))
+        .filter(|c| {
+            c.mime_type.eq_ignore_ascii_case(&want)
+                && c.sdp_fmtp_line
+                    .as_deref()
+                    .is_none_or(|f| !f.contains("profile-id=2"))
+        })
         .collect();
-    let encoding = RtpEncodingParameters { active: true, max_bitrate: Some(10_000_000), max_framerate: Some(30.), ..Default::default() };
+    let encoding = RtpEncodingParameters {
+        active: true,
+        max_bitrate: Some(10_000_000),
+        max_framerate: Some(30.),
+        ..Default::default()
+    };
     let send = pc.add_transceiver(
         MediaStreamTrack::Video(track),
-        RtpTransceiverInit { direction: RtpTransceiverDirection::SendOnly, stream_ids: vec!["s".into()], send_encodings: vec![encoding] },
+        RtpTransceiverInit {
+            direction: RtpTransceiverDirection::SendOnly,
+            stream_ids: vec!["s".into()],
+            send_encodings: vec![encoding],
+        },
     )?;
     send.set_codec_preferences(codecs.clone())?;
-    send.sender().set_video_encoder_backend(VideoEncoderBackend::Software);
+    send.sender()
+        .set_video_encoder_backend(VideoEncoderBackend::Software);
 
     // no candidates in the offer: this side checks the browser's (its
     // answer has them), the browser learns this side's address from that
@@ -222,27 +256,40 @@ async fn main() -> anyhow::Result<()> {
             let mut tick = tokio::time::interval(Duration::from_millis(33));
             loop {
                 tick.tick().await;
-                let Some(buffer) = zrzur_voice::screen::bgra_to_i420(&bgra, w * 4, w, h, matrix) else { return };
-                source.capture_frame(&VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: 0, frame_metadata: None, buffer });
+                let Some(buffer) = zrzur_voice::screen::bgra_to_i420(&bgra, w * 4, w, h, matrix)
+                else {
+                    return;
+                };
+                source.capture_frame(&VideoFrame {
+                    rotation: VideoRotation::VideoRotation0,
+                    timestamp_us: 0,
+                    frame_metadata: None,
+                    buffer,
+                });
             }
         });
     }
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
-    println!("open http://127.0.0.1:{port}/?c={} in the browser", codec.to_lowercase());
+    println!(
+        "open http://127.0.0.1:{port}/?c={} in the browser",
+        codec.to_lowercase()
+    );
     loop {
         let (path, body, s) = http(&listener).await?;
         if path.starts_with("/offer") {
             reply(s, "text/plain", &offer_sdp).await;
         } else if path.starts_with("/up") {
-            up.set_remote_description(SessionDescription::parse(&body, SdpType::Offer)?).await?;
+            up.set_remote_description(SessionDescription::parse(&body, SdpType::Offer)?)
+                .await?;
             let answer = up.create_answer(AnswerOptions::default()).await?;
             let sdp = answer.to_string();
             up.set_local_description(answer).await?;
             reply(s, "text/plain", &sdp).await;
         } else if path.starts_with("/answer") {
             reply(s, "text/plain", "ok").await;
-            pc.set_remote_description(SessionDescription::parse(&body, SdpType::Answer)?).await?;
+            pc.set_remote_description(SessionDescription::parse(&body, SdpType::Answer)?)
+                .await?;
             // what this program receives from the browser, as the app draws it
             let mut rx = std::mem::replace(&mut track_rx, tokio::sync::mpsc::unbounded_channel().1);
             tokio::spawn(async move {
@@ -255,7 +302,16 @@ async fn main() -> anyhow::Result<()> {
                     if n == 90 {
                         let mut i420 = frame.buffer.to_i420();
                         let (fw, fh, px) = zrzur_voice::video::to_bgra(&mut i420, 4096, matrix);
-                        print!("{}", table(&format!("app received from the browser {fw}x{fh} (buffer {:?})", frame.buffer.buffer_type()), &measure(&px, fw, fh)));
+                        print!(
+                            "{}",
+                            table(
+                                &format!(
+                                    "app received from the browser {fw}x{fh} (buffer {:?})",
+                                    frame.buffer.buffer_type()
+                                ),
+                                &measure(&px, fw, fh)
+                            )
+                        );
                     }
                 }
             });

@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::time::{Duration, Instant};
 
-use dispatch2::DispatchQueue;
 use super::Door;
+use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send};
@@ -44,7 +44,12 @@ define_class!(
 
     unsafe impl AVCaptureVideoDataOutputSampleBufferDelegate for Frames {
         #[unsafe(method(captureOutput:didOutputSampleBuffer:fromConnection:))]
-        fn frame(&self, _output: &AVCaptureOutput, buffer: &CMSampleBuffer, _connection: &AVCaptureConnection) {
+        fn frame(
+            &self,
+            _output: &AVCaptureOutput,
+            buffer: &CMSampleBuffer,
+            _connection: &AVCaptureConnection,
+        ) {
             if let Some(frame) = copy(buffer) {
                 // the thread still at the last frame: this one is left out
                 let _ = self.ivars().tx.try_send(frame);
@@ -68,7 +73,10 @@ fn copy(buffer: &CMSampleBuffer) -> Option<Frame> {
     if unsafe { CVPixelBufferLockBaseAddress(&image, CVPixelBufferLockFlags::ReadOnly) } != 0 {
         return None;
     }
-    let (w, h) = (CVPixelBufferGetWidth(&image) & !1, CVPixelBufferGetHeight(&image) & !1);
+    let (w, h) = (
+        CVPixelBufferGetWidth(&image) & !1,
+        CVPixelBufferGetHeight(&image) & !1,
+    );
     let mut data = Vec::with_capacity(w * h * 3 / 2);
     // the planes' rows may end in padding of their own: only the picture is kept
     for (plane, rows) in [(0, h), (1, h / 2)] {
@@ -84,14 +92,22 @@ fn copy(buffer: &CMSampleBuffer) -> Option<Frame> {
         }
     }
     unsafe { CVPixelBufferUnlockBaseAddress(&image, CVPixelBufferLockFlags::ReadOnly) };
-    (!data.is_empty()).then_some(Frame { data, width: w as u32, height: h as u32, stride: w as u32 })
+    (!data.is_empty()).then_some(Frame {
+        data,
+        width: w as u32,
+        height: h as u32,
+        stride: w as u32,
+    })
 }
 
 /// Built in and plugged in, also an iPhone near by
 fn list() -> Vec<Retained<AVCaptureDevice>> {
     unsafe {
         #[allow(deprecated)] // the new name (…External) is macOS 14 and later
-        let kinds = NSArray::from_slice(&[AVCaptureDeviceTypeBuiltInWideAngleCamera, AVCaptureDeviceTypeExternalUnknown]);
+        let kinds = NSArray::from_slice(&[
+            AVCaptureDeviceTypeBuiltInWideAngleCamera,
+            AVCaptureDeviceTypeExternalUnknown,
+        ]);
         AVCaptureDeviceDiscoverySession::discoverySessionWithDeviceTypes_mediaType_position(
             &kinds,
             AVMediaTypeVideo,
@@ -103,14 +119,21 @@ fn list() -> Vec<Retained<AVCaptureDevice>> {
 }
 
 pub fn devices() -> Vec<String> {
-    objc2::rc::autoreleasepool(|_| list().iter().map(|d| unsafe { d.localizedName() }.to_string()).collect())
+    objc2::rc::autoreleasepool(|_| {
+        list()
+            .iter()
+            .map(|d| unsafe { d.localizedName() }.to_string())
+            .collect()
+    })
 }
 
 /// May Zrzur use the camera? The first time the system asks the person:
 /// this waits for the answer (two minutes at most), so call it off the UI
 /// thread and before the camera's own time limit starts.
 pub fn allowed() -> bool {
-    let Some(video) = (unsafe { AVMediaTypeVideo }) else { return false };
+    let Some(video) = (unsafe { AVMediaTypeVideo }) else {
+        return false;
+    };
     match unsafe { AVCaptureDevice::authorizationStatusForMediaType(video) } {
         AVAuthorizationStatus::Authorized => true,
         AVAuthorizationStatus::NotDetermined => {
@@ -152,7 +175,8 @@ fn open(name: &str) -> Result<(Running, Receiver<Frame>), String> {
         .cloned()
         .ok_or("No camera found.")?;
     unsafe {
-        let input = AVCaptureDeviceInput::deviceInputWithDevice_error(&device).map_err(|e| e.localizedDescription().to_string())?;
+        let input = AVCaptureDeviceInput::deviceInputWithDevice_error(&device)
+            .map_err(|e| e.localizedDescription().to_string())?;
         let session = AVCaptureSession::new();
         let output = AVCaptureVideoDataOutput::new();
         if !session.canAddInput(&input) || !session.canAddOutput(&output) {
@@ -165,18 +189,29 @@ fn open(name: &str) -> Result<(Running, Receiver<Frame>), String> {
         }
         let format = NSNumber::new_u32(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
         // CFString and NSString are the same object to the system
-        let key: &NSString = &*(kCVPixelBufferPixelFormatTypeKey as *const objc2_core_foundation::CFString).cast::<NSString>();
+        let key: &NSString = &*(kCVPixelBufferPixelFormatTypeKey
+            as *const objc2_core_foundation::CFString)
+            .cast::<NSString>();
         let value: &AnyObject = &format;
         output.setVideoSettings(Some(&NSDictionary::from_slices(&[key], &[value])));
         output.setAlwaysDiscardsLateVideoFrames(true);
         let (tx, rx) = sync_channel::<Frame>(1);
         let frames = Frames::new(tx);
         let queue = DispatchQueue::new("cc.zrzur.camera", None);
-        output.setSampleBufferDelegate_queue(Some(ProtocolObject::from_ref(&*frames)), Some(&queue));
+        output
+            .setSampleBufferDelegate_queue(Some(ProtocolObject::from_ref(&*frames)), Some(&queue));
         session.addOutput(&output);
         session.commitConfiguration();
         session.startRunning();
-        Ok((Running { session, output, device, _frames: frames }, rx))
+        Ok((
+            Running {
+                session,
+                output,
+                device,
+                _frames: frames,
+            },
+            rx,
+        ))
     }
 }
 
@@ -196,7 +231,12 @@ pub fn run(
             return;
         }
     };
-    let mut sink = Sink { source, preview, started: Instant::now(), count: 0 };
+    let mut sink = Sink {
+        source,
+        preview,
+        started: Instant::now(),
+        count: 0,
+    };
     let mut first = true;
     let mut last = Instant::now();
     while !stop.load(Ordering::Relaxed) {
@@ -209,7 +249,9 @@ pub fn run(
                 sink.send(&f.data, f.width, f.height, f.stride);
             }
             Err(RecvTimeoutError::Timeout) => {
-                if !unsafe { running.device.isConnected() } || last.elapsed() > Duration::from_secs(8) {
+                if !unsafe { running.device.isConnected() }
+                    || last.elapsed() > Duration::from_secs(8)
+                {
                     if first {
                         let _ = ready.send(Err("Camera unavailable".into()));
                     }

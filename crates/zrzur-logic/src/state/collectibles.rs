@@ -44,24 +44,31 @@ pub struct Collectibles {
 
 /// `cleanRefs(input, limit)` over JSON.
 pub fn clean_refs_value(input: Option<&Value>, limit: usize) -> Vec<CollectibleRef> {
-    let refs = input.and_then(Value::as_array).into_iter().flatten().filter_map(|r| {
-        let id = r.get("id")?.as_str()?;
-        let file = match r.get("file") {
-            None => None,
-            Some(Value::String(f)) => Some(f.clone()),
-            Some(_) => return None,
-        };
-        Some(CollectibleRef {
-            id: id.to_owned(),
-            file,
-        })
-    });
+    let refs = input
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            let id = r.get("id")?.as_str()?;
+            let file = match r.get("file") {
+                None => None,
+                Some(Value::String(f)) => Some(f.clone()),
+                Some(_) => return None,
+            };
+            Some(CollectibleRef {
+                id: id.to_owned(),
+                file,
+            })
+        });
     clean_refs(refs, limit)
 }
 
 /// `cleanRefs` for typed refs: valid ids (1..64 long), an empty file
 /// dropped, first of each id kept, at most `limit`.
-pub fn clean_refs(refs: impl IntoIterator<Item = CollectibleRef>, limit: usize) -> Vec<CollectibleRef> {
+pub fn clean_refs(
+    refs: impl IntoIterator<Item = CollectibleRef>,
+    limit: usize,
+) -> Vec<CollectibleRef> {
     let mut out: Vec<CollectibleRef> = Vec::new();
     for r in refs {
         let len = utf16_len(&r.id);
@@ -134,7 +141,12 @@ impl Collectibles {
         let fav = self.is_favourite(kind, &r.id);
         let lists = self.lists_mut(kind);
         lists.favourites = if fav {
-            lists.favourites.iter().filter(|o| o.id != r.id).cloned().collect()
+            lists
+                .favourites
+                .iter()
+                .filter(|o| o.id != r.id)
+                .cloned()
+                .collect()
         } else {
             clean_refs(
                 std::iter::once(r).chain(lists.favourites.iter().cloned()),
@@ -146,7 +158,10 @@ impl Collectibles {
     /// `markUsed(kind, ref)`: to the front of the recently worn list.
     pub fn mark_used(&mut self, kind: CollectibleKind, r: CollectibleRef) {
         let lists = self.lists_mut(kind);
-        lists.recent = clean_refs(std::iter::once(r).chain(lists.recent.iter().cloned()), RECENT_LIMIT);
+        lists.recent = clean_refs(
+            std::iter::once(r).chain(lists.recent.iter().cloned()),
+            RECENT_LIMIT,
+        );
     }
 }
 

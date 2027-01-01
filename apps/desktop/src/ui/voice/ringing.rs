@@ -8,8 +8,9 @@
 use std::cell::RefCell;
 
 use gpui::{
-    AnyElement, App, BoxShadow, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, hsla, point, prelude::FluentBuilder as _, px,
+    AnyElement, App, BoxShadow, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, hsla, point,
+    prelude::FluentBuilder as _, px,
 };
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
@@ -27,7 +28,14 @@ thread_local! {
 }
 
 /// A round 40 px answer button (`Button shape="round" size="icon"`)
-fn answer(id: SharedString, glyph: &'static str, label: String, bg: gpui::Hsla, fg: gpui::Hsla, on: impl Fn(&mut App) + 'static) -> AnyElement {
+fn answer(
+    id: SharedString,
+    glyph: &'static str,
+    label: String,
+    bg: gpui::Hsla,
+    fg: gpui::Hsla,
+    on: impl Fn(&mut App) + 'static,
+) -> AnyElement {
     div()
         .id(id)
         .size(px(40.))
@@ -52,10 +60,18 @@ fn card(state: &Entity<AppState>, ring: &Ring, cx: &App) -> Option<AnyElement> {
     let p = colors(cx);
     let caller = crate::ui::people::name_in(&s.store, &ring.initiator, None);
     let (name, picture, group) = match channel {
-        v0::Channel::Group { name, icon, .. } => (name.clone(), icon.as_ref().and_then(|f| file_url(s, f)), true),
+        v0::Channel::Group { name, icon, .. } => (
+            name.clone(),
+            icon.as_ref().and_then(|f| file_url(s, f)),
+            true,
+        ),
         _ => (caller.clone(), user_avatar(s, &ring.initiator, None), false),
     };
-    let sub = if group { tf("{0} is calling the group", &[arg(caller)]) } else { t("is calling you").into_owned() };
+    let sub = if group {
+        tf("{0} is calling the group", &[arg(caller)])
+    } else {
+        t("is calling you").into_owned()
+    };
     let id = ring.channel.clone();
     let (st1, st2, st3) = (state.clone(), state.clone(), state.clone());
     let (c1, c2, c3) = (id.clone(), id.clone(), id.clone());
@@ -71,7 +87,13 @@ fn card(state: &Entity<AppState>, ring: &Ring, cx: &App) -> Option<AnyElement> {
             .bg(tok::bg_popover())
             .border_1()
             .border_color(tok::border_subtle())
-            .shadow(vec![BoxShadow { color: hsla(0., 0., 0., 0.4), offset: point(px(0.), px(8.)), blur_radius: px(24.), spread_radius: px(-8.), inset: false }])
+            .shadow(vec![BoxShadow {
+                color: hsla(0., 0., 0., 0.4),
+                offset: point(px(0.), px(8.)),
+                blur_radius: px(24.),
+                spread_radius: px(-8.),
+                inset: false,
+            }])
             .text_color(tok::fg_primary())
             .child(avatar(picture, 48., &p, None))
             .child(
@@ -79,30 +101,69 @@ fn card(state: &Entity<AppState>, ring: &Ring, cx: &App) -> Option<AnyElement> {
                     .flex_1()
                     .min_w_0()
                     .gap(px(2.))
-                    .child(div().text_size(px(15.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).truncate().child(name))
-                    .child(div().text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_secondary()).truncate().child(sub)),
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .line_height(px(20.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .truncate()
+                            .child(name),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .line_height(px(18.))
+                            .text_color(tok::fg_secondary())
+                            .truncate()
+                            .child(sub),
+                    ),
             )
             .child(
                 crate::ui::kit::hrow()
                     .flex_none()
                     .gap(px(4.))
-                    .child(answer(SharedString::from(format!("ring-decline:{id}")), "call-end", t("Decline").into_owned(), tok::danger_strong(), gpui::white(), move |cx| {
-                        voice::decline_ring(&st1, &c1, cx)
-                    }))
-                    .child(answer(SharedString::from(format!("ring-video:{id}")), "call-camera", t("Accept with video").into_owned(), tok::bg_raised(), tok::fg_primary(), move |cx| {
-                        accept(&st2, &c2, cx);
-                        voice::want_video(&c2, cx);
-                    }))
-                    .child(answer(SharedString::from(format!("ring-accept:{id}")), "call-answer", t("Accept").into_owned(), success, tok::bg_app(), move |cx| accept(&st3, &c3, cx))),
+                    .child(answer(
+                        SharedString::from(format!("ring-decline:{id}")),
+                        "call-end",
+                        t("Decline").into_owned(),
+                        tok::danger_strong(),
+                        gpui::white(),
+                        move |cx| voice::decline_ring(&st1, &c1, cx),
+                    ))
+                    .child(answer(
+                        SharedString::from(format!("ring-video:{id}")),
+                        "call-camera",
+                        t("Accept with video").into_owned(),
+                        tok::bg_raised(),
+                        tok::fg_primary(),
+                        move |cx| {
+                            accept(&st2, &c2, cx);
+                            voice::want_video(&c2, cx);
+                        },
+                    ))
+                    .child(answer(
+                        SharedString::from(format!("ring-accept:{id}")),
+                        "call-answer",
+                        t("Accept").into_owned(),
+                        success,
+                        tok::bg_app(),
+                        move |cx| accept(&st3, &c3, cx),
+                    )),
             )
             // `scrimFadeIn .2s ease-out`: the card's fill comes in (lane motion)
             .map(|d| {
                 let id = SharedString::from(format!("ring-in:{id}"));
-                crate::ui::kit::presence::css_once(d, id, 200, crate::ui::kit::presence::Curve::EaseOut, |d, t| {
-                    let mut bg = tok::bg_popover();
-                    bg.a *= t;
-                    d.bg(bg)
-                })
+                crate::ui::kit::presence::css_once(
+                    d,
+                    id,
+                    200,
+                    crate::ui::kit::presence::Curve::EaseOut,
+                    |d, t| {
+                        let mut bg = tok::bg_popover();
+                        bg.a *= t;
+                        d.bg(bg)
+                    },
+                )
             }),
     )
 }
@@ -111,7 +172,9 @@ fn card(state: &Entity<AppState>, ring: &Ring, cx: &App) -> Option<AnyElement> {
 fn accept(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     voice::accept_ring(state, channel, cx);
     let ch = channel.to_owned();
-    state.update(cx, |s, cx| s.navigate(crate::state::Route::Conversation(ch), cx));
+    state.update(cx, |s, cx| {
+        s.navigate(crate::state::Route::Conversation(ch), cx)
+    });
 }
 
 /// The incoming cards, over everything at the top centre; also runs the
@@ -123,7 +186,11 @@ pub fn render(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Op
         let vs = v.read(cx);
         // (fixU) a Disconnected call there still shows a new ring
         let in_call_here = |c: &str| vs.channel.as_deref() == Some(c) && vs.session.active();
-        vs.rings.iter().filter(|r| !in_call_here(&r.channel)).cloned().collect()
+        vs.rings
+            .iter()
+            .filter(|r| !in_call_here(&r.channel))
+            .cloned()
+            .collect()
     };
     let cards: Vec<AnyElement> = rings.iter().filter_map(|r| card(state, r, cx)).collect();
     if cards.is_empty() {
@@ -147,7 +214,13 @@ fn outgoing(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
     let Some(v) = voice::get(cx) else { return };
     let (out, phase, channel, others_here, output) = {
         let vs = v.read(cx);
-        (vs.outgoing.clone(), vs.phase, vs.channel.clone(), !vs.people.is_empty(), vs.settings().output.clone())
+        (
+            vs.outgoing.clone(),
+            vs.phase,
+            vs.channel.clone(),
+            !vs.people.is_empty(),
+            vs.settings().output.clone(),
+        )
     };
     let Some(mut out) = out else {
         OUT_TONE.with(|t| t.borrow_mut().take());
@@ -185,7 +258,10 @@ fn outgoing(state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
         match s.store.channels.get(&out.channel) {
             Some(v0::Channel::DirectMessage { recipients, .. }) => {
                 let me = s.store.me.clone().unwrap_or_default();
-                recipients.iter().find(|r| **r != me).map(|r| crate::ui::people::name_in(&s.store, r, None))
+                recipients
+                    .iter()
+                    .find(|r| **r != me)
+                    .map(|r| crate::ui::people::name_in(&s.store, r, None))
             }
             _ => None,
         }

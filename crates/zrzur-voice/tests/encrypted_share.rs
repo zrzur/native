@@ -18,7 +18,12 @@ use zrzur_voice::e2ee::{CallKeys, FirstKey};
 use zrzur_voice::screen::{self, Content, Got, Limit, What};
 
 async fn join(url: &str, token: &str, key: Option<u8>) -> (Room, UnboundedReceiver<RoomEvent>) {
-    let keys = key.map(|k| CallKeys::new(FirstKey { key: vec![k; 32], epoch: 3 }));
+    let keys = key.map(|k| {
+        CallKeys::new(FirstKey {
+            key: vec![k; 32],
+            epoch: 3,
+        })
+    });
     let mut options = RoomOptions::default();
     #[allow(deprecated)]
     {
@@ -35,7 +40,12 @@ async fn join(url: &str, token: &str, key: Option<u8>) -> (Room, UnboundedReceiv
 async fn sees(events: &mut UnboundedReceiver<RoomEvent>) -> (EncryptionType, usize) {
     let (track, sent) = tokio::time::timeout(Duration::from_secs(15), async {
         loop {
-            if let Some(RoomEvent::TrackSubscribed { track: RemoteTrack::Video(t), publication, .. }) = events.recv().await {
+            if let Some(RoomEvent::TrackSubscribed {
+                track: RemoteTrack::Video(t),
+                publication,
+                ..
+            }) = events.recv().await
+            {
                 break (t, publication.encryption_type());
             }
         }
@@ -50,7 +60,11 @@ async fn sees(events: &mut UnboundedReceiver<RoomEvent>) -> (EncryptionType, usi
             let (y, u, v) = b.data();
             let near = |a: u8, b: u8| a.abs_diff(b) < 12;
             // B 60, G 160, R 20 in BT.601
-            if b.width() > 200 && near(y[y.len() / 2], 105) && near(u[u.len() / 2], 105) && near(v[v.len() / 2], 72) {
+            if b.width() > 200
+                && near(y[y.len() / 2], 105)
+                && near(u[u.len() / 2], 105)
+                && near(v[v.len() / 2], 72)
+            {
                 good += 1;
             }
         }
@@ -61,7 +75,10 @@ async fn sees(events: &mut UnboundedReceiver<RoomEvent>) -> (EncryptionType, usi
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_streamed_activity_is_encrypted_with_its_call() {
-    let (Ok(url), Ok(tokens)) = (std::env::var("ZRZUR_LIVEKIT"), std::env::var("ZRZUR_LIVEKIT_TOKENS")) else {
+    let (Ok(url), Ok(tokens)) = (
+        std::env::var("ZRZUR_LIVEKIT"),
+        std::env::var("ZRZUR_LIVEKIT_TOKENS"),
+    ) else {
         eprintln!("ZRZUR_LIVEKIT / ZRZUR_LIVEKIT_TOKENS not set: skipped");
         return;
     };
@@ -75,7 +92,15 @@ async fn a_streamed_activity_is_encrypted_with_its_call() {
         give(&page, 640 * 4, 640, 360);
         Got::New
     });
-    let share = screen::start(&player, What::Activity(pictures), Limit::BASIC, Content::Motion, None).await.expect("streams");
+    let share = screen::start(
+        &player,
+        What::Activity(pictures),
+        Limit::BASIC,
+        Content::Motion,
+        None,
+    )
+    .await
+    .expect("streams");
     let (friend_sees, stranger_sees) = tokio::join!(sees(&mut b), sees(&mut c));
     eprintln!("with the key {friend_sees:?}, without {stranger_sees:?}");
     assert_eq!(friend_sees.0, EncryptionType::Gcm);

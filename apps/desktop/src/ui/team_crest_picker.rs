@@ -13,27 +13,58 @@ pub const COLUMNS: usize = 7;
 
 /// The sections, in order.
 pub const SECTIONS: &[&str] = &[
-    "arabian", "syria", "damascus", "ghouta", "arab-flags", "arab-names", "world-flags", "world-names", "warriors", "beasts", "legends",
+    "arabian",
+    "syria",
+    "damascus",
+    "ghouta",
+    "arab-flags",
+    "arab-names",
+    "world-flags",
+    "world-names",
+    "warriors",
+    "beasts",
+    "legends",
     "classic",
 ];
 
 /// The badge symbols that stay.
-const CLASSIC: &[&str] = &["starling", "royal-crown", "cup", "lightning", "fire", "wings"];
+const CLASSIC: &[&str] = &[
+    "starling",
+    "royal-crown",
+    "cup",
+    "lightning",
+    "fire",
+    "wings",
+];
 
 /// How a name can be written on a crest: Arabic, the other languages, and
 /// the country's own.
 pub fn writings() -> Vec<(&'static str, String)> {
-    [("ar", "العربية"), ("en", "English"), ("de", "Deutsch"), ("fr", "Français"), ("es", "Español"), ("ru", "Русский")]
-        .into_iter()
-        .map(|(id, name)| (id, name.to_owned()))
-        .chain([("own", t_ctx("crest writing", "Country's own language").into_owned())])
-        .collect()
+    [
+        ("ar", "العربية"),
+        ("en", "English"),
+        ("de", "Deutsch"),
+        ("fr", "Français"),
+        ("es", "Español"),
+        ("ru", "Русский"),
+    ]
+    .into_iter()
+    .map(|(id, name)| (id, name.to_owned()))
+    .chain([(
+        "own",
+        t_ctx("crest writing", "Country's own language").into_owned(),
+    )])
+    .collect()
 }
 
 /// The writing a new crest starts with: the app's language, or English.
 pub fn own_writing() -> &'static str {
     let code = zrzur_i18n::locale().code();
-    writings().into_iter().map(|w| w.0).find(|w| *w == code).unwrap_or("en")
+    writings()
+        .into_iter()
+        .map(|w| w.0)
+        .find(|w| *w == code)
+        .unwrap_or("en")
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -61,7 +92,10 @@ pub fn title(section: &str) -> Cow<'static, str> {
 
 /// Where the app's language is in [`places::COUNTRIES`].
 fn language() -> usize {
-    ["en", "ar", "de", "fr", "es", "ru", "zh-Hans"].iter().position(|l| *l == zrzur_i18n::locale().code()).unwrap_or(0)
+    ["en", "ar", "de", "fr", "es", "ru", "zh-Hans"]
+        .iter()
+        .position(|l| *l == zrzur_i18n::locale().code())
+        .unwrap_or(0)
 }
 
 /// The symbols of a section. The countries of the world follow the
@@ -73,12 +107,18 @@ pub fn symbols_of(section: &str) -> Vec<&'static str> {
             let at = language();
             all.sort_by_key(|c| sort_key(c.5[at]));
         }
-        all.into_iter().map(|c| if flag { c.0 } else { c.1 }).collect()
+        all.into_iter()
+            .map(|c| if flag { c.0 } else { c.1 })
+            .collect()
     };
     match section {
         "arabian" => marks::ARABIAN.to_vec(),
         // the flag first, and Damascus among the cities too
-        "syria" => ["flag-sy"].into_iter().chain(marks::SYRIA.iter().copied()).chain(["word-dimashq"]).collect(),
+        "syria" => ["flag-sy"]
+            .into_iter()
+            .chain(marks::SYRIA.iter().copied())
+            .chain(["word-dimashq"])
+            .collect(),
         "damascus" => marks::DAMASCUS.to_vec(),
         "ghouta" => marks::GHOUTA.to_vec(),
         "arab-flags" => countries(true, true),
@@ -95,7 +135,11 @@ pub fn symbols_of(section: &str) -> Vec<&'static str> {
 /// `setOf`: the section a symbol is in.
 pub fn section_of(symbol: &str) -> &'static str {
     let symbol = super::crest::base_of(symbol);
-    SECTIONS.iter().copied().find(|s| symbols_of(s).contains(&symbol)).unwrap_or("classic")
+    SECTIONS
+        .iter()
+        .copied()
+        .find(|s| symbols_of(s).contains(&symbol))
+        .unwrap_or("classic")
 }
 
 /// A name without case, accents and the differences Arabic writing allows,
@@ -129,18 +173,28 @@ fn sort_key(name: &str) -> String {
 
 /// What a name or flag is called in the app's language; none for a drawing.
 pub fn label(symbol: &str) -> Option<String> {
-    if let Some(c) = places::COUNTRIES.iter().find(|c| c.0 == symbol || c.1 == symbol) {
+    if let Some(c) = places::COUNTRIES
+        .iter()
+        .find(|c| c.0 == symbol || c.1 == symbol)
+    {
         return Some(c.5[language()].to_owned());
     }
     let town = places::TOWNS.iter().find(|t| t.0 == symbol)?;
-    Some(if language() == 1 { town.1.to_owned() } else { town.2.to_owned() })
+    Some(if language() == 1 {
+        town.1.to_owned()
+    } else {
+        town.2.to_owned()
+    })
 }
 
 /// Whether a symbol answers a search (`query` is [`plain`] already): a
 /// country in any of the seven languages, a town in Arabic or Latin, a
 /// drawing by its id.
 fn answers(symbol: &str, query: &str) -> bool {
-    if let Some(c) = places::COUNTRIES.iter().find(|c| c.0 == symbol || c.1 == symbol) {
+    if let Some(c) = places::COUNTRIES
+        .iter()
+        .find(|c| c.0 == symbol || c.1 == symbol)
+    {
         return c.2 == query || c.5.iter().any(|n| plain(n).contains(query));
     }
     if let Some(town) = places::TOWNS.iter().find(|t| t.0 == symbol) {
@@ -196,12 +250,30 @@ mod tests {
     #[test]
     fn every_section_is_in_the_list() {
         let all = rows("", None);
-        let headings: Vec<_> = all.iter().filter_map(|r| if let Row::Heading(h) = r { Some(*h) } else { None }).collect();
+        let headings: Vec<_> = all
+            .iter()
+            .filter_map(|r| {
+                if let Row::Heading(h) = r {
+                    Some(*h)
+                } else {
+                    None
+                }
+            })
+            .collect();
         assert_eq!(headings, SECTIONS);
-        assert!(all.iter().all(|r| !matches!(r, Row::Symbols(s) if s.is_empty() || s.len() > COLUMNS)));
+        assert!(
+            all.iter()
+                .all(|r| !matches!(r, Row::Symbols(s) if s.is_empty() || s.len() > COLUMNS))
+        );
         assert_eq!(symbols_of("arab-flags").len(), 22);
-        assert_eq!(symbols_of("arab-flags").len() + symbols_of("world-flags").len(), 194);
-        assert_eq!(symbols_of("arab-names").len() + symbols_of("world-names").len(), 194);
+        assert_eq!(
+            symbols_of("arab-flags").len() + symbols_of("world-flags").len(),
+            194
+        );
+        assert_eq!(
+            symbols_of("arab-names").len() + symbols_of("world-names").len(),
+            194
+        );
     }
 
     #[test]
@@ -209,7 +281,8 @@ mod tests {
         for section in SECTIONS {
             for symbol in symbols_of(section) {
                 assert!(
-                    zrzur_logic::client::teams::team_crest_figures().any(|f| f == symbol) || CLASSIC.contains(&symbol),
+                    zrzur_logic::client::teams::team_crest_figures().any(|f| f == symbol)
+                        || CLASSIC.contains(&symbol),
                     "{symbol} is not in the core's list"
                 );
             }
@@ -218,10 +291,24 @@ mod tests {
 
     #[test]
     fn left_out_on_purpose() {
-        for gone in ["flag-il", "name-il", "word-asad", "damask-rose", "three-stars", "free-eagle"] {
-            assert!(SECTIONS.iter().all(|s| !symbols_of(s).contains(&gone)), "{gone}");
+        for gone in [
+            "flag-il",
+            "name-il",
+            "word-asad",
+            "damask-rose",
+            "three-stars",
+            "free-eagle",
+        ] {
+            assert!(
+                SECTIONS.iter().all(|s| !symbols_of(s).contains(&gone)),
+                "{gone}"
+            );
         }
-        assert!(places::TOWNS.iter().all(|t| !t.1.contains("أسد") && !t.1.contains("الأسد")));
+        assert!(
+            places::TOWNS
+                .iter()
+                .all(|t| !t.1.contains("أسد") && !t.1.contains("الأسد"))
+        );
     }
 
     #[test]

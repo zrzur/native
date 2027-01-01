@@ -5,7 +5,10 @@
 
 use std::collections::HashMap;
 
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, div, prelude::FluentBuilder, px};
+use gpui::{
+    AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled, div,
+    prelude::FluentBuilder, px,
+};
 use zrzur_i18n::t;
 
 use crate::state::AppState;

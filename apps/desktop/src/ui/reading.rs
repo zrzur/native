@@ -93,7 +93,12 @@ fn file() -> std::path::PathBuf {
 
 fn with<R>(f: impl FnOnce(&mut Reading) -> R) -> R {
     let mut now = NOW.lock().unwrap_or_else(|e| e.into_inner());
-    f(now.get_or_insert_with(|| std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()))
+    f(now.get_or_insert_with(|| {
+        std::fs::read_to_string(file())
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }))
 }
 
 fn change(f: impl FnOnce(&mut Reading)) {
@@ -159,11 +164,18 @@ impl Kind {
 }
 
 fn installed(list: &[&'static str], have: &[String]) -> Vec<&'static str> {
-    list.iter().copied().filter(|f| have.iter().any(|h| h.eq_ignore_ascii_case(f))).collect()
+    list.iter()
+        .copied()
+        .filter(|f| have.iter().any(|h| h.eq_ignore_ascii_case(f)))
+        .collect()
 }
 
 fn redraw(cx: &mut App) {
-    crate::ui::apply_theme(crate::ui::is_rtl(), crate::session::load_text_size().unwrap_or(16.), cx);
+    crate::ui::apply_theme(
+        crate::ui::is_rtl(),
+        crate::session::load_text_size().unwrap_or(16.),
+        cx,
+    );
     cx.refresh_windows();
 }
 
@@ -193,7 +205,12 @@ pub fn set_high_contrast(on: bool, text_size: f32, cx: &mut App) -> f32 {
     let mut next = crate::ui::kit::theme_settings(cx);
     let size;
     if on {
-        let before = Before { preset: next.preset.clone(), dark: next.dark, accent: next.accent, text_size };
+        let before = Before {
+            preset: next.preset.clone(),
+            dark: next.dark,
+            accent: next.accent,
+            text_size,
+        };
         change(|r| r.before = Some(before));
         if let Some(preset) = crate::theme::library::appearance_preset(HIGH_CONTRAST) {
             next.apply_preset(&preset);
@@ -201,8 +218,12 @@ pub fn set_high_contrast(on: bool, text_size: f32, cx: &mut App) -> f32 {
         size = text_size.max(LARGER);
     } else {
         let before = with(|r| r.before.clone());
-        let id = before.as_ref().map_or("signature-dark", |b| b.preset.as_str());
-        if let Some(preset) = crate::theme::library::appearance_preset(id).or_else(|| crate::theme::library::appearance_preset("signature-dark")) {
+        let id = before
+            .as_ref()
+            .map_or("signature-dark", |b| b.preset.as_str());
+        if let Some(preset) = crate::theme::library::appearance_preset(id)
+            .or_else(|| crate::theme::library::appearance_preset("signature-dark"))
+        {
             next.apply_preset(&preset);
         }
         if let Some(b) = &before {
@@ -231,20 +252,30 @@ mod tests {
 
     #[test]
     fn only_fonts_of_this_computer_are_offered() {
-        let have = ["Segoe UI".to_owned(), "arial".to_owned(), "Wingdings".to_owned()];
+        let have = [
+            "Segoe UI".to_owned(),
+            "arial".to_owned(),
+            "Wingdings".to_owned(),
+        ];
         assert_eq!(installed(&UI_FONTS, &have), ["Arial", "Segoe UI"]);
         assert!(installed(&CODE_FONTS, &have).is_empty());
     }
 
     #[test]
     fn high_contrast_is_a_theme_the_app_has() {
-        let preset = crate::theme::library::appearance_preset(HIGH_CONTRAST).expect("high contrast");
+        let preset =
+            crate::theme::library::appearance_preset(HIGH_CONTRAST).expect("high contrast");
         assert!(preset.dark);
     }
 
     #[test]
     fn the_size_before_comes_back_unless_changed_since() {
-        let before = Before { preset: "graphite".into(), dark: true, accent: None, text_size: 16. };
+        let before = Before {
+            preset: "graphite".into(),
+            dark: true,
+            accent: None,
+            text_size: 16.,
+        };
         assert_eq!(size_after(Some(&before), 18.), 16.);
         assert_eq!(size_after(Some(&before), 14.), 14.);
         assert_eq!(size_after(None, 18.), 18.);

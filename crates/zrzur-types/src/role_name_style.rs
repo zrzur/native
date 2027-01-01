@@ -20,17 +20,28 @@ struct ServerStyles {
     roles: HashMap<String, Value>,
 }
 
-static REGISTRY: LazyLock<Mutex<HashMap<String, ServerStyles>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static REGISTRY: LazyLock<Mutex<HashMap<String, ServerStyles>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn usable(style: Option<&Value>) -> Option<Value> {
-    style.filter(|v| v.as_object().is_some_and(|o| !o.is_empty())).cloned()
+    style
+        .filter(|v| v.as_object().is_some_and(|o| !o.is_empty()))
+        .cloned()
 }
 
 /// A whole server object (`{ _id, owner, channels, roles, ... }`): its
 /// roles' styles and its switch replace what was kept for it
 fn note_server(o: &serde_json::Map<String, Value>) {
-    let Some(id) = o.get("_id").and_then(Value::as_str) else { return };
-    let mut entry = ServerStyles { off: o.get("role_name_styles_disabled").and_then(Value::as_bool).unwrap_or(false), roles: HashMap::new() };
+    let Some(id) = o.get("_id").and_then(Value::as_str) else {
+        return;
+    };
+    let mut entry = ServerStyles {
+        off: o
+            .get("role_name_styles_disabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        roles: HashMap::new(),
+    };
     if let Some(Value::Object(roles)) = o.get("roles") {
         for (rid, role) in roles {
             if let Some(style) = usable(role.get("name_style")) {
@@ -44,7 +55,10 @@ fn note_server(o: &serde_json::Map<String, Value>) {
 }
 
 fn is_server(o: &serde_json::Map<String, Value>) -> bool {
-    o.get("_id").is_some_and(Value::is_string) && o.get("owner").is_some_and(Value::is_string) && o.get("channels").is_some_and(Value::is_array) && o.contains_key("default_permissions")
+    o.get("_id").is_some_and(Value::is_string)
+        && o.get("owner").is_some_and(Value::is_string)
+        && o.get("channels").is_some_and(Value::is_array)
+        && o.contains_key("default_permissions")
 }
 
 /// Looks through any JSON (an events frame, a REST answer) for servers and
@@ -59,8 +73,13 @@ pub fn note_value(v: &Value) {
             let id = o.get("id").and_then(Value::as_str);
             match (o.get("type").and_then(Value::as_str), id) {
                 (Some("ServerRoleUpdate"), Some(server)) => {
-                    let Some(role) = o.get("role_id").and_then(Value::as_str) else { return };
-                    let cleared = o.get("clear").and_then(Value::as_array).is_some_and(|c| c.iter().any(|f| f.as_str() == Some("NameStyle")));
+                    let Some(role) = o.get("role_id").and_then(Value::as_str) else {
+                        return;
+                    };
+                    let cleared = o
+                        .get("clear")
+                        .and_then(Value::as_array)
+                        .is_some_and(|c| c.iter().any(|f| f.as_str() == Some("NameStyle")));
                     let style = o.get("data").and_then(|d| d.get("name_style"));
                     if let Ok(mut r) = REGISTRY.lock() {
                         let entry = r.entry(server.to_owned()).or_default();
@@ -81,7 +100,8 @@ pub fn note_value(v: &Value) {
                     return;
                 }
                 (Some("ServerRoleDelete"), Some(server)) => {
-                    if let (Some(role), Ok(mut r)) = (o.get("role_id").and_then(Value::as_str), REGISTRY.lock())
+                    if let (Some(role), Ok(mut r)) =
+                        (o.get("role_id").and_then(Value::as_str), REGISTRY.lock())
                         && let Some(entry) = r.get_mut(server)
                     {
                         entry.roles.remove(role);
@@ -89,7 +109,10 @@ pub fn note_value(v: &Value) {
                     return;
                 }
                 (Some("ServerUpdate"), Some(server)) => {
-                    if let Some(off) = o.get("data").and_then(|d| d.get("role_name_styles_disabled")).and_then(Value::as_bool)
+                    if let Some(off) = o
+                        .get("data")
+                        .and_then(|d| d.get("role_name_styles_disabled"))
+                        .and_then(Value::as_bool)
                         && let Ok(mut r) = REGISTRY.lock()
                     {
                         r.entry(server.to_owned()).or_default().off = off;
@@ -117,7 +140,15 @@ pub fn note_value(v: &Value) {
 
 /// Frames that can carry a server or change a style: looked through
 pub fn frame_matters(kind: &str) -> bool {
-    matches!(kind, "Ready" | "ServerCreate" | "ServerUpdate" | "ServerRoleUpdate" | "ServerRoleDelete" | "ServerDelete")
+    matches!(
+        kind,
+        "Ready"
+            | "ServerCreate"
+            | "ServerUpdate"
+            | "ServerRoleUpdate"
+            | "ServerRoleDelete"
+            | "ServerDelete"
+    )
 }
 
 /// A REST answer's bytes: looked through only when they hold a field
@@ -137,7 +168,11 @@ pub fn role_style(server: &str, role: &str) -> Option<Value> {
 
 /// The server switched role name styles off (members show their own)
 pub fn switched_off(server: &str) -> bool {
-    REGISTRY.lock().ok().and_then(|r| r.get(server).map(|e| e.off)).unwrap_or(false)
+    REGISTRY
+        .lock()
+        .ok()
+        .and_then(|r| r.get(server).map(|e| e.off))
+        .unwrap_or(false)
 }
 
 /// Sets a role's style directly (after the editor saved it; the desktop's
@@ -187,29 +222,45 @@ mod tests {
         assert!(!switched_off("S1"));
         assert!(switched_off("S2"));
         // a later copy of the server without the style replaces it
-        note_value(&server("S1", json!({ "R1": { "name": "Mods", "permissions": {"a":0,"d":0} } }), None));
+        note_value(&server(
+            "S1",
+            json!({ "R1": { "name": "Mods", "permissions": {"a":0,"d":0} } }),
+            None,
+        ));
         assert_eq!(role_style("S1", "R1"), None);
     }
 
     #[test]
     fn events_change_one_role_or_the_switch() {
         let style = json!({ "name_effect": "halo" });
-        note_value(&json!({ "type": "ServerRoleUpdate", "id": "S3", "role_id": "R", "data": { "name_style": style }, "clear": [] }));
+        note_value(
+            &json!({ "type": "ServerRoleUpdate", "id": "S3", "role_id": "R", "data": { "name_style": style }, "clear": [] }),
+        );
         assert_eq!(role_style("S3", "R"), Some(style.clone()));
         // another field changes: the style stays
-        note_value(&json!({ "type": "ServerRoleUpdate", "id": "S3", "role_id": "R", "data": { "name": "X" }, "clear": [] }));
+        note_value(
+            &json!({ "type": "ServerRoleUpdate", "id": "S3", "role_id": "R", "data": { "name": "X" }, "clear": [] }),
+        );
         assert_eq!(role_style("S3", "R"), Some(style.clone()));
-        note_value(&json!({ "type": "ServerRoleUpdate", "id": "S3", "role_id": "R", "data": {}, "clear": ["NameStyle"] }));
+        note_value(
+            &json!({ "type": "ServerRoleUpdate", "id": "S3", "role_id": "R", "data": {}, "clear": ["NameStyle"] }),
+        );
         assert_eq!(role_style("S3", "R"), None);
         set_role_style("S3", "R", Some(style.clone()));
         note_value(&json!({ "type": "ServerRoleDelete", "id": "S3", "role_id": "R" }));
         assert_eq!(role_style("S3", "R"), None);
 
-        note_value(&json!({ "type": "ServerUpdate", "id": "S3", "data": { "role_name_styles_disabled": true }, "clear": [] }));
+        note_value(
+            &json!({ "type": "ServerUpdate", "id": "S3", "data": { "role_name_styles_disabled": true }, "clear": [] }),
+        );
         assert!(switched_off("S3"));
-        note_value(&json!({ "type": "ServerUpdate", "id": "S3", "data": { "name": "Y" }, "clear": [] }));
+        note_value(
+            &json!({ "type": "ServerUpdate", "id": "S3", "data": { "name": "Y" }, "clear": [] }),
+        );
         assert!(switched_off("S3"));
-        note_value(&json!({ "type": "ServerUpdate", "id": "S3", "data": { "role_name_styles_disabled": false }, "clear": [] }));
+        note_value(
+            &json!({ "type": "ServerUpdate", "id": "S3", "data": { "role_name_styles_disabled": false }, "clear": [] }),
+        );
         assert!(!switched_off("S3"));
         assert!(frame_matters("ServerRoleUpdate") && !frame_matters("Message"));
     }

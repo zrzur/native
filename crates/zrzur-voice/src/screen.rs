@@ -15,9 +15,13 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use livekit::options::{DegradationPreference, TrackPublishOptions, VideoCodec, VideoEncoderBackend, VideoEncoding};
+use livekit::options::{
+    DegradationPreference, TrackPublishOptions, VideoCodec, VideoEncoderBackend, VideoEncoding,
+};
 use livekit::prelude::*;
-use livekit::webrtc::desktop_capturer::{CaptureError, DesktopCaptureSourceType, DesktopCapturer, DesktopCapturerOptions, DesktopFrame};
+use livekit::webrtc::desktop_capturer::{
+    CaptureError, DesktopCaptureSourceType, DesktopCapturer, DesktopCapturerOptions, DesktopFrame,
+};
 use livekit::webrtc::native::yuv_helper;
 use livekit::webrtc::video_frame::{I420Buffer, VideoBuffer, VideoFrame, VideoRotation};
 use livekit::webrtc::video_source::native::NativeVideoSource;
@@ -47,19 +51,31 @@ pub struct Limit {
 
 impl Limit {
     /// What everyone may share (the server's default without Plus or a level)
-    pub const BASIC: Limit = Limit { width: 1280, height: 720, fps: 30 };
+    pub const BASIC: Limit = Limit {
+        width: 1280,
+        height: 720,
+        fps: 30,
+    };
 
     /// From `GET /billing/entitlements`: `video_resolution: [w, h]` (0 =
     /// no limit), `video_framerate`
     pub fn from_entitlements(v: &serde_json::Value) -> Limit {
         let res = v["video_resolution"].as_array();
-        let side = |i: usize, default: u64, max: u32| match res.and_then(|r| r.get(i)).and_then(|x| x.as_u64()).unwrap_or(default) {
+        let side = |i: usize, default: u64, max: u32| match res
+            .and_then(|r| r.get(i))
+            .and_then(|x| x.as_u64())
+            .unwrap_or(default)
+        {
             0 => max,
             n => (n as u32).min(max),
         };
         let (w, h) = (side(0, 1280, 3840), side(1, 720, 2160));
         let fps = v["video_framerate"].as_u64().unwrap_or(30) as u32;
-        Limit { width: w.max(320), height: h.max(240), fps: fps.clamp(5, 120) }
+        Limit {
+            width: w.max(320),
+            height: h.max(240),
+            fps: fps.clamp(5, 120),
+        }
     }
 
     /// The qualities offered within the limit, best first (the web's
@@ -69,12 +85,24 @@ impl Limit {
         let mut list = Vec::new();
         if self.width >= 1920 && self.height >= 1080 {
             if self.fps >= 120 {
-                list.push(Limit { width: 1920, height: 1080, fps: 120 });
+                list.push(Limit {
+                    width: 1920,
+                    height: 1080,
+                    fps: 120,
+                });
             }
             if self.fps >= 60 {
-                list.push(Limit { width: 1920, height: 1080, fps: 60 });
+                list.push(Limit {
+                    width: 1920,
+                    height: 1080,
+                    fps: 60,
+                });
             }
-            list.push(Limit { width: 1920, height: 1080, fps: 30 });
+            list.push(Limit {
+                width: 1920,
+                height: 1080,
+                fps: 30,
+            });
         }
         list.push(Limit::BASIC);
         list
@@ -112,10 +140,22 @@ impl Limit {
     /// in the cap's, else the cap's; the lower frame rate
     pub fn capped(self, cap: Option<u32>) -> Limit {
         let Some(cap) = cap else { return self };
-        let (w, h, fps) = if cap == 720 { (1280, 720, 30) } else { (1920, 1080, 60) };
+        let (w, h, fps) = if cap == 720 {
+            (1280, 720, 30)
+        } else {
+            (1920, 1080, 60)
+        };
         let fits = self.width != 0 && self.height != 0 && self.width * self.height <= w * h;
-        let (width, height) = if fits { (self.width, self.height) } else { (w, h) };
-        Limit { width, height, fps: self.fps.min(fps) }
+        let (width, height) = if fits {
+            (self.width, self.height)
+        } else {
+            (w, h)
+        };
+        Limit {
+            width,
+            height,
+            fps: self.fps.min(fps),
+        }
     }
 
     /// What a processor may be asked to compress beside a game, by its
@@ -129,8 +169,16 @@ impl Limit {
             _ => (1920, 1080, 60),
         };
         let fits = self.width * self.height <= w * h;
-        let (width, height) = if fits { (self.width, self.height) } else { (w, h) };
-        Limit { width, height, fps: self.fps.min(fps) }
+        let (width, height) = if fits {
+            (self.width, self.height)
+        } else {
+            (w, h)
+        };
+        Limit {
+            width,
+            height,
+            fps: self.fps.min(fps),
+        }
     }
 
     /// Text and slides are always compressed by the processor (VP9): above
@@ -140,9 +188,19 @@ impl Limit {
             return self;
         }
         match threads {
-            0..=4 => Limit { width: 1920, height: 1080, fps: self.fps.min(30) },
-            5..=8 => Limit { fps: self.fps.min(15), ..self },
-            _ => Limit { fps: self.fps.min(30), ..self },
+            0..=4 => Limit {
+                width: 1920,
+                height: 1080,
+                fps: self.fps.min(30),
+            },
+            5..=8 => Limit {
+                fps: self.fps.min(15),
+                ..self
+            },
+            _ => Limit {
+                fps: self.fps.min(30),
+                ..self
+            },
         }
     }
 
@@ -185,7 +243,9 @@ pub fn fit(w: u32, h: u32, limit: Limit) -> (u32, u32) {
     if w == 0 || h == 0 {
         return (0, 0);
     }
-    let scale = (limit.width as f64 / w as f64).min(limit.height as f64 / h as f64).min(1.0);
+    let scale = (limit.width as f64 / w as f64)
+        .min(limit.height as f64 / h as f64)
+        .min(1.0);
     let even = |x: f64| ((x as u32) & !1).max(2);
     (even(w as f64 * scale), even(h as f64 * scale))
 }
@@ -250,15 +310,26 @@ pub struct Source {
 /// 320 px picture was soft there
 pub const THUMB_WIDTH: u32 = 480;
 
-
 fn frame_to_i420(frame: &DesktopFrame, matrix: Matrix) -> Option<I420Buffer> {
-    bgra_to_i420(frame.data(), frame.stride(), frame.width().max(0) as u32, frame.height().max(0) as u32, matrix)
+    bgra_to_i420(
+        frame.data(),
+        frame.stride(),
+        frame.width().max(0) as u32,
+        frame.height().max(0) as u32,
+        matrix,
+    )
 }
 
 /// A captured picture (B, G, R, A in memory, as the capturer gives it) as
 /// I420 in the colour matrix viewers will read it with (VP9: BT.709, VP8:
 /// BT.601, see [`crate::colour`]), cut to even sizes
-pub fn bgra_to_i420(data: &[u8], stride: u32, width: u32, height: u32, matrix: Matrix) -> Option<I420Buffer> {
+pub fn bgra_to_i420(
+    data: &[u8],
+    stride: u32,
+    width: u32,
+    height: u32,
+    matrix: Matrix,
+) -> Option<I420Buffer> {
     let (w, h) = (width & !1, height & !1);
     if w < 2 || h < 2 || data.len() < (stride as usize) * (h as usize - 1) + w as usize * 4 {
         return None;
@@ -318,13 +389,18 @@ pub fn sources() -> Vec<Source> {
         }
     });
     let got = got.into_inner().unwrap_or_default();
-    out.retain_mut(|s| match got.iter().position(|(k, id, _)| *k == s.kind && *id == s.id) {
-        Some(i) => {
-            s.thumb = got[i].2.clone();
-            // a window that gives no picture (cloaked, closing) can't be shared
-            s.kind == Kind::Screen || s.thumb.is_some()
+    out.retain_mut(|s| {
+        match got
+            .iter()
+            .position(|(k, id, _)| *k == s.kind && *id == s.id)
+        {
+            Some(i) => {
+                s.thumb = got[i].2.clone();
+                // a window that gives no picture (cloaked, closing) can't be shared
+                s.kind == Kind::Screen || s.thumb.is_some()
+            }
+            None => s.kind == Kind::Screen,
         }
-        None => s.kind == Kind::Screen,
     });
     out
 }
@@ -368,11 +444,14 @@ enum Ask {
 /// every 3 s. The screens' captures stop after 30 s without an ask, the
 /// listers after a minute.
 fn worker() -> std::sync::mpsc::Sender<Ask> {
-    static WORKER: std::sync::OnceLock<Mutex<std::sync::mpsc::Sender<Ask>>> = std::sync::OnceLock::new();
+    static WORKER: std::sync::OnceLock<Mutex<std::sync::mpsc::Sender<Ask>>> =
+        std::sync::OnceLock::new();
     WORKER
         .get_or_init(|| {
             let (tx, rx) = std::sync::mpsc::channel::<Ask>();
-            let _ = std::thread::Builder::new().name("share-lister".into()).spawn(move || serve(rx));
+            let _ = std::thread::Builder::new()
+                .name("share-lister".into())
+                .spawn(move || serve(rx));
             Mutex::new(tx)
         })
         .lock()
@@ -384,7 +463,8 @@ type Slot = Arc<Mutex<Option<(u32, u32, Vec<u8>)>>>;
 
 fn serve(rx: std::sync::mpsc::Receiver<Ask>) {
     let mut listers: Option<(Option<DesktopCapturer>, Option<DesktopCapturer>)> = None;
-    let mut screens: std::collections::HashMap<u64, (DesktopCapturer, Slot)> = std::collections::HashMap::new();
+    let mut screens: std::collections::HashMap<u64, (DesktopCapturer, Slot)> =
+        std::collections::HashMap::new();
     let mut last_ask = Instant::now();
     loop {
         let ask = match rx.recv_timeout(Duration::from_secs(30)) {
@@ -406,20 +486,31 @@ fn serve(rx: std::sync::mpsc::Receiver<Ask>) {
                 DesktopCapturer::new(options(Kind::Screen)),
                 DesktopCapturer::new(options(Kind::Window)),
             );
-            log::info!("share sources: listers made in {} ms", began.elapsed().as_millis());
+            log::info!(
+                "share sources: listers made in {} ms",
+                began.elapsed().as_millis()
+            );
             made
         });
         match ask {
             Ask::Warm => {}
             Ask::List(reply) => {
                 let mut out = Vec::new();
-                for (kind, lister) in [(Kind::Screen, &*screen_lister), (Kind::Window, &*window_lister)] {
+                for (kind, lister) in [
+                    (Kind::Screen, &*screen_lister),
+                    (Kind::Window, &*window_lister),
+                ] {
                     let Some(lister) = lister else { continue };
                     for s in lister.get_source_list() {
                         if kind == Kind::Window && minimised(s.id()) {
                             continue;
                         }
-                        out.push(Source { kind, id: s.id(), title: s.title(), thumb: None });
+                        out.push(Source {
+                            kind,
+                            id: s.id(),
+                            title: s.title(),
+                            thumb: None,
+                        });
                     }
                 }
                 screens.retain(|id, _| out.iter().any(|s| s.kind == Kind::Screen && s.id == *id));
@@ -427,7 +518,10 @@ fn serve(rx: std::sync::mpsc::Receiver<Ask>) {
             }
             Ask::Screen(id, reply) => {
                 if !screens.contains_key(&id) {
-                    let Some(source) = screen_lister.as_ref().and_then(|l| l.get_source_list().into_iter().find(|s| s.id() == id)) else {
+                    let Some(source) = screen_lister
+                        .as_ref()
+                        .and_then(|l| l.get_source_list().into_iter().find(|s| s.id() == id))
+                    else {
                         let _ = reply.send(None);
                         continue;
                     };
@@ -439,7 +533,9 @@ fn serve(rx: std::sync::mpsc::Receiver<Ask>) {
                     capturer.start_capture(Some(source), picture_into(slot.clone()));
                     screens.insert(id, (capturer, slot));
                 }
-                let Some((capturer, slot)) = screens.get_mut(&id) else { continue };
+                let Some((capturer, slot)) = screens.get_mut(&id) else {
+                    continue;
+                };
                 // a fresh frame when one comes; the last one when the screen
                 // gives none (nothing on it moved)
                 let last = slot.lock().ok().and_then(|mut g| g.take());
@@ -472,7 +568,9 @@ fn first_frame(capturer: &mut DesktopCapturer, slot: &Slot) -> Option<(u32, u32,
     let began = Instant::now();
     loop {
         capturer.capture_frame();
-        if slot.lock().ok().is_some_and(|g| g.is_some()) || began.elapsed() > Duration::from_millis(400) {
+        if slot.lock().ok().is_some_and(|g| g.is_some())
+            || began.elapsed() > Duration::from_millis(400)
+        {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -483,7 +581,12 @@ fn first_frame(capturer: &mut DesktopCapturer, slot: &Slot) -> Option<(u32, u32,
 #[cfg(windows)]
 fn minimised(id: u64) -> bool {
     // the window capturer's id is the window's handle
-    unsafe { windows::Win32::UI::WindowsAndMessaging::IsIconic(windows::Win32::Foundation::HWND(id as usize as *mut _)).as_bool() }
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::IsIconic(windows::Win32::Foundation::HWND(
+            id as usize as *mut _,
+        ))
+        .as_bool()
+    }
 }
 
 #[cfg(not(windows))]
@@ -500,9 +603,20 @@ const THUMB_THREADS: usize = 8;
 /// their own (the capturer is not `Send`); `each` gets every one as soon as
 /// it is taken (`None`: the source gave no picture). Screens come from their
 /// kept capture on the sources thread. Blocks until all are done.
-pub fn thumbnails(items: &[(Kind, u64)], each: impl Fn(Kind, u64, Option<(u32, u32, Vec<u8>)>) + Sync) {
-    let screens: Vec<u64> = items.iter().filter(|(k, _)| *k == Kind::Screen).map(|(_, id)| *id).collect();
-    let windows: Vec<u64> = items.iter().filter(|(k, _)| *k == Kind::Window).map(|(_, id)| *id).collect();
+pub fn thumbnails(
+    items: &[(Kind, u64)],
+    each: impl Fn(Kind, u64, Option<(u32, u32, Vec<u8>)>) + Sync,
+) {
+    let screens: Vec<u64> = items
+        .iter()
+        .filter(|(k, _)| *k == Kind::Screen)
+        .map(|(_, id)| *id)
+        .collect();
+    let windows: Vec<u64> = items
+        .iter()
+        .filter(|(k, _)| *k == Kind::Window)
+        .map(|(_, id)| *id)
+        .collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let (screens, windows, next, each) = (&screens, &windows, &next, &each);
     std::thread::scope(|scope| {
@@ -510,7 +624,11 @@ pub fn thumbnails(items: &[(Kind, u64)], each: impl Fn(Kind, u64, Option<(u32, u
             scope.spawn(move || {
                 for &id in screens {
                     let (tx, rx) = std::sync::mpsc::channel();
-                    let got = if worker().send(Ask::Screen(id, tx)).is_ok() { rx.recv().ok().flatten() } else { None };
+                    let got = if worker().send(Ask::Screen(id, tx)).is_ok() {
+                        rx.recv().ok().flatten()
+                    } else {
+                        None
+                    };
                     each(Kind::Screen, id, got);
                 }
             });
@@ -529,8 +647,13 @@ pub fn thumbnails(items: &[(Kind, u64)], each: impl Fn(Kind, u64, Option<(u32, u
 
 /// One picture of a screen or window, made small
 pub fn thumbnail(kind: Kind, id: u64) -> Option<(u32, u32, Vec<u8>)> {
-    let Some(mut capturer) = DesktopCapturer::new(options(kind)) else { return None };
-    let source = capturer.get_source_list().into_iter().find(|s| s.id() == id)?;
+    let Some(mut capturer) = DesktopCapturer::new(options(kind)) else {
+        return None;
+    };
+    let source = capturer
+        .get_source_list()
+        .into_iter()
+        .find(|s| s.id() == id)?;
     let slot: Slot = Arc::new(Mutex::new(None));
     capturer.start_capture(Some(source), picture_into(slot.clone()));
     first_frame(&mut capturer, &slot)
@@ -653,7 +776,11 @@ impl Sender {
     fn send(&mut self, mut full: I420Buffer) {
         let (w, h) = (full.width(), full.height());
         let (tw, th) = fit(w, h, self.limit);
-        let mut buffer = if (tw, th) == (w, h) { full } else { full.scale(tw as i32, th as i32) };
+        let mut buffer = if (tw, th) == (w, h) {
+            full
+        } else {
+            full.scale(tw as i32, th as i32)
+        };
         self.sent.store(tw << 16 | th, Ordering::Relaxed);
         // your own tile: what the others get, about 30 pictures a second
         // at the width the tile is drawn (it was 640 at 5: in the pop-out or
@@ -662,18 +789,34 @@ impl Sender {
         // not drawn (your tile scrolled away or the call on another page): a
         // small still every 2 s instead of a full-size picture 30 times a
         // second (27.0.0 made it at 1920 px whether or not it was seen)
-        let hidden = self.preview.as_ref().is_some_and(|(videos, me)| videos.is_drawn(me, VideoSource::Screen) == Some(false));
-        let every = if hidden { (self.limit.fps * 2).max(1) } else { (self.limit.fps / 30).max(1) };
+        let hidden = self
+            .preview
+            .as_ref()
+            .is_some_and(|(videos, me)| videos.is_drawn(me, VideoSource::Screen) == Some(false));
+        let every = if hidden {
+            (self.limit.fps * 2).max(1)
+        } else {
+            (self.limit.fps / 30).max(1)
+        };
         if let Some((videos, me)) = &self.preview
             && self.count % every == 0
         {
             // as wide as your own tile is drawn (full size focused or full screen)
-            let width = if hidden { crate::video::HIDDEN_WIDTH } else { videos.width_for(me, VideoSource::Screen) };
+            let width = if hidden {
+                crate::video::HIDDEN_WIDTH
+            } else {
+                videos.width_for(me, VideoSource::Screen)
+            };
             let (pw, ph, px) = to_bgra(&mut buffer, width, self.matrix);
             videos.put(me, VideoSource::Screen, pw, ph, px);
             self.preview_small = hidden;
         }
-        let frame = VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: self.started.elapsed().as_micros() as i64, frame_metadata: None, buffer };
+        let frame = VideoFrame {
+            rotation: VideoRotation::VideoRotation0,
+            timestamp_us: self.started.elapsed().as_micros() as i64,
+            frame_metadata: None,
+            buffer,
+        };
         if self.open.load(Ordering::Acquire) {
             self.give(&frame);
         }
@@ -707,10 +850,15 @@ impl Sender {
 }
 
 /// The system's capturer for a screen or a window
-fn of_screen(kind: Kind, id: Option<u64>, sender: Arc<Mutex<Sender>>) -> Result<Box<dyn FnMut() -> Got>, String> {
+fn of_screen(
+    kind: Kind,
+    id: Option<u64>,
+    sender: Arc<Mutex<Sender>>,
+) -> Result<Box<dyn FnMut() -> Got>, String> {
     let mut options = options(kind);
     options.set_include_cursor(true);
-    let mut capturer = DesktopCapturer::new(options).ok_or("This computer doesn't let Zrzur see the screen.")?;
+    let mut capturer =
+        DesktopCapturer::new(options).ok_or("This computer doesn't let Zrzur see the screen.")?;
     let list = capturer.get_source_list();
     // the one picked, or (nothing picked) the first; a picked window
     // that is gone never falls back to something else
@@ -753,7 +901,13 @@ fn of_screen(kind: Kind, id: Option<u64>, sender: Arc<Mutex<Sender>>) -> Result<
 
 /// Put a screen or window in the call. `preview`: where your own tile's
 /// picture goes (the videos of the call and your id).
-pub async fn start(room: &Room, from: What, limit: Limit, content: Content, preview: Option<(Arc<Videos>, String)>) -> anyhow::Result<Share> {
+pub async fn start(
+    room: &Room,
+    from: What,
+    limit: Limit,
+    content: Content,
+    preview: Option<(Arc<Videos>, String)>,
+) -> anyhow::Result<Share> {
     let stop = Arc::new(AtomicBool::new(false));
     // games and video on the graphics card: at 1080p60 VP8 took 1.4 cores from
     // the game, the card's own encoder 0.13 (RTX 3060, 2026-12-30). Text and
@@ -762,7 +916,10 @@ pub async fn start(room: &Room, from: What, limit: Limit, content: Content, prev
     let gpu = {
         let stop = stop.clone();
         match content {
-            Content::Motion => tokio::task::spawn_blocking(move || crate::gpu_share::GpuShare::start(limit, stop)).await?,
+            Content::Motion => {
+                tokio::task::spawn_blocking(move || crate::gpu_share::GpuShare::start(limit, stop))
+                    .await?
+            }
             Content::Detail => None,
         }
     };
@@ -776,109 +933,155 @@ pub async fn start(room: &Room, from: What, limit: Limit, content: Content, prev
         limit
     } else {
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-        let fits = if content == Content::Detail { limit.for_text(threads) } else { limit.for_processor(threads) };
+        let fits = if content == Content::Detail {
+            limit.for_text(threads)
+        } else {
+            limit.for_processor(threads)
+        };
         if fits != limit {
-            log::info!("screen share: {} instead of {}, for this processor", fits.name(), limit.name());
+            log::info!(
+                "screen share: {} instead of {}, for this processor",
+                fits.name(),
+                limit.name()
+            );
         }
         fits
     };
-    let source = ready.unwrap_or_else(|| NativeVideoSource::new(VideoResolution { width: limit.width, height: limit.height }, true));
-    let (codec, encoder) =
-        if on_gpu { (VideoCodec::H264, VideoEncoderBackend::PreEncoded) } else { (content.codec(), VideoEncoderBackend::Software) };
+    let source = ready.unwrap_or_else(|| {
+        NativeVideoSource::new(
+            VideoResolution {
+                width: limit.width,
+                height: limit.height,
+            },
+            true,
+        )
+    });
+    let (codec, encoder) = if on_gpu {
+        (VideoCodec::H264, VideoEncoderBackend::PreEncoded)
+    } else {
+        (content.codec(), VideoEncoderBackend::Software)
+    };
     let matrix = Matrix::of_codec(codec.as_str());
     let sent = Arc::new(AtomicU32::new(0));
     let done = Arc::new(AtomicBool::new(false));
     let open = Arc::new(AtomicBool::new(false));
-    let name = if matches!(from, What::Activity(_)) { ACTIVITY } else { "screen" };
+    let name = if matches!(from, What::Activity(_)) {
+        ACTIVITY
+    } else {
+        "screen"
+    };
 
     // the capturer lives on its own thread (it is not Send); it says at once
     // whether the screen can be taken
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
     {
-        let (source, stop, sent, done, open) = (source.clone(), stop.clone(), sent.clone(), done.clone(), open.clone());
-        std::thread::Builder::new().name("screen-share".into()).spawn(move || {
-            let sender = Arc::new(Mutex::new(Sender { source, open, limit, sent, started: Instant::now(), last: Arc::new(Mutex::new(None)), preview, count: 0, preview_small: false, matrix, #[cfg(windows)] gpu }));
-            // a shared window that closed gives only errors; a screen's pass
-            let ends = !matches!(from, What::Screen(Kind::Screen, _));
-            let mut take: Box<dyn FnMut() -> Got> = match from {
-                What::Screen(kind, id) => match of_screen(kind, id, sender.clone()) {
-                    Ok(take) => take,
-                    Err(why) => {
-                        let _ = ready_tx.send(Err(why));
-                        return;
-                    }
-                },
-                What::Activity(mut pictures) => {
-                    let sender = sender.clone();
-                    Box::new(move || {
-                        pictures(&mut |data, stride, w, h| {
-                            if let Ok(mut s) = sender.lock()
-                                && let Some(full) = bgra_to_i420(data, stride, w, h, s.matrix)
-                            {
-                                s.send(full);
-                            }
+        let (source, stop, sent, done, open) = (
+            source.clone(),
+            stop.clone(),
+            sent.clone(),
+            done.clone(),
+            open.clone(),
+        );
+        std::thread::Builder::new()
+            .name("screen-share".into())
+            .spawn(move || {
+                let sender = Arc::new(Mutex::new(Sender {
+                    source,
+                    open,
+                    limit,
+                    sent,
+                    started: Instant::now(),
+                    last: Arc::new(Mutex::new(None)),
+                    preview,
+                    count: 0,
+                    preview_small: false,
+                    matrix,
+                    #[cfg(windows)]
+                    gpu,
+                }));
+                // a shared window that closed gives only errors; a screen's pass
+                let ends = !matches!(from, What::Screen(Kind::Screen, _));
+                let mut take: Box<dyn FnMut() -> Got> = match from {
+                    What::Screen(kind, id) => match of_screen(kind, id, sender.clone()) {
+                        Ok(take) => take,
+                        Err(why) => {
+                            let _ = ready_tx.send(Err(why));
+                            return;
+                        }
+                    },
+                    What::Activity(mut pictures) => {
+                        let sender = sender.clone();
+                        Box::new(move || {
+                            pictures(&mut |data, stride, w, h| {
+                                if let Ok(mut s) = sender.lock()
+                                    && let Some(full) = bgra_to_i420(data, stride, w, h, s.matrix)
+                                {
+                                    s.send(full);
+                                }
+                            })
                         })
-                    })
-                }
-            };
-            let _ = ready_tx.send(Ok(()));
-            // one picture per frame time; a slow frame does not pile up
-            let every = Duration::from_secs_f64(1.0 / limit.fps.max(1) as f64);
-            let mut next = Instant::now();
-            let mut misses = 0u32;
-            while !stop.load(Ordering::Relaxed) {
-                let got = take();
-                if got == Got::Gone {
-                    stop.store(true, Ordering::Relaxed);
-                    break;
-                }
-                if got != Got::New {
-                    if let Ok(mut s) = sender.lock() {
-                        s.send_again();
+                    }
+                };
+                let _ = ready_tx.send(Ok(()));
+                // one picture per frame time; a slow frame does not pile up
+                let every = Duration::from_secs_f64(1.0 / limit.fps.max(1) as f64);
+                let mut next = Instant::now();
+                let mut misses = 0u32;
+                while !stop.load(Ordering::Relaxed) {
+                    let got = take();
+                    if got == Got::Gone {
+                        stop.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                    if got != Got::New {
+                        if let Ok(mut s) = sender.lock() {
+                            s.send_again();
+                        }
+                    }
+                    // a shared window that closed gives only errors: the share ends
+                    misses = if got == Got::Failed { misses + 1 } else { 0 };
+                    if ends && misses > limit.fps * 2 {
+                        log::info!("screen share: the window is gone");
+                        stop.store(true, Ordering::Relaxed);
+                    }
+                    next += every;
+                    let now = Instant::now();
+                    if next > now {
+                        std::thread::sleep(next - now);
+                    } else {
+                        next = now;
                     }
                 }
-                // a shared window that closed gives only errors: the share ends
-                misses = if got == Got::Failed { misses + 1 } else { 0 };
-                if ends && misses > limit.fps * 2 {
-                    log::info!("screen share: the window is gone");
-                    stop.store(true, Ordering::Relaxed);
+                // (lane perffix) the capturer (and its frames) go now
+                drop(take);
+                if let Ok(s) = sender.lock() {
+                    if let Some((videos, me)) = &s.preview {
+                        videos.remove(me, VideoSource::Screen);
+                    }
+                    if let Ok(mut l) = s.last.lock() {
+                        *l = None;
+                    }
+                    // (lane perffix) a few tiny black frames before the track is
+                    // unpublished: the encoder WebRTC keeps behind shrinks to them
+                    // (see `Share::end`)
+                    // (the card's encoder goes with its share, nothing stays behind)
+                    for _ in 0..if on_gpu { 0 } else { 4 } {
+                        let frame = VideoFrame {
+                            rotation: VideoRotation::VideoRotation0,
+                            timestamp_us: s.started.elapsed().as_micros() as i64,
+                            frame_metadata: None,
+                            buffer: I420Buffer::new_black(TINY.0, TINY.1),
+                        };
+                        s.source.capture_frame(&frame);
+                        std::thread::sleep(Duration::from_millis(40));
+                    }
                 }
-                next += every;
-                let now = Instant::now();
-                if next > now {
-                    std::thread::sleep(next - now);
-                } else {
-                    next = now;
-                }
-            }
-            // (lane perffix) the capturer (and its frames) go now
-            drop(take);
-            if let Ok(s) = sender.lock() {
-                if let Some((videos, me)) = &s.preview {
-                    videos.remove(me, VideoSource::Screen);
-                }
-                if let Ok(mut l) = s.last.lock() {
-                    *l = None;
-                }
-                // (lane perffix) a few tiny black frames before the track is
-                // unpublished: the encoder WebRTC keeps behind shrinks to them
-                // (see `Share::end`)
-                // (the card's encoder goes with its share, nothing stays behind)
-                for _ in 0..if on_gpu { 0 } else { 4 } {
-                    let frame = VideoFrame {
-                        rotation: VideoRotation::VideoRotation0,
-                        timestamp_us: s.started.elapsed().as_micros() as i64,
-                        frame_metadata: None,
-                        buffer: I420Buffer::new_black(TINY.0, TINY.1),
-                    };
-                    s.source.capture_frame(&frame);
-                    std::thread::sleep(Duration::from_millis(40));
-                }
-            }
-            done.store(true, Ordering::Relaxed);
-        })?;
+                done.store(true, Ordering::Relaxed);
+            })?;
     }
-    match tokio::task::spawn_blocking(move || ready_rx.recv_timeout(Duration::from_secs(10))).await? {
+    match tokio::task::spawn_blocking(move || ready_rx.recv_timeout(Duration::from_secs(10)))
+        .await?
+    {
         Ok(Ok(())) => {}
         Ok(Err(why)) => anyhow::bail!(why),
         Err(_) => {
@@ -901,7 +1104,10 @@ pub async fn start(room: &Room, from: What, limit: Limit, content: Content, prev
         // On Windows the card's encoder is ours (`gpu_share`), for games.
         video_codec: codec,
         video_encoder: encoder,
-        video_encoding: Some(VideoEncoding { max_bitrate: limit.bitrate(), max_framerate: limit.fps as f64 }),
+        video_encoding: Some(VideoEncoding {
+            max_bitrate: limit.bitrate(),
+            max_framerate: limit.fps as f64,
+        }),
         // one layer, the chosen one, as the web (screenShare.ts
         // `publishOptions`): with smaller copies the voice server moved
         // viewers down whenever their connection dipped (Maher, 2026-12-06)
@@ -915,16 +1121,32 @@ pub async fn start(room: &Room, from: What, limit: Limit, content: Content, prev
         }),
         ..Default::default()
     };
-    match room.local_participant().publish_track(LocalTrack::Video(track), options).await {
+    match room
+        .local_participant()
+        .publish_track(LocalTrack::Video(track), options)
+        .await
+    {
         // never in the clear in an encrypted call
-        Ok(publication) if room.e2ee_manager().enabled() && publication.encryption_type() == livekit::e2ee::EncryptionType::None => {
+        Ok(publication)
+            if room.e2ee_manager().enabled()
+                && publication.encryption_type() == livekit::e2ee::EncryptionType::None =>
+        {
             stop.store(true, Ordering::Relaxed);
-            let _ = room.local_participant().unpublish_track(&publication.sid()).await;
+            let _ = room
+                .local_participant()
+                .unpublish_track(&publication.sid())
+                .await;
             anyhow::bail!("This share could not be encrypted")
         }
         Ok(publication) => {
             open.store(true, Ordering::Release);
-            Ok(Share { stop, done, sid: publication.sid(), limit, sent })
+            Ok(Share {
+                stop,
+                done,
+                sid: publication.sid(),
+                limit,
+                sent,
+            })
         }
         Err(e) => {
             stop.store(true, Ordering::Relaxed);
@@ -938,14 +1160,64 @@ mod tests {
     #[test]
     fn a_small_processor_is_asked_for_less() {
         use super::Limit;
-        let hd = Limit { width: 1920, height: 1080, fps: 120 };
-        assert_eq!(hd.for_processor(2), Limit { width: 1280, height: 720, fps: 15 });
-        assert_eq!(hd.for_processor(4), Limit { width: 1280, height: 720, fps: 30 });
-        assert_eq!(hd.for_processor(8), Limit { width: 1920, height: 1080, fps: 30 });
-        assert_eq!(hd.for_processor(16), Limit { width: 1920, height: 1080, fps: 60 });
-        let four_k = Limit { width: 3840, height: 2160, fps: 60 };
-        assert_eq!(four_k.for_processor(16), Limit { width: 1920, height: 1080, fps: 60 });
-        assert_eq!(four_k.for_text(4), Limit { width: 1920, height: 1080, fps: 30 });
+        let hd = Limit {
+            width: 1920,
+            height: 1080,
+            fps: 120,
+        };
+        assert_eq!(
+            hd.for_processor(2),
+            Limit {
+                width: 1280,
+                height: 720,
+                fps: 15
+            }
+        );
+        assert_eq!(
+            hd.for_processor(4),
+            Limit {
+                width: 1280,
+                height: 720,
+                fps: 30
+            }
+        );
+        assert_eq!(
+            hd.for_processor(8),
+            Limit {
+                width: 1920,
+                height: 1080,
+                fps: 30
+            }
+        );
+        assert_eq!(
+            hd.for_processor(16),
+            Limit {
+                width: 1920,
+                height: 1080,
+                fps: 60
+            }
+        );
+        let four_k = Limit {
+            width: 3840,
+            height: 2160,
+            fps: 60,
+        };
+        assert_eq!(
+            four_k.for_processor(16),
+            Limit {
+                width: 1920,
+                height: 1080,
+                fps: 60
+            }
+        );
+        assert_eq!(
+            four_k.for_text(4),
+            Limit {
+                width: 1920,
+                height: 1080,
+                fps: 30
+            }
+        );
         assert_eq!(four_k.for_text(16), Limit { fps: 30, ..four_k });
         assert_eq!(hd.for_text(2), hd);
         // never more than was chosen
@@ -970,16 +1242,44 @@ mod tests {
     /// `screenShare.test.ts` "capShareLimits"
     #[test]
     fn the_commentary_cap_comes_last() {
-        let big = Limit { width: 2560, height: 1440, fps: 120 };
+        let big = Limit {
+            width: 2560,
+            height: 1440,
+            fps: 120,
+        };
         assert_eq!(big.capped(None), big);
-        assert_eq!(big.capped(Some(720)), Limit { width: 1280, height: 720, fps: 30 });
-        assert_eq!(big.capped(Some(1080)), Limit { width: 1920, height: 1080, fps: 60 });
+        assert_eq!(
+            big.capped(Some(720)),
+            Limit {
+                width: 1280,
+                height: 720,
+                fps: 30
+            }
+        );
+        assert_eq!(
+            big.capped(Some(1080)),
+            Limit {
+                width: 1920,
+                height: 1080,
+                fps: 60
+            }
+        );
         assert_eq!(Limit::BASIC.capped(Some(1080)), Limit::BASIC);
     }
 
     #[test]
     fn large_shares_are_offered_only_where_allowed() {
-        let of = |w, h, fps| Limit { width: w, height: h, fps }.combos().into_iter().map(Limit::name).collect::<Vec<_>>();
+        let of = |w, h, fps| {
+            Limit {
+                width: w,
+                height: h,
+                fps,
+            }
+            .combos()
+            .into_iter()
+            .map(Limit::name)
+            .collect::<Vec<_>>()
+        };
         assert_eq!(of(2560, 1440, 30)[..2], ["1440p30", "1440p24"]);
         // 4K stops at 60 pictures a second, the others go on
         assert_eq!(of(3840, 2160, 120)[0], "2160p60");
@@ -990,7 +1290,11 @@ mod tests {
 
     #[test]
     fn a_big_screen_is_made_to_fit() {
-        let l = Limit { width: 1920, height: 1080, fps: 60 };
+        let l = Limit {
+            width: 1920,
+            height: 1080,
+            fps: 60,
+        };
         assert_eq!(fit(3840, 2160, l), (1920, 1080));
         assert_eq!(fit(2560, 1440, l), (1920, 1080));
         // an ultrawide keeps its shape
@@ -1001,20 +1305,49 @@ mod tests {
 
     #[test]
     fn limits_from_the_account() {
-        let l = Limit::from_entitlements(&serde_json::json!({"video_resolution": [1920, 1080], "video_framerate": 60}));
-        assert_eq!(l, Limit { width: 1920, height: 1080, fps: 60 });
+        let l = Limit::from_entitlements(
+            &serde_json::json!({"video_resolution": [1920, 1080], "video_framerate": 60}),
+        );
+        assert_eq!(
+            l,
+            Limit {
+                width: 1920,
+                height: 1080,
+                fps: 60
+            }
+        );
         assert_eq!(l.bitrate(), 10_000_000);
         assert_eq!(Limit::BASIC.bitrate(), 3_000_000);
-        assert_eq!(Limit::from_entitlements(&serde_json::json!({})), Limit::BASIC);
+        assert_eq!(
+            Limit::from_entitlements(&serde_json::json!({})),
+            Limit::BASIC
+        );
         assert_eq!(l.label(), "1080p · 60 FPS");
         assert_eq!(l.offered().len(), 3);
-        let unlimited = Limit::from_entitlements(&serde_json::json!({"video_resolution": [0, 0], "video_framerate": 120}));
-        assert_eq!(unlimited.offered().first().map(|q| q.label()).unwrap(), "1080p · 120 FPS");
+        let unlimited = Limit::from_entitlements(
+            &serde_json::json!({"video_resolution": [0, 0], "video_framerate": 120}),
+        );
+        assert_eq!(
+            unlimited.offered().first().map(|q| q.label()).unwrap(),
+            "1080p · 120 FPS"
+        );
         assert_eq!(Limit::BASIC.offered(), vec![Limit::BASIC]);
         // chosen apart: 720p 30 and 15 for everyone, 1080p and 60 with the account's limit
         let names = |l: Limit| l.combos().into_iter().map(Limit::name).collect::<Vec<_>>();
         assert_eq!(names(Limit::BASIC), ["720p30", "720p24", "720p15"]);
-        assert_eq!(names(l), ["1080p60", "1080p30", "1080p24", "1080p15", "720p60", "720p30", "720p24", "720p15"]);
-        assert_eq!(unlimited.combos().first().copied(), Some(Limit { width: 3840, height: 2160, fps: 60 }));
+        assert_eq!(
+            names(l),
+            [
+                "1080p60", "1080p30", "1080p24", "1080p15", "720p60", "720p30", "720p24", "720p15"
+            ]
+        );
+        assert_eq!(
+            unlimited.combos().first().copied(),
+            Some(Limit {
+                width: 3840,
+                height: 2160,
+                fps: 60
+            })
+        );
     }
 }

@@ -5,10 +5,29 @@
 
 /// (code, [en, ar, de, fr, es, ru, zh-Hans])
 pub static NAMES: &[(&str, [&str; 7])] = &[
-    ("ar", ["Arabic", "العربية", "Arabisch", "arabe", "árabe", "арабский", "阿拉伯语"]),
+    (
+        "ar",
+        [
+            "Arabic",
+            "العربية",
+            "Arabisch",
+            "arabe",
+            "árabe",
+            "арабский",
+            "阿拉伯语",
+        ],
+    ),
     (
         "as",
-        ["Assamese", "الأسامية", "Assamesisch", "assamais", "asamés", "ассамский", "阿萨姆语"],
+        [
+            "Assamese",
+            "الأسامية",
+            "Assamesisch",
+            "assamais",
+            "asamés",
+            "ассамский",
+            "阿萨姆语",
+        ],
     ),
     (
         "az",
@@ -48,11 +67,27 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
     ),
     (
         "bn",
-        ["Bangla", "البنغالية", "Bengalisch", "bengali", "bengalí", "бенгальский", "孟加拉语"],
+        [
+            "Bangla",
+            "البنغالية",
+            "Bengalisch",
+            "bengali",
+            "bengalí",
+            "бенгальский",
+            "孟加拉语",
+        ],
     ),
     (
         "br",
-        ["Breton", "البريتونية", "Bretonisch", "breton", "bretón", "бретонский", "布列塔尼语"],
+        [
+            "Breton",
+            "البريتونية",
+            "Bretonisch",
+            "breton",
+            "bretón",
+            "бретонский",
+            "布列塔尼语",
+        ],
     ),
     (
         "ca",
@@ -68,7 +103,15 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
     ),
     (
         "ceb",
-        ["Cebuano", "السيبيوانية", "Cebuano", "cebuano", "cebuano", "себуано", "宿务语"],
+        [
+            "Cebuano",
+            "السيبيوانية",
+            "Cebuano",
+            "cebuano",
+            "cebuano",
+            "себуано",
+            "宿务语",
+        ],
     ),
     (
         "ckb",
@@ -82,17 +125,77 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
             "中库尔德语",
         ],
     ),
-    ("cs", ["Czech", "التشيكية", "Tschechisch", "tchèque", "checo", "чешский", "捷克语"]),
-    ("da", ["Danish", "الدانمركية", "Dänisch", "danois", "danés", "датский", "丹麦语"]),
-    ("de", ["German", "الألمانية", "Deutsch", "allemand", "alemán", "немецкий", "德语"]),
-    ("el", ["Greek", "اليونانية", "Griechisch", "grec", "griego", "греческий", "希腊语"]),
+    (
+        "cs",
+        [
+            "Czech",
+            "التشيكية",
+            "Tschechisch",
+            "tchèque",
+            "checo",
+            "чешский",
+            "捷克语",
+        ],
+    ),
+    (
+        "da",
+        [
+            "Danish",
+            "الدانمركية",
+            "Dänisch",
+            "danois",
+            "danés",
+            "датский",
+            "丹麦语",
+        ],
+    ),
+    (
+        "de",
+        [
+            "German",
+            "الألمانية",
+            "Deutsch",
+            "allemand",
+            "alemán",
+            "немецкий",
+            "德语",
+        ],
+    ),
+    (
+        "el",
+        [
+            "Greek",
+            "اليونانية",
+            "Griechisch",
+            "grec",
+            "griego",
+            "греческий",
+            "希腊语",
+        ],
+    ),
     (
         "en",
-        ["English", "الإنجليزية", "Englisch", "anglais", "inglés", "английский", "英语"],
+        [
+            "English",
+            "الإنجليزية",
+            "Englisch",
+            "anglais",
+            "inglés",
+            "английский",
+            "英语",
+        ],
     ),
     (
         "es",
-        ["Spanish", "الإسبانية", "Spanisch", "espagnol", "español", "испанский", "西班牙语"],
+        [
+            "Spanish",
+            "الإسبانية",
+            "Spanisch",
+            "espagnol",
+            "español",
+            "испанский",
+            "西班牙语",
+        ],
     ),
     (
         "es-419",
@@ -108,10 +211,40 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
     ),
     (
         "et",
-        ["Estonian", "الإستونية", "Estnisch", "estonien", "estonio", "эстонский", "爱沙尼亚语"],
+        [
+            "Estonian",
+            "الإستونية",
+            "Estnisch",
+            "estonien",
+            "estonio",
+            "эстонский",
+            "爱沙尼亚语",
+        ],
     ),
-    ("fa", ["Persian", "الفارسية", "Persisch", "persan", "persa", "персидский", "波斯语"]),
-    ("fi", ["Finnish", "الفنلندية", "Finnisch", "finnois", "finés", "финский", "芬兰语"]),
+    (
+        "fa",
+        [
+            "Persian",
+            "الفارسية",
+            "Persisch",
+            "persan",
+            "persa",
+            "персидский",
+            "波斯语",
+        ],
+    ),
+    (
+        "fi",
+        [
+            "Finnish",
+            "الفنلندية",
+            "Finnisch",
+            "finnois",
+            "finés",
+            "финский",
+            "芬兰语",
+        ],
+    ),
     (
         "fil",
         [
@@ -126,16 +259,51 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
     ),
     (
         "fr",
-        ["French", "الفرنسية", "Französisch", "français", "francés", "французский", "法语"],
+        [
+            "French",
+            "الفرنسية",
+            "Französisch",
+            "français",
+            "francés",
+            "французский",
+            "法语",
+        ],
     ),
     (
         "ga",
-        ["Irish", "الأيرلندية", "Irisch", "irlandais", "irlandés", "ирландский", "爱尔兰语"],
+        [
+            "Irish",
+            "الأيرلندية",
+            "Irisch",
+            "irlandais",
+            "irlandés",
+            "ирландский",
+            "爱尔兰语",
+        ],
     ),
-    ("hi", ["Hindi", "الهندية", "Hindi", "hindi", "hindi", "хинди", "印地语"]),
+    (
+        "hi",
+        [
+            "Hindi",
+            "الهندية",
+            "Hindi",
+            "hindi",
+            "hindi",
+            "хинди",
+            "印地语",
+        ],
+    ),
     (
         "hr",
-        ["Croatian", "الكرواتية", "Kroatisch", "croate", "croata", "хорватский", "克罗地亚语"],
+        [
+            "Croatian",
+            "الكرواتية",
+            "Kroatisch",
+            "croate",
+            "croata",
+            "хорватский",
+            "克罗地亚语",
+        ],
     ),
     (
         "hu",
@@ -151,7 +319,15 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
     ),
     (
         "hy",
-        ["Armenian", "الأرمنية", "Armenisch", "arménien", "armenio", "армянский", "亚美尼亚语"],
+        [
+            "Armenian",
+            "الأرمنية",
+            "Armenisch",
+            "arménien",
+            "armenio",
+            "армянский",
+            "亚美尼亚语",
+        ],
     ),
     (
         "id",
@@ -191,10 +367,40 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
     ),
     (
         "ja",
-        ["Japanese", "اليابانية", "Japanisch", "japonais", "japonés", "японский", "日语"],
+        [
+            "Japanese",
+            "اليابانية",
+            "Japanisch",
+            "japonais",
+            "japonés",
+            "японский",
+            "日语",
+        ],
     ),
-    ("ko", ["Korean", "الكورية", "Koreanisch", "coréen", "coreano", "корейский", "韩语"]),
-    ("ku", ["Kurdish", "الكردية", "Kurdisch", "kurde", "kurdo", "курдский", "库尔德语"]),
+    (
+        "ko",
+        [
+            "Korean",
+            "الكورية",
+            "Koreanisch",
+            "coréen",
+            "coreano",
+            "корейский",
+            "韩语",
+        ],
+    ),
+    (
+        "ku",
+        [
+            "Kurdish",
+            "الكردية",
+            "Kurdisch",
+            "kurde",
+            "kurdo",
+            "курдский",
+            "库尔德语",
+        ],
+    ),
     (
         "lb",
         [
@@ -221,7 +427,15 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
     ),
     (
         "lv",
-        ["Latvian", "اللاتفية", "Lettisch", "letton", "letón", "латышский", "拉脱维亚语"],
+        [
+            "Latvian",
+            "اللاتفية",
+            "Lettisch",
+            "letton",
+            "letón",
+            "латышский",
+            "拉脱维亚语",
+        ],
     ),
     (
         "mk",
@@ -235,7 +449,18 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
             "马其顿语",
         ],
     ),
-    ("ms", ["Malay", "الماليزية", "Malaiisch", "malais", "malayo", "малайский", "马来语"]),
+    (
+        "ms",
+        [
+            "Malay",
+            "الماليزية",
+            "Malaiisch",
+            "malais",
+            "malayo",
+            "малайский",
+            "马来语",
+        ],
+    ),
     (
         "nb-NO",
         [
@@ -262,7 +487,15 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
     ),
     (
         "pl",
-        ["Polish", "البولندية", "Polnisch", "polonais", "polaco", "польский", "波兰语"],
+        [
+            "Polish",
+            "البولندية",
+            "Polnisch",
+            "polonais",
+            "polaco",
+            "польский",
+            "波兰语",
+        ],
     ),
     (
         "pt",
@@ -302,9 +535,28 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
     ),
     (
         "ro",
-        ["Romanian", "الرومانية", "Rumänisch", "roumain", "rumano", "румынский", "罗马尼亚语"],
+        [
+            "Romanian",
+            "الرومانية",
+            "Rumänisch",
+            "roumain",
+            "rumano",
+            "румынский",
+            "罗马尼亚语",
+        ],
     ),
-    ("ru", ["Russian", "الروسية", "Russisch", "russe", "ruso", "русский", "俄语"]),
+    (
+        "ru",
+        [
+            "Russian",
+            "الروسية",
+            "Russisch",
+            "russe",
+            "ruso",
+            "русский",
+            "俄语",
+        ],
+    ),
     (
         "si",
         [
@@ -355,15 +607,64 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
     ),
     (
         "sr",
-        ["Serbian", "الصربية", "Serbisch", "serbe", "serbio", "сербский", "塞尔维亚语"],
+        [
+            "Serbian",
+            "الصربية",
+            "Serbisch",
+            "serbe",
+            "serbio",
+            "сербский",
+            "塞尔维亚语",
+        ],
     ),
     (
         "sv",
-        ["Swedish", "السويدية", "Schwedisch", "suédois", "sueco", "шведский", "瑞典语"],
+        [
+            "Swedish",
+            "السويدية",
+            "Schwedisch",
+            "suédois",
+            "sueco",
+            "шведский",
+            "瑞典语",
+        ],
     ),
-    ("ta", ["Tamil", "التاميلية", "Tamil", "tamoul", "tamil", "тамильский", "泰米尔语"]),
-    ("th", ["Thai", "التايلاندية", "Thailändisch", "thaï", "tailandés", "тайский", "泰语"]),
-    ("tr", ["Turkish", "التركية", "Türkisch", "turc", "turco", "турецкий", "土耳其语"]),
+    (
+        "ta",
+        [
+            "Tamil",
+            "التاميلية",
+            "Tamil",
+            "tamoul",
+            "tamil",
+            "тамильский",
+            "泰米尔语",
+        ],
+    ),
+    (
+        "th",
+        [
+            "Thai",
+            "التايلاندية",
+            "Thailändisch",
+            "thaï",
+            "tailandés",
+            "тайский",
+            "泰语",
+        ],
+    ),
+    (
+        "tr",
+        [
+            "Turkish",
+            "التركية",
+            "Türkisch",
+            "turc",
+            "turco",
+            "турецкий",
+            "土耳其语",
+        ],
+    ),
     (
         "uk",
         [
@@ -376,7 +677,18 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
             "乌克兰语",
         ],
     ),
-    ("ur", ["Urdu", "الأوردية", "Urdu", "ourdou", "urdu", "урду", "乌尔都语"]),
+    (
+        "ur",
+        [
+            "Urdu",
+            "الأوردية",
+            "Urdu",
+            "ourdou",
+            "urdu",
+            "урду",
+            "乌尔都语",
+        ],
+    ),
     (
         "vec",
         [
@@ -401,7 +713,18 @@ pub static NAMES: &[(&str, [&str; 7])] = &[
             "越南语",
         ],
     ),
-    ("zh", ["Chinese", "الصينية", "Chinesisch", "chinois", "chino", "китайский", "中文"]),
+    (
+        "zh",
+        [
+            "Chinese",
+            "الصينية",
+            "Chinesisch",
+            "chinois",
+            "chino",
+            "китайский",
+            "中文",
+        ],
+    ),
     (
         "zh-Hans",
         [

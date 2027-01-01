@@ -22,7 +22,8 @@ use gpui_component::{
 use zrzur_i18n::t;
 
 use super::{
-    hrow, icon::icon,
+    hrow,
+    icon::icon,
     presence::{Curve, lerp_color, tween},
     tokens,
     tooltip::tooltip,
@@ -63,7 +64,10 @@ pub struct FieldLook {
 
 impl FieldLook {
     pub fn focused(focused: bool) -> Self {
-        Self { focused, ..Self::default() }
+        Self {
+            focused,
+            ..Self::default()
+        }
     }
     pub fn invalid(mut self, on: bool) -> Self {
         self.invalid = on;
@@ -140,7 +144,14 @@ pub fn focus_progress(
     window: &mut Window,
     cx: &mut App,
 ) -> f32 {
-    tween(id, if focused { 1. } else { 0. }, FIELD_FOCUS_MS, Curve::Ease, window, cx)
+    tween(
+        id,
+        if focused { 1. } else { 0. },
+        FIELD_FOCUS_MS,
+        Curve::Ease,
+        window,
+        cx,
+    )
 }
 
 /// The field box (a row: put icons, prefix, [`field_input`], buttons in it).
@@ -159,7 +170,9 @@ pub fn field_frame(
 /// `&mut Window`: pass 0 or 1).
 pub fn field_frame_at(id: impl Into<ElementId>, look: FieldLook, t: f32) -> Stateful<Div> {
     let tk = crate::tok::current();
-    let min_h = look.height.unwrap_or(if look.multiline { 72. } else { 44. });
+    let min_h = look
+        .height
+        .unwrap_or(if look.multiline { 72. } else { 44. });
     let radius_h = look.height.filter(|_| !look.multiline).unwrap_or(44.);
     let text = look.text_size.unwrap_or(15.);
     let line = (text * 1.34).round();
@@ -167,7 +180,11 @@ pub fn field_frame_at(id: impl Into<ElementId>, look: FieldLook, t: f32) -> Stat
     let pad_x = if small { 9. } else { FIELD_PAD_X };
     let icon_colour = lerp_color(tk.icon_muted, tk.accent_text, t);
     let lit = if look.invalid { tk.danger } else { tk.accent };
-    let rest = if look.invalid { tk.danger } else { tk.field_border };
+    let rest = if look.invalid {
+        tk.danger
+    } else {
+        tk.field_border
+    };
     let hover = tk.field_border_hover;
     let calm = t <= 0. && !look.invalid && !look.disabled;
     hrow()
@@ -198,7 +215,11 @@ pub fn field_frame_at(id: impl Into<ElementId>, look: FieldLook, t: f32) -> Stat
         .line_height(px(line))
         .text_color(tk.fg_primary)
         .when_some(look.icon, |d, n| {
-            d.child(div().flex_none().child(icon(n, if small { 16. } else { 18. }, icon_colour)))
+            d.child(
+                div()
+                    .flex_none()
+                    .child(icon(n, if small { 16. } else { 18. }, icon_colour)),
+            )
         })
 }
 
@@ -212,23 +233,24 @@ pub fn field_frame_still(id: impl Into<ElementId>, look: FieldLook) -> Stateful<
 /// [`FIELD_FOCUS_MS`] when the field has just taken the keyboard (GPUI plays
 /// an animation once per id while it stays drawn; the id changes with the
 /// focus, so it plays again on the next focus). Leaving is at once.
-pub fn ease_focus(
-    frame: Stateful<Div>,
-    id: impl Into<ElementId>,
-    look: FieldLook,
-) -> AnyElement {
+pub fn ease_focus(frame: Stateful<Div>, id: impl Into<ElementId>, look: FieldLook) -> AnyElement {
     use gpui::AnimationExt as _;
     if !look.focused || crate::presence::css_still() {
         return frame.into_any_element();
     }
     let tk = crate::tok::current();
     let lit = if look.invalid { tk.danger } else { tk.accent };
-    let rest = if look.invalid { tk.danger } else { tk.field_border };
+    let rest = if look.invalid {
+        tk.danger
+    } else {
+        tk.field_border
+    };
     let anim = gpui::Animation::new(std::time::Duration::from_millis(FIELD_FOCUS_MS as u64))
         .with_easing(crate::motion::cubic_bezier(0.25, 0.1, 0.25, 1.));
     frame
         .with_animation((id.into(), "field-focus-in"), anim, move |el, t| {
-            el.border_color(lerp_color(rest, lit, t)).shadow(focus_glow(lit, t))
+            el.border_color(lerp_color(rest, lit, t))
+                .shadow(focus_glow(lit, t))
         })
         .into_any_element()
 }
@@ -262,8 +284,8 @@ pub fn input_field(
     let id = id.into();
     let focused = state.read(cx).focus_handle(cx).is_focused(window);
     let look = FieldLook { focused, ..look };
-    let frame = field_frame_still(id.clone(), look)
-        .child(field_input(state, ltr).disabled(look.disabled));
+    let frame =
+        field_frame_still(id.clone(), look).child(field_input(state, ltr).disabled(look.disabled));
     ease_focus(frame, id, look)
 }
 
@@ -279,8 +301,12 @@ pub fn textarea_field(
     let id = id.into();
     let focused = state.read(cx).focus_handle(cx).is_focused(window);
     let look = FieldLook { focused, ..look }.editor(true);
-    let frame = field_frame_still(id.clone(), look)
-        .child(Textarea::new(state).appearance(false).disabled(look.disabled).w_full());
+    let frame = field_frame_still(id.clone(), look).child(
+        Textarea::new(state)
+            .appearance(false)
+            .disabled(look.disabled)
+            .w_full(),
+    );
     ease_focus(frame, id, look)
 }
 
@@ -290,7 +316,11 @@ pub fn textarea_field(
 /// left to right in Arabic too.
 pub fn field_input(state: &Entity<InputState>, ltr: bool) -> Input {
     let input = Input::new(state).appearance(false).w_full().px(px(1.));
-    if ltr { input.text_align(gpui::TextAlign::Left) } else { input }
+    if ltr {
+        input.text_align(gpui::TextAlign::Left)
+    } else {
+        input
+    }
 }
 
 #[derive(IntoElement)]
@@ -402,7 +432,10 @@ impl RenderOnce for TextField {
         let tk = tokens(cx);
         let (len, focused) = {
             let st = self.state.read(cx);
-            (st.value().chars().count(), st.focus_handle(cx).is_focused(window))
+            (
+                st.value().chars().count(),
+                st.focus_handle(cx).is_focused(window),
+            )
         };
         let invalid = self.invalid || self.error.is_some();
         // the eye: shown / hidden, kept between frames

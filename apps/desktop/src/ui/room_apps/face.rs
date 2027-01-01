@@ -28,7 +28,11 @@ thread_local! {
 /// What runs somewhere says who it is
 pub fn learn(app: &RoomActivityApp) {
     if !app.name.is_empty() {
-        FACES.with(|f| f.borrow_mut().known.insert(app.app_id.clone(), (app.name.clone(), app.cover.clone())));
+        FACES.with(|f| {
+            f.borrow_mut()
+                .known
+                .insert(app.app_id.clone(), (app.name.clone(), app.cover.clone()))
+        });
     }
 }
 
@@ -39,7 +43,13 @@ pub fn forget() {
 
 /// Name and small picture; `None` while they are not known, or when this
 /// person may not open it there
-pub fn of(state: &Entity<AppState>, room: &str, app: &str, p: &Palette, cx: &App) -> Option<(String, AnyElement)> {
+pub fn of(
+    state: &Entity<AppState>,
+    room: &str,
+    app: &str,
+    p: &Palette,
+    cx: &App,
+) -> Option<(String, AnyElement)> {
     let s = state.read(cx);
     if let Some((name, cover)) = FACES.with(|f| f.borrow().known.get(app).cloned()) {
         return Some((name, small_cover(s, cover.as_ref(), app, p)));
@@ -50,8 +60,15 @@ pub fn of(state: &Entity<AppState>, room: &str, app: &str, p: &Palette, cx: &App
     {
         let room = room.to_owned();
         cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-            let Ok(Ok(list)) = crate::runtime::run(async move { api.room_apps(&room).await }).await else { return };
-            FACES.with(|f| f.borrow_mut().known.extend(list.apps.into_iter().map(|a| (a.app_id, (a.name, a.cover)))));
+            let Ok(Ok(list)) = crate::runtime::run(async move { api.room_apps(&room).await }).await
+            else {
+                return;
+            };
+            FACES.with(|f| {
+                f.borrow_mut()
+                    .known
+                    .extend(list.apps.into_iter().map(|a| (a.app_id, (a.name, a.cover))))
+            });
             let _ = cx.update(|cx| cx.refresh_windows());
         })
         .detach();

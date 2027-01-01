@@ -2,8 +2,8 @@
 //! `Avatar` and `ServerIcon`).
 
 use gpui::{
-    AnyElement, Hsla, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString, Styled, StyledImage, div, img,
-    prelude::FluentBuilder, px,
+    AnyElement, Hsla, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
+    Styled, StyledImage, div, img, prelude::FluentBuilder, px,
 };
 use zrzur_core::models as v0;
 
@@ -13,7 +13,12 @@ use crate::theme::Palette;
 /// URL of an uploaded file on the instance's file server.
 pub fn file_url(state: &AppState, file: &v0::File) -> Option<String> {
     let base = state.config.as_ref()?.files_url()?;
-    Some(format!("{}/{}/{}", base.trim_end_matches('/'), file.tag, file.id))
+    Some(format!(
+        "{}/{}/{}",
+        base.trim_end_matches('/'),
+        file.tag,
+        file.id
+    ))
 }
 
 /// The SDK's `proxyFile` (`proxiedImageURL`): an outside picture (a
@@ -23,14 +28,24 @@ pub fn file_url(state: &AppState, file: &v0::File) -> Option<String> {
 /// nothing is loaded.
 pub fn proxy_file(state: &AppState, url: &str) -> Option<String> {
     let config = state.config.as_ref()?;
-    let address = proxied_image_url(url, config.proxy_url().as_deref(), config.files_url().as_deref())?;
+    let address = proxied_image_url(
+        url,
+        config.proxy_url().as_deref(),
+        config.files_url().as_deref(),
+    )?;
     // the media proxy ticket (`ProxyTicketKeeper`) goes only on proxy addresses
     if address.contains("/proxy?url=")
         && let Some(t) = proxy_ticket(state)
     {
         let enc: String = t
             .bytes()
-            .map(|b| if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+            .map(|b| {
+                if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+                    (b as char).to_string()
+                } else {
+                    format!("%{b:02X}")
+                }
+            })
             .collect();
         return Some(format!("{address}&t={enc}"));
     }
@@ -54,7 +69,10 @@ const REFRESH_BEFORE: i64 = 5 * 60;
 const RETRY_AFTER: i64 = 5 * 60;
 
 fn now_secs() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 fn proxy_ticket(state: &AppState) -> Option<String> {
@@ -63,11 +81,17 @@ fn proxy_ticket(state: &AppState) -> Option<String> {
     let k = guard.get_or_insert_with(Keeper::default);
     if k.account != me {
         // another account (or signed out): never reuse its ticket
-        *k = Keeper { account: me.clone(), ..Keeper::default() };
+        *k = Keeper {
+            account: me.clone(),
+            ..Keeper::default()
+        };
     }
     let now = now_secs();
     let expires = k.ticket.as_ref().map(|t| t.expires_at).unwrap_or(0);
-    if expires - now < REFRESH_BEFORE && !k.pending && now >= k.retry_at && me.is_some()
+    if expires - now < REFRESH_BEFORE
+        && !k.pending
+        && now >= k.retry_at
+        && me.is_some()
         && let Some(api) = state.api.clone()
     {
         k.pending = true;
@@ -85,13 +109,25 @@ fn proxy_ticket(state: &AppState) -> Option<String> {
             }
         });
     }
-    k.ticket.as_ref().filter(|t| t.expires_at > now).map(|t| t.ticket.clone())
+    k.ticket
+        .as_ref()
+        .filter(|t| t.expires_at > now)
+        .map(|t| t.ticket.clone())
 }
 
-pub(crate) fn proxied_image_url(url: &str, proxy: Option<&str>, own_media: Option<&str>) -> Option<String> {
+pub(crate) fn proxied_image_url(
+    url: &str,
+    proxy: Option<&str>,
+    own_media: Option<&str>,
+) -> Option<String> {
     let lower = url.to_ascii_lowercase();
-    let rest = lower.strip_prefix("https://").or_else(|| lower.strip_prefix("http://"))?;
-    if rest.is_empty() || rest.starts_with('/') || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    let rest = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))?;
+    if rest.is_empty()
+        || rest.starts_with('/')
+        || url.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
         return None;
     }
     if own_media.is_some_and(|own| origin_of(url).is_some() && origin_of(url) == origin_of(own)) {
@@ -100,7 +136,13 @@ pub(crate) fn proxied_image_url(url: &str, proxy: Option<&str>, own_media: Optio
     let proxy = proxy?.trim_end_matches('/');
     let enc: String = url
         .bytes()
-        .map(|b| if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
         .collect();
     Some(format!("{proxy}/proxy?url={enc}"))
 }
@@ -122,10 +164,16 @@ fn origin_of(url: &str) -> Option<String> {
 /// A person's avatar in this server (server avatar first), else the
 /// generated default.
 pub fn user_avatar(state: &AppState, user: &str, server: Option<&str>) -> Option<String> {
-    let member_file = server.and_then(|s| state.store.member(s, user)).and_then(|m| m.avatar.as_ref());
+    let member_file = server
+        .and_then(|s| state.store.member(s, user))
+        .and_then(|m| m.avatar.as_ref());
     let file = member_file.or_else(|| state.store.user(user).and_then(|u| u.avatar.as_ref()));
     match file {
         Some(f) => file_url(state, f),
+        // an official account wears the logo (the server's `default_avatar?v=2`)
+        None if state.store.user(user).is_some_and(|u| u.official) => {
+            Some("frame/avatars/official.webp".to_owned())
+        }
         None => Some(default_avatar_for(user)),
     }
 }
@@ -145,12 +193,21 @@ pub fn webhook_avatar_url(files_url: Option<&str>, webhook: &str, avatar: Option
 /// only through the proxy), else the webhook's picture, else the member's
 /// or person's own.
 pub fn message_avatar(state: &AppState, m: &v0::Message, server: Option<&str>) -> Option<String> {
-    if let Some(u) = m.masquerade.as_ref().and_then(|q| q.avatar.as_deref()).and_then(|a| proxy_file(state, a)) {
+    if let Some(u) = m
+        .masquerade
+        .as_ref()
+        .and_then(|q| q.avatar.as_deref())
+        .and_then(|a| proxy_file(state, a))
+    {
         return Some(u);
     }
     if let Some(w) = &m.webhook {
         let files = state.config.as_ref().and_then(|c| c.files_url());
-        return Some(webhook_avatar_url(files.as_deref(), &m.author, w.avatar.as_deref()));
+        return Some(webhook_avatar_url(
+            files.as_deref(),
+            &m.author,
+            w.avatar.as_deref(),
+        ));
     }
     user_avatar(state, &m.author, server)
 }
@@ -222,14 +279,25 @@ pub use zrzur_ui_kit::avatar::at_display_size;
 
 /// Round avatar with an optional presence dot, its hole in the channel
 /// list's colour (`--z-bg-sidebar`, the web's default ring).
-pub fn avatar(url: Option<String>, size: f32, p: &Palette, presence: Option<Presence>) -> AnyElement {
+pub fn avatar(
+    url: Option<String>,
+    size: f32,
+    p: &Palette,
+    presence: Option<Presence>,
+) -> AnyElement {
     avatar_on(url, size, p, presence, Ring::on(p.bg_sidebar))
 }
 
 /// Round avatar with an optional presence dot cut out of `ring` (the
 /// surface the avatar sits on, see `Ring`). Every status dot goes through
 /// here, so it has one size and one shape everywhere.
-pub fn avatar_on(url: Option<String>, size: f32, p: &Palette, presence: Option<Presence>, ring: Ring) -> AnyElement {
+pub fn avatar_on(
+    url: Option<String>,
+    size: f32,
+    p: &Palette,
+    presence: Option<Presence>,
+    ring: Ring,
+) -> AnyElement {
     let picture = match url.map(with_default_avatar) {
         Some(u) => img(SharedString::from(at_display_size(&u, size)))
             .size(px(size))
@@ -245,15 +313,32 @@ pub fn avatar_on(url: Option<String>, size: f32, p: &Palette, presence: Option<P
                 move || div().size_full().rounded_full().bg(bg).into_any_element()
             })
             .into_any_element(),
-        None => div().size(px(size)).rounded_full().bg(p.field).into_any_element(),
+        None => div()
+            .size(px(size))
+            .rounded_full()
+            .bg(p.field)
+            .into_any_element(),
     };
     div()
         .relative()
         .flex_none()
         .size(px(size))
-        .child(picture)
-        .when_some(presence, |d, kind| d.child(status_dot(kind, size, p, &ring)))
+        .child(
+            div()
+                .when(ring.fade < 1., |d| d.opacity(ring.fade))
+                .child(picture),
+        )
+        .when_some(presence, |d, kind| {
+            d.child(status_dot(kind, size, p, &ring))
+        })
         .into_any_element()
+}
+
+/// The dot once more, without the hole round it, for a place that draws
+/// something over the picture (a decoration). Goes into a `relative` box of
+/// the picture's size.
+pub fn dot_above(kind: Presence, size: f32, p: &Palette) -> AnyElement {
+    status_dot(kind, size, p, &Ring::on(gpui::transparent_black()))
 }
 
 /// The presence of a user (`User.presence` of the SDK: their own choice
@@ -271,16 +356,33 @@ pub struct Ring {
     under: Hsla,
     tint: Option<Hsla>,
     hover: Option<(SharedString, Hsla)>,
+    fade: f32,
 }
 
 impl Ring {
     pub fn on(under: Hsla) -> Self {
-        Self { under, tint: None, hover: None }
+        Self {
+            under,
+            tint: None,
+            hover: None,
+            fade: 1.,
+        }
     }
     /// A fill the row always has (selected).
     pub fn tint(mut self, fill: Hsla) -> Self {
         self.tint = Some(fill);
         self
+    }
+    /// How strong the picture and the dot are (somebody who is offline). Never
+    /// fade the element itself: the hole round the dot is painted, so a faded
+    /// one lets the picture show through it.
+    pub fn fade(mut self, strength: f32) -> Self {
+        self.fade = strength;
+        self
+    }
+    /// See [`Ring::fade`].
+    pub fn strength(&self) -> f32 {
+        self.fade
     }
     /// The fill the row (`.group(group)`) takes on hover.
     pub fn hover(mut self, group: impl Into<SharedString>, fill: Hsla) -> Self {
@@ -294,20 +396,22 @@ impl Ring {
 /// (8.6 px at 32, 9.9 at 40, 16.3 at 80), in the bottom-right corner of
 /// the picture's box (the SVG is not mirrored in right-to-left), the hole
 /// `clamp(size×0.05, 2, 4)` px wider than the dot all round, and the
-/// presence's own shape (online a dot, idle a crescent, busy a bar, focus a
-/// ring around a dot, offline a ring).
+/// presence's colour: always a full dot (Maher, 2026-12-18).
 fn status_dot(kind: Presence, size: f32, p: &Palette, ring: &Ring) -> AnyElement {
     let (dot, gap) = zrzur_ui_kit::avatar::status_dot(size);
     let outer = dot + gap * 2.;
     let color = presence_color(p, kind);
-    let mut hole = div()
-        .absolute()
-        .size_full()
-        .rounded_full()
-        .bg(ring.under);
+    let mut hole = div().absolute().size_full().rounded_full().bg(ring.under);
     let mut layers = vec![];
     if let Some(t) = ring.tint {
-        layers.push(div().absolute().size_full().rounded_full().bg(t).into_any_element());
+        layers.push(
+            div()
+                .absolute()
+                .size_full()
+                .rounded_full()
+                .bg(t)
+                .into_any_element(),
+        );
     }
     if let Some((group, fill)) = ring.hover.clone() {
         layers.push(
@@ -329,7 +433,11 @@ fn status_dot(kind: Presence, size: f32, p: &Palette, ring: &Ring) -> AnyElement
         .items_center()
         .justify_center()
         .child(hole)
-        .child(zrzur_ui_kit::badge::user_status_in(kind, color, dot))
+        .child(zrzur_ui_kit::badge::user_status_in(
+            kind,
+            color.opacity(ring.fade),
+            dot,
+        ))
         .into_any_element()
 }
 
@@ -348,7 +456,11 @@ pub fn presence_color(p: &Palette, kind: Presence) -> Hsla {
 pub fn presence_of(_p: &Palette, user: Option<&v0::User>) -> Presence {
     match user {
         Some(u) if u.online => {
-            let name = u.status.as_ref().and_then(|s| s.presence.as_ref()).map(|p| format!("{p:?}"));
+            let name = u
+                .status
+                .as_ref()
+                .and_then(|s| s.presence.as_ref())
+                .map(|p| format!("{p:?}"));
             name.as_deref().map_or(Presence::Online, Presence::from_api)
         }
         _ => Presence::Invisible,
@@ -362,7 +474,11 @@ mod webhook_avatar_tests {
     #[test]
     fn a_webhook_picture_comes_from_the_file_server() {
         assert_eq!(
-            webhook_avatar_url(Some("https://files.example/"), "01J0000000000000000000000W", Some("abc")),
+            webhook_avatar_url(
+                Some("https://files.example/"),
+                "01J0000000000000000000000W",
+                Some("abc")
+            ),
             "https://files.example/avatars/abc"
         );
     }
@@ -370,9 +486,19 @@ mod webhook_avatar_tests {
     #[test]
     fn a_webhook_without_a_picture_gets_its_default_face() {
         let id = "01J0000000000000000000000W";
-        assert_eq!(webhook_avatar_url(Some("https://files.example"), id, None), default_avatar_for(id));
-        assert_eq!(webhook_avatar_url(Some("https://files.example"), id, Some("")), default_avatar_for(id));
-        assert_eq!(webhook_avatar_url(None, id, Some("abc")), default_avatar_for(id), "no file server known yet");
+        assert_eq!(
+            webhook_avatar_url(Some("https://files.example"), id, None),
+            default_avatar_for(id)
+        );
+        assert_eq!(
+            webhook_avatar_url(Some("https://files.example"), id, Some("")),
+            default_avatar_for(id)
+        );
+        assert_eq!(
+            webhook_avatar_url(None, id, Some("abc")),
+            default_avatar_for(id),
+            "no file server known yet"
+        );
     }
 }
 
@@ -393,9 +519,16 @@ mod proxy_tests {
             p("https://evil.example/a.png?x=1&y", proxy, own).as_deref(),
             Some("https://proxy.example/proxy?url=https%3A%2F%2Fevil.example%2Fa.png%3Fx%3D1%26y")
         );
-        assert_eq!(p("https://files.example/avatars/1", proxy, own).as_deref(), Some("https://files.example/avatars/1"));
+        assert_eq!(
+            p("https://files.example/avatars/1", proxy, own).as_deref(),
+            Some("https://files.example/avatars/1")
+        );
         assert_eq!(p("https://files.example.evil/x", None, own), None);
-        assert_eq!(p("https://evil.example/a.png", None, own), None, "no proxy: not loaded");
+        assert_eq!(
+            p("https://evil.example/a.png", None, own),
+            None,
+            "no proxy: not loaded"
+        );
         assert_eq!(p("javascript:alert(1)", proxy, own), None);
         assert_eq!(p("data:image/png;base64,AAAA", proxy, own), None);
         assert_eq!(p("//evil.example/a.png", proxy, own), None);
@@ -433,7 +566,9 @@ pub fn ask_team_chats(state: &gpui::Entity<AppState>, cx: &gpui::App) {
         return;
     }
     let s = state.read(cx);
-    let (Some(api), Some(me)) = (s.api.clone(), s.store.me.clone()) else { return };
+    let (Some(api), Some(me)) = (s.api.clone(), s.store.me.clone()) else {
+        return;
+    };
     if s.phase != crate::state::Phase::Ready || me.is_empty() {
         return;
     }
@@ -446,8 +581,16 @@ pub fn ask_team_chats(state: &gpui::Entity<AppState>, cx: &gpui::App) {
             TEAM_CHATS.with(|t| {
                 let mut t = t.borrow_mut();
                 for row in rows {
-                    let team = row.get("team").filter(|t| t.is_object()).cloned().unwrap_or(row);
-                    if let Some(chat) = team.get("chat").and_then(|c| c.as_str()).filter(|c| !c.is_empty()) {
+                    let team = row
+                        .get("team")
+                        .filter(|t| t.is_object())
+                        .cloned()
+                        .unwrap_or(row);
+                    if let Some(chat) = team
+                        .get("chat")
+                        .and_then(|c| c.as_str())
+                        .filter(|c| !c.is_empty())
+                    {
                         t.1.insert(chat.to_owned(), team.clone());
                     }
                 }
@@ -465,7 +608,13 @@ pub fn is_team_chat(channel: &str) -> bool {
 }
 
 /// `GroupPicture`: the team of a team chat, else the group's icon or initials
-pub fn chat_picture(s: &AppState, channel: &str, url: Option<String>, name: &str, size: f32) -> AnyElement {
+pub fn chat_picture(
+    s: &AppState,
+    channel: &str,
+    url: Option<String>,
+    name: &str,
+    size: f32,
+) -> AnyElement {
     match TEAM_CHATS.with(|t| t.borrow().1.get(channel).cloned()) {
         Some(team) => super::team_page::crest::team_avatar(s, &team, size, None),
         None => group_picture(url, name, size),
@@ -477,18 +626,28 @@ pub fn chat_picture(s: &AppState, channel: &str, url: Option<String>, name: &str
 pub fn on_gateway(e: &zrzur_core::types::EventV1, me: Option<&str>, cx: &mut gpui::App) {
     use zrzur_core::types::EventV1;
     let forget = |team: &str| {
-        TEAM_CHATS.with(|t| t.borrow_mut().1.retain(|_, v| v.get("_id").and_then(|i| i.as_str()) != Some(team)))
+        TEAM_CHATS.with(|t| {
+            t.borrow_mut()
+                .1
+                .retain(|_, v| v.get("_id").and_then(|i| i.as_str()) != Some(team))
+        })
     };
     match e {
         EventV1::TeamUpdate(team) => {
-            let Ok(value) = serde_json::to_value(team) else { return };
+            let Ok(value) = serde_json::to_value(team) else {
+                return;
+            };
             forget(&team.id);
             if let Some(chat) = team.chat.as_deref().filter(|c| !c.is_empty()) {
                 TEAM_CHATS.with(|t| t.borrow_mut().1.insert(chat.to_owned(), value));
             }
         }
         EventV1::TeamDelete { id } => forget(id),
-        EventV1::TeamMemberUpdate { team, user, member: None } if Some(user.as_str()) == me => forget(team),
+        EventV1::TeamMemberUpdate {
+            team,
+            user,
+            member: None,
+        } if Some(user.as_str()) == me => forget(team),
         _ => return,
     }
     cx.refresh_windows();

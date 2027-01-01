@@ -65,14 +65,21 @@ pub fn initial(fallback: Bounds<Pixels>, cx: &App) -> WindowBounds {
     // (lane screens) `ZRZUR_WINDOW_SIZE=WxH` (lanes, tests): that size,
     // centred, and nothing kept
     if let Some((w, h)) = forced_size() {
-        return WindowBounds::Windowed(Bounds::centered(None, size(px(w.max(MIN.0)), px(h.max(MIN.1))), cx));
+        return WindowBounds::Windowed(Bounds::centered(
+            None,
+            size(px(w.max(MIN.0)), px(h.max(MIN.1))),
+            cx,
+        ));
     }
     // Zrzur Voice stayed on: its small window
     if crate::ui::voice_mode::on() {
         let (w, h) = crate::ui::voice_mode::SIZE;
         return WindowBounds::Windowed(Bounds::centered(None, size(px(w), px(h)), cx));
     }
-    let kept = crate::desktop::current().remember_window.then(|| crate::desktop::load().window).flatten();
+    let kept = crate::desktop::current()
+        .remember_window
+        .then(|| crate::desktop::load().window)
+        .flatten();
     let Some(place) = kept else {
         return WindowBounds::Windowed(fallback);
     };
@@ -81,7 +88,12 @@ pub fn initial(fallback: Bounds<Pixels>, cx: &App) -> WindowBounds {
         .iter()
         .map(|d| {
             let b = d.visible_bounds();
-            (f(b.origin.x), f(b.origin.y), f(b.size.width), f(b.size.height))
+            (
+                f(b.origin.x),
+                f(b.origin.y),
+                f(b.size.width),
+                f(b.size.height),
+            )
         })
         .collect();
     if !place.width.is_finite() || !place.height.is_finite() || !on_a_screen(&place, &screens) {
@@ -90,8 +102,15 @@ pub fn initial(fallback: Bounds<Pixels>, cx: &App) -> WindowBounds {
     // (lane screens) a size kept on a bigger screen (or another scale)
     // shrinks to the screen it opens on, and stays inside it
     let place = fit(&place, &screens);
-    let bounds = Bounds::new(point(px(place.x), px(place.y)), size(px(place.width.max(MIN.0)), px(place.height.max(MIN.1))));
-    if place.maximised { WindowBounds::Maximized(bounds) } else { WindowBounds::Windowed(bounds) }
+    let bounds = Bounds::new(
+        point(px(place.x), px(place.y)),
+        size(px(place.width.max(MIN.0)), px(place.height.max(MIN.1))),
+    );
+    if place.maximised {
+        WindowBounds::Maximized(bounds)
+    } else {
+        WindowBounds::Windowed(bounds)
+    }
 }
 
 /// (lane screens) `place` made to fit the screen it shares most with.
@@ -101,10 +120,21 @@ pub fn fit(place: &WindowPlace, screens: &[(f32, f32, f32, f32)]) -> WindowPlace
         let h = ((place.y + place.height).min(sy + sh) - place.y.max(sy)).max(0.);
         w * h
     };
-    let Some(&(sx, sy, sw, sh)) = screens.iter().max_by(|a, b| shared(a).total_cmp(&shared(b))) else { return *place };
+    let Some(&(sx, sy, sw, sh)) = screens
+        .iter()
+        .max_by(|a, b| shared(a).total_cmp(&shared(b)))
+    else {
+        return *place;
+    };
     let width = place.width.min(sw);
     let height = place.height.min(sh);
-    WindowPlace { x: place.x.clamp(sx, sx + sw - width), y: place.y.clamp(sy, sy + sh - height), width, height, ..*place }
+    WindowPlace {
+        x: place.x.clamp(sx, sx + sw - width),
+        y: place.y.clamp(sy, sy + sh - height),
+        width,
+        height,
+        ..*place
+    }
 }
 
 fn place_of(bounds: WindowBounds) -> Option<WindowPlace> {
@@ -114,9 +144,16 @@ fn place_of(bounds: WindowBounds) -> Option<WindowPlace> {
         // full screen is not kept: the next start is windowed
         WindowBounds::Fullscreen(b) => (b, false),
     };
-    let place = WindowPlace { x: f(b.origin.x), y: f(b.origin.y), width: f(b.size.width), height: f(b.size.height), maximised };
+    let place = WindowPlace {
+        x: f(b.origin.x),
+        y: f(b.origin.y),
+        width: f(b.size.width),
+        height: f(b.size.height),
+        maximised,
+    };
     // a minimised window reports nonsense far off screen
-    (place.width >= 200. && place.height >= 150. && place.x > -30000. && place.y > -30000.).then_some(place)
+    (place.width >= 200. && place.height >= 150. && place.x > -30000. && place.y > -30000.)
+        .then_some(place)
 }
 
 /// Where the window is now
@@ -127,13 +164,22 @@ pub fn now(window: &gpui::Window) -> Option<WindowPlace> {
 /// Moves the window back to a kept place (its size is set apart)
 pub fn go_to(place: &WindowPlace, window: &gpui::Window) {
     let k = window.scale_factor();
-    crate::ui::screens::monitors::move_to(crate::overlay::win::hwnd_of(window), (place.x * k) as i32, (place.y * k) as i32);
+    crate::ui::screens::monitors::move_to(
+        crate::overlay::win::hwnd_of(window),
+        (place.x * k) as i32,
+        (place.y * k) as i32,
+    );
 }
 
 /// Writes the place when it changes (looked at every half minute, and once
 /// more when the app quits).
 pub fn watch(window: AnyWindowHandle, cx: &mut App) {
-    let read = move |cx: &mut App| window.update(cx, |_, w, _| place_of(w.window_bounds())).ok().flatten();
+    let read = move |cx: &mut App| {
+        window
+            .update(cx, |_, w, _| place_of(w.window_bounds()))
+            .ok()
+            .flatten()
+    };
     cx.set_global(Watch { window, task: None });
     set_enabled(crate::desktop::current().remember_window, cx);
     cx.on_app_quit(move |cx| {
@@ -157,7 +203,9 @@ impl gpui::Global for Watch {}
 /// half minute: the quit saves it anyway, this only covers a crash; it was
 /// every two seconds, a wake for nothing), off drops the look at once.
 pub fn set_enabled(on: bool, cx: &mut App) {
-    let Some(window) = cx.try_global::<Watch>().map(|w| w.window) else { return };
+    let Some(window) = cx.try_global::<Watch>().map(|w| w.window) else {
+        return;
+    };
     if !on {
         cx.global_mut::<Watch>().task = None;
         return;
@@ -165,12 +213,21 @@ pub fn set_enabled(on: bool, cx: &mut App) {
     if cx.global::<Watch>().task.is_some() {
         return;
     }
-    let read = move |cx: &mut App| window.update(cx, |_, w, _| place_of(w.window_bounds())).ok().flatten();
+    let read = move |cx: &mut App| {
+        window
+            .update(cx, |_, w, _| place_of(w.window_bounds()))
+            .ok()
+            .flatten()
+    };
     let mut last = crate::desktop::load().window;
     let task = cx.spawn(async move |cx: &mut AsyncApp| {
         loop {
-            cx.background_executor().timer(Duration::from_secs(30)).await;
-            let Some(now) = cx.update(|cx| read(cx)) else { continue };
+            cx.background_executor()
+                .timer(Duration::from_secs(30))
+                .await;
+            let Some(now) = cx.update(|cx| read(cx)) else {
+                continue;
+            };
             if Some(now) != last && may_keep() {
                 last = Some(now);
                 crate::desktop::save_window(now);
@@ -187,7 +244,13 @@ mod tests {
     #[test]
     fn a_place_off_every_screen_is_dropped() {
         let screens = [(0., 0., 1920., 1040.)];
-        let on = WindowPlace { x: 100., y: 100., width: 1280., height: 800., maximised: false };
+        let on = WindowPlace {
+            x: 100.,
+            y: 100.,
+            width: 1280.,
+            height: 800.,
+            maximised: false,
+        };
         assert!(on_a_screen(&on, &screens));
         let gone = WindowPlace { x: 2000., ..on };
         assert!(!on_a_screen(&gone, &screens));
@@ -200,10 +263,22 @@ mod tests {
     #[test]
     fn a_big_kept_window_fits_a_smaller_screen() {
         let screens = [(0., 0., 1920., 1040.)];
-        let big = WindowPlace { x: 200., y: 50., width: 2560., height: 1400., maximised: false };
+        let big = WindowPlace {
+            x: 200.,
+            y: 50.,
+            width: 2560.,
+            height: 1400.,
+            maximised: false,
+        };
         let f = fit(&big, &screens);
         assert_eq!((f.x, f.y, f.width, f.height), (0., 0., 1920., 1040.));
-        let small = WindowPlace { x: 1700., y: 900., width: 400., height: 600., maximised: false };
+        let small = WindowPlace {
+            x: 1700.,
+            y: 900.,
+            width: 400.,
+            height: 600.,
+            maximised: false,
+        };
         let f = fit(&small, &screens);
         assert_eq!((f.x, f.y), (1520., 440.));
     }

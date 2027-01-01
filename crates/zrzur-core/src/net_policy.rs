@@ -52,7 +52,10 @@ pub fn redirect_keeps_tls(first: &Url, next: &Url) -> bool {
 /// [`MAX_REDIRECTS`] hops.
 pub fn tls_redirects() -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(|attempt| {
-        let allowed = attempt.previous().first().is_some_and(|first| redirect_keeps_tls(first, attempt.url()));
+        let allowed = attempt
+            .previous()
+            .first()
+            .is_some_and(|first| redirect_keeps_tls(first, attempt.url()));
         if attempt.previous().len() > MAX_REDIRECTS {
             attempt.error("too many redirects")
         } else if allowed {
@@ -110,8 +113,14 @@ pub fn is_loopback(url: &Url) -> bool {
     let Some(host) = url.host_str() else {
         return false;
     };
-    let host = host.trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
-    host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    let host = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_ascii_lowercase();
+    host == "localhost"
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 /// This machine, or an address of a private network: `10/8`, `172.16/12`,
@@ -121,8 +130,14 @@ pub fn is_private_host(url: &Url) -> bool {
     if is_loopback(url) {
         return true;
     }
-    let Some(host) = url.host_str() else { return false };
-    match host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>() {
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    match host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .parse::<std::net::IpAddr>()
+    {
         Ok(std::net::IpAddr::V4(ip)) => is_private_v4(ip),
         Ok(std::net::IpAddr::V6(ip)) => match ip.to_ipv4_mapped() {
             Some(v4) => is_private_v4(v4),
@@ -157,7 +172,10 @@ pub fn accept_plain(api: &str) {
 
 /// Plain `http`/`ws` may go there
 fn plain_allowed(url: &Url) -> bool {
-    is_loopback(url) || url.host_str().is_some_and(|h| PLAIN.read().iter().any(|p| p == h))
+    is_loopback(url)
+        || url
+            .host_str()
+            .is_some_and(|h| PLAIN.read().iter().any(|p| p == h))
 }
 
 /// An API (or file server) address the app may talk to: `https`, or `http`
@@ -198,9 +216,18 @@ mod tests {
         let first = u("https://api.zrzur.com/users/@me");
         assert!(redirect_allowed(&first, &u("https://api.zrzur.com/other")));
         assert!(!redirect_allowed(&first, &u("https://evil.example/")));
-        assert!(!redirect_allowed(&first, &u("http://api.zrzur.com/x")), "downgrade");
-        assert!(!redirect_allowed(&first, &u("https://api.zrzur.com:8443/x")), "port");
-        assert!(!redirect_allowed(&first, &u("https://cdn.zrzur.com/x")), "other host");
+        assert!(
+            !redirect_allowed(&first, &u("http://api.zrzur.com/x")),
+            "downgrade"
+        );
+        assert!(
+            !redirect_allowed(&first, &u("https://api.zrzur.com:8443/x")),
+            "port"
+        );
+        assert!(
+            !redirect_allowed(&first, &u("https://cdn.zrzur.com/x")),
+            "other host"
+        );
     }
 
     #[tokio::test]
@@ -213,7 +240,9 @@ mod tests {
         let seen2 = seen.clone();
         tokio::spawn(async move {
             loop {
-                let Ok((mut s, _)) = listener.accept().await else { return };
+                let Ok((mut s, _)) = listener.accept().await else {
+                    return;
+                };
                 let mut buf = vec![0u8; 4096];
                 let n = s.read(&mut buf).await.unwrap_or(0);
                 let req = String::from_utf8_lossy(&buf[..n]).to_string();
@@ -228,7 +257,10 @@ mod tests {
                 let _ = s.write_all(reply.as_bytes()).await;
             }
         });
-        let client = reqwest::Client::builder().redirect(same_origin_redirects()).build().unwrap();
+        let client = reqwest::Client::builder()
+            .redirect(same_origin_redirects())
+            .build()
+            .unwrap();
         let ok = client
             .get(format!("http://127.0.0.1:{port}/same"))
             .header("X-Session-Token", "t")
@@ -236,7 +268,10 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(ok.text().await.unwrap(), "ok");
-        let away = client.get(format!("http://127.0.0.1:{port}/away")).send().await;
+        let away = client
+            .get(format!("http://127.0.0.1:{port}/away"))
+            .send()
+            .await;
         assert!(away.is_err(), "a redirect to another origin is refused");
         assert_eq!(seen.lock().len(), 3);
     }
@@ -244,11 +279,20 @@ mod tests {
     #[test]
     fn redirects_keep_tls() {
         let first = u("https://cdn.example/a.png");
-        assert!(redirect_keeps_tls(&first, &u("https://other.example/b.png")));
-        assert!(!redirect_keeps_tls(&first, &u("http://other.example/b.png")));
+        assert!(redirect_keeps_tls(
+            &first,
+            &u("https://other.example/b.png")
+        ));
+        assert!(!redirect_keeps_tls(
+            &first,
+            &u("http://other.example/b.png")
+        ));
         assert!(!redirect_keeps_tls(&first, &u("http://127.0.0.1/b.png")));
         assert!(!redirect_keeps_tls(&first, &u("file:///C:/x")));
-        assert!(redirect_keeps_tls(&u("http://127.0.0.1:1/a"), &u("http://localhost:2/b")));
+        assert!(redirect_keeps_tls(
+            &u("http://127.0.0.1:1/a"),
+            &u("http://localhost:2/b")
+        ));
     }
 
     #[tokio::test]
@@ -259,7 +303,9 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         tokio::spawn(async move {
             loop {
-                let Ok((mut s, _)) = listener.accept().await else { return };
+                let Ok((mut s, _)) = listener.accept().await else {
+                    return;
+                };
                 tokio::spawn(async move {
                     let mut buf = vec![0u8; 4096];
                     let n = s.read(&mut buf).await.unwrap_or(0);
@@ -286,23 +332,51 @@ mod tests {
             }
         });
         let base = format!("http://127.0.0.1:{port}");
-        assert_eq!(get_capped(&format!("{base}/small"), 100).await.unwrap(), b"hello");
+        assert_eq!(
+            get_capped(&format!("{base}/small"), 100).await.unwrap(),
+            b"hello"
+        );
         assert!(get_capped(&format!("{base}/long"), 1000).await.is_err());
-        assert!(get_capped(&format!("{base}/chunked"), 10_000).await.is_err());
-        assert!(get_capped("http://example.com/x", 10).await.is_err(), "no TLS, not this machine");
+        assert!(
+            get_capped(&format!("{base}/chunked"), 10_000)
+                .await
+                .is_err()
+        );
+        assert!(
+            get_capped("http://example.com/x", 10).await.is_err(),
+            "no TLS, not this machine"
+        );
     }
 
     #[test]
     fn private_hosts() {
         for yes in [
-            "http://10.1.2.3", "http://172.16.0.1", "http://172.31.255.254", "http://192.168.1.5:8080", "http://169.254.3.4",
-            "http://127.0.0.1", "http://localhost", "http://[::1]", "http://[fd12::5]", "http://[fe80::1]", "http://[::ffff:192.168.1.5]",
+            "http://10.1.2.3",
+            "http://172.16.0.1",
+            "http://172.31.255.254",
+            "http://192.168.1.5:8080",
+            "http://169.254.3.4",
+            "http://127.0.0.1",
+            "http://localhost",
+            "http://[::1]",
+            "http://[fd12::5]",
+            "http://[fe80::1]",
+            "http://[::ffff:192.168.1.5]",
         ] {
             assert!(is_private_host(&u(yes)), "{yes}");
         }
         for no in [
-            "http://8.8.8.8", "http://172.15.0.1", "http://172.32.0.1", "http://192.169.0.1", "http://100.64.0.1", "http://0.0.0.0",
-            "http://[2001:db8::1]", "http://[::ffff:8.8.8.8]", "http://home.example", "http://10.0.0.1.evil.example", "http://nas",
+            "http://8.8.8.8",
+            "http://172.15.0.1",
+            "http://172.32.0.1",
+            "http://192.169.0.1",
+            "http://100.64.0.1",
+            "http://0.0.0.0",
+            "http://[2001:db8::1]",
+            "http://[::ffff:8.8.8.8]",
+            "http://home.example",
+            "http://10.0.0.1.evil.example",
+            "http://nas",
         ] {
             assert!(!is_private_host(&u(no)), "{no}");
         }

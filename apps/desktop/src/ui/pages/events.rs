@@ -19,15 +19,15 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Local, Utc};
 use gpui::{
-    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, Hsla,
+    InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
-use zrzur_core::routes_core::EventAction;
 use zrzur_core::permissions::{Permission as ChannelPermission, has, server_permissions};
+use zrzur_core::routes_core::EventAction;
 use zrzur_i18n::{t, t_ctx};
 
 use super::super::home_kit::{self as kit, Art, hrow, tok};
@@ -89,8 +89,15 @@ impl EventStore {
         };
     }
 
-    pub(crate) fn put(&mut self, event: Value, rsvp: Option<Option<Rsvp>>, organiser: Option<bool>) {
-        let Some(id) = js(&event, "_id").map(str::to_owned) else { return };
+    pub(crate) fn put(
+        &mut self,
+        event: Value,
+        rsvp: Option<Option<Rsvp>>,
+        organiser: Option<bool>,
+    ) {
+        let Some(id) = js(&event, "_id").map(str::to_owned) else {
+            return;
+        };
         if let Some(r) = rsvp {
             match r {
                 Some(r) => {
@@ -117,7 +124,11 @@ impl EventStore {
     }
 
     pub(crate) fn own_answer(list: &Value, id: &str) -> Option<Rsvp> {
-        list.get("answers")?.as_array()?.iter().find(|a| js(a, "event") == Some(id)).and_then(rsvp_of)
+        list.get("answers")?
+            .as_array()?
+            .iter()
+            .find(|a| js(a, "event") == Some(id))
+            .and_then(rsvp_of)
     }
 
     /// `fetchForServer`: replaces the server's upcoming (and drafts).
@@ -126,14 +137,20 @@ impl EventStore {
             .events
             .iter()
             .filter(|(_, e)| {
-                js(e, "server") == Some(server) && (is_upcoming(e) || (drafts && status(e) == "Draft"))
+                js(e, "server") == Some(server)
+                    && (is_upcoming(e) || (drafts && status(e) == "Draft"))
             })
             .map(|(id, _)| id.clone())
             .collect();
         for id in ids {
             self.events.remove(&id);
         }
-        for event in list.get("events").and_then(Value::as_array).into_iter().flatten() {
+        for event in list
+            .get("events")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let id = js(event, "_id").unwrap_or_default().to_owned();
             // the waiting-list position a fetch told stays while the answer is the same
             let listed = Self::own_answer(list, &id);
@@ -153,7 +170,12 @@ impl EventStore {
     /// `fetchRange` / `fetchMine`: kept like the others.
     pub(crate) fn apply_range(&mut self, list: &Value) -> Vec<String> {
         let mut ids = vec![];
-        for event in list.get("events").and_then(Value::as_array).into_iter().flatten() {
+        for event in list
+            .get("events")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let id = js(event, "_id").unwrap_or_default().to_owned();
             let rsvp = Self::own_answer(list, &id);
             self.put(event.clone(), Some(rsvp), None);
@@ -163,15 +185,23 @@ impl EventStore {
     }
 
     pub fn for_server(&self, server: &str) -> Vec<Value> {
-        let mut list: Vec<Value> =
-            self.events.values().filter(|e| js(e, "server") == Some(server) && is_upcoming(e)).cloned().collect();
+        let mut list: Vec<Value> = self
+            .events
+            .values()
+            .filter(|e| js(e, "server") == Some(server) && is_upcoming(e))
+            .cloned()
+            .collect();
         list.sort_by_key(starts_ms);
         list
     }
 
     pub fn drafts_for_server(&self, server: &str) -> Vec<Value> {
-        let mut list: Vec<Value> =
-            self.events.values().filter(|e| js(e, "server") == Some(server) && status(e) == "Draft").cloned().collect();
+        let mut list: Vec<Value> = self
+            .events
+            .values()
+            .filter(|e| js(e, "server") == Some(server) && status(e) == "Draft")
+            .cloned()
+            .collect();
         list.sort_by_key(starts_ms);
         list
     }
@@ -190,7 +220,9 @@ pub(crate) fn is_upcoming(v: &Value) -> bool {
 }
 
 pub(crate) fn parse_ms(s: Option<&str>) -> Option<i64> {
-    DateTime::parse_from_rfc3339(s?).ok().map(|d| d.timestamp_millis())
+    DateTime::parse_from_rfc3339(s?)
+        .ok()
+        .map(|d| d.timestamp_millis())
 }
 
 pub(crate) fn starts_ms(v: &Value) -> i64 {
@@ -202,7 +234,9 @@ pub(crate) fn now_ms() -> i64 {
 }
 
 pub(crate) fn local(ms: i64) -> DateTime<Local> {
-    DateTime::from_timestamp_millis(ms).unwrap_or_default().with_timezone(&Local)
+    DateTime::from_timestamp_millis(ms)
+        .unwrap_or_default()
+        .with_timezone(&Local)
 }
 
 fn chrono_locale() -> chrono::Locale {
@@ -220,13 +254,23 @@ fn chrono_locale() -> chrono::Locale {
 
 pub(crate) fn fmt(ms: i64, pattern: &str) -> String {
     let pattern = crate::ui::time::intl_pattern(pattern);
-    crate::ui::dir_text::line(crate::ui::time::intl_tidy(local(ms).format_localized(&pattern, chrono_locale()).to_string().trim().to_owned())).to_string()
+    crate::ui::dir_text::line(crate::ui::time::intl_tidy(
+        local(ms)
+            .format_localized(&pattern, chrono_locale())
+            .to_string()
+            .trim()
+            .to_owned(),
+    ))
+    .to_string()
 }
 
 /// `eventDay`: "20" and "Nov".
 pub fn event_day(v: &Value) -> (String, String) {
     let ms = starts_ms(v);
-    (fmt(ms, "%-d"), fmt(ms, "%b").trim_end_matches('.').to_owned())
+    (
+        fmt(ms, "%-d"),
+        fmt(ms, "%b").trim_end_matches('.').to_owned(),
+    )
 }
 
 /// `eventTimes`: "21:00–23:30" (the start alone without an end); the
@@ -288,7 +332,12 @@ pub struct Seats {
 pub fn seat_state(v: &Value) -> Seats {
     let capacity = v.get("capacity").and_then(Value::as_u64);
     let counts = v.get("counts");
-    let count = |k: &str| counts.and_then(|c| c.get(k)).and_then(Value::as_u64).unwrap_or(0);
+    let count = |k: &str| {
+        counts
+            .and_then(|c| c.get(k))
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+    };
     let going = count("going");
     let waiting = count("waiting");
     Seats {
@@ -305,7 +354,9 @@ pub fn seat_state(v: &Value) -> Seats {
 }
 
 pub(crate) fn place_type(v: &Value) -> &str {
-    v.get("place").and_then(|p| js(p, "type")).unwrap_or("External")
+    v.get("place")
+        .and_then(|p| js(p, "type"))
+        .unwrap_or("External")
 }
 
 pub(crate) fn place_channel(v: &Value) -> Option<&str> {
@@ -318,7 +369,8 @@ pub(crate) fn place_channel(v: &Value) -> Option<&str> {
 /// `serverEventLink`: an external place that is a web address.
 pub(crate) fn place_link(v: &Value) -> Option<String> {
     let loc = v.get("place").and_then(|p| js(p, "location"))?.trim();
-    (place_type(v) == "External" && (loc.starts_with("https://") || loc.starts_with("http://"))).then(|| loc.to_owned())
+    (place_type(v) == "External" && (loc.starts_with("https://") || loc.starts_with("http://")))
+        .then(|| loc.to_owned())
 }
 
 /// Development builds: `events-force` treats the node as having events
@@ -328,26 +380,49 @@ pub static FORCE_ENABLED: std::sync::atomic::AtomicBool = std::sync::atomic::Ato
 /// `eventsEnabled`: the node has events.
 pub fn events_enabled(s: &AppState) -> bool {
     (cfg!(debug_assertions) && FORCE_ENABLED.load(std::sync::atomic::Ordering::Relaxed))
-        || s.config.as_ref().and_then(|c| c.features.get("server_events")).and_then(Value::as_bool) == Some(true)
+        || s.config
+            .as_ref()
+            .and_then(|c| c.features.get("server_events"))
+            .and_then(Value::as_bool)
+            == Some(true)
 }
 
 /// `serverEventsOn`: the node has them and the server turned them on.
 pub fn server_events_on(s: &AppState, server: &str) -> bool {
     // `events-force` (debug builds) also opens a server that has them off
     let forced = cfg!(debug_assertions) && FORCE_ENABLED.load(std::sync::atomic::Ordering::Relaxed);
-    events_enabled(s) && (forced || s.store.servers.get(server).is_some_and(|sv| sv.events_enabled))
+    events_enabled(s)
+        && (forced
+            || s.store
+                .servers
+                .get(server)
+                .is_some_and(|sv| sv.events_enabled))
 }
 
 pub(crate) fn can_manage_events(s: &AppState, server: &str) -> bool {
-    has(server_permissions(&s.store, server), ChannelPermission::ManageEvents)
+    has(
+        server_permissions(&s.store, server),
+        ChannelPermission::ManageEvents,
+    )
 }
 
 pub(crate) fn can_manage_server(s: &AppState, server: &str) -> bool {
-    has(server_permissions(&s.store, server), ChannelPermission::ManageServer)
+    has(
+        server_permissions(&s.store, server),
+        ChannelPermission::ManageServer,
+    )
 }
 
-pub(crate) fn open_event(state: &Entity<AppState>, server: &str, event: Option<&str>, cx: &mut App) {
-    let route = Route::ServerEvents { server: server.to_owned(), event: event.map(str::to_owned) };
+pub(crate) fn open_event(
+    state: &Entity<AppState>,
+    server: &str,
+    event: Option<&str>,
+    cx: &mut App,
+) {
+    let route = Route::ServerEvents {
+        server: server.to_owned(),
+        event: event.map(str::to_owned),
+    };
     state.update(cx, |s, cx| s.navigate(route, cx));
 }
 
@@ -369,10 +444,20 @@ pub fn date_mark(day: String, month: String, quiet: bool) -> impl IntoElement {
                 .text_size(px(16.))
                 .line_height(px(18.))
                 .font_weight(FontWeight::BOLD)
-                .text_color(if quiet { tok::fg_muted() } else { tok::fg_primary() })
+                .text_color(if quiet {
+                    tok::fg_muted()
+                } else {
+                    tok::fg_primary()
+                })
                 .child(day),
         )
-        .child(div().text_size(px(11.)).line_height(px(14.)).text_color(tok::fg_secondary()).child(month))
+        .child(
+            div()
+                .text_size(px(11.))
+                .line_height(px(14.))
+                .text_color(tok::fg_secondary())
+                .child(month),
+        )
 }
 
 /// `Stamp` (`Ticket.tsx`): 28 high, padding 0 12, radius 6, a 2px frame in
@@ -392,7 +477,9 @@ pub fn stamp(label: impl Into<SharedString>, color: Hsla, icon: Option<L>) -> im
         .font_weight(FontWeight(650.))
         .whitespace_nowrap()
         .text_color(color)
-        .when_some(icon, |d, i| d.child(Icon::new(i).size(px(16.)).text_color(color)))
+        .when_some(icon, |d, i| {
+            d.child(Icon::new(i).size(px(16.)).text_color(color))
+        })
         .child(label.into())
 }
 
@@ -416,8 +503,18 @@ pub fn own_answer_mark(v: &Value, mine: Option<&Rsvp>) -> Option<AnyElement> {
             };
             stamp(label.into_owned(), tok::success(), Some(icon)).into_any_element()
         }
-        "Maybe" => stamp(t_ctx("event answer", "Maybe").into_owned(), tok::fg_secondary(), None).into_any_element(),
-        "NotGoing" => stamp(t_ctx("event answer", "Can't go").into_owned(), tok::fg_secondary(), None).into_any_element(),
+        "Maybe" => stamp(
+            t_ctx("event answer", "Maybe").into_owned(),
+            tok::fg_secondary(),
+            None,
+        )
+        .into_any_element(),
+        "NotGoing" => stamp(
+            t_ctx("event answer", "Can't go").into_owned(),
+            tok::fg_secondary(),
+            None,
+        )
+        .into_any_element(),
         _ => return None,
     })
 }
@@ -425,15 +522,23 @@ pub fn own_answer_mark(v: &Value, mine: Option<&Rsvp>) -> Option<AnyElement> {
 /// `EventCountLine`
 pub fn count_line(v: &Value) -> String {
     let seats = seat_state(v);
-    let maybe = v.get("counts").and_then(|c| c.get("maybe")).and_then(Value::as_u64).unwrap_or(0);
+    let maybe = v
+        .get("counts")
+        .and_then(|c| c.get("maybe"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
     let tf = crate::ui::tf;
     match seats.capacity {
-        Some(_) if seats.full => {
-            tf("{0, plural, =0 {Full} one {Full · # waiting} other {Full · # waiting}}", &[seats.waiting.into()])
-        }
+        Some(_) if seats.full => tf(
+            "{0, plural, =0 {Full} one {Full · # waiting} other {Full · # waiting}}",
+            &[seats.waiting.into()],
+        ),
         Some(c) => tf("{0} of {1} seats", &[seats.going.into(), c.into()]),
         None if seats.going + maybe == 0 => t("Nobody answered yet").into_owned(),
-        None if maybe == 0 => tf("{0, plural, one {# going} other {# going}}", &[seats.going.into()]),
+        None if maybe == 0 => tf(
+            "{0, plural, one {# going} other {# going}}",
+            &[seats.going.into()],
+        ),
         None => tf("{0} going · {1} maybe", &[seats.going.into(), maybe.into()]),
     }
 }
@@ -442,29 +547,61 @@ pub fn count_line(v: &Value) -> String {
 pub fn place_line(s: &AppState, v: &Value) -> impl IntoElement {
     let (icon, name) = match place_type(v) {
         "Voice" => {
-            let name = place_channel(v).map(|c| crate::ui::chat::channel_name(s, c)).filter(|n| !n.is_empty());
-            (L::Volume2, name.unwrap_or_else(|| t("A voice channel").into_owned()))
+            let name = place_channel(v)
+                .map(|c| crate::ui::chat::channel_name(s, c))
+                .filter(|n| !n.is_empty());
+            (
+                L::Volume2,
+                name.unwrap_or_else(|| t("A voice channel").into_owned()),
+            )
         }
         "Text" => {
-            let name = place_channel(v).map(|c| crate::ui::chat::channel_name(s, c)).filter(|n| !n.is_empty());
-            (L::Hash, name.unwrap_or_else(|| t("A text channel").into_owned()))
+            let name = place_channel(v)
+                .map(|c| crate::ui::chat::channel_name(s, c))
+                .filter(|n| !n.is_empty());
+            (
+                L::Hash,
+                name.unwrap_or_else(|| t("A text channel").into_owned()),
+            )
         }
         _ => (
-            if place_link(v).is_some() { L::Link } else { L::Globe },
-            v.get("place").and_then(|p| js(p, "location")).unwrap_or_default().to_owned(),
+            if place_link(v).is_some() {
+                L::Link
+            } else {
+                L::Globe
+            },
+            v.get("place")
+                .and_then(|p| js(p, "location"))
+                .unwrap_or_default()
+                .to_owned(),
         ),
     };
-    meta_item(Icon::new(icon).size(px(16.)).text_color(tok::fg_muted()).into_any_element(), name)
+    meta_item(
+        Icon::new(icon)
+            .size(px(16.))
+            .text_color(tok::fg_muted())
+            .into_any_element(),
+        name,
+    )
 }
 
 /// `MetaItem`: icon and words, gap 4.
 pub(crate) fn meta_item(icon: AnyElement, text: impl Into<SharedString>) -> gpui::Div {
-    hrow().min_w_0().gap(px(4.)).items_center().child(icon).child(div().min_w_0().child(text.into()))
+    hrow()
+        .min_w_0()
+        .gap(px(4.))
+        .items_center()
+        .child(icon)
+        .child(div().min_w_0().child(text.into()))
 }
 
 /// `Meta`: wrapping line, column gap 12, row gap 2.
 pub(crate) fn meta() -> gpui::Div {
-    hrow().flex_wrap().items_center().gap_x(px(12.)).gap_y(px(2.))
+    hrow()
+        .flex_wrap()
+        .items_center()
+        .gap_x(px(12.))
+        .gap_y(px(2.))
 }
 
 /// `JoinButton`: join the voice channel, open the text channel. An
@@ -475,12 +612,18 @@ pub fn join_button(state: &Entity<AppState>, v: &Value, cx: &App) -> Option<AnyE
     if place_channel(v).is_none() {
         let url = place_link(v)?;
         return Some(
-            parts::icon_button(&p, SharedString::from(format!("event-join-{}", js(v, "_id").unwrap_or_default())), L::SquareArrowOutUpRight, t_ctx("scheduled events", "Join").into_owned(), Variant::Filled)
-                .on_click(move |_, window, cx| {
-                    cx.stop_propagation();
-                    crate::ui::interactions::open_link(&url, window, cx);
-                })
-                .into_any_element(),
+            parts::icon_button(
+                &p,
+                SharedString::from(format!("event-join-{}", js(v, "_id").unwrap_or_default())),
+                L::SquareArrowOutUpRight,
+                t_ctx("scheduled events", "Join").into_owned(),
+                Variant::Filled,
+            )
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                crate::ui::interactions::open_link(&url, window, cx);
+            })
+            .into_any_element(),
         );
     }
     let channel = place_channel(v)?.to_owned();
@@ -497,22 +640,38 @@ pub fn join_button(state: &Entity<AppState>, v: &Value, cx: &App) -> Option<AnyE
     };
     let st = state.clone();
     Some(
-        parts::icon_button(&p, SharedString::from(format!("event-join-{}", js(v, "_id").unwrap_or_default())), icon, label.into_owned(), Variant::Filled)
-            .on_click(move |_, _, cx| {
-                cx.stop_propagation();
-                if voice && crate::voice::current_channel(cx).as_deref() != Some(channel.as_str()) {
-                    crate::voice::join(&st, &channel, cx);
-                }
-                let route = Route::Channel { server: server.clone(), channel: channel.clone() };
-                st.update(cx, |s, cx| s.navigate(route, cx));
-            })
-            .into_any_element(),
+        parts::icon_button(
+            &p,
+            SharedString::from(format!("event-join-{}", js(v, "_id").unwrap_or_default())),
+            icon,
+            label.into_owned(),
+            Variant::Filled,
+        )
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            if voice && crate::voice::current_channel(cx).as_deref() != Some(channel.as_str()) {
+                crate::voice::join(&st, &channel, cx);
+            }
+            let route = Route::Channel {
+                server: server.clone(),
+                channel: channel.clone(),
+            };
+            st.update(cx, |s, cx| s.navigate(route, cx));
+        })
+        .into_any_element(),
     )
 }
 
 /// `EventCard`: the day, then title, when and where, how many come, and
 /// your answer (or "Answer") at the end.
-pub fn event_card(state: &Entity<AppState>, store: &EventStore, v: &Value, now: i64, show_server: bool, cx: &App) -> Row {
+pub fn event_card(
+    state: &Entity<AppState>,
+    store: &EventStore,
+    v: &Value,
+    now: i64,
+    show_server: bool,
+    cx: &App,
+) -> Row {
     let p = crate::ui::colors(cx);
     let s = state.read(cx);
     let id = js(v, "_id").unwrap_or_default().to_owned();
@@ -527,7 +686,13 @@ pub fn event_card(state: &Entity<AppState>, store: &EventStore, v: &Value, now: 
         "Completed" => Some(t("Over").into_owned()),
         _ => None,
     }
-    .map(|w| div().font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_secondary()).child(w).into_any_element())
+    .map(|w| {
+        div()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(tok::fg_secondary())
+            .child(w)
+            .into_any_element()
+    })
     .or_else(|| {
         (event_phase(v, now) == Phase::Soon).then(|| {
             div()
@@ -544,26 +709,57 @@ pub fn event_card(state: &Entity<AppState>, store: &EventStore, v: &Value, now: 
         .child(div().min_w_0().child(event_times(v)))
         .child(place_line(s, v))
         .when(show_server, |d| {
-            let name = s.store.servers.get(&server).map(|sv| sv.name.clone()).unwrap_or_default();
-            d.child(meta_item(kit::icon("users-three", 16., tok::fg_muted()).into_any_element(), name))
+            let name = s
+                .store
+                .servers
+                .get(&server)
+                .map(|sv| sv.name.clone())
+                .unwrap_or_default();
+            d.child(meta_item(
+                kit::icon("users-three", 16., tok::fg_muted()).into_any_element(),
+                name,
+            ))
         })
         .when(visibility != "Place", |d| {
-            let words = if visibility == "Invited" { t("Invited only") } else { t("Some roles") };
-            d.child(meta_item(Icon::new(L::Lock).size(px(16.)).text_color(tok::fg_muted()).into_any_element(), words.into_owned()))
+            let words = if visibility == "Invited" {
+                t("Invited only")
+            } else {
+                t("Some roles")
+            };
+            d.child(meta_item(
+                Icon::new(L::Lock)
+                    .size(px(16.))
+                    .text_color(tok::fg_muted())
+                    .into_any_element(),
+                words.into_owned(),
+            ))
         })
-        .child(div().text_color(if full { tok::warning() } else { tok::fg_muted() }).child(count_line(v)));
+        .child(
+            div()
+                .text_color(if full {
+                    tok::warning()
+                } else {
+                    tok::fg_muted()
+                })
+                .child(count_line(v)),
+        );
 
     let secondary: AnyElement = if mine.is_some() || !upcoming {
         own_answer_mark(v, mine).unwrap_or_else(|| div().into_any_element())
     } else {
         let st = state.clone();
         let (sv, ev) = (server.clone(), id.clone());
-        parts::button(&p, SharedString::from(format!("event-answer-open-{id}")), t_ctx("event answer", "Answer").into_owned(), Variant::Tonal)
-            .on_click(move |_, _, cx| {
-                cx.stop_propagation();
-                open_event(&st, &sv, Some(&ev), cx)
-            })
-            .into_any_element()
+        parts::button(
+            &p,
+            SharedString::from(format!("event-answer-open-{id}")),
+            t_ctx("event answer", "Answer").into_owned(),
+            Variant::Tonal,
+        )
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            open_event(&st, &sv, Some(&ev), cx)
+        })
+        .into_any_element()
     };
     let st = state.clone();
     let title = js(v, "title").unwrap_or_default().to_owned();
@@ -591,15 +787,21 @@ pub fn event_hero(state: &Entity<AppState>, v: &Value, now: i64, cx: &App) -> Ro
             div()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(tok::success())
-                .child(crate::ui::dir_text::says_line(crate::ui::tf("Started {0}", &[crate::ui::arg(relative::starts_in(started, now))]))),
+                .child(crate::ui::dir_text::says_line(crate::ui::tf(
+                    "Started {0}",
+                    &[crate::ui::arg(relative::starts_in(started, now))],
+                ))),
         )
         .child(place_line(s, v))
         .child(div().text_color(tok::fg_muted()).child(count_line(v)));
     let st = state.clone();
-    let mut r = row(SharedString::from(format!("event-hero-{id}")), js(v, "title").unwrap_or_default().to_owned())
-        .icon_el(live_dot)
-        .description_el(description)
-        .on_click(move |_, cx| open_event(&st, &server, Some(&id), cx));
+    let mut r = row(
+        SharedString::from(format!("event-hero-{id}")),
+        js(v, "title").unwrap_or_default().to_owned(),
+    )
+    .icon_el(live_dot)
+    .description_el(description)
+    .on_click(move |_, cx| open_event(&st, &server, Some(&id), cx));
     if let Some(join) = join_button(state, v, cx) {
         r = r.secondary(join);
     }
@@ -610,7 +812,11 @@ pub fn event_hero(state: &Entity<AppState>, v: &Value, now: i64, cx: &App) -> Ro
 pub fn seat_bar(v: &Value) -> Option<AnyElement> {
     let seats = seat_state(v);
     seats.capacity?;
-    let fill = if seats.full { tok::warning() } else { tok::success() };
+    let fill = if seats.full {
+        tok::warning()
+    } else {
+        tok::success()
+    };
     Some(
         div()
             .from_start()
@@ -619,7 +825,13 @@ pub fn seat_bar(v: &Value) -> Option<AnyElement> {
             .rounded_full()
             .bg(tok::bg_input())
             .overflow_hidden()
-            .child(div().h_full().w(gpui::relative(seats.share)).rounded_full().bg(fill))
+            .child(
+                div()
+                    .h_full()
+                    .w(gpui::relative(seats.share))
+                    .rounded_full()
+                    .bg(fill),
+            )
             .into_any_element(),
     )
 }
@@ -692,8 +904,15 @@ pub struct Find {
 
 impl Find {
     pub fn new(window: &mut Window, cx: &mut App) -> Self {
-        let input = cx.new(|cx| gpui_component::input::InputState::new(window, cx).placeholder(t("Search events").into_owned()));
-        Self { open: false, input, place: Place::Any }
+        let input = cx.new(|cx| {
+            gpui_component::input::InputState::new(window, cx)
+                .placeholder(t("Search events").into_owned())
+        });
+        Self {
+            open: false,
+            input,
+            place: Place::Any,
+        }
     }
 
     pub fn text(&self, cx: &App) -> String {
@@ -707,7 +926,12 @@ impl Find {
 
     /// `eventMatches` as a closure.
     pub fn matcher(&self, cx: &App) -> std::rc::Rc<dyn Fn(&Value) -> bool> {
-        let words: Vec<String> = self.text(cx).to_lowercase().split_whitespace().map(str::to_owned).collect();
+        let words: Vec<String> = self
+            .text(cx)
+            .to_lowercase()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
         let place = self.place;
         std::rc::Rc::new(move |v: &Value| event_matches(v, &words, place))
     }
@@ -729,7 +953,12 @@ pub fn event_matches(v: &Value, words: &[String], place: Place) -> bool {
     if words.is_empty() {
         return true;
     }
-    let text = format!("{} {}", js(v, "title").unwrap_or_default(), js(v, "description").unwrap_or_default()).to_lowercase();
+    let text = format!(
+        "{} {}",
+        js(v, "title").unwrap_or_default(),
+        js(v, "description").unwrap_or_default()
+    )
+    .to_lowercase();
     words.iter().all(|w| text.contains(w))
 }
 
@@ -768,8 +997,17 @@ pub fn find_button<V: 'static>(
         .child(kit::icon("magnifying-glass", 18., tok::fg_secondary()))
         // the "filter set" dot on the end side
         .when(active, |d| {
-            let dot = div().absolute().top(px(5.)).size(px(7.)).rounded_full().bg(tok::accent());
-            d.child(if crate::ui::is_rtl() { dot.left(px(5.)) } else { dot.right(px(5.)) })
+            let dot = div()
+                .absolute()
+                .top(px(5.))
+                .size(px(7.))
+                .rounded_full()
+                .bg(tok::accent());
+            d.child(if crate::ui::is_rtl() {
+                dot.left(px(5.))
+            } else {
+                dot.right(px(5.))
+            })
         });
     let panel = open.then(|| {
         let mut places = v_flex().gap(px(2.));
@@ -802,7 +1040,9 @@ pub fn find_button<V: 'static>(
                     })
                     .child(kit::icon(icon, 18., tok::fg_secondary()))
                     .child(div().flex_1().child(label.into_owned()))
-                    .when(selected, |d| d.child(kit::icon("check", 16., tok::fg_primary()))),
+                    .when(selected, |d| {
+                        d.child(kit::icon("check", 16., tok::fg_primary()))
+                    }),
             );
         }
         let t2 = this.clone();
@@ -810,41 +1050,70 @@ pub fn find_button<V: 'static>(
             // `bottom-end`: under the 32 px button, end edges lined up
             gpui::anchored()
                 .position_mode(gpui::AnchoredPositionMode::Local)
-                .position(gpui::point(px(if crate::ui::is_rtl() { 0. } else { 32. }), px(32. + 5.)))
-                .anchor(if crate::ui::is_rtl() { gpui::Anchor::TopLeft } else { gpui::Anchor::TopRight })
+                .position(gpui::point(
+                    px(if crate::ui::is_rtl() { 0. } else { 32. }),
+                    px(32. + 5.),
+                ))
+                .anchor(if crate::ui::is_rtl() {
+                    gpui::Anchor::TopLeft
+                } else {
+                    gpui::Anchor::TopRight
+                })
                 .snap_to_window_with_margin(px(8.))
                 .child(
-                v_flex()
-                    .id("events-filter")
-                    .w(px(280.))
-                    .p(px(6.))
-                    .gap(px(4.))
-                    .rounded(px(crate::ui::kit::shape::menu()))
-                    .bg(tok::bg_raised())
-                    .border_1()
-                    .border_color(tok::popover_border())
-                    .shadow(kit::popover_lift())
-                    .occlude()
-                    .on_mouse_down_out(move |_, _, cx| {
-                        let _ = t2.update(cx, |v, cx| {
-                            get(v).open = false;
-                            cx.notify();
-                        });
-                    })
-                    .child(kit::search_box("events-search").child(div().flex_1().child(gpui_component::input::Input::new(&find.input).appearance(false).cleanable(true))))
-                    .child(div().h(px(1.)).mx(px(4.)).bg(tok::border_subtle()))
-                    .child(div().px(px(8.)).pt(px(4.)).text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(t_ctx("scheduled events", "Where").into_owned()))
-                    .child(places),
-            ),
+                    v_flex()
+                        .id("events-filter")
+                        .w(px(280.))
+                        .p(px(6.))
+                        .gap(px(4.))
+                        .rounded(px(crate::ui::kit::shape::menu()))
+                        .bg(tok::bg_raised())
+                        .border_1()
+                        .border_color(tok::popover_border())
+                        .shadow(kit::popover_lift())
+                        .occlude()
+                        .on_mouse_down_out(move |_, _, cx| {
+                            let _ = t2.update(cx, |v, cx| {
+                                get(v).open = false;
+                                cx.notify();
+                            });
+                        })
+                        .child(
+                            kit::search_box("events-search").child(
+                                div().flex_1().child(
+                                    gpui_component::input::Input::new(&find.input)
+                                        .appearance(false)
+                                        .cleanable(true),
+                                ),
+                            ),
+                        )
+                        .child(div().h(px(1.)).mx(px(4.)).bg(tok::border_subtle()))
+                        .child(
+                            div()
+                                .px(px(8.))
+                                .pt(px(4.))
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(tok::fg_muted())
+                                .child(t_ctx("scheduled events", "Where").into_owned()),
+                        )
+                        .child(places),
+                ),
         )
         .with_priority(1)
     });
-    div().relative().flex_none().child(button).children(panel).into_any_element()
+    div()
+        .relative()
+        .flex_none()
+        .child(button)
+        .children(panel)
+        .into_any_element()
 }
 
 /// `NothingFound`
 pub fn nothing_found() -> AnyElement {
-    super::note(t("No event matches. Try other words or another place.").into_owned()).into_any_element()
+    super::note(t("No event matches. Try other words or another place.").into_owned())
+        .into_any_element()
 }
 
 impl EventsPage {
@@ -852,18 +1121,32 @@ impl EventsPage {
         let store = shared_store(cx);
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        let calendar = cx.new(|cx| super::calendar::EventCalendar::new(state.clone(), super::calendar::Source::Server(String::new()), cx));
+        let calendar = cx.new(|cx| {
+            super::calendar::EventCalendar::new(
+                state.clone(),
+                super::calendar::Source::Server(String::new()),
+                cx,
+            )
+        });
         let find = Find::new(window, cx);
-        cx.subscribe(&find.input, |_, _, _: &gpui_component::input::InputEvent, cx| cx.notify()).detach();
+        cx.subscribe(
+            &find.input,
+            |_, _, _: &gpui_component::input::InputEvent, cx| cx.notify(),
+        )
+        .detach();
         // "starts in 5 minutes" stays right while the page is open
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            loop {
-                cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
-                    break;
+        cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(30))
+                        .await;
+                    if this.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
                 }
-            }
-        })
+            },
+        )
         .detach();
         Self {
             state,
@@ -890,13 +1173,23 @@ impl EventsPage {
 
     /// The panels of the event on screen, made once per event.
     fn side_panels(&mut self, server: &str, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.people.as_ref().is_some_and(|p| p.read(cx).is_for(server, id)) {
+        if !self
+            .people
+            .as_ref()
+            .is_some_and(|p| p.read(cx).is_for(server, id))
+        {
             let (st, sv, ev) = (self.state.clone(), server.to_owned(), id.to_owned());
-            self.people = Some(cx.new(|cx| super::event_side::EventPeople::new(st, sv, ev, window, cx)));
+            self.people =
+                Some(cx.new(|cx| super::event_side::EventPeople::new(st, sv, ev, window, cx)));
         }
-        if !self.share_panel.as_ref().is_some_and(|p| p.read(cx).is_for(server, id)) {
+        if !self
+            .share_panel
+            .as_ref()
+            .is_some_and(|p| p.read(cx).is_for(server, id))
+        {
             let (st, sv, ev) = (self.state.clone(), server.to_owned(), id.to_owned());
-            self.share_panel = Some(cx.new(|cx| super::event_side::EventShare::new(st, sv, ev, window, cx)));
+            self.share_panel =
+                Some(cx.new(|cx| super::event_side::EventShare::new(st, sv, ev, window, cx)));
         }
     }
 
@@ -911,13 +1204,25 @@ impl EventsPage {
         if !self.focus_handle.is_focused(window) {
             return;
         }
-        let Route::ServerEvents { server, event } = crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx)) else { return };
+        let Route::ServerEvents { server, event } =
+            crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx))
+        else {
+            return;
+        };
         match (ev.keystroke.key.as_str(), event) {
             ("n", None) if can_manage_events(self.state.read(cx), &server) => {
-                crate::ui::modals::events::open_server_event_editor(window, cx, &self.state, &server, None);
+                crate::ui::modals::events::open_server_event_editor(
+                    window,
+                    cx,
+                    &self.state,
+                    &server,
+                    None,
+                );
             }
             (key @ ("g" | "m" | "x"), Some(id)) => {
-                let Some(v) = self.store.read(cx).get(&id).cloned() else { return };
+                let Some(v) = self.store.read(cx).get(&id).cloned() else {
+                    return;
+                };
                 if !is_upcoming(&v) {
                     return;
                 }
@@ -973,22 +1278,29 @@ impl EventsPage {
     }
 
     fn load_list(&mut self, cx: &mut Context<Self>) {
-        let Some((server, drafts)) = self.asked.clone() else { return };
+        let Some((server, drafts)) = self.asked.clone() else {
+            return;
+        };
         self.list = Load::Loading;
         let sv = server.clone();
-        kit::load(&self.state, cx, move |api| async move { api.server_events(&sv, drafts).await }, move |this: &mut Self, r, cx| {
-            match r {
-                Ok(list) => {
-                    this.store.update(cx, |s, cx| {
-                        s.apply_server_list(&server, &list, drafts);
-                        cx.notify();
-                    });
-                    this.list = Load::Done(());
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.server_events(&sv, drafts).await },
+            move |this: &mut Self, r, cx| {
+                match r {
+                    Ok(list) => {
+                        this.store.update(cx, |s, cx| {
+                            s.apply_server_list(&server, &list, drafts);
+                            cx.notify();
+                        });
+                        this.list = Load::Done(());
+                    }
+                    Err(e) => this.list = Load::Failed(e),
                 }
-                Err(e) => this.list = Load::Failed(e),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     fn load_past(&mut self, server: String, cx: &mut Context<Self>) {
@@ -999,50 +1311,67 @@ impl EventsPage {
             from.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
             to.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         );
-        kit::load(&self.state, cx, move |api| async move { api.server_events_between(&server, &from, &to).await }, move |this: &mut Self, r, cx| {
-            this.past = match r {
-                Ok(list) => {
-                    this.store.update(cx, |s, _| {
-                        s.apply_range(&list);
-                    });
-                    let mut events: Vec<Value> = list
-                        .get("events")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                        .filter(|e| matches!(status(e), "Completed" | "Cancelled"))
-                        .cloned()
-                        .collect();
-                    events.sort_by_key(|e| std::cmp::Reverse(starts_ms(e)));
-                    Load::Done(events)
-                }
-                Err(e) => Load::Failed(e),
-            };
-            cx.notify();
-        });
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.server_events_between(&server, &from, &to).await },
+            move |this: &mut Self, r, cx| {
+                this.past = match r {
+                    Ok(list) => {
+                        this.store.update(cx, |s, _| {
+                            s.apply_range(&list);
+                        });
+                        let mut events: Vec<Value> = list
+                            .get("events")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter(|e| matches!(status(e), "Completed" | "Cancelled"))
+                            .cloned()
+                            .collect();
+                        events.sort_by_key(|e| std::cmp::Reverse(starts_ms(e)));
+                        Load::Done(events)
+                    }
+                    Err(e) => Load::Failed(e),
+                };
+                cx.notify();
+            },
+        );
     }
 
     fn load_one(&mut self, server: String, id: String, cx: &mut Context<Self>) {
         self.focused = Load::Loading;
         let (sv, ev) = (server.clone(), id.clone());
-        kit::load(&self.state, cx, move |api| async move { api.server_event(&sv, &ev).await }, move |this: &mut Self, r, cx| {
-            match r {
-                Ok(v) => {
-                    this.store.update(cx, |s, cx| {
-                        s.put_response(&v);
-                        cx.notify();
-                    });
-                    this.focused = Load::Done(id);
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.server_event(&sv, &ev).await },
+            move |this: &mut Self, r, cx| {
+                match r {
+                    Ok(v) => {
+                        this.store.update(cx, |s, cx| {
+                            s.put_response(&v);
+                            cx.notify();
+                        });
+                        this.focused = Load::Done(id);
+                    }
+                    Err(e) => this.focused = Load::Failed(e),
                 }
-                Err(e) => this.focused = Load::Failed(e),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     /// An organiser or answer action on the open event; the answer (an
     /// event, or `{ event, rsvp, … }`) goes into the store.
-    fn act(&mut self, server: &str, event: &str, action: EventAction, then: Option<AfterAct>, cx: &mut Context<Self>) {
+    fn act(
+        &mut self,
+        server: &str,
+        event: &str,
+        action: EventAction,
+        then: Option<AfterAct>,
+        cx: &mut Context<Self>,
+    ) {
         let (server, event) = (server.to_owned(), event.to_owned());
         if self.busy {
             return;
@@ -1093,7 +1422,11 @@ impl EventsPage {
         if self.sending.is_some() {
             return;
         }
-        let mine = self.store.read(cx).answer_of(event).map(|r| r.answer.clone());
+        let mine = self
+            .store
+            .read(cx)
+            .answer_of(event)
+            .map(|r| r.answer.clone());
         self.sending = Some(next.to_owned());
         let (server, event) = (server.to_owned(), event.to_owned());
         let (sv, ev) = (server.clone(), event.clone());
@@ -1114,11 +1447,23 @@ impl EventsPage {
     /// `share`: an organiser shares the short link (made the first time);
     /// anyone else the event's address in the app.
     fn share(&mut self, server: &str, event: &str, cx: &mut Context<Self>) {
-        let Some(v) = self.store.read(cx).get(event).cloned() else { return };
-        let organiser = self.store.read(cx).is_organiser(event).unwrap_or_else(|| can_manage_events(self.state.read(cx), server));
+        let Some(v) = self.store.read(cx).get(event).cloned() else {
+            return;
+        };
+        let organiser = self
+            .store
+            .read(cx)
+            .is_organiser(event)
+            .unwrap_or_else(|| can_manage_events(self.state.read(cx), server));
         if v.get("link").is_none_or(Value::is_null) && organiser && status(&v) != "Draft" {
             let then: AfterAct = Box::new(|this, _, cx| this.copy_link(cx));
-            self.act(server, event, EventAction::SetLink(json!({})), Some(then), cx);
+            self.act(
+                server,
+                event,
+                EventAction::SetLink(json!({})),
+                Some(then),
+                cx,
+            );
             return;
         }
         self.focus_copy(event, cx);
@@ -1131,18 +1476,24 @@ impl EventsPage {
     }
 
     fn focus_copy(&mut self, event: &str, cx: &mut Context<Self>) {
-        let Some(v) = self.store.read(cx).get(event).cloned() else { return };
+        let Some(v) = self.store.read(cx).get(event).cloned() else {
+            return;
+        };
         let url = super::event_side::link_of_event(self.state.read(cx), &v);
         cx.write_to_clipboard(ClipboardItem::new_string(url));
         self.copied = true;
         cx.notify();
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
-            let _ = this.update(cx, |this, cx| {
-                this.copied = false;
-                cx.notify();
-            });
-        })
+        cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(2))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    this.copied = false;
+                    cx.notify();
+                });
+            },
+        )
         .detach();
     }
 
@@ -1155,10 +1506,17 @@ impl EventsPage {
         let manage = can_manage_events(s, server);
         let events = store.for_server(server);
         let live_all = events.iter().any(|e| status(e) == "Active");
-        let live: Vec<&Value> = events.iter().filter(|e| status(e) == "Active" && found(e)).collect();
+        let live: Vec<&Value> = events
+            .iter()
+            .filter(|e| status(e) == "Active" && found(e))
+            .collect();
         let mine: Vec<&Value> = events
             .iter()
-            .filter(|e| store.answer_of(js(e, "_id").unwrap_or_default()).is_some_and(|a| a.answer != "NotGoing"))
+            .filter(|e| {
+                store
+                    .answer_of(js(e, "_id").unwrap_or_default())
+                    .is_some_and(|a| a.answer != "NotGoing")
+            })
             .collect();
         let shown: Vec<&Value> = match self.tab {
             Tab::Mine => mine,
@@ -1173,14 +1531,28 @@ impl EventsPage {
             (Load::Failed(e), _) => {
                 let this = cx.entity().downgrade();
                 return super::problem_box()
-                    .child(div().font_weight(FontWeight::BOLD).child(t("The events could not be loaded.").into_owned()))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .child(t("The events could not be loaded.").into_owned()),
+                    )
                     .child(div().child(e.clone()))
-                    .child(parts::button(&p, "events-retry", t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                        let _ = this.update(cx, |v, cx| v.load_list(cx));
-                    }))
+                    .child(
+                        parts::button(
+                            &p,
+                            "events-retry",
+                            t("Try again").into_owned(),
+                            Variant::Tonal,
+                        )
+                        .on_click(move |_, _, cx| {
+                            let _ = this.update(cx, |v, cx| v.load_list(cx));
+                        }),
+                    )
                     .into_any_element();
             }
-            (Load::Loading | Load::Idle, _) if !store.loaded.get(server).copied().unwrap_or(false) => {
+            (Load::Loading | Load::Idle, _)
+                if !store.loaded.get(server).copied().unwrap_or(false) =>
+            {
                 return super::skeletons();
             }
             _ => {}
@@ -1195,7 +1567,11 @@ impl EventsPage {
                 let body = match &self.past {
                     Load::Idle | Load::Loading => super::skeletons(),
                     Load::Failed(e) => super::problem_box()
-                        .child(div().font_weight(FontWeight::BOLD).child(t("The events could not be loaded.").into_owned()))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::BOLD)
+                                .child(t("The events could not be loaded.").into_owned()),
+                        )
                         .child(div().child(e.clone()))
                         .into_any_element(),
                     Load::Done(list) if list.iter().any(|e| found(e)) => {
@@ -1213,7 +1589,9 @@ impl EventsPage {
                     Load::Done(_) => kit::centered(kit::empty_state(
                         Art::Communities,
                         t("Nothing in the last three months").into_owned(),
-                        Some(t("Events that are over or were called off show up here.").into_owned()),
+                        Some(
+                            t("Events that are over or were called off show up here.").into_owned(),
+                        ),
                         None,
                     ))
                     .into_any_element(),
@@ -1230,7 +1608,10 @@ impl EventsPage {
                         None,
                     )));
                 } else {
-                    let rows: Vec<Row> = drafts.iter().map(|e| event_card(&st, store, e, now, false, cx)).collect();
+                    let rows: Vec<Row> = drafts
+                        .iter()
+                        .map(|e| event_card(&st, store, e, now, false, cx))
+                        .collect();
                     col = col.child(untitled().rows(rows).render(&p));
                 }
             }
@@ -1238,16 +1619,34 @@ impl EventsPage {
             Tab::Upcoming | Tab::Mine => {
                 if self.tab == Tab::Upcoming && !live.is_empty() {
                     let rows: Vec<Row> = live.iter().map(|e| event_hero(&st, e, now, cx)).collect();
-                    col = col.child(section(t("Happening now").into_owned()).rows(rows).render(&p));
+                    col = col.child(
+                        section(t("Happening now").into_owned())
+                            .rows(rows)
+                            .render(&p),
+                    );
                 }
                 let all_servers = |p: &crate::theme::Palette| {
                     let st = st.clone();
-                    parts::button(p, "events-all-servers", t("In all my servers").into_owned(), Variant::Text)
-                        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::MyEvents, cx)))
+                    parts::button(
+                        p,
+                        "events-all-servers",
+                        t("In all my servers").into_owned(),
+                        Variant::Text,
+                    )
+                    .on_click(move |_, _, cx| {
+                        st.update(cx, |s, cx| s.navigate(Route::MyEvents, cx))
+                    })
                 };
                 if !shown.is_empty() {
-                    let title = if self.tab == Tab::Mine { t("My events") } else { t("Upcoming") };
-                    let rows: Vec<Row> = shown.iter().map(|e| event_card(&st, store, e, now, false, cx)).collect();
+                    let title = if self.tab == Tab::Mine {
+                        t("My events")
+                    } else {
+                        t("Upcoming")
+                    };
+                    let rows: Vec<Row> = shown
+                        .iter()
+                        .map(|e| event_card(&st, store, e, now, false, cx))
+                        .collect();
                     let mut sec = section(title.into_owned()).rows(rows);
                     if self.tab == Tab::Mine {
                         sec = sec.aside(all_servers(&p));
@@ -1266,18 +1665,27 @@ impl EventsPage {
                     )));
                 } else if !live_all {
                     let description = if manage {
-                        t("Plan a game night, a tournament or a meetup. Members answer once and keep their place.")
+                        t(
+                            "Plan a game night, a tournament or a meetup. Members answer once and keep their place.",
+                        )
                     } else {
                         t("When the organisers plan something, it shows up here.")
                     };
                     let action = manage.then(|| {
                         let st = st.clone();
                         let sv = server.to_owned();
-                        parts::button(&p, "events-new", t("New event").into_owned(), Variant::Filled)
-                            .on_click(move |_, window, cx| {
-                                crate::ui::modals::events::open_server_event_editor(window, cx, &st, &sv, None);
-                            })
-                            .into_any_element()
+                        parts::button(
+                            &p,
+                            "events-new",
+                            t("New event").into_owned(),
+                            Variant::Filled,
+                        )
+                        .on_click(move |_, window, cx| {
+                            crate::ui::modals::events::open_server_event_editor(
+                                window, cx, &st, &sv, None,
+                            );
+                        })
+                        .into_any_element()
                     });
                     col = col.child(kit::centered(kit::empty_state(
                         Art::Communities,
@@ -1296,8 +1704,12 @@ impl EventsPage {
         let id = js(v, "_id").unwrap_or_default().to_owned();
         let mine = self.store.read(cx).answer_of(&id).cloned();
         let seats = seat_state(v);
-        let seated = mine.as_ref().is_some_and(|m| m.answer == "Going" && !m.waiting);
-        let waiting = mine.as_ref().is_some_and(|m| m.answer == "Going" && m.waiting);
+        let seated = mine
+            .as_ref()
+            .is_some_and(|m| m.answer == "Going" && !m.waiting);
+        let waiting = mine
+            .as_ref()
+            .is_some_and(|m| m.answer == "Going" && m.waiting);
         let no_seat = seats.full && !seated;
         let can_wait = v.get("waitlist").and_then(Value::as_bool) != Some(false);
         let question = if waiting {
@@ -1316,8 +1728,27 @@ impl EventsPage {
             let this = this.clone();
             let (sv, ev) = (server.to_owned(), id.clone());
             let b = match icon {
-                Some(i) => parts::icon_button(&p, SharedString::from(format!("event-answer-{key}")), i, label, if chosen { Variant::Filled } else { Variant::Tonal }),
-                None => parts::button(&p, SharedString::from(format!("event-answer-{key}")), label, if chosen { Variant::Filled } else { Variant::Tonal }),
+                Some(i) => parts::icon_button(
+                    &p,
+                    SharedString::from(format!("event-answer-{key}")),
+                    i,
+                    label,
+                    if chosen {
+                        Variant::Filled
+                    } else {
+                        Variant::Tonal
+                    },
+                ),
+                None => parts::button(
+                    &p,
+                    SharedString::from(format!("event-answer-{key}")),
+                    label,
+                    if chosen {
+                        Variant::Filled
+                    } else {
+                        Variant::Tonal
+                    },
+                ),
             };
             b.flex_1()
                 .min_w_0()
@@ -1336,9 +1767,15 @@ impl EventsPage {
             t_ctx("event answer", "Going").into_owned()
         };
         let line: Option<(String, Hsla)> = if seated && seats.capacity.is_some() {
-            Some((t("You have a seat. Change your answer any time.").into_owned(), tok::success()))
+            Some((
+                t("You have a seat. Change your answer any time.").into_owned(),
+                tok::success(),
+            ))
         } else if waiting {
-            Some((t("The seat becomes yours by itself when one is free.").into_owned(), tok::warning()))
+            Some((
+                t("The seat becomes yours by itself when one is free.").into_owned(),
+                tok::warning(),
+            ))
         } else if no_seat && can_wait {
             Some((
                 crate::ui::tf(
@@ -1348,11 +1785,23 @@ impl EventsPage {
                 tok::fg_secondary(),
             ))
         } else if no_seat {
-            Some((t("This event has no waiting list.").into_owned(), tok::fg_secondary()))
+            Some((
+                t("This event has no waiting list.").into_owned(),
+                tok::fg_secondary(),
+            ))
         } else if let (Some(c), None) = (seats.capacity, &mine) {
-            Some((crate::ui::tf("{0} of {1} seats are free.", &[seats.left.unwrap_or(0).into(), c.into()]), tok::fg_secondary()))
+            Some((
+                crate::ui::tf(
+                    "{0} of {1} seats are free.",
+                    &[seats.left.unwrap_or(0).into(), c.into()],
+                ),
+                tok::fg_secondary(),
+            ))
         } else if mine.is_some() {
-            Some((t("Change your answer any time.").into_owned(), tok::fg_secondary()))
+            Some((
+                t("Change your answer any time.").into_owned(),
+                tok::fg_secondary(),
+            ))
         } else {
             None
         };
@@ -1371,17 +1820,44 @@ impl EventsPage {
                 hrow()
                     .w_full()
                     .gap(px(8.))
-                    .child(choice("Going", going_label, seated.then_some(L::Ticket), no_seat && !waiting && !can_wait))
-                    .child(choice("Maybe", t_ctx("event answer", "Maybe").into_owned(), None, false))
-                    .child(choice("NotGoing", t_ctx("event answer", "Can't go").into_owned(), None, false)),
+                    .child(choice(
+                        "Going",
+                        going_label,
+                        seated.then_some(L::Ticket),
+                        no_seat && !waiting && !can_wait,
+                    ))
+                    .child(choice(
+                        "Maybe",
+                        t_ctx("event answer", "Maybe").into_owned(),
+                        None,
+                        false,
+                    ))
+                    .child(choice(
+                        "NotGoing",
+                        t_ctx("event answer", "Can't go").into_owned(),
+                        None,
+                        false,
+                    )),
             )
             .when_some(line, |d, (text, color)| {
-                d.child(kit::start(div()).text_size(px(13.)).line_height(px(20.)).text_color(color).child(text))
+                d.child(
+                    kit::start(div())
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(color)
+                        .child(text),
+                )
             })
             .into_any_element()
     }
 
-    fn render_detail(&mut self, server: &str, v: &Value, now: i64, cx: &mut Context<Self>) -> AnyElement {
+    fn render_detail(
+        &mut self,
+        server: &str,
+        v: &Value,
+        now: i64,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = crate::ui::colors(cx);
         let st = self.state.clone();
         let id = js(v, "_id").unwrap_or_default().to_owned();
@@ -1389,7 +1865,13 @@ impl EventsPage {
         let upcoming = is_upcoming(v);
         let draft = status(v) == "Draft";
         let repeating = v.get("repeat").is_some_and(|r| !r.is_null());
-        let organiser = self.store.read(cx).organiser.get(&id).copied().unwrap_or(false)
+        let organiser = self
+            .store
+            .read(cx)
+            .organiser
+            .get(&id)
+            .copied()
+            .unwrap_or(false)
             || can_manage_events(st.read(cx), server);
         let this = cx.entity().downgrade();
 
@@ -1414,7 +1896,11 @@ impl EventsPage {
                         .text_size(px(13.))
                         .line_height(px(20.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(if phase == Phase::Live { tok::success() } else { tok::fg_secondary() })
+                        .text_color(if phase == Phase::Live {
+                            tok::success()
+                        } else {
+                            tok::fg_secondary()
+                        })
                         .child(w.into_owned()),
                 )
             })
@@ -1426,13 +1912,18 @@ impl EventsPage {
                     // auto_dir already holds the title: a second child drew it twice
                     .text_color(tok::header_primary()),
             )
-            .when(phase == Phase::Live, |d| d.children(join_button(&st, v, cx)));
+            .when(phase == Phase::Live, |d| {
+                d.children(join_button(&st, v, cx))
+            });
 
         // When and where
         let s = st.read(cx);
         let when_title = if phase == Phase::Live {
             let started = parse_ms(js(v, "started_at")).unwrap_or_else(|| starts_ms(v));
-            crate::ui::tf("Started {0}", &[crate::ui::arg(relative::starts_in(started, now))])
+            crate::ui::tf(
+                "Started {0}",
+                &[crate::ui::arg(relative::starts_in(started, now))],
+            )
         } else {
             event_when(v)
         };
@@ -1452,7 +1943,11 @@ impl EventsPage {
                     t("A voice channel").into_owned()
                 }
             }
-            None => v.get("place").and_then(|p| js(p, "location")).unwrap_or_default().to_owned(),
+            None => v
+                .get("place")
+                .and_then(|p| js(p, "location"))
+                .unwrap_or_default()
+                .to_owned(),
         };
         let place_icon = match place_type(v) {
             "Voice" => L::Volume2,
@@ -1462,7 +1957,9 @@ impl EventsPage {
         };
         let mut when_rows = vec![
             row("event-when", when_title).icon(L::Calendar),
-            row("event-where", place_name).icon(place_icon).description(place_kind.into_owned()),
+            row("event-where", place_name)
+                .icon(place_icon)
+                .description(place_kind.into_owned()),
         ];
         if let Some(rep) = js(v, "repeat") {
             let words = match rep {
@@ -1486,41 +1983,75 @@ impl EventsPage {
             )
             .icon(if vis == "Place" { L::Eye } else { L::Lock }),
         );
-        let mut organisers: Vec<String> = std::iter::once(js(v, "creator").unwrap_or_default().to_owned())
-            .chain(
-                v.get("co_organisers")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|x| x.as_str().map(str::to_owned)),
-            )
-            .filter(|u| s.store.users.contains_key(u))
-            .map(|u| crate::ui::people::name_in(&s.store, &u, Some(server)))
-            .collect();
+        let mut organisers: Vec<String> =
+            std::iter::once(js(v, "creator").unwrap_or_default().to_owned())
+                .chain(
+                    v.get("co_organisers")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|x| x.as_str().map(str::to_owned)),
+                )
+                .filter(|u| s.store.users.contains_key(u))
+                .map(|u| crate::ui::people::name_in(&s.store, &u, Some(server)))
+                .collect();
         organisers.dedup();
         if !organisers.is_empty() {
-            when_rows.push(row("event-organisers", organisers.join(", ")).icon(L::Users).description(t("Organisers").into_owned()));
+            when_rows.push(
+                row("event-organisers", organisers.join(", "))
+                    .icon(L::Users)
+                    .description(t("Organisers").into_owned()),
+            );
         }
-        let mut main = v_flex().flex_1().min_w_0().gap(px(24.)).child(section(t("When and where").into_owned()).rows(when_rows).render(&p));
+        let mut main = v_flex().flex_1().min_w_0().gap(px(24.)).child(
+            section(t("When and where").into_owned())
+                .rows(when_rows)
+                .render(&p),
+        );
 
         if let Some(desc) = js(v, "description").filter(|d| !d.trim().is_empty()) {
             let doc = zrzur_markdown::parse(desc);
-            let ctx = crate::ui::markdown::Ctx { store: &s.store, server: Some(server), p: &p, key: &id };
-            let body = div().p(px(16.)).text_size(px(14.)).line_height(px(22.)).child(crate::ui::markdown::render(&ctx, &doc));
-            main = main.child(section(t("About this event").into_owned()).child(body).render(&p));
+            let ctx = crate::ui::markdown::Ctx {
+                store: &s.store,
+                server: Some(server),
+                p: &p,
+                key: &id,
+            };
+            let body = div()
+                .p(px(16.))
+                .text_size(px(14.))
+                .line_height(px(22.))
+                .child(crate::ui::markdown::render(&ctx, &doc));
+            main = main.child(
+                section(t("About this event").into_owned())
+                    .child(body)
+                    .render(&p),
+            );
         }
         if upcoming {
             let answer = self.render_answer(server, v, cx);
-            main = main.child(section(t("Your answer").into_owned()).child(div().p(px(16.)).child(answer)).render(&p));
+            main = main.child(
+                section(t("Your answer").into_owned())
+                    .child(div().p(px(16.)).child(answer))
+                    .render(&p),
+            );
         }
         if !draft {
             let this2 = this.clone();
             let (sv, ev) = (server.to_owned(), id.clone());
-            let copy = row("event-share", if self.copied { t("Link copied") } else { t("Copy link") }.into_owned())
-                .icon(L::Share2)
-                .on_click(move |_, cx| {
-                    let _ = this2.update(cx, |v, cx| v.share(&sv, &ev, cx));
-                });
+            let copy = row(
+                "event-share",
+                if self.copied {
+                    t("Link copied")
+                } else {
+                    t("Copy link")
+                }
+                .into_owned(),
+            )
+            .icon(L::Share2)
+            .on_click(move |_, cx| {
+                let _ = this2.update(cx, |v, cx| v.share(&sv, &ev, cx));
+            });
             let mut you = vec![copy];
             if upcoming {
                 let (st2, v2) = (st.clone(), v.clone());
@@ -1545,16 +2076,27 @@ impl EventsPage {
                     row("event-mute", t("Reminders for this event").into_owned())
                         .icon(if muted { L::BellOff } else { L::Bell })
                         .description(t("The organisers choose when they come.").into_owned())
-                        .control(parts::toggle(&p, "event-mute-toggle", !muted, move |on, _, cx| {
-                            let _ = this3.update(cx, |v, cx| v.act(&sv, &ev, EventAction::Notices { muted: !on }, None, cx));
-                        })),
+                        .control(parts::toggle(
+                            &p,
+                            "event-mute-toggle",
+                            !muted,
+                            move |on, _, cx| {
+                                let _ = this3.update(cx, |v, cx| {
+                                    v.act(&sv, &ev, EventAction::Notices { muted: !on }, None, cx)
+                                });
+                            },
+                        )),
                 );
             }
             main = main.child(section(t("For you").into_owned()).rows(you).render(&p));
         }
         if organiser {
             let mut tools: Vec<Row> = vec![];
-            let action = |row_id: &'static str, icon: L, title: String, desc: Option<String>, todo: EventAction| {
+            let action = |row_id: &'static str,
+                          icon: L,
+                          title: String,
+                          desc: Option<String>,
+                          todo: EventAction| {
                 let this = this.clone();
                 let (sv, ev) = (server.to_owned(), id.clone());
                 let mut r = row(row_id, title).icon(icon).on_click(move |_, cx| {
@@ -1582,7 +2124,13 @@ impl EventsPage {
                         .icon(L::Pencil)
                         .description(t("Title, time, place, seats and who sees it.").into_owned())
                         .on_click(move |window, cx| {
-                            crate::ui::modals::events::open_server_event_editor(window, cx, &st2, &sv, Some(v2.clone()));
+                            crate::ui::modals::events::open_server_event_editor(
+                                window,
+                                cx,
+                                &st2,
+                                &sv,
+                                Some(v2.clone()),
+                            );
                         }),
                 );
             }
@@ -1596,7 +2144,13 @@ impl EventsPage {
                 ));
             }
             if status(v) == "Active" {
-                tools.push(action("event-end", L::Square, t_ctx("scheduled events", "End now").into_owned(), None, EventAction::End));
+                tools.push(action(
+                    "event-end",
+                    L::Square,
+                    t_ctx("scheduled events", "End now").into_owned(),
+                    None,
+                    EventAction::End,
+                ));
             }
             {
                 let this = this.clone();
@@ -1605,7 +2159,9 @@ impl EventsPage {
                 tools.push(
                     row("event-copy", t("Copy as a draft").into_owned())
                         .icon(L::Copy)
-                        .description(t("A new draft with the same details, to change.").into_owned())
+                        .description(
+                            t("A new draft with the same details, to change.").into_owned(),
+                        )
                         .on_click(move |_, cx| {
                             let sv2 = sv.clone();
                             let st2 = st2.clone();
@@ -1614,11 +2170,17 @@ impl EventsPage {
                                     open_event(&st2, &sv2, Some(new), cx);
                                 }
                             });
-                            let _ = this.update(cx, |v, cx| v.act(&sv, &ev, EventAction::Copy, Some(after), cx));
+                            let _ = this.update(cx, |v, cx| {
+                                v.act(&sv, &ev, EventAction::Copy, Some(after), cx)
+                            });
                         }),
                 );
             }
-            main = main.child(section(t("Organiser tools").into_owned()).rows(tools).render(&p));
+            main = main.child(
+                section(t("Organiser tools").into_owned())
+                    .rows(tools)
+                    .render(&p),
+            );
 
             // Cancel or delete
             let pick = |c: Confirm| {
@@ -1633,28 +2195,61 @@ impl EventsPage {
             let mut danger: Vec<Row> = vec![];
             if upcoming {
                 danger.push(
-                    row("event-cancel", if repeating { t("Cancel this time") } else { t("Cancel event") }.into_owned())
-                        .icon(L::Ban)
-                        .description(if repeating { t("The next one stays scheduled.") } else { t("It stays in the list, marked as cancelled.") }.into_owned())
-                        .on_click(pick(Confirm::Cancel)),
+                    row(
+                        "event-cancel",
+                        if repeating {
+                            t("Cancel this time")
+                        } else {
+                            t("Cancel event")
+                        }
+                        .into_owned(),
+                    )
+                    .icon(L::Ban)
+                    .description(
+                        if repeating {
+                            t("The next one stays scheduled.")
+                        } else {
+                            t("It stays in the list, marked as cancelled.")
+                        }
+                        .into_owned(),
+                    )
+                    .on_click(pick(Confirm::Cancel)),
                 );
                 if repeating {
-                    danger.push(row("event-cancel-series", t("Cancel the whole series").into_owned()).icon(L::RefreshCw).on_click(pick(Confirm::Series)));
+                    danger.push(
+                        row(
+                            "event-cancel-series",
+                            t("Cancel the whole series").into_owned(),
+                        )
+                        .icon(L::RefreshCw)
+                        .on_click(pick(Confirm::Series)),
+                    );
                 }
             }
             danger.push(
-                row("event-delete", if repeating && upcoming { t("Delete this time") } else { t_ctx("scheduled events", "Delete") }.into_owned())
-                    .icon(L::Trash)
-                    .danger(true)
-                    .description(t("Gone for good, with its answers.").into_owned())
-                    .on_click(pick(Confirm::Delete)),
+                row(
+                    "event-delete",
+                    if repeating && upcoming {
+                        t("Delete this time")
+                    } else {
+                        t_ctx("scheduled events", "Delete")
+                    }
+                    .into_owned(),
+                )
+                .icon(L::Trash)
+                .danger(true)
+                .description(t("Gone for good, with its answers.").into_owned())
+                .on_click(pick(Confirm::Delete)),
             );
             if repeating && upcoming {
                 danger.push(
-                    row("event-delete-series", t("Delete the whole series").into_owned())
-                        .icon(L::Trash)
-                        .danger(true)
-                        .on_click(pick(Confirm::DeleteSeries)),
+                    row(
+                        "event-delete-series",
+                        t("Delete the whole series").into_owned(),
+                    )
+                    .icon(L::Trash)
+                    .danger(true)
+                    .on_click(pick(Confirm::DeleteSeries)),
                 );
             }
             let mut sec = section(t("Cancel or delete").into_owned()).rows(danger);
@@ -1663,7 +2258,8 @@ impl EventsPage {
             }
             main = main.child(sec.render(&p));
         }
-        if organiser && (upcoming || draft)
+        if organiser
+            && (upcoming || draft)
             && let Some(share) = self.share_panel.clone()
         {
             main = main.child(share);
@@ -1709,10 +2305,22 @@ impl EventsPage {
                 .child(v_flex().p(px(16.)).gap(px(8.)).child(big).children(seat_bar(v)).child(super::note(note)))
                 .render(&p)
         });
-        let side = Some(v_flex().w(px(320.)).flex_none().gap(px(24.)).children(seats_panel).children(people));
+        let side = Some(
+            v_flex()
+                .w(px(320.))
+                .flex_none()
+                .gap(px(24.))
+                .children(seats_panel)
+                .children(people),
+        );
         // `EventCover`: only when the organiser chose one
         let cover = v.get("cover").is_some_and(|c| !c.is_null()).then(|| {
-            div().w_full().h(px(240.)).rounded(px(16.)).overflow_hidden().child(super::event_side::event_cover(st.read(cx), v, 16.))
+            div()
+                .w_full()
+                .h(px(240.))
+                .rounded(px(16.))
+                .overflow_hidden()
+                .child(super::event_side::event_cover(st.read(cx), v, 16.))
         });
 
         v_flex()
@@ -1720,20 +2328,43 @@ impl EventsPage {
             .gap(px(24.))
             .children(cover)
             .child(heading)
-            .child(hrow().w_full().items_start().gap(px(24.)).child(main).children(side))
+            .child(
+                hrow()
+                    .w_full()
+                    .items_start()
+                    .gap(px(24.))
+                    .child(main)
+                    .children(side),
+            )
             .into_any_element()
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn render_confirm(&self, c: Confirm, server: &str, id: &str, repeating: bool, upcoming: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn render_confirm(
+        &self,
+        c: Confirm,
+        server: &str,
+        id: &str,
+        repeating: bool,
+        upcoming: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
         let question = match c {
-            Confirm::Cancel if repeating => t("Cancel this time only? The next one stays scheduled."),
+            Confirm::Cancel if repeating => {
+                t("Cancel this time only? The next one stays scheduled.")
+            }
             Confirm::Cancel => t("Cancel this event? The people who answered see that it is off."),
-            Confirm::Series => t("Cancel this one and every one after it? Nothing more of this series is scheduled."),
-            Confirm::DeleteSeries => t("Delete this one and every one after it for good? Nothing more of this series is scheduled."),
-            Confirm::Delete if repeating && upcoming => t("Delete this time and its answers for good? The next one stays scheduled."),
+            Confirm::Series => t(
+                "Cancel this one and every one after it? Nothing more of this series is scheduled.",
+            ),
+            Confirm::DeleteSeries => t(
+                "Delete this one and every one after it for good? Nothing more of this series is scheduled.",
+            ),
+            Confirm::Delete if repeating && upcoming => {
+                t("Delete this time and its answers for good? The next one stays scheduled.")
+            }
             Confirm::Delete => t("Delete this event and its answers for good?"),
         };
         let label = match c {
@@ -1746,29 +2377,41 @@ impl EventsPage {
         };
         let (sv, ev) = (server.to_owned(), id.to_owned());
         let this2 = this.clone();
-        let go = parts::button(&p, "event-confirm", label.into_owned(), Variant::Danger).on_click(move |_, _, cx| {
-            let (sv, ev) = (sv.clone(), ev.clone());
-            let _ = this.update(cx, |v, cx| {
-                v.confirm = None;
-                match c {
-                    Confirm::Cancel => v.act(&sv, &ev, EventAction::Cancel { series: false }, None, cx),
-                    Confirm::Series => v.act(&sv, &ev, EventAction::Cancel { series: true }, None, cx),
-                    Confirm::Delete | Confirm::DeleteSeries => {
-                        let series = c == Confirm::DeleteSeries;
-                        let (sv2, ev2) = (sv.clone(), ev.clone());
-                        let after: AfterAct = Box::new(move |this: &mut Self, _, cx| {
-                            this.store.update(cx, |s, cx| {
-                                s.events.remove(&ev2);
-                                cx.notify();
+        let go = parts::button(&p, "event-confirm", label.into_owned(), Variant::Danger).on_click(
+            move |_, _, cx| {
+                let (sv, ev) = (sv.clone(), ev.clone());
+                let _ = this.update(cx, |v, cx| {
+                    v.confirm = None;
+                    match c {
+                        Confirm::Cancel => {
+                            v.act(&sv, &ev, EventAction::Cancel { series: false }, None, cx)
+                        }
+                        Confirm::Series => {
+                            v.act(&sv, &ev, EventAction::Cancel { series: true }, None, cx)
+                        }
+                        Confirm::Delete | Confirm::DeleteSeries => {
+                            let series = c == Confirm::DeleteSeries;
+                            let (sv2, ev2) = (sv.clone(), ev.clone());
+                            let after: AfterAct = Box::new(move |this: &mut Self, _, cx| {
+                                this.store.update(cx, |s, cx| {
+                                    s.events.remove(&ev2);
+                                    cx.notify();
+                                });
+                                this.on_deleted(&sv2, &ev2, series, cx);
                             });
-                            this.on_deleted(&sv2, &ev2, series, cx);
-                        });
-                        v.act(&sv, &ev, EventAction::Delete { series }, Some(after), cx);
+                            v.act(&sv, &ev, EventAction::Delete { series }, Some(after), cx);
+                        }
                     }
-                }
-            });
-        });
-        let keep = parts::button(&p, "event-keep", t_ctx("scheduled events", "Keep it").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
+                });
+            },
+        );
+        let keep = parts::button(
+            &p,
+            "event-keep",
+            t_ctx("scheduled events", "Keep it").into_owned(),
+            Variant::Tonal,
+        )
+        .on_click(move |_, _, cx| {
             let _ = this2.update(cx, |v, cx| {
                 v.confirm = None;
                 cx.notify();
@@ -1777,7 +2420,12 @@ impl EventsPage {
         v_flex()
             .p(px(16.))
             .gap(px(8.))
-            .child(div().text_size(px(14.)).line_height(px(20.)).child(question.into_owned()))
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .line_height(px(20.))
+                    .child(question.into_owned()),
+            )
             .child(hrow().flex_wrap().gap(px(8.)).child(go).child(keep))
             .into_any_element()
     }
@@ -1790,19 +2438,31 @@ impl EventsPage {
             self.deleted_note = None;
             return;
         }
-        let following = self.store.read(cx).for_server(server).into_iter().find(|e| js(e, "previous") == Some(id));
+        let following = self
+            .store
+            .read(cx)
+            .for_server(server)
+            .into_iter()
+            .find(|e| js(e, "previous") == Some(id));
         self.deleted_note = Some(match following {
-            Some(next) => zrzur_i18n::t_args("Deleted. The next one is on {date}.", &[("date", crate::ui::arg(event_when(&next)))]),
+            Some(next) => zrzur_i18n::t_args(
+                "Deleted. The next one is on {date}.",
+                &[("date", crate::ui::arg(event_when(&next)))],
+            ),
             None => t("Deleted.").into_owned(),
         });
         self.load_list(cx);
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(std::time::Duration::from_secs(6)).await;
-            let _ = this.update(cx, |this, cx| {
-                this.deleted_note = None;
-                cx.notify();
-            });
-        })
+        cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(6))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    this.deleted_note = None;
+                    cx.notify();
+                });
+            },
+        )
         .detach();
     }
 }
@@ -1811,7 +2471,9 @@ type AfterAct = Box<dyn FnOnce(&mut EventsPage, &Value, &mut Context<EventsPage>
 
 impl Render for EventsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let Route::ServerEvents { server, event } = crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx)) else {
+        let Route::ServerEvents { server, event } =
+            crate::ui::tabs::route_for(cx.entity_id(), self.state.read(cx))
+        else {
             return div().into_any_element();
         };
         let p = crate::ui::colors(cx);
@@ -1823,7 +2485,11 @@ impl Render for EventsPage {
             let st = self.state.clone();
             let known = s.store.servers.contains_key(&server);
             cx.defer(move |cx| {
-                let route = if known { Route::Server(server) } else { Route::Home };
+                let route = if known {
+                    Route::Server(server)
+                } else {
+                    Route::Home
+                };
                 st.update(cx, |s, cx| {
                     if matches!(s.route, Route::ServerEvents { .. }) {
                         s.navigate(route, cx)
@@ -1848,12 +2514,20 @@ impl Render for EventsPage {
                         t("Events are off in this server.").into_owned(),
                         None,
                         manage.then(|| {
-                            parts::button(&p, "events-off-settings", t("Server settings").into_owned(), Variant::Tonal)
-                                .on_click(move |_, _, cx| {
-                                    let target = crate::state::SettingsTarget::Server { server: sv.clone(), page: "events".into() };
-                                    st.update(cx, |s, cx| s.open_settings(target, cx));
-                                })
-                                .into_any_element()
+                            parts::button(
+                                &p,
+                                "events-off-settings",
+                                t("Server settings").into_owned(),
+                                Variant::Tonal,
+                            )
+                            .on_click(move |_, _, cx| {
+                                let target = crate::state::SettingsTarget::Server {
+                                    server: sv.clone(),
+                                    page: "events".into(),
+                                };
+                                st.update(cx, |s, cx| s.open_settings(target, cx));
+                            })
+                            .into_any_element()
                         }),
                     )),
                 ))
@@ -1879,7 +2553,15 @@ impl Render for EventsPage {
                         .text_color(tok::fg_secondary())
                         .hover(|d| d.text_color(tok::fg_primary()))
                         .on_click(move |_, _, cx| open_event(&st, &sv, None, cx))
-                        .child(kit::icon(if crate::ui::is_rtl() { "caret-right" } else { "caret-left" }, 16., tok::fg_secondary()))
+                        .child(kit::icon(
+                            if crate::ui::is_rtl() {
+                                "caret-right"
+                            } else {
+                                "caret-left"
+                            },
+                            16.,
+                            tok::fg_secondary(),
+                        ))
                         .child(events_word),
                 )
             }
@@ -1889,7 +2571,11 @@ impl Render for EventsPage {
                 let mut tab_list = vec![
                     (Tab::Upcoming, "events-tab-upcoming", t("Upcoming")),
                     (Tab::Mine, "events-tab-mine", t("My events")),
-                    (Tab::Calendar, "events-tab-calendar", t_ctx("scheduled events", "Calendar")),
+                    (
+                        Tab::Calendar,
+                        "events-tab-calendar",
+                        t_ctx("scheduled events", "Calendar"),
+                    ),
                     (Tab::Past, "events-tab-past", t("Past")),
                 ];
                 if manage {
@@ -1897,23 +2583,52 @@ impl Render for EventsPage {
                 }
                 for (tab, id, label) in tab_list {
                     let this = this.clone();
-                    tabs = tabs.child(super::list_tab(id, label.into_owned(), self.tab == tab).on_click(move |_, _, cx| {
-                        let _ = this.update(cx, |v, cx| {
-                            v.tab = tab;
-                            cx.notify();
-                        });
-                    }));
+                    tabs = tabs.child(
+                        super::list_tab(id, label.into_owned(), self.tab == tab).on_click(
+                            move |_, _, cx| {
+                                let _ = this.update(cx, |v, cx| {
+                                    v.tab = tab;
+                                    cx.notify();
+                                });
+                            },
+                        ),
+                    );
                 }
                 let new_button = manage.then(|| {
                     let st = st.clone();
                     let sv = server.clone();
-                    parts::icon_button(&p, "events-new", L::Plus, t("New event").into_owned(), Variant::Filled).on_click(move |_, window, cx| {
-                        crate::ui::modals::events::open_server_event_editor(window, cx, &st, &sv, None);
+                    parts::icon_button(
+                        &p,
+                        "events-new",
+                        L::Plus,
+                        t("New event").into_owned(),
+                        Variant::Filled,
+                    )
+                    .on_click(move |_, window, cx| {
+                        crate::ui::modals::events::open_server_event_editor(
+                            window, cx, &st, &sv, None,
+                        );
                     })
                 });
-                let find = (self.tab != Tab::Drafts).then(|| find_button(&self.find, "events-find", this.clone(), |v: &mut Self| &mut v.find, cx));
-                let after = find.map(|b| b.into_any_element()).into_iter().chain(new_button.map(|b| b.into_any_element())).collect();
-                super::head_with_tabs(kit::page_header("calendar").child(super::title("calendar", events_word)), tabs, after)
+                let find = (self.tab != Tab::Drafts).then(|| {
+                    find_button(
+                        &self.find,
+                        "events-find",
+                        this.clone(),
+                        |v: &mut Self| &mut v.find,
+                        cx,
+                    )
+                });
+                let after = find
+                    .map(|b| b.into_any_element())
+                    .into_iter()
+                    .chain(new_button.map(|b| b.into_any_element()))
+                    .collect();
+                super::head_with_tabs(
+                    kit::page_header("calendar").child(super::title("calendar", events_word)),
+                    tabs,
+                    after,
+                )
             }
         };
 
@@ -1991,10 +2706,23 @@ impl MyEventsPage {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let store = shared_store(cx);
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
-        let calendar = cx.new(|cx| super::calendar::EventCalendar::new(state.clone(), super::calendar::Source::Mine, cx));
+        let calendar = cx.new(|cx| {
+            super::calendar::EventCalendar::new(state.clone(), super::calendar::Source::Mine, cx)
+        });
         let find = Find::new(window, cx);
-        cx.subscribe(&find.input, |_, _, _: &gpui_component::input::InputEvent, cx| cx.notify()).detach();
-        Self { state, store, which: Which::Mine, loaded: Load::Idle, calendar, find }
+        cx.subscribe(
+            &find.input,
+            |_, _, _: &gpui_component::input::InputEvent, cx| cx.notify(),
+        )
+        .detach();
+        Self {
+            state,
+            store,
+            which: Which::Mine,
+            loaded: Load::Idle,
+            calendar,
+            find,
+        }
     }
 
     pub fn set_tab_name(&mut self, name: &str, cx: &mut Context<Self>) {
@@ -2054,20 +2782,38 @@ impl Render for MyEventsPage {
         for (which, id, label) in [
             (Which::Mine, "my-events-tab-mine", t("I'm taking part")),
             (Which::All, "my-events-tab-all", t("Everything coming up")),
-            (Which::Calendar, "my-events-tab-calendar", t_ctx("scheduled events", "Calendar")),
+            (
+                Which::Calendar,
+                "my-events-tab-calendar",
+                t_ctx("scheduled events", "Calendar"),
+            ),
         ] {
             let this = this.clone();
-            tabs = tabs.child(super::list_tab(id, label.into_owned(), self.which == which).on_click(move |_, _, cx| {
-                let _ = this.update(cx, |v, cx| {
-                    v.which = which;
-                    cx.notify();
-                });
-            }));
+            tabs = tabs.child(
+                super::list_tab(id, label.into_owned(), self.which == which).on_click(
+                    move |_, _, cx| {
+                        let _ = this.update(cx, |v, cx| {
+                            v.which = which;
+                            cx.notify();
+                        });
+                    },
+                ),
+            );
         }
         let header = super::head_with_tabs(
-            kit::page_header("calendar").child(super::title("calendar", t("My events").into_owned())),
+            kit::page_header("calendar")
+                .child(super::title("calendar", t("My events").into_owned())),
             tabs,
-            vec![find_button(&self.find, "my-events-find", this.clone(), |v: &mut Self| &mut v.find, cx).into_any_element()],
+            vec![
+                find_button(
+                    &self.find,
+                    "my-events-find",
+                    this.clone(),
+                    |v: &mut Self| &mut v.find,
+                    cx,
+                )
+                .into_any_element(),
+            ],
         );
 
         if self.which == Which::Calendar {
@@ -2077,7 +2823,9 @@ impl Render for MyEventsPage {
                 c.filter = Some(matcher);
                 c.search = search;
             });
-            return super::page().child(header).child(super::body("my-events-body", self.calendar.clone()));
+            return super::page()
+                .child(header)
+                .child(super::body("my-events-body", self.calendar.clone()));
         }
         let found = self.find.matcher(cx);
         let finding = self.find.active(cx);
@@ -2087,46 +2835,80 @@ impl Render for MyEventsPage {
             Load::Failed(e) => {
                 let this = this.clone();
                 super::problem_box()
-                    .child(div().font_weight(FontWeight::BOLD).child(t("The events could not be loaded.").into_owned()))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .child(t("The events could not be loaded.").into_owned()),
+                    )
                     .child(div().child(e.clone()))
-                    .child(parts::button(&p, "my-events-retry", t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                        let _ = this.update(cx, |v, cx| v.load(cx));
-                    }))
+                    .child(
+                        parts::button(
+                            &p,
+                            "my-events-retry",
+                            t("Try again").into_owned(),
+                            Variant::Tonal,
+                        )
+                        .on_click(move |_, _, cx| {
+                            let _ = this.update(cx, |v, cx| v.load(cx));
+                        }),
+                    )
                     .into_any_element()
             }
             Load::Idle | Load::Loading => super::skeletons(),
             Load::Done(ids) => {
                 // the loaded ones and the upcoming ones known without asking
                 let mut seen = std::collections::HashSet::new();
-                let known: Vec<String> =
-                    s.store.servers.keys().flat_map(|sv| store.for_server(sv)).filter_map(|e| js(&e, "_id").map(str::to_owned)).collect();
+                let known: Vec<String> = s
+                    .store
+                    .servers
+                    .keys()
+                    .flat_map(|sv| store.for_server(sv))
+                    .filter_map(|e| js(&e, "_id").map(str::to_owned))
+                    .collect();
                 let mut events: Vec<Value> = ids
                     .iter()
                     .chain(known.iter())
                     .filter(|id| seen.insert((*id).clone()))
                     .filter_map(|id| store.get(id).cloned())
-                    .filter(|e| is_upcoming(e) && js(e, "server").is_some_and(|sv| s.store.servers.contains_key(sv)))
+                    .filter(|e| {
+                        is_upcoming(e)
+                            && js(e, "server").is_some_and(|sv| s.store.servers.contains_key(sv))
+                    })
                     .collect();
                 events.sort_by_key(starts_ms);
-                let taking_part =
-                    |e: &Value| store.answer_of(js(e, "_id").unwrap_or_default()).is_some_and(|a| a.answer != "NotGoing");
-                let shown: Vec<&Value> = events.iter().filter(|e| (self.which == Which::All || taking_part(e)) && found(e)).collect();
+                let taking_part = |e: &Value| {
+                    store
+                        .answer_of(js(e, "_id").unwrap_or_default())
+                        .is_some_and(|a| a.answer != "NotGoing")
+                };
+                let shown: Vec<&Value> = events
+                    .iter()
+                    .filter(|e| (self.which == Which::All || taking_part(e)) && found(e))
+                    .collect();
                 if !shown.is_empty() {
-                    let rows: Vec<Row> = shown.iter().map(|e| event_card(&st, store, e, now, true, cx)).collect();
+                    let rows: Vec<Row> = shown
+                        .iter()
+                        .map(|e| event_card(&st, store, e, now, true, cx))
+                        .collect();
                     untitled().rows(rows).render(&p)
                 } else if finding {
                     nothing_found()
                 } else if self.which == Which::Mine {
                     let action = (!events.is_empty()).then(|| {
                         let this = this.clone();
-                        parts::button(&p, "my-events-see-all", t("See everything coming up").into_owned(), Variant::Tonal)
-                            .on_click(move |_, _, cx| {
-                                let _ = this.update(cx, |v, cx| {
-                                    v.which = Which::All;
-                                    cx.notify();
-                                });
-                            })
-                            .into_any_element()
+                        parts::button(
+                            &p,
+                            "my-events-see-all",
+                            t("See everything coming up").into_owned(),
+                            Variant::Tonal,
+                        )
+                        .on_click(move |_, _, cx| {
+                            let _ = this.update(cx, |v, cx| {
+                                v.which = Which::All;
+                                cx.notify();
+                            });
+                        })
+                        .into_any_element()
                     });
                     kit::centered(kit::empty_state(
                         Art::Communities,
@@ -2146,7 +2928,9 @@ impl Render for MyEventsPage {
                 }
             }
         };
-        super::page().child(header).child(super::body("my-events-body", content))
+        super::page()
+            .child(header)
+            .child(super::body("my-events-body", content))
     }
 }
 
@@ -2186,7 +2970,9 @@ pub fn prefetch(state: &Entity<AppState>, server: &str, cx: &mut App) {
     if !cx.global_mut::<Asking>().0.insert(server.to_owned()) {
         return;
     }
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let server = server.to_owned();
     let sv = server.clone();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
@@ -2223,31 +3009,41 @@ pub fn events_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<A
     // a press opens the events page, as Tournaments does (Maher 2026-12-22)
     let row = crate::ui::sidebar::top_row(
         SharedString::from(format!("events-link-{server}")),
-        kit::icon("calendar", 20., if current { tok::fg_primary() } else { tok::fg_secondary() }),
+        kit::icon(
+            "calendar",
+            20.,
+            if current {
+                tok::fg_primary()
+            } else {
+                tok::fg_secondary()
+            },
+        ),
         t_ctx("scheduled events", "Events").into_owned(),
         current,
     )
     .on_click(move |_, _, cx| open_event(&st, &sv, None, cx))
-        .when(count > 0, |d| {
-            d.child(
-                div()
-                    .min_w(px(20.))
-                    .h(px(20.))
-                    .px(px(8.))
-                    .rounded(px(999.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::BOLD)
-                    .bg(tok::bg_input())
-                    .text_color(tok::fg_primary())
-                    .child(count.to_string()),
-            )
-        });
+    .when(count > 0, |d| {
+        d.child(
+            div()
+                .min_w(px(20.))
+                .h(px(20.))
+                .px(px(8.))
+                .rounded(px(999.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(12.))
+                .font_weight(FontWeight::BOLD)
+                .bg(tok::bg_input())
+                .text_color(tok::fg_primary())
+                .child(count.to_string()),
+        )
+    });
     let banner = live.map(|event| {
         let id = js(&event, "_id").unwrap_or_default().to_owned();
-        let place = place_channel(&event).map(|c| crate::ui::chat::channel_name(s, c)).filter(|n| !n.is_empty());
+        let place = place_channel(&event)
+            .map(|c| crate::ui::chat::channel_name(s, c))
+            .filter(|n| !n.is_empty());
         let (st, sv) = (state.clone(), server.to_owned());
         hrow()
             .items_center()
@@ -2288,21 +3084,45 @@ pub fn events_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<A
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(tok::fg_secondary())
                             .whitespace_nowrap()
-                            .child(div().flex_none().size(px(8.)).rounded_full().bg(tok::success()))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .size(px(8.))
+                                    .rounded_full()
+                                    .bg(tok::success()),
+                            )
                             .child(t("Happening now").into_owned())
-                            .when_some(place, |d, name| d.child("·").child(div().overflow_hidden().text_ellipsis().child(name))),
+                            .when_some(place, |d, name| {
+                                d.child("·")
+                                    .child(div().overflow_hidden().text_ellipsis().child(name))
+                            }),
                     ),
             )
             .children(join_button(state, &event, cx))
     });
-    Some(v_flex().w_full().child(row).children(banner).into_any_element())
+    Some(
+        v_flex()
+            .w_full()
+            .child(row)
+            .children(banner)
+            .into_any_element(),
+    )
 }
 
 /// `placeName`: the channel's name, or the place written down.
 pub fn place_words(s: &AppState, v: &Value) -> Option<String> {
     if let Some(ch) = place_channel(v) {
         let name = Some(crate::ui::chat::channel_name(s, ch)).filter(|n| !n.is_empty());
-        return Some(name.unwrap_or_else(|| if place_type(v) == "Text" { t("A text channel") } else { t("A voice channel") }.into_owned()));
+        return Some(name.unwrap_or_else(|| {
+            if place_type(v) == "Text" {
+                t("A text channel")
+            } else {
+                t("A voice channel")
+            }
+            .into_owned()
+        }));
     }
-    v.get("place").and_then(|p| js(p, "location")).map(str::to_owned)
+    v.get("place")
+        .and_then(|p| js(p, "location"))
+        .map(str::to_owned)
 }

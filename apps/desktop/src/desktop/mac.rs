@@ -11,7 +11,20 @@ use zrzur_i18n::t;
 use crate::parity::{GoBack, GoForward, ZoomIn, ZoomOut, ZoomReset};
 use crate::state::{AppState, SettingsTarget, StateEvent};
 
-gpui::actions!(zrzur_mac, [Quit, Hide, HideOthers, ShowAll, Preferences, Minimise, CloseWindow, Mute, Deafen]);
+gpui::actions!(
+    zrzur_mac,
+    [
+        Quit,
+        Hide,
+        HideOthers,
+        ShowAll,
+        Preferences,
+        Minimise,
+        CloseWindow,
+        Mute,
+        Deafen
+    ]
+);
 
 /// Before the first window: the keys the menus show
 pub fn init(cx: &mut App) {
@@ -117,8 +130,14 @@ fn menus(cx: &mut App) {
             MenuItem::action(t("Zoom out"), ZoomOut),
             MenuItem::action(t("Actual size"), ZoomReset),
         ]),
-        Menu::new(t("Window")).items([MenuItem::action(t("Minimise"), Minimise), MenuItem::action(t("Close"), CloseWindow)]),
+        Menu::new(t("Window")).items([
+            MenuItem::action(t("Minimise"), Minimise),
+            MenuItem::action(t("Close"), CloseWindow),
+        ]),
     ];
     cx.set_menus(bar);
-    cx.set_dock_menu(vec![MenuItem::action(t("Mute"), Mute), MenuItem::action(t("Deafen"), Deafen)]);
+    cx.set_dock_menu(vec![
+        MenuItem::action(t("Mute"), Mute),
+        MenuItem::action(t("Deafen"), Deafen),
+    ]);
 }

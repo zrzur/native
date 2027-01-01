@@ -74,7 +74,10 @@ fn panes(main: &Route) -> Vec<(Pane, Route)> {
 pub fn open_elsewhere(main: &Route, path: &str, here: &Pane) -> Option<Pane> {
     let target = path_route(path);
     channel_of(&target)?;
-    panes(main).into_iter().find(|(p, r)| p != here && same(r, &target)).map(|(p, _)| p)
+    panes(main)
+        .into_iter()
+        .find(|(p, r)| p != here && same(r, &target))
+        .map(|(p, _)| p)
 }
 
 /// `AppState::navigate`, first thing: a channel already shown in another
@@ -86,7 +89,9 @@ pub fn claim(main: &Route, target: &Route, cx: &mut App) -> bool {
     }
     let side_focused = crate::ui::tabs::split_shown() && crate::ui::tabs::side_has_focus();
     let here = if side_focused { Pane::Side } else { Pane::Main };
-    let Some(there) = open_elsewhere(main, &route_path(target), &here) else { return false };
+    let Some(there) = open_elsewhere(main, &route_path(target), &here) else {
+        return false;
+    };
     match &there {
         Pane::Main => cx.defer(|cx| crate::ui::tabs::focus(false, cx)),
         Pane::Side => cx.defer(|cx| crate::ui::tabs::focus(true, cx)),
@@ -105,15 +110,25 @@ pub fn flash(pane: Pane, cx: &mut App) {
 /// The flash over `pane` while it lasts: a 2 px accent edge fading out
 /// (none with reduced motion after the first frame's full edge).
 pub fn overlay(pane: &Pane, window: &Window, cx: &App) -> Option<AnyElement> {
-    let started = FLASHING.with(|f| f.borrow().as_ref().filter(|(p, _)| p == pane).map(|(_, at)| *at))?;
-    let k = started.elapsed().as_secs_f32() / (FLASH.as_secs_f32() * crate::ui::kit::motion::slow(1) as f32);
+    let started = FLASHING.with(|f| {
+        f.borrow()
+            .as_ref()
+            .filter(|(p, _)| p == pane)
+            .map(|(_, at)| *at)
+    })?;
+    let k = started.elapsed().as_secs_f32()
+        / (FLASH.as_secs_f32() * crate::ui::kit::motion::slow(1) as f32);
     if k >= 1. {
         FLASHING.with(|f| f.borrow_mut().take());
         return None;
     }
     window.request_animation_frame();
     // (lane motion) still under the app's or the device's reduced motion, as CSS
-    let o = if crate::ui::kit::motion::reduced(cx) || crate::ui::kit::presence::css_still() { 1. } else { 1. - k * k };
+    let o = if crate::ui::kit::motion::reduced(cx) || crate::ui::kit::presence::css_still() {
+        1.
+    } else {
+        1. - k * k
+    };
     Some(
         div()
             .absolute()
@@ -131,10 +146,19 @@ mod tests {
 
     #[test]
     fn the_same_channel_in_two_places() {
-        let a = Route::Channel { server: "s".into(), channel: "c".into() };
+        let a = Route::Channel {
+            server: "s".into(),
+            channel: "c".into(),
+        };
         let b = path_route("/server/s/channel/c");
         assert!(same(&a, &b));
-        assert!(!same(&a, &Route::Channel { server: "s".into(), channel: "d".into() }));
+        assert!(!same(
+            &a,
+            &Route::Channel {
+                server: "s".into(),
+                channel: "d".into()
+            }
+        ));
         assert!(!same(&Route::Friends, &Route::Friends));
     }
 }

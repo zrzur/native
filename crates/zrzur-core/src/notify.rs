@@ -10,8 +10,8 @@
 //! focused, the person's stores) and shows the result in its language.
 
 use zrzur_logic::client::notifications_controller::{
-    self as nc, ChannelKind, MessageBodyFacts, MessageFacts, NotificationPolicy, NotifyLevel, NotifyText, Presence,
-    SystemMessage, Who,
+    self as nc, ChannelKind, MessageBodyFacts, MessageFacts, NotificationPolicy, NotifyLevel,
+    NotifyText, Presence, SystemMessage, Who,
 };
 use zrzur_logic::state::notification_levels::{NotificationState, ServerNotificationLevel};
 use zrzur_logic::state::notification_options::{ChannelRef, NotificationOptions, ServerRef};
@@ -52,14 +52,22 @@ fn kind_of(channel: &v0::Channel) -> (ChannelKind, &'static str, Option<&str>) {
         v0::Channel::SavedMessages { .. } => (ChannelKind::SavedMessages, "SavedMessages", None),
         v0::Channel::DirectMessage { .. } => (ChannelKind::DirectMessage, "DirectMessage", None),
         v0::Channel::Group { .. } => (ChannelKind::Group, "Group", None),
-        v0::Channel::TextChannel { server, .. } => (ChannelKind::TextChannel, "TextChannel", Some(server.as_str())),
+        v0::Channel::TextChannel { server, .. } => (
+            ChannelKind::TextChannel,
+            "TextChannel",
+            Some(server.as_str()),
+        ),
         #[allow(unreachable_patterns)]
         _ => (ChannelKind::TextChannel, "TextChannel", None),
     }
 }
 
 fn presence(store: &Store) -> Presence {
-    match store.me().and_then(|u| u.status.as_ref()).and_then(|s| s.presence.as_ref()) {
+    match store
+        .me()
+        .and_then(|u| u.status.as_ref())
+        .and_then(|s| s.presence.as_ref())
+    {
         Some(v0::Presence::Idle) => Presence::Idle,
         Some(v0::Presence::Focus) => Presence::Focus,
         Some(v0::Presence::Busy) => Presence::Busy,
@@ -69,31 +77,52 @@ fn presence(store: &Store) -> Presence {
 }
 
 fn mentions_my_role(store: &Store, server: Option<&str>, message: &v0::Message) -> bool {
-    let (Some(roles), Some(server), Some(me)) = (&message.role_mentions, server, store.me.as_deref()) else {
+    let (Some(roles), Some(server), Some(me)) =
+        (&message.role_mentions, server, store.me.as_deref())
+    else {
         return false;
     };
-    store.members.get(&(server.to_owned(), me.to_owned())).is_some_and(|m| m.roles.iter().any(|r| roles.contains(r)))
+    store
+        .members
+        .get(&(server.to_owned(), me.to_owned()))
+        .is_some_and(|m| m.roles.iter().any(|r| roles.contains(r)))
 }
 
 fn who(store: &Store, id: &str, server: Option<&str>) -> Who {
-    Who { username: Some(store.display_name(id, server)), avatar_url: None }
+    Who {
+        username: Some(store.display_name(id, server)),
+        avatar_url: None,
+    }
 }
 
 fn system(store: &Store, s: &v0::SystemMessage, server: Option<&str>) -> SystemMessage {
     use v0::SystemMessage as S;
     let w = |id: &str| who(store, id, server);
     match s {
-        S::Text { content } => SystemMessage::Text { content: content.clone() },
-        S::UserAdded { id, by } => SystemMessage::UserAdded { user: w(id), by: w(by) },
-        S::UserRemove { id, by } => SystemMessage::UserRemove { user: w(id), by: w(by) },
+        S::Text { content } => SystemMessage::Text {
+            content: content.clone(),
+        },
+        S::UserAdded { id, by } => SystemMessage::UserAdded {
+            user: w(id),
+            by: w(by),
+        },
+        S::UserRemove { id, by } => SystemMessage::UserRemove {
+            user: w(id),
+            by: w(by),
+        },
         S::UserJoined { id } => SystemMessage::UserJoined { user: w(id) },
         S::UserLeft { id } => SystemMessage::UserLeft { user: w(id) },
         S::UserKicked { id } => SystemMessage::UserKicked { user: w(id) },
         S::UserBanned { id } => SystemMessage::UserBanned { user: w(id) },
         S::ChannelRenamed { by, .. } => SystemMessage::ChannelRenamed { by: w(by) },
-        S::ChannelDescriptionChanged { by } => SystemMessage::ChannelDescriptionChanged { by: w(by) },
+        S::ChannelDescriptionChanged { by } => {
+            SystemMessage::ChannelDescriptionChanged { by: w(by) }
+        }
         S::ChannelIconChanged { by } => SystemMessage::ChannelIconChanged { by: w(by) },
-        S::ChannelOwnershipChanged { from, to } => SystemMessage::ChannelOwnershipChanged { from: w(from), to: w(to) },
+        S::ChannelOwnershipChanged { from, to } => SystemMessage::ChannelOwnershipChanged {
+            from: w(from),
+            to: w(to),
+        },
         S::MessagePinned { by, .. } => SystemMessage::MessagePinned { by: w(by) },
         S::MessageUnpinned { by, .. } => SystemMessage::MessageUnpinned { by: w(by) },
         #[allow(unreachable_patterns)]
@@ -125,7 +154,9 @@ pub fn markdown_to_text(store: &Store, source: &str) -> String {
                 store.users.get(id).map(|u| format!("@{}", u.username))
             } else {
                 match store.channels.get(id) {
-                    Some(v0::Channel::TextChannel { name, .. } | v0::Channel::Group { name, .. }) => Some(format!("#{name}")),
+                    Some(
+                        v0::Channel::TextChannel { name, .. } | v0::Channel::Group { name, .. },
+                    ) => Some(format!("#{name}")),
                     _ => None,
                 }
             };
@@ -177,7 +208,12 @@ pub fn decide(store: &Store, message: &v0::Message, cx: &NotifyContext<'_>) -> O
         Some(c) => kind_of(c),
         None => (ChannelKind::TextChannel, "TextChannel", None),
     };
-    let ch_ref = ChannelRef { id: &message.channel, channel_type, server_id, parent_id: None };
+    let ch_ref = ChannelRef {
+        id: &message.channel,
+        channel_type,
+        server_id,
+        parent_id: None,
+    };
     let server = server_id.and_then(|s| store.servers.get(s));
     let server_ref = server.map(|s| ServerRef {
         id: &s.id,
@@ -206,7 +242,8 @@ pub fn decide(store: &Store, message: &v0::Message, cx: &NotifyContext<'_>) -> O
         viewing_channel_id: cx.open_channel,
         focused: cx.focused,
         visible: cx.visible,
-        author_blocked: author.is_some_and(|u| matches!(u.relationship, v0::RelationshipStatus::Blocked)),
+        author_blocked: author
+            .is_some_and(|u| matches!(u.relationship, v0::RelationshipStatus::Blocked)),
         author_ignored: false,
         channel: channel.map(|_| kind),
         channel_muted: cx.options.is_muted_channel(&ch_ref, cx.now_ms),
@@ -219,18 +256,34 @@ pub fn decide(store: &Store, message: &v0::Message, cx: &NotifyContext<'_>) -> O
 
     // `Message.username`: masquerade, then the webhook, then the person
     let username = match (&message.masquerade, &message.webhook) {
-        (Some(v0::Masquerade { name: Some(name), .. }), _) if !name.trim().is_empty() => name.clone(),
+        (
+            Some(v0::Masquerade {
+                name: Some(name), ..
+            }),
+            _,
+        ) if !name.trim().is_empty() => name.clone(),
         (_, Some(w)) if !w.name.trim().is_empty() => w.name.clone(),
         _ => store.display_name(&message.author, server_id),
     };
     let (channel_name, server_name) = match channel {
-        Some(v0::Channel::TextChannel { name, .. }) => (Some(name.as_str()), server.map(|s| s.name.as_str())),
+        Some(v0::Channel::TextChannel { name, .. }) => {
+            (Some(name.as_str()), server.map(|s| s.name.as_str()))
+        }
         Some(v0::Channel::Group { name, .. }) => (Some(name.as_str()), None),
         _ => (None, None),
     };
-    let title = nc::notification_title(kind, Some(&username), Some(&message.author), channel_name, server_name);
+    let title = nc::notification_title(
+        kind,
+        Some(&username),
+        Some(&message.author),
+        channel_name,
+        server_name,
+    );
     let sys = message.system.as_ref().map(|s| system(store, s, server_id));
-    let plain = message.content.as_deref().map(|c| markdown_to_text(store, c));
+    let plain = message
+        .content
+        .as_deref()
+        .map(|c| markdown_to_text(store, c));
     let (body, icon) = nc::notification_body(&MessageBodyFacts {
         e2ee: false,
         content: message.content.as_deref(),
@@ -249,7 +302,11 @@ pub fn decide(store: &Store, message: &v0::Message, cx: &NotifyContext<'_>) -> O
         &NotificationPolicy::default(),
         cx.streamer,
     )?;
-    Some(Decision { title: shown.title, body: shown.body, sound: shown.sound })
+    Some(Decision {
+        title: shown.title,
+        body: shown.body,
+        sound: shown.sound,
+    })
 }
 
 #[cfg(test)]
@@ -268,7 +325,10 @@ mod tests {
         .unwrap();
         s.users.insert(id.into(), u);
         assert_eq!(markdown_to_text(&s, &format!("<@{id}> hi")), "@omar hi");
-        assert_eq!(markdown_to_text(&s, "<@01AAAAAAAAAAAAAAAAAAAAAAAA> x"), "<@01AAAAAAAAAAAAAAAAAAAAAAAA> x");
+        assert_eq!(
+            markdown_to_text(&s, "<@01AAAAAAAAAAAAAAAAAAAAAAAA> x"),
+            "<@01AAAAAAAAAAAAAAAAAAAAAAAA> x"
+        );
         assert_eq!(markdown_to_text(&s, "a ||secret|| b"), "a <spoiler> b");
         assert_eq!(markdown_to_text(&s, "مرحبا <@"), "مرحبا <@");
     }
@@ -302,8 +362,20 @@ mod tests {
         .expect("message")
     }
 
-    fn cx<'a>(options: &'a NotificationOptions, open: Option<&'a str>, focused: bool) -> NotifyContext<'a> {
-        NotifyContext { enabled: true, open_channel: open, focused, visible: true, options, streamer: false, now_ms: 0 }
+    fn cx<'a>(
+        options: &'a NotificationOptions,
+        open: Option<&'a str>,
+        focused: bool,
+    ) -> NotifyContext<'a> {
+        NotifyContext {
+            enabled: true,
+            open_channel: open,
+            focused,
+            visible: true,
+            options,
+            streamer: false,
+            now_ms: 0,
+        }
     }
 
     #[test]

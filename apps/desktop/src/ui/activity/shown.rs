@@ -9,23 +9,47 @@ use crate::ui::dir_text::{name_one, says_one};
 use crate::ui::frame::tok;
 use crate::ui::kit::hrow;
 use gpui::prelude::FluentBuilder as _;
-use gpui::{AnyElement, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _, div, px};
+use gpui::{
+    AnyElement, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, div, px,
+};
 use gpui_component::v_flex;
 
 /// Its name alone: "Bird Draw", "Watch together"
 pub fn name(a: &RoomActivity) -> String {
-    a.app.as_ref().filter(|_| a.kind == Kind::App).map_or_else(|| view::name(a.kind), |app| app.name.clone())
+    a.app
+        .as_ref()
+        .filter(|_| a.kind == Kind::App)
+        .map_or_else(|| view::name(a.kind), |app| app.name.clone())
 }
 
 /// A bot's icon, a rounded square; one of ours is a line icon
 pub fn face(s: &AppState, a: &RoomActivity, size: f32) -> AnyElement {
     match a.app.as_ref().filter(|_| a.kind == Kind::App) {
         Some(app) => {
-            let url = app.icon.as_ref().and_then(|f| crate::ui::home_kit::file_url_of(s, f, "avatars"));
-            let url = url.or_else(|| s.store.user(&app.app_id).and_then(|_| crate::ui::avatar::user_avatar(s, &app.app_id, None)));
+            let url = app
+                .icon
+                .as_ref()
+                .and_then(|f| crate::ui::home_kit::file_url_of(s, f, "avatars"));
+            let url = url.or_else(|| {
+                s.store
+                    .user(&app.app_id)
+                    .and_then(|_| crate::ui::avatar::user_avatar(s, &app.app_id, None))
+            });
             crate::ui::frame::server_icon(url, &app.name, size)
         }
-        None => div().flex_none().size(px(size)).flex().items_center().justify_center().child(view::sign(a.kind, (size * 0.72).max(14.), tok::fg_primary())).into_any_element(),
+        None => div()
+            .flex_none()
+            .size(px(size))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(view::sign(
+                a.kind,
+                (size * 0.72).max(14.),
+                tok::fg_primary(),
+            ))
+            .into_any_element(),
     }
 }
 
@@ -47,7 +71,9 @@ pub fn on_tile(room: &str) -> Option<(String, bool)> {
 
 /// Nobody else has a place in it
 pub fn full(a: &RoomActivity) -> bool {
-    a.app.as_ref().is_some_and(|app| a.kind == Kind::App && app.max_people > 0 && a.people.len() >= app.max_people as usize)
+    a.app.as_ref().is_some_and(|app| {
+        a.kind == Kind::App && app.max_people > 0 && a.people.len() >= app.max_people as usize
+    })
 }
 
 /// Somebody who shows it to the room
@@ -90,7 +116,14 @@ pub fn in_head(state: &Entity<AppState>, room: &str, cx: &App) -> Option<AnyElem
 /// of it, and in any case when the pointer rests on it
 pub fn called(state: &Entity<AppState>, a: &RoomActivity, p: &Palette, cx: &App) -> AnyElement {
     let app = a.app.as_ref().filter(|_| a.kind == Kind::App);
-    let quiet = |s: String| div().flex_none().text_size(px(13.)).font_weight(FontWeight::NORMAL).text_color(p.fg_secondary).child(name_one(s));
+    let quiet = |s: String| {
+        div()
+            .flex_none()
+            .text_size(px(13.))
+            .font_weight(FontWeight::NORMAL)
+            .text_color(p.fg_secondary)
+            .child(name_one(s))
+    };
     hrow()
         .id("activity-name")
         .flex_1()
@@ -99,9 +132,18 @@ pub fn called(state: &Entity<AppState>, a: &RoomActivity, p: &Palette, cx: &App)
         .font_weight(FontWeight::SEMIBOLD)
         .tooltip(crate::ui::kit::tooltip::tooltip(view::title(a)))
         .child(face(state.read(cx), a, 24.))
-        .child(div().min_w_0().truncate().text_color(p.fg_primary).child(name_one(name(a))))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_color(p.fg_primary)
+                .child(name_one(name(a))),
+        )
         // that it is a test always stays: the name gives way
-        .children(app.filter(|x| x.test).map(|_| quiet(t("In testing").into_owned()).whitespace_nowrap()))
+        .children(
+            app.filter(|x| x.test)
+                .map(|_| quiet(t("In testing").into_owned()).whitespace_nowrap()),
+        )
         .children(app.filter(|x| !x.developer.is_empty()).map(|x| {
             // who makes it goes to the next line, which is not seen, when it
             // has no room
@@ -158,14 +200,25 @@ pub fn line(state: &Entity<AppState>, p: &Palette, cx: &App) -> Option<AnyElemen
                     .min_w_0()
                     .gap(px(8.))
                     .cursor_pointer()
-                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Return to the activity").into_owned()))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(
+                        t("Return to the activity").into_owned(),
+                    ))
                     .on_click(move |_, _, cx| go_to(&st, &room, cx))
                     .child(face(s, &a, 32.))
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().w_full().truncate().text_size(px(13.)).line_height(px(17.)).font_weight(FontWeight::BOLD).text_color(p.fg_primary).child(name_one(title)))
+                            .child(
+                                div()
+                                    .w_full()
+                                    .truncate()
+                                    .text_size(px(13.))
+                                    .line_height(px(17.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(p.fg_primary)
+                                    .child(name_one(title)),
+                            )
                             .children(so_far(&a.id).map(crate::ui::voice::preview::timer_text)),
                     ),
             )
@@ -200,12 +253,20 @@ pub fn go_to(state: &Entity<AppState>, room: &str, cx: &mut App) {
 /// At the end of a chat's row in the lists while somebody plays there: the
 /// line icon alone, its name when the pointer rests on it
 pub fn in_row(chat: &str) -> Option<AnyElement> {
-    let name = ui(|u| trial::near(u, chat).filter(|a| chat::is_chat(a) && !a.people.is_empty()).map(name))?;
+    let name = ui(|u| {
+        trial::near(u, chat)
+            .filter(|a| chat::is_chat(a) && !a.people.is_empty())
+            .map(name)
+    })?;
     Some(
         div()
             .id(gpui::SharedString::from(format!("activity-row:{chat}")))
             .flex_none()
-            .child(crate::ui::kit::icon(crate::ui::room_apps::SIGN, 16., tok::fg_muted()))
+            .child(crate::ui::kit::icon(
+                crate::ui::room_apps::SIGN,
+                16.,
+                tok::fg_muted(),
+            ))
             .aria_label(name.clone())
             .tooltip(crate::ui::kit::tooltip::tooltip(name))
             .into_any_element(),

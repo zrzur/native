@@ -5,8 +5,8 @@
 
 use gpui::{
     AnyElement, App, Hsla, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString,
-    StatefulInteractiveElement as _, Styled, Svg, Window, WindowControlArea, div, img, prelude::FluentBuilder, px, rgb,
-    svg,
+    StatefulInteractiveElement as _, Styled, Svg, Window, WindowControlArea, div, img,
+    prelude::FluentBuilder, px, rgb, svg,
 };
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
@@ -29,7 +29,12 @@ pub use crate::theme::tokens::mix_straight as mix; // (lane infra) color-mix, al
 /// One of the web's icons (`assets/frame/icons/<name>.svg`), `size` px,
 /// in the text colour (the web's `currentColor`).
 pub fn icon(name: &str, size: f32) -> FrameIcon {
-    FrameIcon(svg().path(SharedString::from(format!("frame/icons/{name}.svg"))).size(px(size)).flex_none())
+    FrameIcon(
+        svg()
+            .path(SharedString::from(format!("frame/icons/{name}.svg")))
+            .size(px(size))
+            .flex_none(),
+    )
 }
 
 /// An icon that takes the colour of the text around it unless it is given
@@ -90,7 +95,12 @@ pub fn server_icon(url: Option<String>, name: &str, size: f32) -> AnyElement {
 }
 
 /// [`server_icon`] on another fallback colour.
-pub fn server_icon_on(url: Option<String>, name: &str, size: f32, fallback_bg: gpui::Hsla) -> AnyElement {
+pub fn server_icon_on(
+    url: Option<String>,
+    name: &str,
+    size: f32,
+    fallback_bg: gpui::Hsla,
+) -> AnyElement {
     picture(url, name, size, fallback_bg, server_radius(size))
 }
 
@@ -102,15 +112,23 @@ pub fn round_icon(url: Option<String>, name: &str, size: f32) -> AnyElement {
 }
 
 /// The image clipped to `radius`, else the initials on `fallback_bg`.
-fn picture(url: Option<String>, name: &str, size: f32, fallback_bg: gpui::Hsla, radius: gpui::Pixels) -> AnyElement {
+fn picture(
+    url: Option<String>,
+    name: &str,
+    size: f32,
+    fallback_bg: gpui::Hsla,
+    radius: gpui::Pixels,
+) -> AnyElement {
     let k = size / 32.;
     match url {
-        Some(u) => img(SharedString::from(crate::image_cache::fit_shown(&u, size, size)))
-            .size(px(size))
-            .flex_none()
-            .rounded(radius)
-            .object_fit(gpui::ObjectFit::Cover)
-            .into_any_element(),
+        Some(u) => img(SharedString::from(crate::image_cache::fit_shown(
+            &u, size, size,
+        )))
+        .size(px(size))
+        .flex_none()
+        .rounded(radius)
+        .object_fit(gpui::ObjectFit::Cover)
+        .into_any_element(),
         None => div()
             .size(px(size))
             .flex_none()
@@ -131,16 +149,23 @@ fn picture(url: Option<String>, name: &str, size: f32, fallback_bg: gpui::Hsla, 
 
 /// `square_avatar` where the page sets `surface-container-low` to another
 /// colour (the home page's server tiles use `--z-bg-raised`).
-pub fn square_avatar_on(url: Option<String>, name: &str, size: f32, fallback_bg: gpui::Hsla) -> AnyElement {
+pub fn square_avatar_on(
+    url: Option<String>,
+    name: &str,
+    size: f32,
+    fallback_bg: gpui::Hsla,
+) -> AnyElement {
     let k = size / 32.;
     let radius = px(10. * k);
     match url {
-        Some(u) => img(SharedString::from(crate::image_cache::fit_shown(&u, size, size)))
-            .size(px(size))
-            .flex_none()
-            .rounded(radius)
-            .object_fit(gpui::ObjectFit::Cover)
-            .into_any_element(),
+        Some(u) => img(SharedString::from(crate::image_cache::fit_shown(
+            &u, size, size,
+        )))
+        .size(px(size))
+        .flex_none()
+        .rounded(radius)
+        .object_fit(gpui::ObjectFit::Cover)
+        .into_any_element(),
         None => div()
             .size(px(size))
             .flex_none()
@@ -166,48 +191,122 @@ use gpui::StyledImage as _;
 /// What the centre of the title bar shows for the current route (the web's
 /// `usePlaceLabel`): a picture or an icon, and a name.
 enum Place {
-    Picture { url: Option<String>, name: String, round: bool },
+    Picture {
+        url: Option<String>,
+        name: String,
+        round: bool,
+    },
     /// (lane rtlfix) a group: `GroupPicture` (initials on primary)
-    Group { id: String, url: Option<String>, name: String },
-    Icon { icon: &'static str, name: String },
+    Group {
+        id: String,
+        url: Option<String>,
+        name: String,
+    },
+    Icon {
+        icon: &'static str,
+        name: String,
+    },
 }
 
 fn place(s: &AppState) -> Place {
     if let Some(server) = s.current_server().and_then(|id| s.store.servers.get(id)) {
-        let url = server.icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
-        return Place::Picture { url, name: server.name.clone(), round: false };
+        let url = server
+            .icon
+            .as_ref()
+            .and_then(|f| super::avatar::file_url(s, f));
+        return Place::Picture {
+            url,
+            name: server.name.clone(),
+            round: false,
+        };
     }
     match &s.route {
         Route::Conversation(id) => match s.store.channels.get(id) {
-            Some(v0::Channel::SavedMessages { .. }) => Place::Icon { icon: "notebook", name: t("Saved notes").into_owned() },
+            Some(v0::Channel::SavedMessages { .. }) => Place::Icon {
+                icon: "notebook",
+                name: t("Saved notes").into_owned(),
+            },
             Some(ch @ v0::Channel::DirectMessage { .. }) => {
                 let partner = s.store.dm_partner(ch);
-                let name = partner.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
+                let name = partner
+                    .map(|u| crate::ui::people::name_in(&s.store, &u.id, None))
+                    .unwrap_or_default();
                 let url = partner.and_then(|u| super::avatar::user_avatar(s, &u.id, None));
-                Place::Picture { url, name, round: true }
+                Place::Picture {
+                    url,
+                    name,
+                    round: true,
+                }
             }
             Some(v0::Channel::Group { id, name, icon, .. }) => {
                 let url = icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
-                Place::Group { id: id.clone(), url, name: name.clone() }
+                Place::Group {
+                    id: id.clone(),
+                    url,
+                    name: name.clone(),
+                }
             }
-            _ => Place::Icon { icon: "house", name: t("Home").into_owned() },
+            _ => Place::Icon {
+                icon: "house",
+                name: t("Home").into_owned(),
+            },
         },
-        Route::Friends => Place::Icon { icon: "users", name: t("Friends").into_owned() },
-        Route::MyEvents => Place::Icon { icon: "calendar", name: t("My events").into_owned() },
-        Route::Badges => Place::Icon { icon: "medal", name: t("Zrzur badges").into_owned() },
-        Route::Discover => Place::Icon { icon: "compass", name: t("Discover").into_owned() },
-        Route::Teams => Place::Icon { icon: "users-three", name: t("Teams").into_owned() },
-        Route::Designs { path } if path.first().is_some_and(|p| p == "studio") => {
-            Place::Icon { icon: "upload-simple", name: t("Creator Studio").into_owned() }
-        }
-        Route::Designs { .. } => Place::Icon { icon: "palette", name: t("Designs").into_owned() },
-        Route::Developers { .. } => Place::Icon { icon: "code", name: t("Developer Portal").into_owned() },
-        Route::Leagues { .. } => Place::Icon { icon: "trophy", name: t("Leagues").into_owned() },
-        Route::Browse { .. } => Place::Icon { icon: "globe", name: t("Browse").into_owned() },
-        Route::Video { .. } => Place::Icon { icon: "play", name: t("Video").into_owned() },
-        Route::DiscordMove => Place::Icon { icon: "sign-in", name: t("Move your server from Discord").into_owned() },
-        Route::EventLink { .. } | Route::EventInvitation { .. } => Place::Icon { icon: "calendar", name: t("Events").into_owned() },
-        _ => Place::Icon { icon: "house", name: t("Home").into_owned() },
+        Route::Friends => Place::Icon {
+            icon: "users",
+            name: t("Friends").into_owned(),
+        },
+        Route::MyEvents => Place::Icon {
+            icon: "calendar",
+            name: t("My events").into_owned(),
+        },
+        Route::Badges => Place::Icon {
+            icon: "medal",
+            name: t("Zrzur badges").into_owned(),
+        },
+        Route::Discover => Place::Icon {
+            icon: "compass",
+            name: t("Discover").into_owned(),
+        },
+        Route::Teams => Place::Icon {
+            icon: "users-three",
+            name: t("Teams").into_owned(),
+        },
+        Route::Designs { path } if path.first().is_some_and(|p| p == "studio") => Place::Icon {
+            icon: "upload-simple",
+            name: t("Creator Studio").into_owned(),
+        },
+        Route::Designs { .. } => Place::Icon {
+            icon: "palette",
+            name: t("Designs").into_owned(),
+        },
+        Route::Developers { .. } => Place::Icon {
+            icon: "code",
+            name: t("Developer Portal").into_owned(),
+        },
+        Route::Leagues { .. } => Place::Icon {
+            icon: "trophy",
+            name: t("Leagues").into_owned(),
+        },
+        Route::Browse { .. } => Place::Icon {
+            icon: "globe",
+            name: t("Browse").into_owned(),
+        },
+        Route::Video { .. } => Place::Icon {
+            icon: "play",
+            name: t("Video").into_owned(),
+        },
+        Route::DiscordMove => Place::Icon {
+            icon: "sign-in",
+            name: t("Move your server from Discord").into_owned(),
+        },
+        Route::EventLink { .. } | Route::EventInvitation { .. } => Place::Icon {
+            icon: "calendar",
+            name: t("Events").into_owned(),
+        },
+        _ => Place::Icon {
+            icon: "house",
+            name: t("Home").into_owned(),
+        },
     }
 }
 
@@ -215,7 +314,14 @@ fn place(s: &AppState) -> Place {
 /// at the start, where you are in the centre (13 px / 600), or that Zrzur
 /// is reconnecting; the window's buttons at the end (44 px each).
 /// `bare`: window buttons only (the sign-in pages).
-pub fn title_bar(state: Option<&AppState>, whole: Option<&gpui::Entity<AppState>>, reconnecting: Option<SharedString>, bg: Hsla, window: &Window, cx: &App) -> impl IntoElement {
+pub fn title_bar(
+    state: Option<&AppState>,
+    whole: Option<&gpui::Entity<AppState>>,
+    reconnecting: Option<SharedString>,
+    bg: Hsla,
+    window: &Window,
+    cx: &App,
+) -> impl IntoElement {
     let centre: AnyElement = match (reconnecting, state) {
         (Some(text), _) => crate::ui::kit::hrow()
             .gap(px(8.))
@@ -232,14 +338,35 @@ pub fn title_bar(state: Option<&AppState>, whole: Option<&gpui::Entity<AppState>
             .child(crate::ui::dir_text::says_line(&text))
             .into_any_element(),
         (None, Some(s)) => {
-            let at = if super::voice_mode::on() { Place::Icon { icon: "headphones", name: t("Zrzur Voice").into_owned() } } else { place(s) };
-            let (pic, name): (AnyElement, String) = match at {
-                Place::Picture { url, name, round: false } => (server_icon(url, &name, 18.), name),
-                Place::Picture { url, name, round: true } => (round_icon(url, &name, 18.), name),
-                Place::Group { id, url, name } => (super::avatar::chat_picture(s, &id, url, &name, 18.), name),
-                Place::Icon { icon: i, name } => {
-                    (div().text_color(tok::icon_muted()).child(icon(i, 16.)).into_any_element(), name)
+            let at = if super::voice_mode::on() {
+                Place::Icon {
+                    icon: "headphones",
+                    name: t("Zrzur Voice").into_owned(),
                 }
+            } else {
+                place(s)
+            };
+            let (pic, name): (AnyElement, String) = match at {
+                Place::Picture {
+                    url,
+                    name,
+                    round: false,
+                } => (server_icon(url, &name, 18.), name),
+                Place::Picture {
+                    url,
+                    name,
+                    round: true,
+                } => (round_icon(url, &name, 18.), name),
+                Place::Group { id, url, name } => {
+                    (super::avatar::chat_picture(s, &id, url, &name, 18.), name)
+                }
+                Place::Icon { icon: i, name } => (
+                    div()
+                        .text_color(tok::icon_muted())
+                        .child(icon(i, 16.))
+                        .into_any_element(),
+                    name,
+                ),
             };
             // (lane rtlfix) Titlebar.tsx Context: a row of the page's direction,
             // the name `dir="auto"` with "…" on its end side
@@ -256,7 +383,9 @@ pub fn title_bar(state: Option<&AppState>, whole: Option<&gpui::Entity<AppState>
                     div()
                         .min_w_0()
                         .truncate()
-                        .when(arabic, |d| d.flex().when(super::is_rtl(), |d| d.justify_end()))
+                        .when(arabic, |d| {
+                            d.flex().when(super::is_rtl(), |d| d.justify_end())
+                        })
                         .child(crate::ui::dir_text::auto_one(&name)),
                 )
                 .into_any_element()
@@ -267,23 +396,41 @@ pub fn title_bar(state: Option<&AppState>, whole: Option<&gpui::Entity<AppState>
     // (lane voicex) in-app tabs: the tab bar takes the mark's and the centre's place
     // (lane screens) not on phones: the strip has no room there (the place
     // shows in the header instead)
-    let strip = state.filter(|_| !crate::ui::screens::phone()).and_then(|_| crate::ui::tabs::strip::render(window, cx));
+    let strip = state
+        .filter(|_| !crate::ui::screens::phone())
+        .and_then(|_| crate::ui::tabs::strip::render(window, cx));
     let small = super::voice_mode::on();
     // both only for who turned them on: streamer mode's sign while the mode
     // is on (in Zrzur Voice's small window too), Zrzur Voice's button once it
     // is turned on in Settings
-    let sign = state.filter(|_| super::voice::streamer::on()).map(|_| super::voice::streamer::button(window));
+    let sign = state
+        .filter(|_| super::voice::streamer::on())
+        .map(|_| super::voice::streamer::button(window));
     let voice = state
-        .filter(|_| !small && super::voice_mode::wanted() && window.viewport_size().width > px(600.))
+        .filter(|_| {
+            !small && super::voice_mode::wanted() && window.viewport_size().width > px(600.)
+        })
         .and(whole)
         .map(|whole| voice_button(whole.clone()));
-    let tools = (sign.is_some() || voice.is_some()).then(|| crate::ui::kit::hrow().h_full().flex_none().children(sign).children(voice).into_any_element());
+    let tools = (sign.is_some() || voice.is_some()).then(|| {
+        crate::ui::kit::hrow()
+            .h_full()
+            .flex_none()
+            .children(sign)
+            .children(voice)
+            .into_any_element()
+    });
     bar(centre, strip, true, tools, !small, bg, window, cx)
 }
 
 /// One of our buttons beside the window's own: the same box, icon size and
 /// colours as Minimise and Close, so the row reads as one.
-pub fn title_tool(id: &'static str, glyph: &'static str, colour: Hsla, over: Hsla) -> gpui::Stateful<gpui::Div> {
+pub fn title_tool(
+    id: &'static str,
+    glyph: &'static str,
+    colour: Hsla,
+    over: Hsla,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex_none()
@@ -300,13 +447,24 @@ pub fn title_tool(id: &'static str, glyph: &'static str, colour: Hsla, over: Hsl
 
 /// The button that turns the window into Zrzur Voice, beside the window's own
 fn voice_button(state: gpui::Entity<AppState>) -> AnyElement {
-    title_tool("title-voice", "headphones", tok::fg_secondary(), tok::fg_primary())
-        .tooltip(crate::ui::kit::tooltip::tooltip(super::voice_switch::hint(t("Only your voice channels and your call, in a small window that uses less memory").into_owned(), super::voice_switch::Action::Switch)))
-        .on_click(move |_, window, cx| {
-            let state = state.clone();
-            window.defer(cx, move |window, cx| super::voice_mode::set(true, &state, window, cx));
-        })
-        .into_any_element()
+    title_tool(
+        "title-voice",
+        "headphones",
+        tok::fg_secondary(),
+        tok::fg_primary(),
+    )
+    .tooltip(crate::ui::kit::tooltip::tooltip(super::voice_switch::hint(
+        t("Only your voice channels and your call, in a small window that uses less memory")
+            .into_owned(),
+        super::voice_switch::Action::Switch,
+    )))
+    .on_click(move |_, window, cx| {
+        let state = state.clone();
+        window.defer(cx, move |window, cx| {
+            super::voice_mode::set(true, &state, window, cx)
+        });
+    })
+    .into_any_element()
 }
 
 /// The bar of a window beside the main one (a side window, the call): the
@@ -314,12 +472,10 @@ fn voice_button(state: gpui::Entity<AppState>) -> AnyElement {
 /// update button and no tabs. Nothing when the system draws the frame
 /// ("Zrzur title bar" off).
 pub fn window_bar(centre: AnyElement, window: &Window, cx: &App) -> Option<AnyElement> {
-    crate::desktop::started()
-        .custom_frame
-        .then(|| {
-            let sign = super::voice::streamer::on().then(|| super::voice::streamer::button(window));
-            bar(centre, None, false, sign, true, tok::bg_frame(), window, cx).into_any_element()
-        })
+    crate::desktop::started().custom_frame.then(|| {
+        let sign = super::voice::streamer::on().then(|| super::voice::streamer::button(window));
+        bar(centre, None, false, sign, true, tok::bg_frame(), window, cx).into_any_element()
+    })
 }
 
 /// `WindowOptions` for such a window: drawn by us like the main window
@@ -330,7 +486,10 @@ pub fn window_options(options: gpui::WindowOptions) -> gpui::WindowOptions {
     }
     let title = options.titlebar.as_ref().and_then(|t| t.title.clone());
     gpui::WindowOptions {
-        titlebar: Some(gpui::TitlebarOptions { title, ..gpui_component::TitleBar::title_bar_options() }),
+        titlebar: Some(gpui::TitlebarOptions {
+            title,
+            ..gpui_component::TitleBar::title_bar_options()
+        }),
         app_owns_titlebar_drag: true,
         ..options
     }
@@ -340,11 +499,17 @@ pub fn window_options(options: gpui::WindowOptions) -> gpui::WindowOptions {
 pub fn place_centre(s: &AppState, path: &str) -> AnyElement {
     let l = crate::ui::tabs::label(s, path, false);
     let pic: AnyElement = match (&l.image, l.icon) {
-        (Some(url), _) if l.server_name.is_some() || matches!(crate::ui::tabs::path_route(path), Route::Server(_)) => {
+        (Some(url), _)
+            if l.server_name.is_some()
+                || matches!(crate::ui::tabs::path_route(path), Route::Server(_)) =>
+        {
             server_icon(url.clone(), &l.name, 18.)
         }
         (Some(url), _) => round_icon(url.clone(), &l.name, 18.),
-        (None, Some(i)) => div().text_color(tok::icon_muted()).child(icon(i, 16.)).into_any_element(),
+        (None, Some(i)) => div()
+            .text_color(tok::icon_muted())
+            .child(icon(i, 16.))
+            .into_any_element(),
         (None, None) => div().into_any_element(),
     };
     let name = match &l.server_name {
@@ -359,7 +524,12 @@ pub fn place_centre(s: &AppState, path: &str) -> AnyElement {
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .text_color(tok::fg_primary())
         .child(pic)
-        .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&name)))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .child(crate::ui::dir_text::auto_one(&name)),
+        )
         .into_any_element()
 }
 
@@ -393,7 +563,11 @@ fn mac_buttons(height: f32, window: &Window) -> AnyElement {
         if PLACED.with(|p| p.borrow_mut().insert(id, height)) != Some(height) {
             window.set_traffic_light_position(gpui::point(px(12.), px((height - 14.) / 2.)));
         }
-        return div().flex_none().w(px(MAC_BUTTONS)).h_full().into_any_element();
+        return div()
+            .flex_none()
+            .w(px(MAC_BUTTONS))
+            .h_full()
+            .into_any_element();
     }
     // a picture of them, for the debug look on another system
     #[cfg(not(target_os = "macos"))]
@@ -407,7 +581,9 @@ fn mac_buttons(height: f32, window: &Window) -> AnyElement {
         .flex()
         .items_center()
         .gap(px(6.))
-        .children([0xFF5F57, 0xFEBC2E, 0x28C840].map(|dot| div().size(px(14.)).rounded_full().bg(c(dot))))
+        .children(
+            [0xFF5F57, 0xFEBC2E, 0x28C840].map(|dot| div().size(px(14.)).rounded_full().bg(c(dot))),
+        )
         .into_any_element()
 }
 
@@ -458,9 +634,16 @@ thread_local! {
 
 /// `on_window_should_close`, also asked when our own Close button is
 /// pressed where the system does not do it for us (Linux).
-pub fn on_close(window: &mut Window, cx: &App, ask: impl Fn(&mut Window, &mut App) -> bool + 'static) {
+pub fn on_close(
+    window: &mut Window,
+    cx: &App,
+    ask: impl Fn(&mut Window, &mut App) -> bool + 'static,
+) {
     let ask: ShouldClose = std::rc::Rc::new(ask);
-    CLOSING.with(|c| c.borrow_mut().insert(window.window_handle().window_id(), ask.clone()));
+    CLOSING.with(|c| {
+        c.borrow_mut()
+            .insert(window.window_handle().window_id(), ask.clone())
+    });
     window.on_window_should_close(cx, move |window, cx| ask(window, cx));
 }
 
@@ -475,35 +658,51 @@ pub fn close(window: &mut Window, cx: &mut App) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, voice: Option<AnyElement>, can_maximise: bool, bg: Hsla, window: &Window, cx: &App) -> impl IntoElement {
+fn bar(
+    centre: AnyElement,
+    strip: Option<AnyElement>,
+    main: bool,
+    voice: Option<AnyElement>,
+    can_maximise: bool,
+    bg: Hsla,
+    window: &Window,
+    cx: &App,
+) -> impl IntoElement {
     let maximised = window.is_maximized();
     let mac = mac_frame();
     // full screen: the Mac hides its buttons
-    let mac_place = |on: bool, height: f32| (mac && on && !window.is_fullscreen()).then(|| mac_buttons(height, window));
-    let has_strip = strip.is_some();
-    let control = |id: &'static str, area: WindowControlArea, name: &'static str, size: f32, close: bool| {
-        div()
-            .id(id)
-            .w(px(44.))
-            .h_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_color(tok::fg_secondary())
-            .window_control_area(area)
-            // Windows presses its control areas itself; Linux leaves it to us
-            .when(cfg!(not(windows)), |d| {
-                d.on_click(move |_, window, cx| match area {
-                    WindowControlArea::Min => window.minimize_window(),
-                    WindowControlArea::Max => window.zoom_window(),
-                    WindowControlArea::Close => self::close(window, cx),
-                    _ => {}
-                })
-            })
-            .when(close, |d| d.hover(|d| d.bg(c(0xE81123)).text_color(gpui::white())))
-            .when(!close, |d| d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
-            .child(icon(name, size))
+    let mac_place = |on: bool, height: f32| {
+        (mac && on && !window.is_fullscreen()).then(|| mac_buttons(height, window))
     };
+    let has_strip = strip.is_some();
+    let control =
+        |id: &'static str, area: WindowControlArea, name: &'static str, size: f32, close: bool| {
+            div()
+                .id(id)
+                .w(px(44.))
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(tok::fg_secondary())
+                .window_control_area(area)
+                // Windows presses its control areas itself; Linux leaves it to us
+                .when(cfg!(not(windows)), |d| {
+                    d.on_click(move |_, window, cx| match area {
+                        WindowControlArea::Min => window.minimize_window(),
+                        WindowControlArea::Max => window.zoom_window(),
+                        WindowControlArea::Close => self::close(window, cx),
+                        _ => {}
+                    })
+                })
+                .when(close, |d| {
+                    d.hover(|d| d.bg(c(0xE81123)).text_color(gpui::white()))
+                })
+                .when(!close, |d| {
+                    d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
+                })
+                .child(icon(name, size))
+        };
 
     // the bar is the drag area; the window's buttons sit beside it, never
     // inside it (the first control area hit wins)
@@ -532,52 +731,88 @@ fn bar(centre: AnyElement, strip: Option<AnyElement>, main: bool, voice: Option<
                 .items_center()
                 .when(super::is_rtl(), |d| d.flex_row_reverse())
                 // the mark at the start, 24 px with 12 px on each side
-                .when(!has_strip, |d| d.child(
-                    crate::ui::kit::icon::brand_mark(24.).mx(px(12.)),
-                )),
+                .when(!has_strip, |d| {
+                    d.child(crate::ui::kit::icon::brand_mark(24.).mx(px(12.)))
+                }),
         )
         .child(
             crate::ui::kit::hrow()
                 .h_full()
                 .flex_none()
-                .children(main.then(|| crate::platform::update::title_bar_button(cx)).flatten())
+                .children(
+                    main.then(|| crate::platform::update::title_bar_button(cx))
+                        .flatten(),
+                )
                 .children(voice)
                 .when(!mac, |d| {
-                    d.child(control("win-min", WindowControlArea::Min, "minus", 16., false))
-                        .when(can_maximise, |d| d.child(control(
+                    d.child(control(
+                        "win-min",
+                        WindowControlArea::Min,
+                        "minus",
+                        16.,
+                        false,
+                    ))
+                    .when(can_maximise, |d| {
+                        d.child(control(
                             "win-max",
                             WindowControlArea::Max,
-                            if maximised { "window-restore" } else { "square" },
+                            if maximised {
+                                "window-restore"
+                            } else {
+                                "square"
+                            },
                             14.,
                             false,
-                        )))
-                        .child(control("win-close", WindowControlArea::Close, "x", 16., true))
+                        ))
+                    })
+                    .child(control(
+                        "win-close",
+                        WindowControlArea::Close,
+                        "x",
+                        16.,
+                        true,
+                    ))
                 }),
         )
         .children(mac_place(super::is_rtl(), height))
         // the centre, on the middle of the window whatever the sides hold; in
         // a narrow window after the mark, clear of the buttons
-        .when(!has_strip, |d| d.child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .flex()
-                .items_center()
-                .map(|d| match (!mac && can_maximise && window.viewport_size().width <= px(600.), super::is_rtl()) {
-                    (false, _) => d.justify_center(),
-                    (true, false) => d.pl(px(48.)),
-                    (true, true) => d.justify_end().pr(px(48.)),
-                })
-                .child(div().max_w(window.viewport_size().width * 0.5).child(centre)),
-        ))
+        .when(!has_strip, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .map(|d| {
+                        match (
+                            !mac && can_maximise && window.viewport_size().width <= px(600.),
+                            super::is_rtl(),
+                        ) {
+                            (false, _) => d.justify_center(),
+                            (true, false) => d.pl(px(48.)),
+                            (true, true) => d.justify_end().pr(px(48.)),
+                        }
+                    })
+                    .child(
+                        div()
+                            .max_w(window.viewport_size().width * 0.5)
+                            .child(centre),
+                    ),
+            )
+        })
 }
 
 /// Labels of the window buttons (for tooltips one day; kept with the bar).
 #[allow(dead_code)]
 pub fn control_labels() -> [String; 3] {
-    [t("Minimise").into_owned(), t("Maximise").into_owned(), t("Close").into_owned()]
+    [
+        t("Minimise").into_owned(),
+        t("Maximise").into_owned(),
+        t("Close").into_owned(),
+    ]
 }
 
 #[allow(dead_code)]
@@ -590,14 +825,22 @@ mod icon_tests {
     #[test]
     fn every_place_has_its_drawing() {
         let mut seen = 0;
-        for part in include_str!("frame.rs").split("Place::Icon { icon: \"").skip(1) {
+        // however the code is laid out: one space between its words
+        let source = include_str!("frame.rs");
+        let source = source.split_whitespace().collect::<Vec<_>>().join(" ");
+        let table = include_str!("../assets.rs").replace('(', "( ");
+        let table = table.split_whitespace().collect::<Vec<_>>().join(" ");
+        for part in source.split("Place::Icon { icon: \"").skip(1) {
             let name = part.split('"').next().unwrap_or_default();
             if name.is_empty() || !name.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
                 continue; // this test's own text
             }
             // the table the app draws from (assets.rs), not the folder
-            let line = format!("(\"frame/icons/{name}.svg\",");
-            assert!(include_str!("../assets.rs").contains(&line), "no drawing for {name}");
+            let line = format!("( \"frame/icons/{name}.svg\",");
+            assert!(
+                table.contains(&line),
+                "no drawing for {name}"
+            );
             seen += 1;
         }
         assert!(seen > 10, "only {seen} places found");

@@ -14,15 +14,42 @@ pub enum Unit {
 fn patterns(lang: &str, unit: Unit) -> (&'static str, &'static str) {
     use Unit::*;
     match (lang, unit) {
-        ("de", Minute) => ("{0, plural, one {in # Minute} other {in # Minuten}}", "{0, plural, one {vor # Minute} other {vor # Minuten}}"),
-        ("de", Hour) => ("{0, plural, one {in # Stunde} other {in # Stunden}}", "{0, plural, one {vor # Stunde} other {vor # Stunden}}"),
-        ("de", Day) => ("{0, plural, one {in # Tag} other {in # Tagen}}", "{0, plural, one {vor # Tag} other {vor # Tagen}}"),
-        ("fr", Minute) => ("{0, plural, one {dans # minute} other {dans # minutes}}", "{0, plural, one {il y a # minute} other {il y a # minutes}}"),
-        ("fr", Hour) => ("{0, plural, one {dans # heure} other {dans # heures}}", "{0, plural, one {il y a # heure} other {il y a # heures}}"),
-        ("fr", Day) => ("{0, plural, one {dans # jour} other {dans # jours}}", "{0, plural, one {il y a # jour} other {il y a # jours}}"),
-        ("es", Minute) => ("{0, plural, one {dentro de # minuto} other {dentro de # minutos}}", "{0, plural, one {hace # minuto} other {hace # minutos}}"),
-        ("es", Hour) => ("{0, plural, one {dentro de # hora} other {dentro de # horas}}", "{0, plural, one {hace # hora} other {hace # horas}}"),
-        ("es", Day) => ("{0, plural, one {dentro de # día} other {dentro de # días}}", "{0, plural, one {hace # día} other {hace # días}}"),
+        ("de", Minute) => (
+            "{0, plural, one {in # Minute} other {in # Minuten}}",
+            "{0, plural, one {vor # Minute} other {vor # Minuten}}",
+        ),
+        ("de", Hour) => (
+            "{0, plural, one {in # Stunde} other {in # Stunden}}",
+            "{0, plural, one {vor # Stunde} other {vor # Stunden}}",
+        ),
+        ("de", Day) => (
+            "{0, plural, one {in # Tag} other {in # Tagen}}",
+            "{0, plural, one {vor # Tag} other {vor # Tagen}}",
+        ),
+        ("fr", Minute) => (
+            "{0, plural, one {dans # minute} other {dans # minutes}}",
+            "{0, plural, one {il y a # minute} other {il y a # minutes}}",
+        ),
+        ("fr", Hour) => (
+            "{0, plural, one {dans # heure} other {dans # heures}}",
+            "{0, plural, one {il y a # heure} other {il y a # heures}}",
+        ),
+        ("fr", Day) => (
+            "{0, plural, one {dans # jour} other {dans # jours}}",
+            "{0, plural, one {il y a # jour} other {il y a # jours}}",
+        ),
+        ("es", Minute) => (
+            "{0, plural, one {dentro de # minuto} other {dentro de # minutos}}",
+            "{0, plural, one {hace # minuto} other {hace # minutos}}",
+        ),
+        ("es", Hour) => (
+            "{0, plural, one {dentro de # hora} other {dentro de # horas}}",
+            "{0, plural, one {hace # hora} other {hace # horas}}",
+        ),
+        ("es", Day) => (
+            "{0, plural, one {dentro de # día} other {dentro de # días}}",
+            "{0, plural, one {hace # día} other {hace # días}}",
+        ),
         ("ru", Minute) => (
             "{0, plural, one {через # минуту} few {через # минуты} many {через # минут} other {через # минуты}}",
             "{0, plural, one {# минуту назад} few {# минуты назад} many {# минут назад} other {# минуты назад}}",
@@ -47,12 +74,27 @@ fn patterns(lang: &str, unit: Unit) -> (&'static str, &'static str) {
             "{0, plural, zero {خلال # يوم} one {خلال يوم واحد} two {خلال يومين} few {خلال # أيام} many {خلال # يومًا} other {خلال # يوم}}",
             "{0, plural, zero {قبل # يوم} one {قبل يوم واحد} two {قبل يومين} few {قبل # أيام} many {قبل # يومًا} other {قبل # يوم}}",
         ),
-        ("zh-Hans", Minute) => ("{0, plural, other {#分钟后}}", "{0, plural, other {#分钟前}}"),
-        ("zh-Hans", Hour) => ("{0, plural, other {#小时后}}", "{0, plural, other {#小时前}}"),
+        ("zh-Hans", Minute) => (
+            "{0, plural, other {#分钟后}}",
+            "{0, plural, other {#分钟前}}",
+        ),
+        ("zh-Hans", Hour) => (
+            "{0, plural, other {#小时后}}",
+            "{0, plural, other {#小时前}}",
+        ),
         ("zh-Hans", Day) => ("{0, plural, other {#天后}}", "{0, plural, other {#天前}}"),
-        (_, Minute) => ("{0, plural, one {in # minute} other {in # minutes}}", "{0, plural, one {# minute ago} other {# minutes ago}}"),
-        (_, Hour) => ("{0, plural, one {in # hour} other {in # hours}}", "{0, plural, one {# hour ago} other {# hours ago}}"),
-        (_, Day) => ("{0, plural, one {in # day} other {in # days}}", "{0, plural, one {# day ago} other {# days ago}}"),
+        (_, Minute) => (
+            "{0, plural, one {in # minute} other {in # minutes}}",
+            "{0, plural, one {# minute ago} other {# minutes ago}}",
+        ),
+        (_, Hour) => (
+            "{0, plural, one {in # hour} other {in # hours}}",
+            "{0, plural, one {# hour ago} other {# hours ago}}",
+        ),
+        (_, Day) => (
+            "{0, plural, one {in # day} other {in # days}}",
+            "{0, plural, one {# day ago} other {# days ago}}",
+        ),
     }
 }
 

@@ -8,8 +8,8 @@
 //! `moved_from` (read on its own: `super::moved_from`).
 
 use gpui::{
-    Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_core::types::discord_move::{DataDiscordRolesEdit, DiscordRolesSettings};
@@ -39,19 +39,36 @@ pub struct DiscordSettingsPage {
 /// Is the page listed for this server: the owner's, where the move is
 /// open or the server was moved (`server.movedFrom`)?
 pub fn listed(s: &AppState, server: &str) -> bool {
-    let open = s.config.as_ref().is_some_and(|c| c.features.get("discord_move").and_then(|v| v.as_bool()) == Some(true));
-    (open || super::moved_from(server).is_some()) && crate::ui::settings::server::layout::is_owner(s, server)
+    let open = s
+        .config
+        .as_ref()
+        .is_some_and(|c| c.features.get("discord_move").and_then(|v| v.as_bool()) == Some(true));
+    (open || super::moved_from(server).is_some())
+        && crate::ui::settings::server::layout::is_owner(s, server)
 }
 
 impl DiscordSettingsPage {
-    pub fn new(state: Entity<AppState>, server: String, _window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut this = Self { state, server, load: Load::Loading, busy: false, error: None };
+    pub fn new(
+        state: Entity<AppState>,
+        server: String,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut this = Self {
+            state,
+            server,
+            load: Load::Loading,
+            busy: false,
+            error: None,
+        };
         this.fetch(None, cx);
         this
     }
 
     fn fetch(&mut self, edit: Option<DataDiscordRolesEdit>, cx: &mut Context<Self>) {
-        let Some(api) = self.state.read(cx).api.clone() else { return };
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
         if self.busy {
             return;
         }
@@ -107,7 +124,12 @@ impl Render for DiscordSettingsPage {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(crate::ui::kit::progress::spinner("dm-settings-loading", 28., tok::accent(), cx))
+                .child(crate::ui::kit::progress::spinner(
+                    "dm-settings-loading",
+                    28.,
+                    tok::accent(),
+                    cx,
+                ))
                 .into_any_element(),
             Load::NotMoved => {
                 let state = self.state.clone();
@@ -132,7 +154,10 @@ impl Render for DiscordSettingsPage {
                 let mut col = v_flex().w_full().gap(px(24.));
                 let mut origin = parts::row(
                     "dm-settings-origin",
-                    tf("Moved from {0} on Discord", &[crate::ui::arg(format!("\u{2068}{}\u{2069}", v.guild_name))]),
+                    tf(
+                        "Moved from {0} on Discord",
+                        &[crate::ui::arg(format!("\u{2068}{}\u{2069}", v.guild_name))],
+                    ),
                 )
                 .icon_el(icon("sign-in", 20., tok::icon_neutral()))
                 .description(
@@ -144,7 +169,11 @@ impl Render for DiscordSettingsPage {
                     .into_owned(),
                 );
                 if v.verified_owner {
-                    origin = origin.control(parts::status(&p, t("Owner").into_owned(), Some(tok::success())));
+                    origin = origin.control(parts::status(
+                        &p,
+                        t("Owner").into_owned(),
+                        Some(tok::success()),
+                    ));
                 }
                 col = col.child(parts::untitled().row(origin).render(&p));
 
@@ -175,25 +204,58 @@ impl Render for DiscordSettingsPage {
                 if v.carry_over && carry_open {
                     // (v1.3) carry-over has an end: 30 days after the move unless changed here
                     let (w1, w2) = (weak.clone(), weak.clone());
-                    let title = match (v.carry_open, v.carry_until.as_deref().and_then(super::long_date)) {
-                        (true, Some(day)) => tf("Roles are given until {0}.", &[crate::ui::arg(day)]),
+                    let title = match (
+                        v.carry_open,
+                        v.carry_until.as_deref().and_then(super::long_date),
+                    ) {
+                        (true, Some(day)) => {
+                            tf("Roles are given until {0}.", &[crate::ui::arg(day)])
+                        }
                         (true, None) => t("Give members their roles back").into_owned(),
-                        (false, _) => t("Carry-over has ended: members no longer get roles.").into_owned(),
+                        (false, _) => {
+                            t("Carry-over has ended: members no longer get roles.").into_owned()
+                        }
                     };
                     let mut buttons = crate::ui::kit::hrow().gap(px(8.)).child(
-                        parts::row_button(&p, "dm-settings-keep", t("Keep open 30 days from today").into_owned(), Variant::Outlined)
-                            .when(busy, |b| b.opacity(0.5))
-                            .on_click(move |_, _, cx| {
-                                let _ = w1.update(cx, |m, cx| m.save(DataDiscordRolesEdit { carry_days: Some(30), ..Default::default() }, cx));
-                            }),
+                        parts::row_button(
+                            &p,
+                            "dm-settings-keep",
+                            t("Keep open 30 days from today").into_owned(),
+                            Variant::Outlined,
+                        )
+                        .when(busy, |b| b.opacity(0.5))
+                        .on_click(move |_, _, cx| {
+                            let _ = w1.update(cx, |m, cx| {
+                                m.save(
+                                    DataDiscordRolesEdit {
+                                        carry_days: Some(30),
+                                        ..Default::default()
+                                    },
+                                    cx,
+                                )
+                            });
+                        }),
                     );
                     if v.carry_open {
                         buttons = buttons.child(
-                            parts::row_button(&p, "dm-settings-end", t("End now").into_owned(), Variant::Outlined)
-                                .when(busy, |b| b.opacity(0.5))
-                                .on_click(move |_, _, cx| {
-                                    let _ = w2.update(cx, |m, cx| m.save(DataDiscordRolesEdit { carry_days: Some(0), ..Default::default() }, cx));
-                                }),
+                            parts::row_button(
+                                &p,
+                                "dm-settings-end",
+                                t("End now").into_owned(),
+                                Variant::Outlined,
+                            )
+                            .when(busy, |b| b.opacity(0.5))
+                            .on_click(move |_, _, cx| {
+                                let _ = w2.update(cx, |m, cx| {
+                                    m.save(
+                                        DataDiscordRolesEdit {
+                                            carry_days: Some(0),
+                                            ..Default::default()
+                                        },
+                                        cx,
+                                    )
+                                });
+                            }),
                         );
                     }
                     roles = roles.row(
@@ -213,30 +275,42 @@ impl Render for DiscordSettingsPage {
                             .and_then(|role| role.colour.as_deref())
                             .and_then(crate::ui::chat::css_colour)
                             .unwrap_or(tok::fg_muted());
-                        let (w1, w2, role, carry) = (weak.clone(), weak.clone(), r.role.clone(), r.carry);
+                        let (w1, w2, role, carry) =
+                            (weak.clone(), weak.clone(), r.role.clone(), r.carry);
                         let role2 = role.clone();
-                        let mut row = parts::row(SharedString::from(format!("dm-settings-role-{}", r.role)), format!("\u{2068}{}\u{2069}", r.name))
-                            .icon_el(div().size(px(12.)).rounded_full().bg(colour))
-                            .disabled(busy || r.held_back)
-                            .on_click(move |_, cx| {
+                        let mut row = parts::row(
+                            SharedString::from(format!("dm-settings-role-{}", r.role)),
+                            format!("\u{2068}{}\u{2069}", r.name),
+                        )
+                        .icon_el(div().size(px(12.)).rounded_full().bg(colour))
+                        .disabled(busy || r.held_back)
+                        .on_click(move |_, cx| {
+                            let mut edit = DataDiscordRolesEdit::default();
+                            edit.roles.insert(role.clone(), !carry);
+                            let _ = w1.update(cx, |m, cx| m.save(edit, cx));
+                        })
+                        .control(parts::toggle(
+                            &p,
+                            SharedString::from(format!("dm-settings-role-t-{}", r.role)),
+                            r.carry && !r.held_back,
+                            move |on, _, cx| {
                                 let mut edit = DataDiscordRolesEdit::default();
-                                edit.roles.insert(role.clone(), !carry);
-                                let _ = w1.update(cx, |m, cx| m.save(edit, cx));
-                            })
-                            .control(parts::toggle(
-                                &p,
-                                SharedString::from(format!("dm-settings-role-t-{}", r.role)),
-                                r.carry && !r.held_back,
-                                move |on, _, cx| {
-                                    let mut edit = DataDiscordRolesEdit::default();
-                                    edit.roles.insert(role2.clone(), on);
-                                    let _ = w2.update(cx, |m, cx| m.save(edit, cx));
-                                },
-                            ));
+                                edit.roles.insert(role2.clone(), on);
+                                let _ = w2.update(cx, |m, cx| m.save(edit, cx));
+                            },
+                        ));
                         if r.held_back {
-                            row = row.secondary(parts::status(&p, t("Never given").into_owned(), Some(tok::warning())));
+                            row = row.secondary(parts::status(
+                                &p,
+                                t("Never given").into_owned(),
+                                Some(tok::warning()),
+                            ));
                         } else if r.moderation {
-                            row = row.secondary(parts::status(&p, t("Moderation").into_owned(), None));
+                            row = row.secondary(parts::status(
+                                &p,
+                                t("Moderation").into_owned(),
+                                None,
+                            ));
                         }
                         roles = roles.row(row);
                     }
@@ -245,27 +319,41 @@ impl Render for DiscordSettingsPage {
             }
         };
         let error = self.error.clone();
-        v_flex().w_full().gap(px(24.)).child(body).when_some(error, |d, e| {
-            d.child(
-                v_flex()
-                    .w_full()
-                    .gap(px(8.))
-                    .p(px(12.))
-                    .rounded(px(crate::ui::modals::frame::box_radius()))
-                    .bg(crate::ui::modals::frame::box_bg())
-                    .border_1()
-                    .border_color(crate::ui::modals::frame::box_border())
-                    .text_size(px(13.))
-                    .text_color(tok::danger())
-                    .font_weight(FontWeight::NORMAL)
-                    .child(crate::ui::dir_text::says_wrap(e))
-                    .child(div().child(parts::button(&p, "dm-settings-ok", t("OK").into_owned(), Variant::Outlined).on_click(
-                        cx.listener(|m, _, _, cx| {
-                            m.error = None;
-                            cx.notify();
-                        }),
-                    ))),
-            )
-        })
+        v_flex()
+            .w_full()
+            .gap(px(24.))
+            .child(body)
+            .when_some(error, |d, e| {
+                d.child(
+                    v_flex()
+                        .w_full()
+                        .gap(px(8.))
+                        .p(px(12.))
+                        .rounded(px(crate::ui::modals::frame::box_radius()))
+                        .bg(crate::ui::modals::frame::box_bg())
+                        .border_1()
+                        .border_color(crate::ui::modals::frame::box_border())
+                        .text_size(px(13.))
+                        .text_color(tok::danger())
+                        .font_weight(FontWeight::NORMAL)
+                        .child(crate::ui::dir_text::says_wrap(e))
+                        .child(
+                            div().child(
+                                parts::button(
+                                    &p,
+                                    "dm-settings-ok",
+                                    t("OK").into_owned(),
+                                    Variant::Outlined,
+                                )
+                                .on_click(cx.listener(
+                                    |m, _, _, cx| {
+                                        m.error = None;
+                                        cx.notify();
+                                    },
+                                )),
+                            ),
+                        ),
+                )
+            })
     }
 }

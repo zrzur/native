@@ -58,9 +58,20 @@ impl WasmDevice {
     /// identity. Returns [commit, welcome or undefined, GroupInfo of the new
     /// epoch or undefined]; it counts only
     /// after `confirm`, `discard` forgets it
-    pub fn change(&mut self, group_id: &[u8], key_packages: js_sys::Array, remove: js_sys::Array) -> Result<js_sys::Array, JsError> {
-        let packages: Vec<Vec<u8>> = key_packages.iter().map(|item| js_sys::Uint8Array::new(&item).to_vec()).collect();
-        let removed: Vec<Vec<u8>> = remove.iter().map(|item| js_sys::Uint8Array::new(&item).to_vec()).collect();
+    pub fn change(
+        &mut self,
+        group_id: &[u8],
+        key_packages: js_sys::Array,
+        remove: js_sys::Array,
+    ) -> Result<js_sys::Array, JsError> {
+        let packages: Vec<Vec<u8>> = key_packages
+            .iter()
+            .map(|item| js_sys::Uint8Array::new(&item).to_vec())
+            .collect();
+        let removed: Vec<Vec<u8>> = remove
+            .iter()
+            .map(|item| js_sys::Uint8Array::new(&item).to_vec())
+            .collect();
         let change = self.0.change(group_id, &packages, &removed).map_err(js)?;
         let out = js_sys::Array::new();
         out.push(&js_sys::Uint8Array::from(&change.commit[..]));
@@ -114,8 +125,15 @@ impl WasmDevice {
     /// `group_id`: the chat the GroupInfo was asked for.
     /// Returns [group id, commit, GroupInfo of the new epoch | undefined]
     #[wasm_bindgen(js_name = joinExternal)]
-    pub fn join_external(&mut self, group_id: &[u8], group_info: &[u8]) -> Result<js_sys::Array, JsError> {
-        let (id, change) = self.0.join_external_as(Some(group_id), group_info).map_err(js)?;
+    pub fn join_external(
+        &mut self,
+        group_id: &[u8],
+        group_info: &[u8],
+    ) -> Result<js_sys::Array, JsError> {
+        let (id, change) = self
+            .0
+            .join_external_as(Some(group_id), group_info)
+            .map_err(js)?;
         let out = js_sys::Array::new();
         out.push(&js_sys::Uint8Array::from(&id[..]));
         out.push(&js_sys::Uint8Array::from(&change.commit[..]));
@@ -182,13 +200,22 @@ impl Vault {
     }
 
     #[wasm_bindgen(js_name = fromPasskey)]
-    pub fn from_passkey(account: &str, credential_id: &[u8], prf: &[u8], wrapped: &[u8]) -> Result<Vault, JsError> {
-        crate::bundle::unwrap_with_passkey(account, credential_id, prf, wrapped).map(Vault).map_err(bundle)
+    pub fn from_passkey(
+        account: &str,
+        credential_id: &[u8],
+        prf: &[u8],
+        wrapped: &[u8],
+    ) -> Result<Vault, JsError> {
+        crate::bundle::unwrap_with_passkey(account, credential_id, prf, wrapped)
+            .map(Vault)
+            .map_err(bundle)
     }
 
     #[wasm_bindgen(js_name = fromWords)]
     pub fn from_words(account: &str, words: &str, wrapped: &[u8]) -> Result<Vault, JsError> {
-        crate::bundle::unwrap_with_recovery(account, words, wrapped).map(Vault).map_err(bundle)
+        crate::bundle::unwrap_with_recovery(account, words, wrapped)
+            .map(Vault)
+            .map_err(bundle)
     }
 
     #[wasm_bindgen(js_name = wrapForPasskey)]
@@ -209,8 +236,14 @@ impl Vault {
 
     /// Open a device's state the server returned
     #[wasm_bindgen(js_name = openDevice)]
-    pub fn open_device(&self, account: &str, device_id: &str, locked: &[u8]) -> Result<WasmDevice, JsError> {
-        let state = crate::bundle::unlock_state(&self.0, account, device_id, locked).map_err(bundle)?;
+    pub fn open_device(
+        &self,
+        account: &str,
+        device_id: &str,
+        locked: &[u8],
+    ) -> Result<WasmDevice, JsError> {
+        let state =
+            crate::bundle::unlock_state(&self.0, account, device_id, locked).map_err(bundle)?;
         crate::Device::restore(&state).map(WasmDevice).map_err(js)
     }
 
@@ -222,7 +255,12 @@ impl Vault {
 
     /// Open one message of the history archive
     #[wasm_bindgen(js_name = openArchive)]
-    pub fn open_archive(&self, account: &str, message: &str, locked: &[u8]) -> Result<Vec<u8>, JsError> {
+    pub fn open_archive(
+        &self,
+        account: &str,
+        message: &str,
+        locked: &[u8],
+    ) -> Result<Vec<u8>, JsError> {
         crate::bundle::unlock_archive(&self.0, account, message, locked)
             .map(|plain| plain.to_vec())
             .map_err(bundle)

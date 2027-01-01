@@ -42,7 +42,10 @@ pub(crate) fn session(shared: &Arc<Shared>, path: &str) -> Exit {
     shared.set_buffered(1.0);
     shared.has_video.store(false, Ordering::Relaxed);
     shared.suspended.store(false, Ordering::Relaxed);
-    log::info!("media: Opus decoded here ({duration:.2} s, {} channels)", pcm.channels);
+    log::info!(
+        "media: Opus decoded here ({duration:.2} s, {} channels)",
+        pcm.channels
+    );
     // a poster (never asked for sound files) has its duration now
     {
         let c = shared.ctl.lock();
@@ -152,10 +155,7 @@ impl Session {
             self.out.set_playing(go);
             let now = self.clock();
             self.shared.set_position(now);
-            if go
-                && self.cursor >= self.frames()
-                && self.shared.queue.queued() == 0
-            {
+            if go && self.cursor >= self.frames() && self.shared.queue.queued() == 0 {
                 self.ended = true;
                 self.shared.ctl.lock().play = false;
                 self.out.set_playing(false);

@@ -38,11 +38,16 @@ fn first_letter(word: &str) -> Option<char> {
 
 /// `toInitials`: the initials of `input`, at most `max_length` (web default 2)
 pub fn to_initials(input: &str, max_length: usize) -> Vec<char> {
-    input
+    let mut letters: Vec<char> = input
         .split(is_js_space)
         .filter_map(first_letter)
         .take(max_length)
-        .collect()
+        .collect();
+    // Arabic beside Latin reads as neither, and runs both ways
+    if let Some(arabic) = letters.first().map(|c| is_arabic_letter(*c)) {
+        letters.retain(|c| is_arabic_letter(*c) == arabic);
+    }
+    letters
 }
 
 /// `initialsText`: the initials as drawn. Arabic letters would join into a
@@ -71,6 +76,12 @@ mod tests {
         assert_eq!(initials_text("  hello   world ", 2), "hw");
         assert_eq!(initials_text("😀 party", 2), "😀p");
         assert_eq!(initials_text("", 2), "");
+    }
+
+    #[test]
+    fn one_script_only() {
+        assert_eq!(initials_text("سيرفر adam", 2), "س");
+        assert_eq!(initials_text("Team الشمال", 2), "T");
     }
 
     #[test]

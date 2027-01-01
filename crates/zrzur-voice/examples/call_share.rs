@@ -22,7 +22,13 @@ use zrzur_voice::screen::{self, Content, Got, Limit, What};
 
 /// Cells of the strip along the top: 24 bits of time, black, white, red, green, blue
 const CELLS: usize = 29;
-const PATCHES: [[u8; 4]; 5] = [[0, 0, 0, 255], [255, 255, 255, 255], [0, 0, 255, 255], [0, 255, 0, 255], [255, 0, 0, 255]];
+const PATCHES: [[u8; 4]; 5] = [
+    [0, 0, 0, 255],
+    [255, 255, 255, 255],
+    [0, 0, 255, 255],
+    [0, 255, 0, 255],
+    [255, 0, 0, 255],
+];
 
 /// Pictures like a game's: everything moves, with hard edges
 struct Painter {
@@ -42,21 +48,37 @@ impl Painter {
                 let (bx, by) = (x / 24, (y % h) / 24);
                 let k = (bx * 7919 + by * 104_729) % 251;
                 let p = (y * w + x) * 4;
-                long[p..p + 4].copy_from_slice(&[k as u8, (k * 3 % 256) as u8, (k * 7 % 256) as u8, 255]);
+                long[p..p + 4].copy_from_slice(&[
+                    k as u8,
+                    (k * 3 % 256) as u8,
+                    (k * 7 % 256) as u8,
+                    255,
+                ]);
             }
         }
-        Painter { w, h, long, out: vec![0; w * h * 4], n: 0 }
+        Painter {
+            w,
+            h,
+            long,
+            out: vec![0; w * h * 4],
+            n: 0,
+        }
     }
 
     fn paint(&mut self, ms: u32) -> &[u8] {
         self.n += 1;
         let row = self.w * 4;
         let from = (self.n * 4 % self.h) * row;
-        self.out.copy_from_slice(&self.long[from..from + self.h * row]);
+        self.out
+            .copy_from_slice(&self.long[from..from + self.h * row]);
         let mut strip = vec![0u8; row];
         for x in 0..self.w {
             let cell = (x * CELLS / self.w).min(CELLS - 1);
-            let c = if cell < 24 { PATCHES[(ms >> cell & 1) as usize] } else { PATCHES[cell - 24] };
+            let c = if cell < 24 {
+                PATCHES[(ms >> cell & 1) as usize]
+            } else {
+                PATCHES[cell - 24]
+            };
             strip[x * 4..x * 4 + 4].copy_from_slice(&c);
         }
         for y in 0..self.h / 16 {
@@ -72,7 +94,11 @@ fn cell(b: &I420Buffer, i: usize) -> [i32; 3] {
     let y = b.height() as usize / 32;
     let (sy, su, sv) = b.strides();
     let (dy, du, dv) = b.data();
-    [dy[y * sy as usize + x] as i32, du[y / 2 * su as usize + x / 2] as i32, dv[y / 2 * sv as usize + x / 2] as i32]
+    [
+        dy[y * sy as usize + x] as i32,
+        du[y / 2 * su as usize + x / 2] as i32,
+        dv[y / 2 * sv as usize + x / 2] as i32,
+    ]
 }
 
 fn time_of(b: &I420Buffer) -> u32 {
@@ -88,10 +114,19 @@ fn expected(m: Matrix) -> [[i32; 3]; 3] {
 }
 
 fn keys(on: bool) -> Option<Arc<CallKeys>> {
-    on.then(|| CallKeys::new(FirstKey { key: (0..32).collect(), epoch: 3 }))
+    on.then(|| {
+        CallKeys::new(FirstKey {
+            key: (0..32).collect(),
+            epoch: 3,
+        })
+    })
 }
 
-async fn join(url: &str, token: &str, keys: &Option<Arc<CallKeys>>) -> anyhow::Result<(Room, tokio::sync::mpsc::UnboundedReceiver<RoomEvent>)> {
+async fn join(
+    url: &str,
+    token: &str,
+    keys: &Option<Arc<CallKeys>>,
+) -> anyhow::Result<(Room, tokio::sync::mpsc::UnboundedReceiver<RoomEvent>)> {
     // as `call.rs` joins
     let mut options = RoomOptions::default();
     options.adaptive_stream = false;
@@ -123,13 +158,23 @@ struct Seen {
     off: i32,
 }
 
-async fn watch(url: String, token: String, encrypted: bool, start: Instant, until: Instant) -> anyhow::Result<Seen> {
+async fn watch(
+    url: String,
+    token: String,
+    encrypted: bool,
+    start: Instant,
+    until: Instant,
+) -> anyhow::Result<Seen> {
     let keys = keys(encrypted);
     let joined = Instant::now();
     let (room, mut events) = join(&url, &token, &keys).await?;
     let (track, codec) = loop {
         match tokio::time::timeout_at(until.into(), events.recv()).await? {
-            Some(RoomEvent::TrackSubscribed { track: RemoteTrack::Video(t), publication, .. }) => break (t, publication.mime_type()),
+            Some(RoomEvent::TrackSubscribed {
+                track: RemoteTrack::Video(t),
+                publication,
+                ..
+            }) => break (t, publication.mime_type()),
             Some(_) => {}
             None => anyhow::bail!("the call ended"),
         }
@@ -137,7 +182,8 @@ async fn watch(url: String, token: String, encrypted: bool, start: Instant, unti
     tokio::spawn(async move { while events.recv().await.is_some() {} });
     let mut stream = NativeVideoStream::new(track.rtc_track());
     let matrix = Matrix::of_codec(&codec);
-    let (mut first, mut late, mut seconds, mut sizes) = (None, Vec::new(), Vec::new(), BTreeSet::new());
+    let (mut first, mut late, mut seconds, mut sizes) =
+        (None, Vec::new(), Vec::new(), BTreeSet::new());
     let (mut last, mut back, mut off) = (0u32, 0u32, 0i32);
     while let Ok(Some(frame)) = tokio::time::timeout_at(until.into(), stream.next()).await {
         let b = frame.buffer.to_i420();
@@ -150,7 +196,13 @@ async fn watch(url: String, token: String, encrypted: bool, start: Instant, unti
             late.push(now.saturating_sub(t));
             for (i, want) in expected(matrix).iter().enumerate() {
                 let is = cell(&b, 26 + i);
-                off = off.max(is.iter().zip(want).map(|(a, b)| (a - b).abs()).max().unwrap_or(0));
+                off = off.max(
+                    is.iter()
+                        .zip(want)
+                        .map(|(a, b)| (a - b).abs())
+                        .max()
+                        .unwrap_or(0),
+                );
             }
         }
         // the same picture again keeps the rate up when nothing moved
@@ -186,11 +238,25 @@ async fn watch(url: String, token: String, encrypted: bool, start: Instant, unti
 async fn main() -> anyhow::Result<()> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let a: Vec<String> = std::env::args().collect();
-    let tokens: Vec<String> = std::fs::read_to_string(&a[2])?.lines().map(str::to_owned).collect();
-    let content = if a[3] == "text" { Content::Detail } else { Content::Motion };
+    let tokens: Vec<String> = std::fs::read_to_string(&a[2])?
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let content = if a[3] == "text" {
+        Content::Detail
+    } else {
+        Content::Motion
+    };
     let encrypted = a[4] == "encrypted";
-    let size: Vec<u32> = a[5].split('x').map(|n| n.parse().expect("1920x1080x60")).collect();
-    let limit = Limit { width: size[0], height: size[1], fps: size[2] };
+    let size: Vec<u32> = a[5]
+        .split('x')
+        .map(|n| n.parse().expect("1920x1080x60"))
+        .collect();
+    let limit = Limit {
+        width: size[0],
+        height: size[1],
+        fps: size[2],
+    };
     let seconds: u64 = a[6].parse()?;
 
     let sender_keys = keys(encrypted);
@@ -198,7 +264,13 @@ async fn main() -> anyhow::Result<()> {
     let start = Instant::now();
     let until = start + Duration::from_secs(seconds);
     tokio::spawn(async move { while events.recv().await.is_some() {} });
-    let early = tokio::spawn(watch(a[1].clone(), tokens[1].clone(), encrypted, start, until));
+    let early = tokio::spawn(watch(
+        a[1].clone(),
+        tokens[1].clone(),
+        encrypted,
+        start,
+        until,
+    ));
     let late = {
         let (url, token) = (a[1].clone(), tokens[2].clone());
         tokio::spawn(async move {
@@ -207,10 +279,17 @@ async fn main() -> anyhow::Result<()> {
         })
     };
 
-    let (mut big, mut small) = (Painter::new(limit.width as usize, limit.height as usize), Painter::new(1000, 800));
+    let (mut big, mut small) = (
+        Painter::new(limit.width as usize, limit.height as usize),
+        Painter::new(1000, 800),
+    );
     let half = Duration::from_secs(seconds / 2);
     let pictures: screen::Pictures = Box::new(move |give| {
-        let p = if start.elapsed() < half { &mut big } else { &mut small };
+        let p = if start.elapsed() < half {
+            &mut big
+        } else {
+            &mut small
+        };
         let (w, h) = (p.w as u32, p.h as u32);
         give(p.paint(start.elapsed().as_millis() as u32), w * 4, w, h);
         Got::New
@@ -228,7 +307,16 @@ async fn main() -> anyhow::Result<()> {
                 good &= s.colours && both;
                 println!(
                     "{name}: {} · first picture {} ms · {:.1} fps, slowest second {} · {} ms late, at worst {} · {} back in time · colours {} ({}) · sizes {:?}",
-                    s.codec, s.first_ms, s.fps, s.slowest_second, s.middle_ms, s.worst_ms, s.back, if s.colours { "right" } else { "WRONG" }, s.off, s.sizes
+                    s.codec,
+                    s.first_ms,
+                    s.fps,
+                    s.slowest_second,
+                    s.middle_ms,
+                    s.worst_ms,
+                    s.back,
+                    if s.colours { "right" } else { "WRONG" },
+                    s.off,
+                    s.sizes
                 );
             }
             Err(e) => {

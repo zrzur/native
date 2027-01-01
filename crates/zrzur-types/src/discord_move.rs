@@ -256,7 +256,14 @@ pub struct DiscordMoveChoice {
 
 impl Default for DiscordMoveChoice {
     fn default() -> Self {
-        Self { look: true, emoji: true, stickers: true, welcome: true, safety: true, events: true }
+        Self {
+            look: true,
+            emoji: true,
+            stickers: true,
+            welcome: true,
+            safety: true,
+            events: true,
+        }
     }
 }
 

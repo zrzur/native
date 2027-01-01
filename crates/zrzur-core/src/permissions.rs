@@ -88,7 +88,12 @@ pub struct Perms<'a> {
 
 impl<'a> Perms<'a> {
     pub fn new(store: &'a Store) -> Self {
-        Self { store, view_as: None, now: SystemTime::now(), subject: None }
+        Self {
+            store,
+            view_as: None,
+            now: SystemTime::now(),
+            subject: None,
+        }
     }
 
     /// Another person's permissions instead of ours (the web's
@@ -104,7 +109,10 @@ impl<'a> Perms<'a> {
         let mut role_ids = role_ids;
         let mut seen = std::collections::HashSet::new();
         role_ids.retain(|r| seen.insert(r.clone()));
-        self.view_as = Some(ViewAs { server_id: server_id.into(), role_ids });
+        self.view_as = Some(ViewAs {
+            server_id: server_id.into(),
+            role_ids,
+        });
         self
     }
 
@@ -121,14 +129,18 @@ impl<'a> Perms<'a> {
     }
 
     pub fn server(&self, server_id: &str) -> u64 {
-        let Some(server) = self.store.servers.get(server_id) else { return 0 };
+        let Some(server) = self.store.servers.get(server_id) else {
+            return 0;
+        };
         let mut q = self.query();
         q.set_server(server);
         block_on(p::calculate_server_permissions(&mut q)).into()
     }
 
     pub fn channel(&self, channel_id: &str) -> u64 {
-        let Some(channel) = self.store.channels.get(channel_id) else { return 0 };
+        let Some(channel) = self.store.channels.get(channel_id) else {
+            return 0;
+        };
         let mut q = self.query();
         q.channel = Some(channel);
         block_on(p::calculate_channel_permissions(&mut q)).into()
@@ -152,7 +164,11 @@ impl<'a> Perms<'a> {
     fn query(&self) -> Query<'a> {
         Query {
             store: self.store,
-            me: self.subject.clone().or_else(|| self.store.me.clone()).unwrap_or_default(),
+            me: self
+                .subject
+                .clone()
+                .or_else(|| self.store.me.clone())
+                .unwrap_or_default(),
             me_user: match &self.subject {
                 Some(id) => self.store.users.get(id),
                 None => self.store.me(),
@@ -224,7 +240,10 @@ impl<'a> Query<'a> {
             }
             _ => {
                 self.viewing = false;
-                self.member = self.store.member(&server.id, &self.me).map(|m| Membership::of(m, self.now));
+                self.member = self
+                    .store
+                    .member(&server.id, &self.me)
+                    .map(|m| Membership::of(m, self.now));
             }
         }
     }
@@ -232,7 +251,10 @@ impl<'a> Query<'a> {
     /// A thread's parent, whose overrides it uses; else the channel itself.
     fn permission_channel(&self) -> Option<&'a Channel> {
         let channel = self.channel?;
-        if let Channel::TextChannel { parent: Some(parent), .. } = channel
+        if let Channel::TextChannel {
+            parent: Some(parent),
+            ..
+        } = channel
             && let Some(parent) = self.store.channels.get(parent)
         {
             return Some(parent);
@@ -244,10 +266,18 @@ impl<'a> Query<'a> {
     /// the channel's own (database `Channel::effective_overrides`).
     fn effective_overrides(
         &self,
-    ) -> Option<(Option<OverrideField>, &'a std::collections::HashMap<String, OverrideField>)> {
+    ) -> Option<(
+        Option<OverrideField>,
+        &'a std::collections::HashMap<String, OverrideField>,
+    )> {
         let channel = self.permission_channel()?;
-        let Channel::TextChannel { id, default_permissions, role_permissions, permissions_synced, .. } =
-            channel
+        let Channel::TextChannel {
+            id,
+            default_permissions,
+            role_permissions,
+            permissions_synced,
+            ..
+        } = channel
         else {
             return None;
         };
@@ -264,7 +294,9 @@ impl<'a> Query<'a> {
 
     /// Lowest role first (a higher rank number is a lower role), as the server orders them.
     fn ordered(&self, overrides: impl Fn(&str) -> Option<OverrideField>) -> Vec<Override> {
-        let (Some(server), Some(member)) = (self.server, &self.member) else { return vec![] };
+        let (Some(server), Some(member)) = (self.server, &self.member) else {
+            return vec![];
+        };
         let mut roles: Vec<(i64, Override)> = server
             .roles
             .iter()
@@ -283,10 +315,12 @@ impl<'a> Query<'a> {
     /// A server, a group (and unless `without_dm`, a DM) in common
     fn shares_with(&self, other: &str, without_dm: bool) -> bool {
         let store = self.store;
-        let server = store
-            .members
-            .keys()
-            .any(|(server, user)| user == other && store.members.contains_key(&(server.clone(), self.me.clone())));
+        let server = store.members.keys().any(|(server, user)| {
+            user == other
+                && store
+                    .members
+                    .contains_key(&(server.clone(), self.me.clone()))
+        });
         server
             || store.channels.values().any(|c| match c {
                 Channel::Group { recipients, .. } => {
@@ -315,11 +349,15 @@ impl PermissionQuery for Query<'_> {
     }
 
     async fn user_relationship(&mut self) -> RelationshipStatus {
-        let Some(other) = self.other_id() else { return RelationshipStatus::None };
+        let Some(other) = self.other_id() else {
+            return RelationshipStatus::None;
+        };
         if other == self.me {
             return RelationshipStatus::User;
         }
-        let Some(user) = self.user else { return RelationshipStatus::None };
+        let Some(user) = self.user else {
+            return RelationshipStatus::None;
+        };
         // for permissions the owner counts as the bot itself
         if user.bot.as_ref().is_some_and(|b| b.owner_id == self.me) {
             return RelationshipStatus::User;
@@ -346,9 +384,12 @@ impl PermissionQuery for Query<'_> {
     }
 
     async fn have_mutual_connection(&mut self) -> bool {
-        let Some(other) = self.other_id().map(str::to_owned) else { return false };
+        let Some(other) = self.other_id().map(str::to_owned) else {
+            return false;
+        };
         // between a person and a bot, their own DM is no tie
-        let one_bot = self.me_user.is_some_and(|u| u.bot.is_some()) != self.user.is_some_and(|u| u.bot.is_some());
+        let one_bot = self.me_user.is_some_and(|u| u.bot.is_some())
+            != self.user.is_some_and(|u| u.bot.is_some());
         self.shares_with(&other, one_bot)
     }
 
@@ -360,7 +401,9 @@ impl PermissionQuery for Query<'_> {
     }
 
     async fn has_user_written_in_channel(&mut self) -> bool {
-        let (Some(other), Some(channel)) = (self.other_id(), self.channel) else { return false };
+        let (Some(other), Some(channel)) = (self.other_id(), self.channel) else {
+            return false;
+        };
         self.store
             .messages
             .get(channel.id())
@@ -416,9 +459,11 @@ impl PermissionQuery for Query<'_> {
                 allow: permissions.unwrap_or(*DEFAULT_PERMISSION_DIRECT_MESSAGE as i64) as u64,
                 deny: 0,
             },
-            Some(Channel::TextChannel { .. }) => {
-                self.effective_overrides().and_then(|(d, _)| d).unwrap_or_default().into()
-            }
+            Some(Channel::TextChannel { .. }) => self
+                .effective_overrides()
+                .and_then(|(d, _)| d)
+                .unwrap_or_default()
+                .into(),
             _ => Override::default(),
         }
     }
@@ -427,7 +472,9 @@ impl PermissionQuery for Query<'_> {
         if !matches!(self.channel, Some(Channel::TextChannel { .. })) {
             return vec![];
         }
-        let Some((_, role_permissions)) = self.effective_overrides() else { return vec![] };
+        let Some((_, role_permissions)) = self.effective_overrides() else {
+            return vec![];
+        };
         self.ordered(|id| role_permissions.get(id).copied())
     }
 
@@ -436,9 +483,9 @@ impl PermissionQuery for Query<'_> {
             return None;
         }
         match self.permission_channel() {
-            Some(Channel::TextChannel { member_permissions, .. }) => {
-                member_permissions.get(&self.me).map(|o| (*o).into())
-            }
+            Some(Channel::TextChannel {
+                member_permissions, ..
+            }) => member_permissions.get(&self.me).map(|o| (*o).into()),
             _ => None,
         }
     }
@@ -446,13 +493,16 @@ impl PermissionQuery for Query<'_> {
     /// The channel itself (not a thread's parent), as on the server.
     async fn get_channel_closed_permissions(&mut self) -> u64 {
         match self.channel {
-            Some(Channel::TextChannel { voice: Some(voice), .. }) if voice.temporary.is_some() => {
+            Some(Channel::TextChannel {
+                voice: Some(voice), ..
+            }) if voice.temporary.is_some() => {
                 let mut closed = 0;
                 if voice.locked {
                     closed |= ChannelPermission::Connect as u64;
                 }
                 if voice.hidden {
-                    closed |= ChannelPermission::ViewChannel as u64 | ChannelPermission::Connect as u64;
+                    closed |=
+                        ChannelPermission::ViewChannel as u64 | ChannelPermission::Connect as u64;
                 }
                 closed
             }
@@ -479,7 +529,10 @@ impl PermissionQuery for Query<'_> {
 
     async fn set_recipient_as_user(&mut self) {
         if let Some(Channel::DirectMessage { recipients, .. }) = self.channel {
-            let other = recipients.iter().find(|r| **r != self.me).or(recipients.first());
+            let other = recipients
+                .iter()
+                .find(|r| **r != self.me)
+                .or(recipients.first());
             self.user_id = other.cloned();
             self.user = other.and_then(|id| self.store.users.get(id));
         }

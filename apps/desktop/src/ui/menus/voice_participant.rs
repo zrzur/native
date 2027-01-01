@@ -59,9 +59,23 @@ pub fn open_voice_participant_menu(
 }
 
 /// The web fetches both members (the person and me) for fresh voice flags.
-fn fetch_members(state: &Entity<AppState>, channel: &str, user: &str, live: &Rc<RefCell<Live>>, cx: &mut App) {
+fn fetch_members(
+    state: &Entity<AppState>,
+    channel: &str,
+    user: &str,
+    live: &Rc<RefCell<Live>>,
+    cx: &mut App,
+) {
     let s = state.read(cx);
-    let Some(server) = s.store.channels.get(channel).and_then(super::prefs::server_of).map(str::to_owned) else { return };
+    let Some(server) = s
+        .store
+        .channels
+        .get(channel)
+        .and_then(super::prefs::server_of)
+        .map(str::to_owned)
+    else {
+        return;
+    };
     let Some(api) = s.api.clone() else { return };
     let me = s.store.me.clone().unwrap_or_default();
     let mut users = vec![user.to_owned()];
@@ -98,7 +112,11 @@ fn fetch_members(state: &Entity<AppState>, channel: &str, user: &str, live: &Rc<
 }
 
 fn participants(s: &AppState, channel: &str) -> Vec<String> {
-    s.store.voice.get(channel).map(|l| l.iter().map(|p| p.id.clone()).collect()).unwrap_or_default()
+    s.store
+        .voice
+        .get(channel)
+        .map(|l| l.iter().map(|p| p.id.clone()).collect())
+        .unwrap_or_default()
 }
 
 fn voice_info(c: &v0::Channel) -> Option<&v0::VoiceInformation> {
@@ -108,11 +126,20 @@ fn voice_info(c: &v0::Channel) -> Option<&v0::VoiceInformation> {
     }
 }
 
-fn perform(state: &Entity<AppState>, server: &str, user: &str, action: Action, live: &Rc<RefCell<Live>>, cx: &mut App) {
+fn perform(
+    state: &Entity<AppState>,
+    server: &str,
+    user: &str,
+    action: Action,
+    live: &Rc<RefCell<Live>>,
+    cx: &mut App,
+) {
     if live.borrow().pending.is_some() {
         return;
     }
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     if state.read(cx).store.member(server, user).is_none() {
         return;
     }
@@ -150,7 +177,8 @@ fn perform(state: &Entity<AppState>, server: &str, user: &str, action: Action, l
     let (sv, who) = (server.to_owned(), user.to_owned());
     let live = live.clone();
     cx.spawn(async move |cx| {
-        let result = crate::runtime::run(async move { api.edit_member_value(&sv, &who, &body).await }).await;
+        let result =
+            crate::runtime::run(async move { api.edit_member_value(&sv, &who, &body).await }).await;
         {
             let mut l = live.borrow_mut();
             match result {
@@ -176,13 +204,25 @@ fn perform(state: &Entity<AppState>, server: &str, user: &str, action: Action, l
     .detach();
 }
 
-fn entries(state: &Entity<AppState>, channel_id: &str, user_id: &str, stream: bool, live: &Rc<RefCell<Live>>, cx: &mut App) -> Vec<Entry> {
+fn entries(
+    state: &Entity<AppState>,
+    channel_id: &str,
+    user_id: &str,
+    stream: bool,
+    live: &Rc<RefCell<Live>>,
+    cx: &mut App,
+) -> Vec<Entry> {
     let s = state.read(cx);
-    let Some(channel) = s.store.channels.get(channel_id).cloned() else { return vec![] };
+    let Some(channel) = s.store.channels.get(channel_id).cloned() else {
+        return vec![];
+    };
     let server = super::prefs::server_of(&channel).map(str::to_owned);
     let me = s.store.me.clone().unwrap_or_default();
     let is_self = user_id == me;
-    let member = server.as_ref().and_then(|sv| s.store.member(sv, user_id)).cloned();
+    let member = server
+        .as_ref()
+        .and_then(|sv| s.store.member(sv, user_id))
+        .cloned();
     let present = participants(s, channel_id).iter().any(|p| p == user_id);
 
     // the server's event confirms a pending change
@@ -210,8 +250,12 @@ fn entries(state: &Entity<AppState>, channel_id: &str, user_id: &str, stream: bo
             let elevated = member.is_some()
                 && !is_self
                 && s.store.member(sv, &me).is_some()
-                && (me == owner || (user_id != owner && perm::ranking(s, sv, &me) < perm::ranking(s, sv, user_id)));
-            let temporary = voice_info(&channel).and_then(|v| v.temporary.clone()).is_some();
+                && (me == owner
+                    || (user_id != owner
+                        && perm::ranking(s, sv, &me) < perm::ranking(s, sv, user_id)));
+            let temporary = voice_info(&channel)
+                .and_then(|v| v.temporary.clone())
+                .is_some();
             (
                 elevated && present && perm::server(s, sv, P::MuteMembers),
                 elevated && present && perm::server(s, sv, P::DeafenMembers),
@@ -231,7 +275,17 @@ fn entries(state: &Entity<AppState>, channel_id: &str, user_id: &str, stream: bo
     out.push(
         Item::new("view-profile", t("View profile").into_owned())
             .icon("user-circle")
-            .on(move |w, cx| hooks::open(Dialog::UserProfile { user: u.clone(), server: sv.clone() }, w, cx, &st))
+            .on(move |w, cx| {
+                hooks::open(
+                    Dialog::UserProfile {
+                        user: u.clone(),
+                        server: sv.clone(),
+                    },
+                    w,
+                    cx,
+                    &st,
+                )
+            })
             .into(),
     );
     if !is_self {
@@ -255,14 +309,26 @@ fn entries(state: &Entity<AppState>, channel_id: &str, user_id: &str, stream: bo
             let muted = shared::stream_muted(user_id, cx);
             let u = user_id.to_owned();
             out.push(
-                Item::new("stream-sound", if muted { t("Unmute stream sound") } else { t("Mute stream sound") }.into_owned())
-                    .icon(if muted { "speaker-high" } else { "speaker-slash" })
-                    .keep_open()
-                    .on(move |_, cx| {
-                        crate::voice::toggle_stream_sound(&u, cx);
-                        super::refresh(cx);
-                    })
-                    .into(),
+                Item::new(
+                    "stream-sound",
+                    if muted {
+                        t("Unmute stream sound")
+                    } else {
+                        t("Mute stream sound")
+                    }
+                    .into_owned(),
+                )
+                .icon(if muted {
+                    "speaker-high"
+                } else {
+                    "speaker-slash"
+                })
+                .keep_open()
+                .on(move |_, cx| {
+                    crate::voice::toggle_stream_sound(&u, cx);
+                    super::refresh(cx);
+                })
+                .into(),
             );
         } else {
             let (u1, u2) = (user_id.to_owned(), user_id.to_owned());
@@ -276,40 +342,78 @@ fn entries(state: &Entity<AppState>, channel_id: &str, user_id: &str, stream: bo
             let muted = shared::user_muted(user_id);
             let u = user_id.to_owned();
             out.push(
-                Item::new("mute-for-me", if muted { t("Unmute for me") } else { t("Mute for me") }.into_owned())
-                    .icon(if muted { "speaker-high" } else { "speaker-slash" })
-                    .keep_open()
-                    .on(move |_, cx| {
-                        shared::set_user_muted(&u, !muted, cx);
-                        super::refresh(cx);
-                    })
-                    .into(),
+                Item::new(
+                    "mute-for-me",
+                    if muted {
+                        t("Unmute for me")
+                    } else {
+                        t("Mute for me")
+                    }
+                    .into_owned(),
+                )
+                .icon(if muted {
+                    "speaker-high"
+                } else {
+                    "speaker-slash"
+                })
+                .keep_open()
+                .on(move |_, cx| {
+                    shared::set_user_muted(&u, !muted, cx);
+                    super::refresh(cx);
+                })
+                .into(),
             );
         }
     }
     if is_self && crate::voice::current_channel(cx).as_deref() == Some(channel_id) {
-        let (muted, deafened) = crate::voice::get(cx).map(|v| (v.read(cx).muted(), v.read(cx).deafened())).unwrap_or((false, false));
+        let (muted, deafened) = crate::voice::get(cx)
+            .map(|v| (v.read(cx).muted(), v.read(cx).deafened()))
+            .unwrap_or((false, false));
         let st = state.clone();
         out.push(
-            Item::new("toggle-mute", if !muted { t("Mute microphone") } else { t("Unmute microphone") }.into_owned())
-                .icon(if !muted { "microphone-slash" } else { "microphone" })
-                .keep_open()
-                .on(move |_, cx| {
-                    crate::voice::toggle_mute(&st, cx);
-                    super::refresh(cx);
-                })
-                .into(),
+            Item::new(
+                "toggle-mute",
+                if !muted {
+                    t("Mute microphone")
+                } else {
+                    t("Unmute microphone")
+                }
+                .into_owned(),
+            )
+            .icon(if !muted {
+                "microphone-slash"
+            } else {
+                "microphone"
+            })
+            .keep_open()
+            .on(move |_, cx| {
+                crate::voice::toggle_mute(&st, cx);
+                super::refresh(cx);
+            })
+            .into(),
         );
         let st = state.clone();
         out.push(
-            Item::new("toggle-deafen", if deafened { t("Undeafen myself") } else { t("Deafen myself") }.into_owned())
-                .icon(if deafened { "headphones" } else { "headphones-slash" })
-                .keep_open()
-                .on(move |_, cx| {
-                    crate::voice::toggle_deafen(&st, cx);
-                    super::refresh(cx);
-                })
-                .into(),
+            Item::new(
+                "toggle-deafen",
+                if deafened {
+                    t("Undeafen myself")
+                } else {
+                    t("Deafen myself")
+                }
+                .into_owned(),
+            )
+            .icon(if deafened {
+                "headphones"
+            } else {
+                "headphones-slash"
+            })
+            .keep_open()
+            .on(move |_, cx| {
+                crate::voice::toggle_deafen(&st, cx);
+                super::refresh(cx);
+            })
+            .into(),
         );
         out.push(
             Item::new("leave-voice", t("Leave voice").into_owned())
@@ -320,31 +424,57 @@ fn entries(state: &Entity<AppState>, channel_id: &str, user_id: &str, stream: bo
         );
     }
 
-    if (can_mute || can_deafen || can_move) && let Some(sv) = &server {
+    if (can_mute || can_deafen || can_move)
+        && let Some(sv) = &server
+    {
         out.push(Entry::Divider);
         out.push(Entry::Heading(t("Voice moderation").into_owned().into()));
         if can_mute {
             let off = member.as_ref().is_some_and(|m| !m.can_publish);
             let (st, sv, u, l) = (state.clone(), sv.clone(), user_id.to_owned(), live.clone());
             out.push(
-                Item::new("server-mute", if off { t("Remove server mute") } else { t("Server mute") }.into_owned())
-                    .icon(if off { "microphone" } else { "microphone-slash" })
-                    .disabled(busy)
-                    .keep_open()
-                    .on(move |_, cx| perform(&st, &sv, &u, Action::Mute(off), &l, cx))
-                    .into(),
+                Item::new(
+                    "server-mute",
+                    if off {
+                        t("Remove server mute")
+                    } else {
+                        t("Server mute")
+                    }
+                    .into_owned(),
+                )
+                .icon(if off {
+                    "microphone"
+                } else {
+                    "microphone-slash"
+                })
+                .disabled(busy)
+                .keep_open()
+                .on(move |_, cx| perform(&st, &sv, &u, Action::Mute(off), &l, cx))
+                .into(),
             );
         }
         if can_deafen {
             let off = member.as_ref().is_some_and(|m| !m.can_receive);
             let (st, sv, u, l) = (state.clone(), sv.clone(), user_id.to_owned(), live.clone());
             out.push(
-                Item::new("server-deafen", if off { t("Remove server deafen") } else { t("Server deafen") }.into_owned())
-                    .icon(if off { "headphones" } else { "headphones-slash" })
-                    .disabled(busy)
-                    .keep_open()
-                    .on(move |_, cx| perform(&st, &sv, &u, Action::Deafen(off), &l, cx))
-                    .into(),
+                Item::new(
+                    "server-deafen",
+                    if off {
+                        t("Remove server deafen")
+                    } else {
+                        t("Server deafen")
+                    }
+                    .into_owned(),
+                )
+                .icon(if off {
+                    "headphones"
+                } else {
+                    "headphones-slash"
+                })
+                .disabled(busy)
+                .keep_open()
+                .on(move |_, cx| perform(&st, &sv, &u, Action::Deafen(off), &l, cx))
+                .into(),
             );
         }
         if can_move {
@@ -375,7 +505,8 @@ fn entries(state: &Entity<AppState>, channel_id: &str, user_id: &str, stream: bo
                 let target_may = |c: &str| {
                     target_owner
                         || target_roles.as_ref().is_some_and(|roles| {
-                            let perms = zrzur_core::permissions::Perms::new(&s.store).view_as(sv.to_owned(), roles.clone());
+                            let perms = zrzur_core::permissions::Perms::new(&s.store)
+                                .view_as(sv.to_owned(), roles.clone());
                             perms.can(c, P::ViewChannel) && perms.can(c, P::Connect)
                         })
                 };
@@ -398,7 +529,10 @@ fn entries(state: &Entity<AppState>, channel_id: &str, user_id: &str, stream: bo
                     .cloned()
                     .collect();
                 if destinations.is_empty() {
-                    out.push(Entry::Note(t("No accessible voice channels").into_owned().into(), false));
+                    out.push(Entry::Note(
+                        t("No accessible voice channels").into_owned().into(),
+                        false,
+                    ));
                 }
                 for (i, dest) in destinations.iter().enumerate() {
                     let count = participants(s, dest.id()).len();
@@ -410,13 +544,21 @@ fn entries(state: &Entity<AppState>, channel_id: &str, user_id: &str, stream: bo
                         Some(max) => format!("{name} · {count} / {max}"),
                         None => format!("{name} · {count}"),
                     };
-                    let (st, sv, u, l, to) = (state.clone(), sv.clone(), user_id.to_owned(), live.clone(), dest.id().to_owned());
+                    let (st, sv, u, l, to) = (
+                        state.clone(),
+                        sv.clone(),
+                        user_id.to_owned(),
+                        live.clone(),
+                        dest.id().to_owned(),
+                    );
                     out.push(
                         Item::new(SharedString::from(format!("dest-{i}")), label)
                             .icon("speaker-high")
                             .disabled(busy)
                             .keep_open()
-                            .on(move |_, cx| perform(&st, &sv, &u, Action::Move(to.clone()), &l, cx))
+                            .on(move |_, cx| {
+                                perform(&st, &sv, &u, Action::Move(to.clone()), &l, cx)
+                            })
                             .into(),
                     );
                 }

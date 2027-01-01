@@ -13,7 +13,7 @@
 
 /// The device id the desktop app puts in its session names at sign-in, in
 /// place of a browser ("Zrzur for Web (zrzur-desktop on Windows 10)"); the
-/// sessions list shows it as "Zrzur Desktop on Windows 10"
+/// sessions list shows it as "Zrzur Desktop on Windows"
 pub const DESKTOP_DEVICE: &str = "zrzur-desktop";
 
 /// msgid of a session name (`{name}`, `{os}`)
@@ -79,7 +79,9 @@ fn app_name(id: &str) -> String {
         DESKTOP_DEVICE => "Zrzur Desktop".into(),
         _ => {
             let mut c = id.chars();
-            c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+            c.next()
+                .map(|f| f.to_uppercase().chain(c).collect())
+                .unwrap_or_default()
         }
     }
 }
@@ -95,7 +97,10 @@ pub fn device_of(name: &str) -> Option<(String, String)> {
     let (id, rest) = inside.split_once(' ')?;
     let (word, os) = rest.split_once(' ')?;
     let os = os.trim();
-    let is_id = id.starts_with(|c: char| c.is_ascii_lowercase()) && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+    let is_id = id.starts_with(|c: char| c.is_ascii_lowercase())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
     if !is_id || word.is_empty() || os.is_empty() || os.contains(')') {
         return None;
     }
@@ -103,6 +108,8 @@ pub fn device_of(name: &str) -> Option<(String, String)> {
         "Mac OS" => "macOS",
         "Android OS" => "Android",
         "Chrome OS" => "ChromeOS",
+        // 10 and 11 both call themselves NT 10.0: say only what is known
+        "Windows 10" => "Windows",
         other => other,
     };
     Some((app_name(id), os.to_owned()))
@@ -116,10 +123,23 @@ mod tests {
     #[test]
     fn reads_names_made_at_sign_in() {
         let of = |n: &str| device_of(n).map(|(a, b)| format!("{a}/{b}"));
-        assert_eq!(of("Zrzur for Web (chrome on Windows 10)").as_deref(), Some("Chrome/Windows 10"));
-        assert_eq!(of("Zrzur f\u{fc}r Web (zrzur-desktop auf Windows 10)").as_deref(), Some("Zrzur Desktop/Windows 10"));
-        assert_eq!(of("Zrzur f\u{fc}r Web (safari auf iOS)").as_deref(), Some("Safari/iOS"));
-        assert_eq!(of("\u{632}\u{631}\u{632}\u{648}\u{631} (firefox \u{639}\u{644}\u{649} Mac OS)").as_deref(), Some("Firefox/macOS"));
+        assert_eq!(
+            of("Zrzur for Web (chrome on Windows 10)").as_deref(),
+            Some("Chrome/Windows")
+        );
+        assert_eq!(
+            of("Zrzur f\u{fc}r Web (zrzur-desktop auf Windows 10)").as_deref(),
+            Some("Zrzur Desktop/Windows")
+        );
+        assert_eq!(
+            of("Zrzur f\u{fc}r Web (safari auf iOS)").as_deref(),
+            Some("Safari/iOS")
+        );
+        assert_eq!(
+            of("\u{632}\u{631}\u{632}\u{648}\u{631} (firefox \u{639}\u{644}\u{649} Mac OS)")
+                .as_deref(),
+            Some("Firefox/macOS")
+        );
         assert_eq!(of("My laptop"), None);
         assert_eq!(of("Work (Office PC)"), None);
         assert_eq!(of("()"), None);

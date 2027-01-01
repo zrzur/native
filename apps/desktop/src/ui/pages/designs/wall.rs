@@ -16,8 +16,9 @@
 
 use crate::ui::side::Side as _;
 use gpui::{
-    AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, div, img, prelude::FluentBuilder, px,
+    AnyElement, App, Context, FontWeight, InteractiveElement, IntoElement, ObjectFit,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage, div, img,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::{Value, json};
@@ -56,7 +57,9 @@ pub fn lanes(width: f32) -> usize {
 pub fn pack(items: &[(usize, f32)], cols: usize) -> (Vec<(usize, f32)>, f32) {
     let mut heights = vec![0f32; cols];
     let mut spots = vec![(0usize, 0f32); items.len()];
-    let spread = |h: &[f32]| h.iter().cloned().fold(f32::MIN, f32::max) - h.iter().cloned().fold(f32::MAX, f32::min);
+    let spread = |h: &[f32]| {
+        h.iter().cloned().fold(f32::MIN, f32::max) - h.iter().cloned().fold(f32::MAX, f32::min)
+    };
     // room left over a wide piece by the lower of its lanes: (lane, top, height)
     let mut holes: Vec<(usize, f32, f32)> = vec![];
     let mut place = |i: usize, heights: &mut Vec<f32>, spots: &mut Vec<(usize, f32)>| {
@@ -64,13 +67,17 @@ pub fn pack(items: &[(usize, f32)], cols: usize) -> (Vec<(usize, f32)>, f32) {
         let span = if span == 0 { cols } else { span.clamp(1, cols) };
         // a small piece fills such a hole first: a giant decoration in the
         // second row left an empty square beside the first
-        if span == 1 && let Some(hole) = holes.iter_mut().find(|hole| hole.2 >= h) {
+        if span == 1
+            && let Some(hole) = holes.iter_mut().find(|hole| hole.2 >= h)
+        {
             spots[i] = (hole.0, hole.1);
             hole.1 += h + GAP;
             hole.2 -= h + GAP;
             return;
         }
-        let top = |c: usize, heights: &Vec<f32>| heights[c..c + span].iter().cloned().fold(0f32, f32::max);
+        let top = |c: usize, heights: &Vec<f32>| {
+            heights[c..c + span].iter().cloned().fold(0f32, f32::max)
+        };
         let mut col = 0;
         let mut row = f32::INFINITY;
         for c in 0..=(cols - span) {
@@ -157,27 +164,44 @@ impl Page {
             Tile::Ink { .. } => (1, art(24.) + caption_height(false)),
             Tile::Look { .. } => (1, art(LOOK_CARD) + caption_height(true)),
             Tile::Community { item, big, .. } => match s(item, "kind") {
-                "Nameplate" => (1, 12. + ((lane - 24.) * 84. / 448.).max(48.) + caption_height(true)),
+                "Nameplate" => (
+                    1,
+                    12. + ((lane - 24.) * 84. / 448.).max(48.) + caption_height(true),
+                ),
                 "Effect" => (1, lane * 8. / 5. + caption_height(true)),
-                "Frame" => (1, 12. + (lane - 24.) * 510. / 400. + 12. + caption_height(true)),
+                "Frame" => (
+                    1,
+                    12. + (lane - 24.) * 510. / 400. + 12. + caption_height(true),
+                ),
                 _ => {
                     let two = *big && lanes >= 3;
                     let size: f32 = if *big { 208. } else { 96. };
-                    (if two { 2 } else { 1 }, art(size * 1.5) + caption_height(true))
+                    (
+                        if two { 2 } else { 1 },
+                        art(size * 1.5) + caption_height(true),
+                    )
                 }
             },
         }
     }
 
     /// `Wall` with `ShowMore` under it.
-    pub(super) fn render_wall(&mut self, tiles: Vec<Tile>, favourites: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_wall(
+        &mut self,
+        tiles: Vec<Tile>,
+        favourites: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let total = tiles.len();
         let shown = self.shown.min(total);
         let width = self.wall_width();
         let lanes = lanes(width);
         let lane = (width - (lanes as f32 - 1.) * GAP) / lanes as f32;
         let tiles: Vec<Tile> = tiles.into_iter().take(shown).collect();
-        let sizes: Vec<(usize, f32)> = tiles.iter().map(|t| self.tile_size(t, lane, lanes)).collect();
+        let sizes: Vec<(usize, f32)> = tiles
+            .iter()
+            .map(|t| self.tile_size(t, lane, lanes))
+            .collect();
         let (spots, height) = pack(&sizes, lanes);
         let rtl = crate::ui::is_rtl();
         let mut grid = div().relative().w_full().h(px(height));
@@ -187,10 +211,20 @@ impl Page {
             let span = if span == 0 { lanes } else { span };
             let w = lane * span as f32 + GAP * (span as f32 - 1.);
             let x = col as f32 * (lane + GAP);
-            let piece = div().absolute().top(px(top)).w(px(w)).h(px(h)).when(!rtl, |d| d.left(px(x))).when(rtl, |d| d.right(px(x)));
+            let piece = div()
+                .absolute()
+                .top(px(top))
+                .w(px(w))
+                .h(px(h))
+                .when(!rtl, |d| d.left(px(x)))
+                .when(rtl, |d| d.right(px(x)));
             grid = grid.child(piece.child(self.tile(i, tile, w, h, cx)));
         }
-        let list = if favourites { &self.favourites } else { &self.wall };
+        let list = if favourites {
+            &self.favourites
+        } else {
+            &self.wall
+        };
         let state = if total == 0 {
             "none"
         } else if shown < total {
@@ -204,7 +238,11 @@ impl Page {
         } else {
             "none"
         };
-        v_flex().w_full().child(grid).children(self.render_more(state, cx)).into_any_element()
+        v_flex()
+            .w_full()
+            .child(grid)
+            .children(self.render_more(state, cx))
+            .into_any_element()
     }
 
     /// `DesignTile` (and `PaintBand`, `MoodTile`), `w` x `h`.
@@ -220,24 +258,47 @@ impl Page {
             _ => {}
         }
         // what a tap puts on, its name, its caption and where that leads
-        let (wear, name, maker, link): (Value, String, Option<String>, Option<Result<Value, String>>) = match &tile {
-            Tile::Community { item, maker, .. } => {
-                (data::wear_of(item), s(item, "name").to_owned(), Some(maker.clone()), Some(Ok(item.clone())))
-            }
+        let (wear, name, maker, link): (
+            Value,
+            String,
+            Option<String>,
+            Option<Result<Value, String>>,
+        ) = match &tile {
+            Tile::Community { item, maker, .. } => (
+                data::wear_of(item),
+                s(item, "name").to_owned(),
+                Some(maker.clone()),
+                Some(Ok(item.clone())),
+            ),
             Tile::Look { id } => (
                 data::look_style(id).unwrap_or_default(),
                 data::look_text(id).0,
                 Some(t("The Zrzur team").into_owned()),
                 Some(Err(format!("look-{id}"))),
             ),
-            Tile::Type { font } => (json!({ "name_font": font }), data::font_label(font), None, None),
-            Tile::Ink { colours } => (
-                json!({ "name_colour": colours.iter().map(|c| data::hex(*c)).collect::<Vec<_>>() }),
-                if colours.len() == 1 { t("Colour") } else { t("Gradient") }.into_owned(),
+            Tile::Type { font } => (
+                json!({ "name_font": font }),
+                data::font_label(font),
                 None,
                 None,
             ),
-            Tile::Open => (Value::Null, t("Your design could be here").into_owned(), None, None),
+            Tile::Ink { colours } => (
+                json!({ "name_colour": colours.iter().map(|c| data::hex(*c)).collect::<Vec<_>>() }),
+                if colours.len() == 1 {
+                    t("Colour")
+                } else {
+                    t("Gradient")
+                }
+                .into_owned(),
+                None,
+                None,
+            ),
+            Tile::Open => (
+                Value::Null,
+                t("Your design could be here").into_owned(),
+                None,
+                None,
+            ),
             Tile::Paint | Tile::Mood { .. } => unreachable!(),
         };
         let pressed = !wear.is_null() && data::is_on(&style, &wear);
@@ -266,14 +327,21 @@ impl Page {
                     // `EffectStage`: the card's shape, the still until it plays
                     // it plays while the pointer rests on the tile (`playing`)
                     let still = self.file_url(item, cx);
-                    let play = moving
-                        .then(|| still.clone())
-                        .flatten()
-                        .map(|u| crate::ui::profile::looks::effect_layer(format!("{u}/original"), 0., self.play_clock.clone()));
+                    let play = moving.then(|| still.clone()).flatten().map(|u| {
+                        crate::ui::profile::looks::effect_layer(
+                            format!("{u}/original"),
+                            0.,
+                            self.play_clock.clone(),
+                        )
+                    });
                     div()
                         .relative()
                         .size_full()
-                        .children(still.map(|u| img(fit_shown(&u, inner_w, art_h)).size_full().object_fit(ObjectFit::Cover)))
+                        .children(still.map(|u| {
+                            img(fit_shown(&u, inner_w, art_h))
+                                .size_full()
+                                .object_fit(ObjectFit::Cover)
+                        }))
                         .children(play)
                         .into_any_element()
                 }
@@ -294,9 +362,21 @@ impl Page {
                                 .right(px(inner_w * 30. / 400.))
                                 .rounded(px(14.))
                                 .bg(tok::box_bg())
-                                .child(v_flex().items_center().pt(px(24.)).gap(px(8.)).child(self.worn_avatar_in(&worn, 64., true, moving, cx)).child(self.styled_name(&worn, 16., cx))),
+                                .child(
+                                    v_flex()
+                                        .items_center()
+                                        .pt(px(24.))
+                                        .gap(px(8.))
+                                        .child(self.worn_avatar_in(&worn, 64., true, moving, cx))
+                                        .child(self.styled_name(&worn, 16., cx)),
+                                ),
                         )
-                        .children(url.map(|u| crate::ui::profile::worn::art(&u, inner_w, fh, ObjectFit::Fill, moving).absolute().inset_0().size_full()))
+                        .children(url.map(|u| {
+                            crate::ui::profile::worn::art(&u, inner_w, fh, ObjectFit::Fill, moving)
+                                .absolute()
+                                .inset_0()
+                                .size_full()
+                        }))
                         .into_any_element()
                 }
                 _ => {
@@ -318,21 +398,49 @@ impl Page {
                     div()
                         .w(px(inner_w))
                         .h(px(LOOK_CARD))
-                        .child(super::style_card(l.1, l.3.first().copied().unwrap_or(0xffffff), super::font_weight(l.2), avatar, my_name.clone(), &p))
+                        .child(super::style_card(
+                            l.1,
+                            l.3.first().copied().unwrap_or(0xffffff),
+                            super::font_weight(l.2),
+                            avatar,
+                            my_name.clone(),
+                            &p,
+                        ))
                         .into_any_element()
                 }
                 None => div().into_any_element(),
             },
             // `OpenRing`: a frame nobody wears yet
-            Tile::Open => div().size(px(88.)).rounded_full().border_2().border_dashed().border_color(tok::border_strong()).into_any_element(),
-            Tile::Type { .. } => {
-                kit::auto_dir(&my_name).max_w_full().truncate().text_size(px(28.)).line_height(px(36.)).font_weight(super::font_weight(s(&wear, "name_font"))).text_color(on_ground()).into_any_element()
-            }
+            Tile::Open => div()
+                .size(px(88.))
+                .rounded_full()
+                .border_2()
+                .border_dashed()
+                .border_color(tok::border_strong())
+                .into_any_element(),
+            Tile::Type { .. } => kit::auto_dir(&my_name)
+                .max_w_full()
+                .truncate()
+                .text_size(px(28.))
+                .line_height(px(36.))
+                .font_weight(super::font_weight(s(&wear, "name_font")))
+                .text_color(on_ground())
+                .into_any_element(),
             Tile::Ink { colours } => {
                 // never cut: a long name gets smaller until it fits
                 let size = (inner_w / (my_name.chars().count().max(1) as f32 * 0.62)).min(16.);
-                let look = crate::ui::profile::name_style::NameLook::of_value(&json!({ "name_colour": colours.iter().map(|c| data::hex(*c)).collect::<Vec<_>>() }));
-                crate::ui::profile::name_style::styled_name(my_name.clone(), look, size, 24., FontWeight::NORMAL, on_ground()).into_any_element()
+                let look = crate::ui::profile::name_style::NameLook::of_value(
+                    &json!({ "name_colour": colours.iter().map(|c| data::hex(*c)).collect::<Vec<_>>() }),
+                );
+                crate::ui::profile::name_style::styled_name(
+                    my_name.clone(),
+                    look,
+                    size,
+                    24.,
+                    FontWeight::NORMAL,
+                    on_ground(),
+                )
+                .into_any_element()
             }
             Tile::Paint | Tile::Mood { .. } => unreachable!(),
         };
@@ -367,7 +475,13 @@ impl Page {
             // no tooltip: it covered the very design that starts to play, and
             // the caption and the panel beside the wall say the same
             .on_hover(move |on: &bool, _, cx| {
-                let _ = hover_me.update(cx, |v, cx| if *on { v.rest_on(index, hover_wear.clone(), cx) } else { v.rest_off(index, cx) });
+                let _ = hover_me.update(cx, |v, cx| {
+                    if *on {
+                        v.rest_on(index, hover_wear.clone(), cx)
+                    } else {
+                        v.rest_off(index, cx)
+                    }
+                });
             })
             .on_click(move |ev, _, cx| {
                 if tap_wear.is_null() {
@@ -378,7 +492,9 @@ impl Page {
                 if fly {
                     try_on::tapped_at(ev.position());
                 }
-                let _ = tap_me.update(cx, |v, cx| v.try_on_toggle(tap_wear.clone(), Some(tap_name.clone()), cx));
+                let _ = tap_me.update(cx, |v, cx| {
+                    v.try_on_toggle(tap_wear.clone(), Some(tap_name.clone()), cx)
+                });
             })
             .child(picture);
         // `Caption`: a link where the design has a page of its own
@@ -396,11 +512,20 @@ impl Page {
                     .text_size(px(13.))
                     .line_height(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .when(link.is_some(), |d| d.group_hover(SharedString::from(format!("designs-cap-{index}")), |s| s.underline())),
+                    .when(link.is_some(), |d| {
+                        d.group_hover(SharedString::from(format!("designs-cap-{index}")), |s| {
+                            s.underline()
+                        })
+                    }),
             )
             .children(maker.map(|m| {
                 let by = kit::plain(&crate::ui::tf("by <0>{0}</0>", &[crate::ui::arg(m)]));
-                kit::auto_dir(&by).w_full().truncate().text_size(px(12.)).line_height(px(16.)).text_color(on_ground_muted())
+                kit::auto_dir(&by)
+                    .w_full()
+                    .truncate()
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .text_color(on_ground_muted())
             }));
         let caption: AnyElement = match link {
             Some(target) => {
@@ -413,7 +538,14 @@ impl Page {
                     .w_full()
                     .cursor_pointer()
                     .on_click(move |_, window, cx| match &target {
-                        Ok(item) => super::open_design_dialog(window, cx, &state, me.clone(), item.clone(), may_erase),
+                        Ok(item) => super::open_design_dialog(
+                            window,
+                            cx,
+                            &state,
+                            me.clone(),
+                            item.clone(),
+                            may_erase,
+                        ),
                         Err(slug) => {
                             let _ = me.update(cx, |v, cx| v.go(slug, cx));
                         }
@@ -436,7 +568,15 @@ impl Page {
             .child(caption)
             // the outline says it is on you; the label says it in words
             .when(pressed, |d| {
-                d.child(div().absolute().inset_0().rounded(px(14.)).border_2().border_color(tok::focus())).child(
+                d.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(14.))
+                        .border_2()
+                        .border_color(tok::focus()),
+                )
+                .child(
                     hrow()
                         .absolute()
                         .top(px(8.))
@@ -463,7 +603,11 @@ impl Page {
         let plate = self.style_file(style, "nameplate", cx);
         let (_, name) = self.wearer(cx);
         let rtl = crate::ui::is_rtl();
-        let h = if plate.is_some() { width * 84. / 448. } else { 48. };
+        let h = if plate.is_some() {
+            width * 84. / 448.
+        } else {
+            48.
+        };
         let dot = div()
             .absolute()
             .bottom_0()
@@ -480,8 +624,22 @@ impl Page {
             .h(px(h))
             .rounded(px(10.))
             .overflow_hidden()
-            .children(plate.clone().map(|u| crate::ui::profile::worn::art(&u, width, h, ObjectFit::Cover, moving).absolute().inset_0().size_full()))
-            .when(plate.is_some(), |d| d.child(div().absolute().inset_0().rounded(px(10.)).border_1().border_color(gpui::white().opacity(0.14))))
+            .children(plate.clone().map(|u| {
+                crate::ui::profile::worn::art(&u, width, h, ObjectFit::Cover, moving)
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+            }))
+            .when(plate.is_some(), |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(10.))
+                        .border_1()
+                        .border_color(gpui::white().opacity(0.14)),
+                )
+            })
             .child(
                 hrow()
                     .absolute()
@@ -489,14 +647,28 @@ impl Page {
                     .px(px(8.))
                     .gap(px(12.))
                     .items_center()
-                    .child(div().relative().flex_none().size(px(36.)).flex().items_center().justify_center().child(self.worn_avatar_in(style, 32., false, moving, cx)).child(dot))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_none()
+                            .size(px(36.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(self.worn_avatar_in(style, 32., false, moving, cx))
+                            .child(dot),
+                    )
                     .child(
                         kit::auto_dir(&name)
                             .min_w_0()
                             .truncate()
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(if plate.is_some() { on_art() } else { tok::fg_secondary() }),
+                            .text_color(if plate.is_some() {
+                                on_art()
+                            } else {
+                                tok::fg_secondary()
+                            }),
                     ),
             )
             .into_any_element()
@@ -506,14 +678,19 @@ impl Page {
     fn paint_band(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let style = self.style();
         let narrow = crate::ui::screens::width() <= 899.;
-        let mut band = hrow().id(SharedString::from(format!("designs-tile-{index}"))).size_full().rounded(px(14.)).overflow_hidden();
+        let mut band = hrow()
+            .id(SharedString::from(format!("designs-tile-{index}")))
+            .size_full()
+            .rounded(px(14.))
+            .overflow_hidden();
         if narrow {
             band = band.overflow_x_scroll();
         }
         for (stripe_n, (pid, colours)) in data::THEME_PRESETS.iter().enumerate() {
             let wear = json!({ "theme": [data::hex(colours[0]), data::hex(colours[1])] });
             // a stripe resting under the pointer shows its colours on you
-            let (hover_me, hover_wear, rest_n) = (cx.entity().downgrade(), wear.clone(), 100_000 + stripe_n);
+            let (hover_me, hover_wear, rest_n) =
+                (cx.entity().downgrade(), wear.clone(), 100_000 + stripe_n);
             let on = data::is_on(&style, &wear);
             let me = cx.entity().downgrade();
             let group = SharedString::from(format!("designs-paint-{pid}"));
@@ -531,32 +708,53 @@ impl Page {
                     (true, true) => d.flex_none().w(px(136.)),
                     (true, false) => d.flex_none().w(px(72.)),
                     (false, true) => d.flex_basis(px(0.)).flex_shrink_1().flex_grow(3.),
-                    (false, false) => d.flex_basis(px(0.)).flex_shrink_1().flex_grow(1.).hover(|s| s.flex_grow(3.)),
+                    (false, false) => d
+                        .flex_basis(px(0.))
+                        .flex_shrink_1()
+                        .flex_grow(1.)
+                        .hover(|s| s.flex_grow(3.)),
                 })
                 .on_hover(move |on: &bool, _, cx| {
-                    let _ = hover_me.update(cx, |v, cx| if *on { v.rest_on(rest_n, hover_wear.clone(), cx) } else { v.rest_off(rest_n, cx) });
+                    let _ = hover_me.update(cx, |v, cx| {
+                        if *on {
+                            v.rest_on(rest_n, hover_wear.clone(), cx)
+                        } else {
+                            v.rest_off(rest_n, cx)
+                        }
+                    });
                 })
                 .on_click(move |ev, _, cx| {
                     try_on::tapped_at(ev.position());
-                    let _ = me.update(cx, |v, cx| v.try_on_toggle(wear.clone(), Some(tap_label.clone()), cx));
+                    let _ = me.update(cx, |v, cx| {
+                        v.try_on_toggle(wear.clone(), Some(tap_label.clone()), cx)
+                    });
                 })
                 // the name on a solid plate at the foot of the stripe
                 .child(
-                    div().absolute().bottom(px(8.)).left_0().right_0().flex().justify_center().child(
-                        div()
-                            .max_w_full()
-                            .truncate()
-                            .px(px(8.))
-                            .py(px(2.))
-                            .rounded(px(6.))
-                            .bg(super::art_ground())
-                            .text_color(on_ground())
-                            .text_size(px(12.))
-                            .line_height(px(20.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .when(!on, |d| d.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.)))
-                            .child(label),
-                    ),
+                    div()
+                        .absolute()
+                        .bottom(px(8.))
+                        .left_0()
+                        .right_0()
+                        .flex()
+                        .justify_center()
+                        .child(
+                            div()
+                                .max_w_full()
+                                .truncate()
+                                .px(px(8.))
+                                .py(px(2.))
+                                .rounded(px(6.))
+                                .bg(super::art_ground())
+                                .text_color(on_ground())
+                                .text_size(px(12.))
+                                .line_height(px(20.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .when(!on, |d| {
+                                    d.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.))
+                                })
+                                .child(label),
+                        ),
                 );
             band = band.child(stripe);
         }
@@ -567,11 +765,22 @@ impl Page {
     fn mood_tile(&self, index: usize, mood: String, cx: &mut Context<Self>) -> AnyElement {
         let me = cx.entity().downgrade();
         let (name, line) = data::vibe_text(&mood);
-        let looks: Vec<_> = data::VIBES.iter().find(|v| v.0 == mood).map(|v| v.1.iter().take(3).filter_map(|l| data::look(l)).collect()).unwrap_or_default();
+        let looks: Vec<_> = data::VIBES
+            .iter()
+            .find(|v| v.0 == mood)
+            .map(|v| v.1.iter().take(3).filter_map(|l| data::look(l)).collect())
+            .unwrap_or_default();
         let group = SharedString::from(format!("designs-mood-tile-{index}"));
         // the fanned cards: the colours only, no face; the first two turn
         // apart further on hover (GPUI has no rotation: they part sideways)
-        let mut deck = div().absolute().top(px(-12.)).left_0().right_0().h_full().flex().justify_center();
+        let mut deck = div()
+            .absolute()
+            .top(px(-12.))
+            .left_0()
+            .right_0()
+            .h_full()
+            .flex()
+            .justify_center();
         let mut cards = div().relative().w(px(140.)).h_full();
         for (i, l) in looks.into_iter().enumerate() {
             let shift = match i {
@@ -591,8 +800,29 @@ impl Page {
                 .border_1()
                 .border_color(tok::border_subtle())
                 .child(div().h(px(64.)).bg(linear_gradient2(l.1[0], l.1[1])))
-                .child(v_flex().p(px(12.)).pt(px(14.)).gap(px(6.)).child(div().h(px(8.)).w(px(72.)).rounded(px(4.)).bg(tok::hex(l.3.first().copied().unwrap_or(0xffffff)))).child(div().h(px(6.)).w(px(48.)).rounded(px(3.)).bg(tok::fg_muted().opacity(0.4))))
-                .when(i < 2, |d| d.group_hover(group.clone(), move |s| s.left(px(shift * 2.))));
+                .child(
+                    v_flex()
+                        .p(px(12.))
+                        .pt(px(14.))
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .h(px(8.))
+                                .w(px(72.))
+                                .rounded(px(4.))
+                                .bg(tok::hex(l.3.first().copied().unwrap_or(0xffffff))),
+                        )
+                        .child(
+                            div()
+                                .h(px(6.))
+                                .w(px(48.))
+                                .rounded(px(3.))
+                                .bg(tok::fg_muted().opacity(0.4)),
+                        ),
+                )
+                .when(i < 2, |d| {
+                    d.group_hover(group.clone(), move |s| s.left(px(shift * 2.)))
+                });
             cards = cards.child(card);
         }
         deck = deck.child(cards);
@@ -609,7 +839,10 @@ impl Page {
             .rounded(px(14.))
             .bg(tok::bg_raised())
             .cursor_pointer()
-            .tooltip(crate::ui::kit::tooltip::tooltip(crate::ui::tf("{0} collection", &[crate::ui::arg(name.clone())])))
+            .tooltip(crate::ui::kit::tooltip::tooltip(crate::ui::tf(
+                "{0} collection",
+                &[crate::ui::arg(name.clone())],
+            )))
             .on_click(move |_, _, cx| {
                 let _ = me.update(cx, |v, cx| {
                     v.mood = Some(m.clone());
@@ -619,8 +852,25 @@ impl Page {
                 });
             })
             .child(deck)
-            .child(kit::start(div()).relative().text_size(px(28.)).line_height(px(34.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(name))
-            .child(kit::start(div()).relative().max_w_full().mt(px(8.)).text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(line))
+            .child(
+                kit::start(div())
+                    .relative()
+                    .text_size(px(28.))
+                    .line_height(px(34.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(tok::fg_primary())
+                    .child(name),
+            )
+            .child(
+                kit::start(div())
+                    .relative()
+                    .max_w_full()
+                    .mt(px(8.))
+                    .text_size(px(13.))
+                    .line_height(px(20.))
+                    .text_color(tok::fg_secondary())
+                    .child(line),
+            )
             .into_any_element()
     }
 }
@@ -629,7 +879,11 @@ impl Page {
 const LOOK_CARD: f32 = 150.;
 
 fn linear_gradient2(a: u32, b: u32) -> gpui::Background {
-    gpui::linear_gradient(180., gpui::linear_color_stop(tok::hex(a), 0.), gpui::linear_color_stop(tok::hex(b), 1.))
+    gpui::linear_gradient(
+        180.,
+        gpui::linear_color_stop(tok::hex(a), 0.),
+        gpui::linear_color_stop(tok::hex(b), 1.),
+    )
 }
 
 /// `WallHolders`: the wall's own shapes, empty, while it is on its way.
@@ -662,7 +916,12 @@ pub fn holders(width: f32) -> AnyElement {
             .when(rtl, |d| d.right(px(x)))
             .rounded(px(14.))
             .bg(tok::box_bg());
-        grid = grid.child(crate::ui::kit::skeleton::pulse_with(holder, SharedString::from(format!("designs-holder-{i}")), 1400, 0.55));
+        grid = grid.child(crate::ui::kit::skeleton::pulse_with(
+            holder,
+            SharedString::from(format!("designs-holder-{i}")),
+            1400,
+            0.55,
+        ));
     }
     grid.into_any_element()
 }
@@ -674,7 +933,17 @@ mod tests {
     #[test]
     fn lowest_first_and_bands_wait() {
         // a wide piece over uneven lanes: the next small one fills the hole
-        let (spots, h) = pack(&[(1, 200.), (1, 100.), (1, 200.), (2, 300.), (1, 80.), (1, 80.)], 3);
+        let (spots, h) = pack(
+            &[
+                (1, 200.),
+                (1, 100.),
+                (1, 200.),
+                (2, 300.),
+                (1, 80.),
+                (1, 80.),
+            ],
+            3,
+        );
         assert_eq!(spots[3], (0, 200. + GAP));
         assert_eq!(spots[4], (1, 100. + GAP));
         // the next one no longer fits there
@@ -699,11 +968,20 @@ mod tests {
 fn glow_svg(accent: gpui::Hsla, ground: gpui::Hsla, hover: bool, rtl: bool) -> String {
     let hex = |c: gpui::Hsla| {
         let c = c.to_rgb();
-        format!("#{:02x}{:02x}{:02x}", (c.r * 255.).round() as u8, (c.g * 255.).round() as u8, (c.b * 255.).round() as u8)
+        format!(
+            "#{:02x}{:02x}{:02x}",
+            (c.r * 255.).round() as u8,
+            (c.g * 255.).round() as u8,
+            (c.b * 255.).round() as u8
+        )
     };
     let (a, g) = (hex(accent), hex(ground));
     // ellipse 75% 90% at 50% 125% (hover: 80% 100% at 50% 120%)
-    let (cy, rx, ry, strength, end) = if hover { (48., 134.4, 40., 0.38, 0.74) } else { (50., 126., 36., 0.26, 0.72) };
+    let (cy, rx, ry, strength, end) = if hover {
+        (48., 134.4, 40., 0.38, 0.74)
+    } else {
+        (50., 126., 36., 0.26, 0.72)
+    };
     let corner = if rtl { 0. } else { 168. };
     let dots = if hover { 0.85 } else { 0.55 };
     format!(
@@ -736,7 +1014,10 @@ fn glow_picture(hover: bool) -> std::sync::Arc<gpui::Image> {
         if let Some((_, p)) = c.iter().find(|(k, _)| *k == key) {
             return p.clone();
         }
-        let p = std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, glow_svg(accent, ground, hover, rtl).into_bytes()));
+        let p = std::sync::Arc::new(gpui::Image::from_bytes(
+            gpui::ImageFormat::Svg,
+            glow_svg(accent, ground, hover, rtl).into_bytes(),
+        ));
         if c.len() >= 4 {
             c.remove(0);
         }
@@ -746,9 +1027,19 @@ fn glow_picture(hover: bool) -> std::sync::Arc<gpui::Image> {
 }
 
 /// `ShowMore` `Foot`: 24 above, 8 below; the button at least 168 wide, 40 high
-pub(super) fn show_more(state: &str, on: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static) -> Option<AnyElement> {
+pub(super) fn show_more(
+    state: &str,
+    on: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> Option<AnyElement> {
     use gpui::{StyledImage as _, img};
-    let foot = || div().w_full().flex().justify_center().pt(px(24.)).pb(px(8.));
+    let foot = || {
+        div()
+            .w_full()
+            .flex()
+            .justify_center()
+            .pt(px(24.))
+            .pb(px(8.))
+    };
     match state {
         "more" | "loading" => {
             let loading = state == "loading";
@@ -757,7 +1048,11 @@ pub(super) fn show_more(state: &str, on: impl Fn(&gpui::ClickEvent, &mut gpui::W
                 hrow()
                     .gap(px(8.))
                     .items_center()
-                    .child(crate::ui::kit::presence::flock_dots("designs-more-dots", true, tok::fg_primary()))
+                    .child(crate::ui::kit::presence::flock_dots(
+                        "designs-more-dots",
+                        true,
+                        tok::fg_primary(),
+                    ))
                     .child(t("Loading…").into_owned())
                     .into_any_element()
             } else {
@@ -781,22 +1076,44 @@ pub(super) fn show_more(state: &str, on: impl Fn(&gpui::ClickEvent, &mut gpui::W
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(tok::fg_primary())
                 .when(loading, |d| d.opacity(0.75))
-                .when(!loading, |d| d.cursor_pointer().hover(|d| d.border_color(accent.opacity(0.65))).on_click(on))
-                .child(img(glow_picture(false)).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Fill))
+                .when(!loading, |d| {
+                    d.cursor_pointer()
+                        .hover(|d| d.border_color(accent.opacity(0.65)))
+                        .on_click(on)
+                })
+                .child(
+                    img(glow_picture(false))
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .object_fit(gpui::ObjectFit::Fill),
+                )
                 .child(
                     div()
                         .absolute()
                         .inset_0()
                         .opacity(0.)
-                        .when(!loading, |d| d.group_hover("designs-more", |d| d.opacity(1.)))
-                        .child(img(glow_picture(true)).size_full().object_fit(gpui::ObjectFit::Fill)),
+                        .when(!loading, |d| {
+                            d.group_hover("designs-more", |d| d.opacity(1.))
+                        })
+                        .child(
+                            img(glow_picture(true))
+                                .size_full()
+                                .object_fit(gpui::ObjectFit::Fill),
+                        ),
                 )
                 .child(div().relative().child(label));
             Some(foot().child(button).into_any_element())
         }
         "end" => Some(
             foot()
-                .child(div().text_size(px(14.)).line_height(px(20.)).text_color(tok::fg_muted()).child(t("That's everything for now.").into_owned()))
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .text_color(tok::fg_muted())
+                        .child(t("That's everything for now.").into_owned()),
+                )
                 .into_any_element(),
         ),
         _ => None,

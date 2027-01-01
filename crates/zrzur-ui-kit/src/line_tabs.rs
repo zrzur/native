@@ -8,7 +8,8 @@ use std::rc::Rc;
 
 use gpui::{
     App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    relative,
 };
 
 use super::{hrow, surface::focus_ring, tokens};
@@ -84,11 +85,25 @@ impl RenderOnce for LineTabs {
                         let (ht, sensor) = if selected {
                             (0., None)
                         } else {
-                            let (h, s) = super::presence::hover((tab_id.clone(), "lt-hover"), 120, super::presence::Curve::Standard, window, cx);
+                            let (h, s) = super::presence::hover(
+                                (tab_id.clone(), "lt-hover"),
+                                120,
+                                super::presence::Curve::Standard,
+                                window,
+                                cx,
+                            );
                             (h, Some(s))
                         };
-                        let sel = super::presence::tween((tab_id.clone(), "lt-sel"), if selected { 1. } else { 0. }, 120, super::presence::Curve::Standard, window, cx);
-                        let colour = super::presence::lerp_color(t.fg_muted, t.fg_primary, ht.max(sel));
+                        let sel = super::presence::tween(
+                            (tab_id.clone(), "lt-sel"),
+                            if selected { 1. } else { 0. },
+                            120,
+                            super::presence::Curve::Standard,
+                            window,
+                            cx,
+                        );
+                        let colour =
+                            super::presence::lerp_color(t.fg_muted, t.fg_primary, ht.max(sel));
                         let k = 0.5 * (1. - sel);
                         hrow()
                             .id(tab_id)
@@ -107,7 +122,9 @@ impl RenderOnce for LineTabs {
                             .text_color(colour)
                             .whitespace_nowrap()
                             .when(!selected, |d| d.cursor_pointer())
-                            .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
+                            .tab_index(0)
+                            .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+                            .focus_visible(move |s| s.shadow(focus_ring(focus)))
                             .child(label)
                             .when_some(count, |d, c| {
                                 d.child(

@@ -5,9 +5,15 @@
 use zrzur_i18n::{t, t_args, t_ctx};
 
 /// In the order the shelf shows them
-pub const KINDS: [&str; 13] = ["drawing", "word", "puzzle", "quiz", "cards", "board", "action", "strategy", "sport", "music", "watching", "social", "other"];
+pub const KINDS: [&str; 13] = [
+    "drawing", "word", "puzzle", "quiz", "cards", "board", "action", "strategy", "sport", "music",
+    "watching", "social", "other",
+];
 /// What there is beside the kinds
-pub const MORE_TAGS: [&str; 12] = ["casual", "party", "teams", "versus", "co_op", "solo", "quick", "long", "creative", "learning", "story", "relaxing"];
+pub const MORE_TAGS: [&str; 12] = [
+    "casual", "party", "teams", "versus", "co_op", "solo", "quick", "long", "creative", "learning",
+    "story", "relaxing",
+];
 pub const MAX_TAGS: usize = 4;
 
 /// Over a row of the shelf, and in the developer's list
@@ -90,7 +96,13 @@ pub fn people(min: Option<i32>, max: i32) -> String {
 /// The page may say this in many words; the shelf only ever shows these
 pub fn paid_by(advertiser: &str, payer: Option<&str>) -> String {
     match payer.filter(|p| !p.trim().is_empty() && *p != advertiser) {
-        Some(p) => t_args("Paid by {0}, for {1}", &[("0", p.to_owned().into()), ("1", advertiser.to_owned().into())]),
+        Some(p) => t_args(
+            "Paid by {0}, for {1}",
+            &[
+                ("0", p.to_owned().into()),
+                ("1", advertiser.to_owned().into()),
+            ],
+        ),
         None => t_args("Paid by {0}", &[("0", advertiser.to_owned().into())]),
     }
 }
@@ -109,19 +121,52 @@ mod tests {
             assert!(kind(k).is_some(), "{k}");
             assert_eq!(tag(k).is_some(), k != "other", "{k}");
         }
-        assert!(MORE_TAGS.iter().all(|k| tag(k).is_some() && kind(k).is_none()));
-        assert_eq!((kind("space"), tag("space"), tag("other")), (None, None, None));
-        let l: Vec<String> = ["space", "party", "quick", "word", "solo", "long"].iter().map(|s| s.to_string()).collect();
+        assert!(
+            MORE_TAGS
+                .iter()
+                .all(|k| tag(k).is_some() && kind(k).is_none())
+        );
+        assert_eq!(
+            (kind("space"), tag("space"), tag("other")),
+            (None, None, None)
+        );
+        let l: Vec<String> = ["space", "party", "quick", "word", "solo", "long"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
         assert_eq!(tags(&l).len(), 4);
     }
 
     #[test]
     fn where_an_ad_goes_and_who_paid() {
         assert_eq!(view_on("steam", "x.example"), "View on Steam");
-        assert_eq!([view_on("website", "x.example"), view_on("mars", "x.example")], ["View on x.example", "View on x.example"]);
+        assert_eq!(
+            [
+                view_on("website", "x.example"),
+                view_on("mars", "x.example")
+            ],
+            ["View on x.example", "View on x.example"]
+        );
         assert_eq!(paid_by("Nest Ltd", None), "Paid by Nest Ltd");
-        assert_eq!([paid_by("Nest Ltd", Some("Nest Ltd")), paid_by("Nest Ltd", Some(" "))], ["Paid by Nest Ltd", "Paid by Nest Ltd"]);
-        assert_eq!(paid_by("Nest Ltd", Some("Media Ltd")), "Paid by Media Ltd, for Nest Ltd");
-        assert_eq!([people(Some(1), 12), people(None, 8), people(Some(2), 2), people(Some(9), 4)], ["1–12", "1–8", "2", "4"]);
+        assert_eq!(
+            [
+                paid_by("Nest Ltd", Some("Nest Ltd")),
+                paid_by("Nest Ltd", Some(" "))
+            ],
+            ["Paid by Nest Ltd", "Paid by Nest Ltd"]
+        );
+        assert_eq!(
+            paid_by("Nest Ltd", Some("Media Ltd")),
+            "Paid by Media Ltd, for Nest Ltd"
+        );
+        assert_eq!(
+            [
+                people(Some(1), 12),
+                people(None, 8),
+                people(Some(2), 2),
+                people(Some(9), 4)
+            ],
+            ["1–12", "1–8", "2", "4"]
+        );
     }
 }

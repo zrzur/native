@@ -6,7 +6,9 @@
 
 use std::rc::Rc;
 
-use gpui::{App, Entity, FontWeight, IntoElement, ParentElement, Pixels, Point, Styled, Window, div, px};
+use gpui::{
+    App, Entity, FontWeight, IntoElement, ParentElement, Pixels, Point, Styled, Window, div, px,
+};
 use gpui_component::v_flex;
 use zrzur_i18n::t;
 use zrzur_voice::Settings;
@@ -41,7 +43,13 @@ pub fn clean_device_name(label: &str) -> String {
 }
 
 /// Opens the menu for one kind at `at` (the pointer, or the arrow button).
-pub fn open(kind: DeviceKind, at: Point<Pixels>, state: &Entity<AppState>, window: &mut Window, cx: &mut App) {
+pub fn open(
+    kind: DeviceKind,
+    at: Point<Pixels>,
+    state: &Entity<AppState>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     crate::voice::refresh_devices(cx);
     let st = state.clone();
     let build: menus::Build = Rc::new(move |_, cx| build(kind, &st, cx));
@@ -57,7 +65,9 @@ thread_local! {
 
 /// (lane fixJ) Whether this kind's menu is the one open now.
 pub fn is_open(kind: DeviceKind, cx: &App) -> bool {
-    OPENED.with(|o| o.get()).is_some_and(|(k, s)| k == kind && menus::open_serial(cx) == Some(s))
+    OPENED
+        .with(|o| o.get())
+        .is_some_and(|(k, s)| k == kind && menus::open_serial(cx) == Some(s))
 }
 
 fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
@@ -65,9 +75,25 @@ fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
     let v = crate::voice::get(cx);
     let vs = v.as_ref().map(|v| v.read(cx));
     let settings = vs.map(|v| v.settings().clone()).unwrap_or_default();
-    let names = vs.map(|v| if input { v.inputs.clone() } else { v.outputs.clone() }).unwrap_or_default();
-    let active = if input { settings.input.clone() } else { settings.output.clone() };
-    let volume = if input { settings.input_volume } else { settings.output_volume };
+    let names = vs
+        .map(|v| {
+            if input {
+                v.inputs.clone()
+            } else {
+                v.outputs.clone()
+            }
+        })
+        .unwrap_or_default();
+    let active = if input {
+        settings.input.clone()
+    } else {
+        settings.output.clone()
+    };
+    let volume = if input {
+        settings.input_volume
+    } else {
+        settings.output_volume
+    };
 
     let mut entries: Vec<Entry> = vec![Entry::Custom(Rc::new(move |_, _| {
         // `Title`: 12/600 muted, upper case, 0.04em
@@ -83,25 +109,32 @@ fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
     }))];
     // "default" first, then the others
     for name in std::iter::once(String::new()).chain(names.iter().cloned()) {
-        let label = if name.is_empty() { t("Default").into_owned() } else { clean_device_name(&name) };
+        let label = if name.is_empty() {
+            t("Default").into_owned()
+        } else {
+            clean_device_name(&name)
+        };
         let checked = name == active;
         let pick = name.clone();
-        let mut item = Item::new(format!("device-{}-{name}", if input { "in" } else { "out" }), label)
-            .selected(checked)
-            .on(move |_, cx| {
-                if checked {
-                    return;
+        let mut item = Item::new(
+            format!("device-{}-{name}", if input { "in" } else { "out" }),
+            label,
+        )
+        .selected(checked)
+        .on(move |_, cx| {
+            if checked {
+                return;
+            }
+            let pick = pick.clone();
+            // in a call it changes there at once; otherwise the next call uses it
+            crate::voice::update_settings(cx, move |s: &mut Settings| {
+                if input {
+                    s.input = pick;
+                } else {
+                    s.output = pick;
                 }
-                let pick = pick.clone();
-                // in a call it changes there at once; otherwise the next call uses it
-                crate::voice::update_settings(cx, move |s: &mut Settings| {
-                    if input {
-                        s.input = pick;
-                    } else {
-                        s.output = pick;
-                    }
-                });
             });
+        });
         if checked {
             item = item.action("check");
         }
@@ -116,7 +149,9 @@ fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
                 .text_size(px(12.))
                 .line_height(px(16.))
                 .text_color(tok::fg_muted())
-                .child(crate::ui::dir_text::says(t("Device names appear after you allow access once.")))
+                .child(crate::ui::dir_text::says(t(
+                    "Device names appear after you allow access once.",
+                )))
                 .into_any_element()
         })));
     }
@@ -128,11 +163,16 @@ fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
         let levels = zrzur_voice::Suppression::ALL
             .into_iter()
             .map(|level| {
-                let mut item = Item::new(format!("device-ns-{level:?}"), crate::ui::voice_settings::suppression_name(level))
-                    .selected(level == current)
-                    .on(move |_, cx| {
-                        crate::voice::update_settings(cx, move |s: &mut Settings| s.suppression = level);
+                let mut item = Item::new(
+                    format!("device-ns-{level:?}"),
+                    crate::ui::voice_settings::suppression_name(level),
+                )
+                .selected(level == current)
+                .on(move |_, cx| {
+                    crate::voice::update_settings(cx, move |s: &mut Settings| {
+                        s.suppression = level
                     });
+                });
                 if level == current {
                     item = item.action("check");
                 }
@@ -140,7 +180,8 @@ fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
             })
             .collect();
         entries.push(Entry::Sub(
-            Item::new("device-noise", t("Noise suppression").into_owned()).sub(crate::ui::voice_settings::suppression_name(current)),
+            Item::new("device-noise", t("Noise suppression").into_owned())
+                .sub(crate::ui::voice_settings::suppression_name(current)),
             levels,
         ));
     }
@@ -156,14 +197,25 @@ fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
             .text_size(px(13.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(tok::fg_secondary())
-            .child(if input { t("Input volume") } else { t("Output volume") }.into_owned())
+            .child(
+                if input {
+                    t("Input volume")
+                } else {
+                    t("Output volume")
+                }
+                .into_owned(),
+            )
             .child(
                 hrow()
                     .items_center()
                     .gap(px(8.))
                     .child(crate::ui::settings::parts::slider(
                         &p,
-                        if input { "device-in-volume" } else { "device-out-volume" },
+                        if input {
+                            "device-in-volume"
+                        } else {
+                            "device-out-volume"
+                        },
                         volume / 2.,
                         212.,
                         move |f, _, cx| {
@@ -178,7 +230,10 @@ fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
                             menus::refresh(cx);
                         },
                     ))
-                    .child(crate::ui::settings::parts::slider_value(&p, format!("{:.0}%", volume * 100.))),
+                    .child(crate::ui::settings::parts::slider_value(
+                        &p,
+                        format!("{:.0}%", volume * 100.),
+                    )),
             )
             .into_any_element()
     })));
@@ -187,7 +242,11 @@ fn build(kind: DeviceKind, state: &Entity<AppState>, cx: &mut App) -> Menu {
     entries.push(
         Item::new("device-voice-settings", t("Voice settings").into_owned())
             .icon("sliders-horizontal")
-            .on(move |_, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("voice".into()), cx)))
+            .on(move |_, cx| {
+                st.update(cx, |s, cx| {
+                    s.open_settings(SettingsTarget::User("voice".into()), cx)
+                })
+            })
             .into(),
     );
     let mut menu = Menu::new(entries);
@@ -204,7 +263,13 @@ mod tests {
 
     #[test]
     fn clean_names() {
-        assert_eq!(clean_device_name("Microphone (PD100X) (352f:010c)"), "Microphone (PD100X)");
-        assert_eq!(clean_device_name("Speakers (Realtek)"), "Speakers (Realtek)");
+        assert_eq!(
+            clean_device_name("Microphone (PD100X) (352f:010c)"),
+            "Microphone (PD100X)"
+        );
+        assert_eq!(
+            clean_device_name("Speakers (Realtek)"),
+            "Speakers (Realtek)"
+        );
     }
 }

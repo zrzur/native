@@ -59,7 +59,16 @@ pub fn server_status_badges(flags: u32, size: f32, key: &str) -> Option<AnyEleme
     if ids.is_empty() {
         return None;
     }
-    Some(crate::ui::kit::hrow().flex_none().gap(px(4.)).children(ids.into_iter().filter_map(|id| badges::mark_hover(id, size, key))).into_any_element())
+    Some(
+        crate::ui::kit::hrow()
+            .flex_none()
+            .gap(px(4.))
+            .children(
+                ids.into_iter()
+                    .filter_map(|id| badges::mark_hover(id, size, key)),
+            )
+            .into_any_element(),
+    )
 }
 
 /// `BotLabel`: the filled `BadgeTag` (16 high, 5 in, 3 apart, radius 4, the
@@ -129,13 +138,20 @@ pub fn server_tag_in(
 ) -> Option<AnyElement> {
     use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
     let worn = user.server_tag.as_ref().filter(|w| !w.tag.is_empty())?;
-    let look = crate::ui::settings::server::server_tag::Look { tag: worn.tag.clone(), badge: worn.badge.clone(), colour: worn.colour.clone() };
+    let look = crate::ui::settings::server::server_tag::Look {
+        tag: worn.tag.clone(),
+        badge: worn.badge.clone(),
+        colour: worn.colour.clone(),
+    };
     let (st, sid) = (state.clone(), worn.server.clone());
     let hover = ink.opacity(0.13);
     let ring = crate::ui::frame::tok::current().focus;
     Some(
         div()
-            .id(gpui::SharedString::from(format!("server-tag-{key}-{}", user.id)))
+            .id(gpui::SharedString::from(format!(
+                "server-tag-{key}-{}",
+                user.id
+            )))
             .flex_none()
             .rounded(px(6.))
             .cursor_pointer()
@@ -169,7 +185,13 @@ mod tests {
 
     #[test]
     fn discover_reads_official_from_bit_one() {
-        let l = |flags: i64| Listing::from(&serde_json::json!({"_id": "s", "name": "n", "flags": flags}), false).unwrap();
+        let l = |flags: i64| {
+            Listing::from(
+                &serde_json::json!({"_id": "s", "name": "n", "flags": flags}),
+                false,
+            )
+            .unwrap()
+        };
         assert_eq!(listing_badge(&l(1)), Some("server_official"));
         assert_eq!(listing_badge(&l(2)), Some("server_verified"));
         assert_eq!(listing_badge(&l(3)), Some("server_official"));

@@ -67,7 +67,9 @@ impl Default for VoicePrefs {
 }
 
 fn file() -> std::path::PathBuf {
-    crate::session::data_dir().join("state").join("voiceMedia.json")
+    crate::session::data_dir()
+        .join("state")
+        .join("voiceMedia.json")
 }
 
 static PREFS: Mutex<Option<VoicePrefs>> = Mutex::new(None);
@@ -92,7 +94,10 @@ fn cached() -> VoicePrefs {
     PREFS
         .lock()
         .get_or_insert_with(|| {
-            let mut p: VoicePrefs = std::fs::read(file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            let mut p: VoicePrefs = std::fs::read(file())
+                .ok()
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .unwrap_or_default();
             p.input_threshold = p.input_threshold.clamp(THRESHOLD_MIN_DB, THRESHOLD_MAX_DB);
             if !RELEASE_DELAYS.contains(&p.ptt_release_delay) && p.ptt_release_delay > 2000 {
                 p.ptt_release_delay = DEFAULT_RELEASE_DELAY;
@@ -135,15 +140,34 @@ pub fn quality_name(l: zrzur_voice::screen::Limit) -> String {
 
 /// `resolveQuality`: the saved quality if offered, else the nearest one
 /// below it, else the lowest offered. `offered` is best first.
-pub fn resolve_quality(offered: &[zrzur_voice::screen::Limit], saved: &str) -> Option<zrzur_voice::screen::Limit> {
+pub fn resolve_quality(
+    offered: &[zrzur_voice::screen::Limit],
+    saved: &str,
+) -> Option<zrzur_voice::screen::Limit> {
     if let Some(q) = offered.iter().find(|q| quality_name(**q) == saved) {
         return Some(*q);
     }
-    let (h, fps) = saved.split_once('p').map(|(h, f)| (h.parse::<u32>().unwrap_or(720), f.parse::<u32>().unwrap_or(30))).unwrap_or((720, 30));
-    offered.iter().find(|q| q.height < h || (q.height == h && q.fps <= fps)).copied().or_else(|| offered.last().copied())
+    let (h, fps) = saved
+        .split_once('p')
+        .map(|(h, f)| {
+            (
+                h.parse::<u32>().unwrap_or(720),
+                f.parse::<u32>().unwrap_or(30),
+            )
+        })
+        .unwrap_or((720, 30));
+    offered
+        .iter()
+        .find(|q| q.height < h || (q.height == h && q.fps <= fps))
+        .copied()
+        .or_else(|| offered.last().copied())
 }
 
 /// The saved share content as the native picker's choice.
 pub fn content() -> zrzur_voice::screen::Content {
-    if get().screen_share_content == "detail" { zrzur_voice::screen::Content::Detail } else { zrzur_voice::screen::Content::Motion }
+    if get().screen_share_content == "detail" {
+        zrzur_voice::screen::Content::Detail
+    } else {
+        zrzur_voice::screen::Content::Motion
+    }
 }

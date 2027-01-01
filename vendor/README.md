@@ -77,6 +77,13 @@ on an upgrade and offered upstream.
 
 ## gpui 0.3.0 (Apache-2.0, Zed Industries)
 
+- Round corners cut their content: a box with `overflow_hidden` and a radius
+  masked its content along a rectangle only, so a header or a picture stood
+  out over the round corners (Maher 2027-01-01). Solid rectangles that reach a
+  corner are painted in the box's own shape, seen through their rectangle;
+  pictures, gradients and bordered shapes get the corner's radius where they
+  meet it. No shader changed. Files: `src/window.rs` (`RoundedClip`),
+  `src/elements/div.rs`.
 - The app's plus icon is drawn on whole pixels as one shape (`plus_path`):
   its two lines were half on each of two pixels, so the crossing was brighter
   than the arms (Maher 2026-12-23: "two colours").

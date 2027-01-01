@@ -2663,8 +2663,14 @@ impl Interactivity {
                 window.with_element_opacity(style.opacity, |window| {
                     style.paint(bounds, window, cx, |window: &mut Window, cx: &mut App| {
                         window.with_text_style(style.text_style().cloned(), |window| {
-                            window.with_content_mask(
-                                style.overflow_mask(bounds, window.rem_size()),
+                            let mask = style.overflow_mask(bounds, window.rem_size());
+                            // (Zrzur) round corners cut what is in the box
+                            let clip = mask.as_ref().and_then(|mask| {
+                                let radii = style.corner_radii.to_pixels(window.rem_size());
+                                crate::RoundedClip::new(mask.bounds, bounds, radii)
+                            });
+                            window.with_rounded_clip(clip, |window| window.with_content_mask(
+                                mask,
                                 |window| {
                                     window.with_tab_group(tab_group, |window| {
                                         // Register the container's own focus handle *inside* its
@@ -2747,7 +2753,7 @@ impl Interactivity {
                                         }
                                     })
                                 },
-                            );
+                            ));
                         });
                     });
                 });

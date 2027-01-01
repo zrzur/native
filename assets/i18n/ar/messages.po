@@ -52179,7 +52179,7 @@ msgstr "تشفير المكالمة غير جاهز على هذا الجهاز �
 
 #: native/apps/desktop/src/ui
 msgid "The call server's address is not secure, so you did not join."
-msgstr "عنوان خادم المكالمة غير آمن، لذلك لم تنضم إليها."
+msgstr "عنوان سيرفر المكالمة غير آمن، لذلك لم تنضم إليها."
 
 #: native/apps/desktop/src/ui
 msgid "Your email"
@@ -52279,7 +52279,7 @@ msgstr "الشاشة {0} · {1}"
 
 #: native/apps/desktop/src/ui
 msgid "Server and mine"
-msgstr "الخادم وما يخصّني"
+msgstr "السيرفر وما يخصّني"
 
 #: native/apps/desktop/src/ui
 msgid "Shows"
@@ -53679,7 +53679,7 @@ msgstr "عناوين أخرى"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Your page may load nothing from elsewhere. Give each other server a path here."
-msgstr "لا يمكن لصفحتك تحميل شيء من مكان آخر. أعطِ كل خادم آخر مسارًا هنا."
+msgstr "لا يمكن لصفحتك تحميل شيء من مكان آخر. أعطِ كل سيرفر آخر مسارًا هنا."
 
 #: apps/desktop/src/ui/room_apps
 msgid "Add address"
@@ -53751,7 +53751,7 @@ msgstr "أين صفحتك؟"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Zrzur stands between, so your server never sees anyone's IP address."
-msgstr "زرزور يقف في الوسط، فلا يرى خادمك عنوان IP لأحد."
+msgstr "زرزور يقف في الوسط، فلا يرى سيرفرك عنوان IP لأحد."
 
 #: apps/desktop/src/ui/room_apps
 msgid "Where does it run?"
@@ -53923,7 +53923,7 @@ msgstr "ويطلب أيضًا"
 
 #: apps/desktop/src/ui/room_apps
 msgid "It runs on the developer's server and is not part of Zrzur. What you do in it is not end-to-end encrypted."
-msgstr "يعمل على خادم المطوّر وليس جزءًا من زرزور. ما تفعله فيه ليس مشفّرًا من طرف إلى طرف."
+msgstr "يعمل على سيرفر المطوّر وليس جزءًا من زرزور. ما تفعله فيه ليس مشفّرًا من طرف إلى طرف."
 
 #: apps/desktop/src/ui/room_apps
 msgid "Join a voice room first, on a server that has activities switched on."
@@ -54353,7 +54353,7 @@ msgstr "فيه أشياء للشراء"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Runs on the developer's server"
-msgstr "يعمل على خادم المطوّر"
+msgstr "يعمل على سيرفر المطوّر"
 
 #: apps/desktop/src/ui/room_apps
 msgid "Why do I see this?"
@@ -54707,7 +54707,7 @@ msgstr "تحتاج الشروط والخصوصية والدعم كل منها إ
 
 #: apps/desktop/src/ui/room_apps
 msgid "This address starts with http://. Your server needs https."
-msgstr "يبدأ هذا العنوان بـ http://. يحتاج خادمك إلى https."
+msgstr "يبدأ هذا العنوان بـ http://. يحتاج سيرفرك إلى https."
 
 #: apps/desktop/src/ui/room_apps
 msgid "This is an IP address. Use a name with a certificate, like draw.example.com."
@@ -54715,7 +54715,7 @@ msgstr "هذا عنوان IP. استخدم اسمًا له شهادة، مثل d
 
 #: apps/desktop/src/ui/room_apps
 msgid "Leave out the port. Zrzur reaches your server only at the usual one of https, 443."
-msgstr "احذف المنفذ. لا يصل Zrzur إلى خادمك إلا عبر منفذ https المعتاد، 443."
+msgstr "احذف المنفذ. لا يصل Zrzur إلى سيرفرك إلا عبر منفذ https المعتاد، 443."
 
 #: apps/desktop/src/ui/room_apps
 msgid "Leave out the file at the end. The folder it is in is enough."

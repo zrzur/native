@@ -11,15 +11,16 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, TimeZone, Timelike};
 use gpui::{
-    AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px,
+    AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_core::models as v0;
 use zrzur_i18n::{t, t_args, t_ctx};
 
-use super::avatar::{Ring, avatar, avatar_on, presence_of, user_avatar};
+use super::avatar::{Ring, avatar, presence_of, user_avatar};
 use super::frame::square_avatar;
 use super::home_kit::{self as kit, hrow, icon, tok};
 use crate::state::{AppState, Phase, Route, SettingsTarget, StateEvent};
@@ -61,7 +62,11 @@ enum Span {
 
 /// The things of yours in a span, soonest first: from the start of today
 /// (a running one stays) to the span's end (`itemsIn`).
-pub fn items_in(items: &[CalendarItem], from: DateTime<Local>, to: DateTime<Local>) -> Vec<CalendarItem> {
+pub fn items_in(
+    items: &[CalendarItem],
+    from: DateTime<Local>,
+    to: DateTime<Local>,
+) -> Vec<CalendarItem> {
     let mut out: Vec<CalendarItem> = items
         .iter()
         .filter(|item| {
@@ -76,8 +81,12 @@ pub fn items_in(items: &[CalendarItem], from: DateTime<Local>, to: DateTime<Loca
 
 fn parse_time(v: &Value) -> Option<DateTime<Local>> {
     match v {
-        Value::String(s) => DateTime::parse_from_rfc3339(s).ok().map(|d| d.with_timezone(&Local)),
-        Value::Number(n) => n.as_i64().and_then(|ms| Local.timestamp_millis_opt(ms).single()),
+        Value::String(s) => DateTime::parse_from_rfc3339(s)
+            .ok()
+            .map(|d| d.with_timezone(&Local)),
+        Value::Number(n) => n
+            .as_i64()
+            .and_then(|ms| Local.timestamp_millis_opt(ms).single()),
         _ => None,
     }
 }
@@ -86,7 +95,11 @@ fn parse_time(v: &Value) -> Option<DateTime<Local>> {
 /// (0 Sunday … 6 Saturday): Saturday in Arabic, Monday in the others (`calendarDays.ts weekStartsOn`).
 fn week_starts_on() -> u32 {
     // en is English (UK): Monday, as in the rest of Europe
-    if zrzur_i18n::locale().code() == "ar" { 6 } else { 1 }
+    if zrzur_i18n::locale().code() == "ar" {
+        6
+    } else {
+        1
+    }
 }
 
 fn chrono_locale() -> chrono::Locale {
@@ -104,7 +117,10 @@ fn chrono_locale() -> chrono::Locale {
 
 fn fmt_date(d: NaiveDate, pattern: &str) -> String {
     let pattern = crate::ui::time::intl_pattern(pattern);
-    crate::ui::dir_text::line(crate::ui::time::intl_tidy(d.format_localized(&pattern, chrono_locale()).to_string())).to_string()
+    crate::ui::dir_text::line(crate::ui::time::intl_tidy(
+        d.format_localized(&pattern, chrono_locale()).to_string(),
+    ))
+    .to_string()
 }
 
 fn fmt_time(t: DateTime<Local>) -> String {
@@ -151,8 +167,13 @@ pub fn conversation_name(s: &AppState, channel: &v0::Channel) -> String {
 /// A conversation's picture: its icon, else the other person's avatar.
 pub fn conversation_picture(s: &AppState, channel: &v0::Channel) -> Option<String> {
     match channel {
-        v0::Channel::Group { icon, .. } => icon.as_ref().and_then(|f| super::avatar::file_url(s, f)),
-        v0::Channel::DirectMessage { .. } => s.store.dm_partner(channel).and_then(|u| user_avatar(s, &u.id, None)),
+        v0::Channel::Group { icon, .. } => {
+            icon.as_ref().and_then(|f| super::avatar::file_url(s, f))
+        }
+        v0::Channel::DirectMessage { .. } => s
+            .store
+            .dm_partner(channel)
+            .and_then(|u| user_avatar(s, &u.id, None)),
         _ => None,
     }
 }
@@ -184,7 +205,11 @@ impl HomeView {
             if let StateEvent::Dev(d) = ev {
                 match d.name.as_str() {
                     "home-span" => {
-                        this.span = if d.arg == "month" { Span::Month } else { Span::Week };
+                        this.span = if d.arg == "month" {
+                            Span::Month
+                        } else {
+                            Span::Week
+                        };
                         cx.notify();
                     }
                     "home-reload" => {
@@ -219,7 +244,10 @@ impl HomeView {
             return;
         }
         self.loaded = true;
-        let events_on = s.config.as_ref().is_some_and(|c| c.feature("server_events"));
+        let events_on = s
+            .config
+            .as_ref()
+            .is_some_and(|c| c.feature("server_events"));
         let tournaments_on = s.config.as_ref().is_some_and(|c| c.feature("tournaments"));
         let me = s.store.me.clone().unwrap_or_default();
 
@@ -265,10 +293,15 @@ impl HomeView {
             self.tournaments = Some(vec![]);
         }
         let _ = me;
-        kit::load(&self.state, cx, super::pages::designs::strip::load, |this: &mut Self, r, cx| {
-            this.strip = r.ok();
-            cx.notify();
-        });
+        kit::load(
+            &self.state,
+            cx,
+            super::pages::designs::strip::load,
+            |this: &mut Self, r, cx| {
+                this.strip = r.ok();
+                cx.notify();
+            },
+        );
         // the account's own calendar (synced setting `calendar`)
         kit::load(
             &self.state,
@@ -303,15 +336,24 @@ impl HomeView {
             })
             .unwrap_or_default();
         let mut out = vec![];
-        for e in v.get("events").and_then(|e| e.as_array()).into_iter().flatten() {
+        for e in v
+            .get("events")
+            .and_then(|e| e.as_array())
+            .into_iter()
+            .flatten()
+        {
             let (Some(id), Some(server)) = (kit::js(e, "_id"), kit::js(e, "server")) else {
                 continue;
             };
             let status = kit::js(e, "status").unwrap_or_default();
-            if !(status == "Scheduled" || status == "Active") || !s.store.servers.contains_key(server) {
+            if !(status == "Scheduled" || status == "Active")
+                || !s.store.servers.contains_key(server)
+            {
                 continue;
             }
-            let Some(answer) = answers.get(id) else { continue };
+            let Some(answer) = answers.get(id) else {
+                continue;
+            };
             if *answer == "NotGoing" {
                 continue;
             }
@@ -325,7 +367,11 @@ impl HomeView {
                 starts_at,
                 ends_at: e.get("ends_at").and_then(parse_time),
                 server: Some(server.to_owned()),
-                state: Some(if *answer == "Maybe" { ItemState::Maybe } else { ItemState::Going }),
+                state: Some(if *answer == "Maybe" {
+                    ItemState::Maybe
+                } else {
+                    ItemState::Going
+                }),
                 live: status == "Active",
             });
         }
@@ -336,12 +382,20 @@ impl HomeView {
         const OPEN: [&str; 3] = ["Registration", "CheckIn", "Running"];
         const OUT: [&str; 3] = ["Withdrawn", "Eliminated", "Disqualified"];
         let mut out = vec![];
-        for item in v.get("entries").and_then(|e| e.as_array()).into_iter().flatten() {
+        for item in v
+            .get("entries")
+            .and_then(|e| e.as_array())
+            .into_iter()
+            .flatten()
+        {
             let t = item.get("tournament").filter(|t| t.is_object());
             let p = item.get("participant").filter(|p| p.is_object());
             let id = match item.get("tournament") {
                 Some(Value::String(s)) => s.clone(),
-                _ => t.and_then(|t| kit::js(t, "_id")).unwrap_or_default().to_owned(),
+                _ => t
+                    .and_then(|t| kit::js(t, "_id"))
+                    .unwrap_or_default()
+                    .to_owned(),
             };
             let server = t
                 .and_then(|t| kit::js(t, "server"))
@@ -352,7 +406,9 @@ impl HomeView {
                 continue;
             };
             let Some(server) = server else { continue };
-            if !status.is_some_and(|s| OPEN.contains(&s)) || result.is_some_and(|r| OUT.contains(&r)) {
+            if !status.is_some_and(|s| OPEN.contains(&s))
+                || result.is_some_and(|r| OUT.contains(&r))
+            {
                 continue;
             }
             if out.iter().any(|i: &CalendarItem| i.id == id) {
@@ -361,7 +417,10 @@ impl HomeView {
             out.push(CalendarItem {
                 id,
                 kind: Kind::Tournament,
-                title: t.and_then(|t| kit::js(t, "name")).unwrap_or_default().to_owned(),
+                title: t
+                    .and_then(|t| kit::js(t, "name"))
+                    .unwrap_or_default()
+                    .to_owned(),
                 starts_at,
                 ends_at: None,
                 server: Some(server.to_owned()),
@@ -468,7 +527,13 @@ impl Render for HomeView {
             .map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone()))
             .unwrap_or_default();
 
-        let servers: Vec<v0::Server> = s.store.ordered_servers().into_iter().take(12).cloned().collect();
+        let servers: Vec<v0::Server> = s
+            .store
+            .ordered_servers()
+            .into_iter()
+            .take(12)
+            .cloned()
+            .collect();
         let mut online: Vec<&v0::User> = s
             .store
             .users
@@ -509,18 +574,15 @@ impl Render for HomeView {
                     .gap(px(16.))
                     .min_w_0()
                     // (lane worn) `AvatarDecoration size 64`: your decoration
-                    .child(crate::ui::profile::worn::decorated(
+                    .child(crate::ui::profile::worn::person(
                         s,
                         me.as_ref().and_then(|u| u.style.as_ref()),
                         64.,
                         "home-hero",
-                        avatar_on(
-                            me.as_ref().and_then(|u| user_avatar(s, &u.id, None)),
-                            64.,
-                            &p,
-                            Some(presence_of(&p, me.as_ref())),
-                            Ring::on(tok::box_bg()),
-                        ),
+                        me.as_ref().and_then(|u| user_avatar(s, &u.id, None)),
+                        Some(presence_of(&p, me.as_ref())),
+                        Ring::on(tok::box_bg()),
+                        &p,
                         cx,
                     ))
                     .child(
@@ -532,7 +594,10 @@ impl Render for HomeView {
                                     .line_height(px(30.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(tok::fg_primary())
-                                    .child(super::bidi_text::BidiText::new("home-greeting", greeting(&name))),
+                                    .child(super::bidi_text::BidiText::new(
+                                        "home-greeting",
+                                        greeting(&name),
+                                    )),
                             ))
                             .child(kit::start(
                                 div()
@@ -540,7 +605,10 @@ impl Render for HomeView {
                                     .text_size(px(14.))
                                     .line_height(px(21.))
                                     .text_color(tok::fg_primary())
-                                    .child(super::bidi_text::BidiText::new("home-greeting-line", line.into_owned())),
+                                    .child(super::bidi_text::BidiText::new(
+                                        "home-greeting-line",
+                                        line.into_owned(),
+                                    )),
                             )),
                     ),
             );
@@ -558,7 +626,12 @@ impl Render for HomeView {
         content = content.children(calendar).children(start);
 
         if !waiting.is_empty() {
-            let mut rows = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap_x(px(12.)).gap_y(px(4.));
+            let mut rows = div()
+                .flex()
+                .flex_wrap()
+                .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+                .gap_x(px(12.))
+                .gap_y(px(4.));
             for channel in &waiting {
                 let id = channel.id().to_owned();
                 let title = conversation_name(s, channel);
@@ -580,11 +653,31 @@ impl Render for HomeView {
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::nav_hover()))
                         .active(|d| d.bg(tok::nav_selected()))
-                        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(cid.clone()), cx)))
+                        .on_click(move |_, _, cx| {
+                            st.update(cx, |s, cx| s.navigate(Route::Conversation(cid.clone()), cx))
+                        })
                         .child(match channel {
-                            v0::Channel::DirectMessage { .. } => avatar(conversation_picture(s, channel), 32., &p, None),
+                            v0::Channel::DirectMessage { .. } => {
+                                let face = avatar(conversation_picture(s, channel), 32., &p, None)
+                                    .into_any_element();
+                                let who = s.store.dm_partner(channel);
+                                crate::ui::profile::worn::decorated(
+                                    s,
+                                    who.and_then(|u| u.style.as_ref()),
+                                    32.,
+                                    &format!("home-waiting:{id}"),
+                                    face,
+                                    cx,
+                                )
+                            }
                             // (lane rtlfix) `GroupPicture`: initials on primary
-                            v0::Channel::Group { id, .. } => super::avatar::chat_picture(s, id, conversation_picture(s, channel), &title, 32.),
+                            v0::Channel::Group { id, .. } => super::avatar::chat_picture(
+                                s,
+                                id,
+                                conversation_picture(s, channel),
+                                &title,
+                                32.,
+                            ),
                             _ => square_avatar(conversation_picture(s, channel), &title, 32.),
                         })
                         .child(
@@ -599,17 +692,42 @@ impl Render for HomeView {
                         .when(mentions > 0, |d| d.child(kit::list_count(mentions))),
                 );
             }
-            content = content.child(section(t("Waiting for you").into_owned(), None, rows.into_any_element()));
+            content = content.child(section(
+                t("Waiting for you").into_owned(),
+                None,
+                rows.into_any_element(),
+            ));
         }
 
         let rooms = rooms_with_people(&s.store);
         if !rooms.is_empty() {
-            let mut rows = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap_x(px(12.)).gap_y(px(4.));
+            let mut rows = div()
+                .flex()
+                .flex_wrap()
+                .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+                .gap_x(px(12.))
+                .gap_y(px(4.));
             for (channel, people) in rooms {
-                let v0::Channel::TextChannel { id, server, name, .. } = channel else { continue };
-                let place = s.store.servers.get(server).map(|server| server.name.clone()).unwrap_or_default();
+                let v0::Channel::TextChannel {
+                    id, server, name, ..
+                } = channel
+                else {
+                    continue;
+                };
+                let place = s
+                    .store
+                    .servers
+                    .get(server)
+                    .map(|server| server.name.clone())
+                    .unwrap_or_default();
                 let more = people.len().saturating_sub(MOST_FACES);
-                let (st, route) = (self.state.clone(), Route::Channel { server: server.clone(), channel: id.clone() });
+                let (st, route) = (
+                    self.state.clone(),
+                    Route::Channel {
+                        server: server.clone(),
+                        channel: id.clone(),
+                    },
+                );
                 rows = rows.child(
                     hrow()
                         .id(SharedString::from(format!("home-room-{id}")))
@@ -624,7 +742,9 @@ impl Render for HomeView {
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::nav_hover()))
                         .active(|d| d.bg(tok::nav_selected()))
-                        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(route.clone(), cx)))
+                        .on_click(move |_, _, cx| {
+                            st.update(cx, |s, cx| s.navigate(route.clone(), cx))
+                        })
                         .child(icon("speaker-high", 20., tok::fg_secondary()))
                         .child(
                             v_flex()
@@ -651,34 +771,69 @@ impl Render for HomeView {
                                 .flex_none()
                                 .items_center()
                                 .gap(px(4.))
-                                .children(people.iter().take(MOST_FACES).enumerate().map(|(i, person)| {
-                                    let face = crate::ui::people::name_in(&s.store, person, Some(server));
-                                    div()
-                                        .id(SharedString::from(format!("home-room-{id}-{i}")))
-                                        .tooltip(crate::ui::kit::tooltip::tooltip(face))
-                                        .child(avatar(user_avatar(s, person, Some(server)), 24., &p, None))
-                                }))
+                                .children(people.iter().take(MOST_FACES).enumerate().map(
+                                    |(i, person)| {
+                                        let face = crate::ui::people::name_in(
+                                            &s.store,
+                                            person,
+                                            Some(server),
+                                        );
+                                        div()
+                                            .id(SharedString::from(format!("home-room-{id}-{i}")))
+                                            .tooltip(crate::ui::kit::tooltip::tooltip(face))
+                                            .child(avatar(
+                                                user_avatar(s, person, Some(server)),
+                                                24.,
+                                                &p,
+                                                None,
+                                            ))
+                                    },
+                                ))
                                 .when(more > 0, |d| {
-                                    d.child(div().text_size(px(13.)).text_color(tok::fg_secondary()).child(format!("+{more}")))
+                                    d.child(
+                                        div()
+                                            .text_size(px(13.))
+                                            .text_color(tok::fg_secondary())
+                                            .child(format!("+{more}")),
+                                    )
                                 }),
                         ),
                 );
             }
-            content = content.child(section(t("In voice now").into_owned(), None, rows.into_any_element()));
+            content = content.child(section(
+                t("In voice now").into_owned(),
+                None,
+                rows.into_any_element(),
+            ));
         }
 
         if !first_run {
-            let mut grid = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
+            let mut grid = div()
+                .flex()
+                .flex_wrap()
+                .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+                .gap(px(8.));
             for server in &servers {
                 let unread = s.store.server_unread(&server.id).0;
-                let url = server.icon.as_ref().and_then(|f| super::avatar::file_url(s, f));
+                let url = server
+                    .icon
+                    .as_ref()
+                    .and_then(|f| super::avatar::file_url(s, f));
                 let st = self.state.clone();
                 let sid = server.id.clone();
                 grid = grid.child(
-                    server_tile(SharedString::from(format!("home-server-{}", server.id)), unread)
-                        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_server(&sid, cx)))
-                        .child(super::frame::server_icon_on(url, &server.name, 48., tok::bg_raised()))
-                        .child(tile_label(&server.name, unread)),
+                    server_tile(
+                        SharedString::from(format!("home-server-{}", server.id)),
+                        unread,
+                    )
+                    .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_server(&sid, cx)))
+                    .child(super::frame::server_icon_on(
+                        url,
+                        &server.name,
+                        48.,
+                        tok::bg_raised(),
+                    ))
+                    .child(tile_label(&server.name, unread)),
                 );
             }
             let st = self.state.clone();
@@ -710,11 +865,19 @@ impl Render for HomeView {
                             .child(t("Add a server").into_owned()),
                     ),
             );
-            content = content.child(section(t("Your servers").into_owned(), None, grid.into_any_element()));
+            content = content.child(section(
+                t("Your servers").into_owned(),
+                None,
+                grid.into_any_element(),
+            ));
         }
 
         if !online.is_empty() {
-            let mut row = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
+            let mut row = div()
+                .flex()
+                .flex_wrap()
+                .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+                .gap(px(8.));
             for friend in &online {
                 let fname = crate::ui::people::name_in(&s.store, &friend.id, None);
                 let (st, fid) = (self.state.clone(), friend.id.clone());
@@ -736,33 +899,37 @@ impl Render for HomeView {
                         .active(|d| d.bg(tok::nav_selected()))
                         .tooltip({
                             let tip = super::tf("Message {0}", &[super::arg(fname.clone())]);
-                            move |window, cx| crate::ui::kit::tooltip::tooltip(tip.clone())(window, cx)
+                            move |window, cx| {
+                                crate::ui::kit::tooltip::tooltip(tip.clone())(window, cx)
+                            }
                         })
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_dm(&fid, cx)))
                         // (lane worn) `AvatarDecoration size 32` round the friend's picture
-                        .child(crate::ui::profile::worn::decorated(
+                        .child(crate::ui::profile::worn::person(
                             s,
                             friend.style.as_ref(),
                             32.,
                             &format!("home-friend:{}", friend.id),
-                            avatar_on(
-                                user_avatar(s, &friend.id, None),
-                                32.,
-                                &p,
-                                Some(presence_of(&p, Some(friend))),
-                                // the page under the chip, and its hover fill
-                                Ring::on(tok::bg_page()).hover(SharedString::from(format!("home-friend-{}", friend.id)), tok::bg_raised()),
+                            user_avatar(s, &friend.id, None),
+                            Some(presence_of(&p, Some(friend))),
+                            Ring::on(tok::bg_page()).hover(
+                                SharedString::from(format!("home-friend-{}", friend.id)),
+                                tok::bg_raised(),
                             ),
+                            &p,
                             cx,
                         ))
-                        .child(
-                            kit::auto_dir(&fname)
-                                .min_w_0()
-                                .truncate()
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(tok::fg_primary()),
-                        ),
+                        .child(crate::ui::profile::name_style::name_in_look(
+                            fname.clone(),
+                            crate::ui::profile::name_style::NameLook::of(
+                                friend.style.as_ref(),
+                                true,
+                            ),
+                            13.,
+                            20.,
+                            FontWeight::SEMIBOLD,
+                            tok::fg_primary(),
+                        )),
                 );
             }
             let st = self.state.clone();
@@ -777,7 +944,11 @@ impl Render for HomeView {
                 .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Friends, cx)))
                 .child(t("See all").into_owned())
                 .into_any_element();
-            content = content.child(section(t("Friends online").into_owned(), Some(see_all), row.into_any_element()));
+            content = content.child(section(
+                t("Friends online").into_owned(),
+                Some(see_all),
+                row.into_any_element(),
+            ));
         }
 
         // ---- footer: quiet links
@@ -796,41 +967,80 @@ impl Render for HomeView {
             .border_color(tok::border_subtle())
             .when(moving, |d| {
                 d.child(
-                    quiet("home-discord-move", "sign-in", t("Move a server from Discord").into_owned())
-                        .on_click(move |_, window, cx| crate::ui::discord_move::open(window, cx, &st_move, None)),
+                    quiet(
+                        "home-discord-move",
+                        "sign-in",
+                        t("Move a server from Discord").into_owned(),
+                    )
+                    .on_click(move |_, window, cx| {
+                        crate::ui::discord_move::open(window, cx, &st_move, None)
+                    }),
                 )
             })
             .child(
-                quiet("home-feedback", "chat-centered-text", t("Give feedback").into_owned())
-                    .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("feedback".into()), cx))),
+                quiet(
+                    "home-feedback",
+                    "chat-centered-text",
+                    t("Give feedback").into_owned(),
+                )
+                .on_click(move |_, _, cx| {
+                    st.update(cx, |s, cx| {
+                        s.open_settings(SettingsTarget::User("feedback".into()), cx)
+                    })
+                }),
             )
             .child(
-                quiet("home-settings", "gear-six", t("Open settings").into_owned())
-                    .on_click(move |_, _, cx| st2.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx))),
+                quiet("home-settings", "gear-six", t("Open settings").into_owned()).on_click(
+                    move |_, _, cx| {
+                        st2.update(cx, |s, cx| {
+                            s.open_settings(SettingsTarget::User("account".into()), cx)
+                        })
+                    },
+                ),
             )
             .child(
-                quiet("home-developers", "code", t("Developer Portal").into_owned()).on_click({
+                quiet(
+                    "home-developers",
+                    "code",
+                    t("Developer Portal").into_owned(),
+                )
+                .on_click({
                     // the web navigates in the app (`/developers`)
                     let st = self.state.clone();
-                    move |_, _, cx| st.update(cx, |s, cx| s.navigate(crate::state::Route::Developers { path: vec![] }, cx))
+                    move |_, _, cx| {
+                        st.update(cx, |s, cx| {
+                            s.navigate(crate::state::Route::Developers { path: vec![] }, cx)
+                        })
+                    }
                 }),
             );
         content = content.child(footer);
         // `DesignsStrip`: last on the page, it comes late and moves nothing
         if let Some(page) = &self.strip {
             let me = cx.entity().downgrade();
-            let set: std::rc::Rc<dyn Fn(&str, bool, &mut gpui::App)> = std::rc::Rc::new(move |id, on, cx| {
-                let _ = me.update(cx, |v, cx| {
-                    // leaving one stops only that one: the next may have been
-                    // entered already
-                    let next = if on { Some(id.to_owned()) } else { v.strip_playing.clone().filter(|p| p != id) };
-                    if v.strip_playing != next {
-                        v.strip_playing = next;
-                        cx.notify();
-                    }
+            let set: std::rc::Rc<dyn Fn(&str, bool, &mut gpui::App)> =
+                std::rc::Rc::new(move |id, on, cx| {
+                    let _ = me.update(cx, |v, cx| {
+                        // leaving one stops only that one: the next may have been
+                        // entered already
+                        let next = if on {
+                            Some(id.to_owned())
+                        } else {
+                            v.strip_playing.clone().filter(|p| p != id)
+                        };
+                        if v.strip_playing != next {
+                            v.strip_playing = next;
+                            cx.notify();
+                        }
+                    });
                 });
-            });
-            content = content.children(super::pages::designs::strip::strip(&self.state, page, self.strip_playing.as_deref(), set, cx));
+            content = content.children(super::pages::designs::strip::strip(
+                &self.state,
+                page,
+                self.strip_playing.as_deref(),
+                set,
+                cx,
+            ));
         }
 
         v_flex()
@@ -838,7 +1048,14 @@ impl Render for HomeView {
             .bg(tok::bg_page())
             .text_color(tok::fg_primary())
             .child(kit::page_header("house").child(kit::header_title(t("Home").into_owned(), 16.)))
-            .child(div().id("home-scroll").flex_1().min_h_0().overflow_y_scroll().child(content))
+            .child(
+                div()
+                    .id("home-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(content),
+            )
     }
 }
 
@@ -861,7 +1078,11 @@ impl HomeView {
             .on_click(move |_, window, cx| {
                 super::modals::add_server(window, cx, &st);
             })
-            .child(icon("plus", 20., crate::ui::frame::tok::current().on_accent))
+            .child(icon(
+                "plus",
+                20.,
+                crate::ui::frame::tok::current().on_accent,
+            ))
             .child(t("Create your server").into_owned());
         let (st1, st2, st3) = (self.state.clone(), self.state.clone(), self.state.clone());
         // (lane dmove) `moveAvailability(client()).open`
@@ -892,7 +1113,9 @@ impl HomeView {
                         t("Move your server from Discord").into_owned(),
                         t("Channels, roles and emoji come over in a few clicks.").into_owned(),
                     )
-                    .on_click(move |_, window, cx| crate::ui::discord_move::open(window, cx, &st4, None)),
+                    .on_click(move |_, window, cx| {
+                        crate::ui::discord_move::open(window, cx, &st4, None)
+                    }),
                 )
             })
             .child(
@@ -931,10 +1154,17 @@ impl HomeView {
         let all = self.all_items();
         let in_week = items_in(&all, today, week_end);
         let in_month = items_in(&all, today, month_end);
-        let shown = if self.span == Span::Week { &in_week } else { &in_month };
+        let shown = if self.span == Span::Week {
+            &in_week
+        } else {
+            &in_month
+        };
         let busy: HashSet<NaiveDate> = in_week.iter().map(|i| i.starts_at.date_naive()).collect();
         let loading = self.events.is_none() || self.tournaments.is_none();
-        let events_on = s.config.as_ref().is_some_and(|c| c.feature("server_events"));
+        let events_on = s
+            .config
+            .as_ref()
+            .is_some_and(|c| c.feature("server_events"));
 
         let view = cx.entity();
         let seg = super::settings::parts::segmented(
@@ -970,7 +1200,11 @@ impl HomeView {
                 hrow()
                     .gap(px(8.))
                     .items_center()
-                    .child(icon("calendar", 18., crate::ui::kit::icon::tint(tok::fg_primary()))) // (lane icons) currentColor + icon.css mix
+                    .child(icon(
+                        "calendar",
+                        18.,
+                        crate::ui::kit::icon::tint(tok::fg_primary()),
+                    )) // (lane icons) currentColor + icon.css mix
                     .child(
                         div()
                             .text_size(px(15.))
@@ -993,7 +1227,11 @@ impl HomeView {
                 (tok::fg_muted(), tok::fg_primary())
             };
             let dot = if has {
-                if is_today { gpui::white() } else { tok::accent() }
+                if is_today {
+                    gpui::white()
+                } else {
+                    tok::accent()
+                }
             } else {
                 gpui::transparent_black()
             };
@@ -1006,7 +1244,11 @@ impl HomeView {
                     .pt(px(8.))
                     .pb(px(6.))
                     .rounded(px(12.))
-                    .bg(if is_today { tok::accent() } else { tok::nav_hover() })
+                    .bg(if is_today {
+                        tok::accent()
+                    } else {
+                        tok::nav_hover()
+                    })
                     .when(past, |d| d.opacity(0.75))
                     .child(
                         div()
@@ -1015,7 +1257,14 @@ impl HomeView {
                             .text_color(fg_small)
                             // a narrow page (split screen) broke "الخميس" in two
                             .whitespace_nowrap()
-                            .child(fmt_date(date, if zrzur_i18n::locale().code() == "ar" { "%A" } else { "%a" })),
+                            .child(fmt_date(
+                                date,
+                                if zrzur_i18n::locale().code() == "ar" {
+                                    "%A"
+                                } else {
+                                    "%a"
+                                },
+                            )),
                     )
                     .child(
                         div()
@@ -1101,7 +1350,12 @@ impl HomeView {
         card.into_any_element()
     }
 
-    fn calendar_row(&self, item: &CalendarItem, today: NaiveDate, cx: &mut Context<Self>) -> AnyElement {
+    fn calendar_row(
+        &self,
+        item: &CalendarItem,
+        today: NaiveDate,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let s = self.state.read(cx);
         let at = item.starts_at;
         let day = at.date_naive();
@@ -1131,7 +1385,11 @@ impl HomeView {
             Kind::Tournament => ("trophy", t("Tournament")),
             Kind::Personal => ("note-pencil", t("Your own")),
         };
-        let server = item.server.as_ref().and_then(|id| s.store.servers.get(id)).map(|s| s.name.clone());
+        let server = item
+            .server
+            .as_ref()
+            .and_then(|id| s.store.servers.get(id))
+            .map(|s| s.name.clone());
         let dot = || div().opacity(0.6).child("·");
         let mut sub = hrow()
             .gap(px(4.))
@@ -1166,7 +1424,13 @@ impl HomeView {
             .on_click(move |_, window, cx| match item_kind {
                 // your own entry: change or remove it (`calendar_entry`)
                 Kind::Personal => {
-                    let entry = super::modals::events::open_calendar_entry(window, cx, &st, Some(item_id.clone()), None);
+                    let entry = super::modals::events::open_calendar_entry(
+                        window,
+                        cx,
+                        &st,
+                        Some(item_id.clone()),
+                        None,
+                    );
                     reload_when_closed(&view, &entry, cx);
                 }
                 // the event's page (ui/pages/events.rs)
@@ -1235,7 +1499,9 @@ impl HomeView {
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .when(item.live, |d| d.bg(tok::accent()).text_color(gpui::white()))
-                        .when(!item.live, |d| d.bg(tok::accent_14()).text_color(tok::accent_text()))
+                        .when(!item.live, |d| {
+                            d.bg(tok::accent_14()).text_color(tok::accent_text())
+                        })
                         .child(label.into_owned()),
                 )
             })
@@ -1274,14 +1540,21 @@ const MOST_FACES: usize = 4;
 /// The voice rooms of your servers with people in them: those with friends
 /// first, then the fuller ones. (Channel, people.)
 pub fn rooms_with_people(store: &zrzur_core::Store) -> Vec<(&v0::Channel, Vec<&str>)> {
-    let friend = |id: &str| store.users.get(id).is_some_and(|u| u.relationship == v0::RelationshipStatus::Friend);
+    let friend = |id: &str| {
+        store
+            .users
+            .get(id)
+            .is_some_and(|u| u.relationship == v0::RelationshipStatus::Friend)
+    };
     let mut rooms: Vec<(&v0::Channel, Vec<&str>)> = store
         .voice
         .iter()
         .filter(|(_, people)| !people.is_empty())
         .filter_map(|(id, people)| {
             let channel = store.channels.get(id)?;
-            let v0::Channel::TextChannel { server, .. } = channel else { return None };
+            let v0::Channel::TextChannel { server, .. } = channel else {
+                return None;
+            };
             store.servers.get(server)?;
             let mut people: Vec<&str> = people.iter().map(|person| person.id.as_str()).collect();
             people.sort_by_key(|id| (!friend(id), *id));
@@ -1290,7 +1563,11 @@ pub fn rooms_with_people(store: &zrzur_core::Store) -> Vec<(&v0::Channel, Vec<&s
         .collect();
     rooms.sort_by_cached_key(|(channel, people)| {
         let friends = people.iter().filter(|id| friend(id)).count();
-        (std::cmp::Reverse(friends), std::cmp::Reverse(people.len()), channel.id().to_owned())
+        (
+            std::cmp::Reverse(friends),
+            std::cmp::Reverse(people.len()),
+            channel.id().to_owned(),
+        )
     });
     rooms.truncate(MOST_ROOMS);
     rooms
@@ -1333,12 +1610,25 @@ fn tile_label(name: &str, unread: bool) -> impl IntoElement {
         .truncate()
         .text_size(px(13.))
         .line_height(px(20.))
-        .font_weight(if unread { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
-        .text_color(if unread { tok::fg_primary() } else { tok::fg_secondary() })
+        .font_weight(if unread {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        })
+        .text_color(if unread {
+            tok::fg_primary()
+        } else {
+            tok::fg_secondary()
+        })
 }
 
 /// One way to start (`Way`): icon, what it is, one line, a caret.
-fn way(id: &'static str, icon_name: &'static str, title: String, line: String) -> gpui::Stateful<gpui::Div> {
+fn way(
+    id: &'static str,
+    icon_name: &'static str,
+    title: String,
+    line: String,
+) -> gpui::Stateful<gpui::Div> {
     hrow()
         .id(id)
         .flex_1()
@@ -1352,7 +1642,10 @@ fn way(id: &'static str, icon_name: &'static str, title: String, line: String) -
         .border_color(tok::card_border())
         .bg(tok::box_bg())
         .cursor_pointer()
-        .hover(|d| d.bg(tok::card_bg_hover()).border_color(tok::border_strong()))
+        .hover(|d| {
+            d.bg(tok::card_bg_hover())
+                .border_color(tok::border_strong())
+        })
         .active(|d| d.bg(tok::slate2()))
         .child(
             div()
@@ -1405,7 +1698,12 @@ fn quiet(id: &'static str, icon_name: &'static str, label: String) -> gpui::Stat
         .active(|d| d.bg(tok::nav_selected()))
         // (lane fixQ) the settings gear turns on hover, as every gear does
         .when(crate::ui::kit::alive::is_gear(icon_name), |d| {
-            d.relative().child(crate::ui::kit::alive::gear(id, 16., tok::icon_neutral(), tok::icon_hover()))
+            d.relative().child(crate::ui::kit::alive::gear(
+                id,
+                16.,
+                tok::icon_neutral(),
+                tok::icon_hover(),
+            ))
         })
         .when(!crate::ui::kit::alive::is_gear(icon_name), |d| {
             d.child(
@@ -1425,13 +1723,19 @@ fn quiet(id: &'static str, icon_name: &'static str, label: String) -> gpui::Stat
             )
         })
         .child(label)
-        .when(crate::ui::kit::alive::is_gear(icon_name), |d| d.child(crate::ui::kit::alive::sensor(id)))
+        .when(crate::ui::kit::alive::is_gear(icon_name), |d| {
+            d.child(crate::ui::kit::alive::sensor(id))
+        })
 }
 
 /// Development commands for Home (debug builds): `home` opens it,
 /// Read the calendar again once the `calendar_entry` dialog is gone (saved,
 /// removed or closed).
-fn reload_when_closed<V: 'static>(view: &WeakEntity<HomeView>, entry: &Entity<V>, cx: &mut gpui::App) {
+fn reload_when_closed<V: 'static>(
+    view: &WeakEntity<HomeView>,
+    entry: &Entity<V>,
+    cx: &mut gpui::App,
+) {
     let Some(view) = view.upgrade() else { return };
     view.update(cx, |_, cx| {
         cx.observe_release(entry, |this, _, cx| {
@@ -1464,10 +1768,14 @@ mod room_tests {
     fn rooms_with_friends_come_first() {
         let mut store = zrzur_core::Store::default();
         let server = json!({ "_id": "S", "owner": "O", "name": "Crew", "channels": [], "default_permissions": 0, "approximate_member_count": 4 });
-        store.servers.insert("S".into(), serde_json::from_value(server).unwrap());
+        store
+            .servers
+            .insert("S".into(), serde_json::from_value(server).unwrap());
         for (id, relationship) in [("friend", "Friend"), ("other", "None")] {
             let user = json!({ "_id": id, "username": id, "discriminator": "0001", "relationship": relationship, "online": true });
-            store.users.insert(id.into(), serde_json::from_value(user).unwrap());
+            store
+                .users
+                .insert(id.into(), serde_json::from_value(user).unwrap());
         }
         for (id, server, people) in [
             ("empty", "S", vec![]),
@@ -1476,7 +1784,9 @@ mod room_tests {
             ("left", "gone", vec!["friend"]),
         ] {
             let channel = json!({ "channel_type": "TextChannel", "_id": id, "server": server, "name": id, "voice": {} });
-            store.channels.insert(id.into(), serde_json::from_value(channel).unwrap());
+            store
+                .channels
+                .insert(id.into(), serde_json::from_value(channel).unwrap());
             let people = people.iter().map(|person| {
                 serde_json::from_value(json!({
                     "id": person, "joined_at": "2026-12-31T00:00:00Z", "is_receiving": true, "is_publishing": true,
@@ -1490,6 +1800,10 @@ mod room_tests {
         let rooms = rooms_with_people(&store);
         let order: Vec<&str> = rooms.iter().map(|(channel, _)| channel.id()).collect();
         assert_eq!(order, ["with-friend", "full"]);
-        assert_eq!(rooms[0].1, ["friend", "other"], "a friend's face is the first");
+        assert_eq!(
+            rooms[0].1,
+            ["friend", "other"],
+            "a friend's face is the first"
+        );
     }
 }

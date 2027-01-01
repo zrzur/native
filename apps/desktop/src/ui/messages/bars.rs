@@ -14,8 +14,9 @@ use std::ops::Bound;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ListOffset,
-    ListState, ParentElement, SharedString, StatefulInteractiveElement, Styled, deferred, div, px,
+    Animation, AnimationExt, AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement,
+    ListOffset, ListState, ParentElement, SharedString, StatefulInteractiveElement, Styled,
+    deferred, div, px,
 };
 use gpui_component::ActiveTheme as _;
 
@@ -61,7 +62,9 @@ pub fn note_last_read(channel: &str, unread: bool, last_id: Option<String>, cx: 
 /// while it stands: the chat's inline "New" divider follows it.
 pub fn last_read_mark(channel: &str, cx: &App) -> Option<String> {
     let b = cx.try_global::<Bars>()?;
-    (b.opened.as_deref() == Some(channel)).then(|| b.last_read.clone()).flatten()
+    (b.opened.as_deref() == Some(channel))
+        .then(|| b.last_read.clone())
+        .flatten()
 }
 
 /// (lane chatfx) `CHAT_JUMP_END`: "Clear the last unread id".
@@ -120,26 +123,44 @@ pub fn jump_to_bottom(
     p: &Palette,
     cx: &mut App,
 ) -> Option<AnyElement> {
-    let away = list.item_count() > 0 && !list.is_following_tail() && list.is_scrolled_to_end() != Some(true);
-    let newest = state.read(cx).store.messages.get(channel).and_then(|l| l.newest()).map(str::to_owned);
+    let away = list.item_count() > 0
+        && !list.is_following_tail()
+        && list.is_scrolled_to_end() != Some(true);
+    let newest = state
+        .read(cx)
+        .store
+        .messages
+        .get(channel)
+        .and_then(|l| l.newest())
+        .map(str::to_owned);
     let since = {
         let b = bars(cx);
         if !away {
             b.away.remove(channel);
             return None;
         }
-        b.away.entry(channel.to_owned()).or_insert_with(|| newest.clone().unwrap_or_default()).clone()
+        b.away
+            .entry(channel.to_owned())
+            .or_insert_with(|| newest.clone().unwrap_or_default())
+            .clone()
     };
     let unseen = state
         .read(cx)
         .store
         .messages
         .get(channel)
-        .map(|l| l.by_id.range::<str, _>((Bound::Excluded(since.as_str()), Bound::Unbounded)).count())
+        .map(|l| {
+            l.by_id
+                .range::<str, _>((Bound::Excluded(since.as_str()), Bound::Unbounded))
+                .count()
+        })
         .unwrap_or(0);
     let rtl = is_rtl();
     let words = if unseen > 0 {
-        tf("{0, plural, one {# new message} other {# new messages}}", &[(unseen as u64).into()])
+        tf(
+            "{0, plural, one {# new message} other {# new messages}}",
+            &[(unseen as u64).into()],
+        )
     } else {
         t("Viewing older messages").into_owned()
     };
@@ -177,7 +198,13 @@ pub fn jump_to_bottom(
                 .when(rtl, |d| d.text_right())
                 .child(words),
         )
-        .child(div().flex_none().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(t("Jump to present").into_owned()))
+        .child(
+            div()
+                .flex_none()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.fg_primary)
+                .child(t("Jump to present").into_owned()),
+        )
         .child(icons::icon("caret-down", 16., p.fg_secondary))
         .on_click(move |_, _, cx| {
             // (lane routes) a history opened by a jump fetches the present again (ui/jump.rs)
@@ -195,7 +222,8 @@ pub fn jump_to_bottom(
     Some(
         bar.with_animation(
             SharedString::from(format!("jump-fade:{channel}")),
-            Animation::new(Duration::from_millis(120)).with_easing(crate::ui::kit::motion::cubic_bezier(0., 0., 0.58, 1.)),
+            Animation::new(Duration::from_millis(120))
+                .with_easing(crate::ui::kit::motion::cubic_bezier(0., 0., 0.58, 1.)),
             |d, t| d.opacity(t),
         )
         .into_any_element(),
@@ -233,7 +261,9 @@ pub fn new_messages(
             return None;
         }
     }
-    let away = list.item_count() > 0 && !list.is_following_tail() && list.is_scrolled_to_end() != Some(true);
+    let away = list.item_count() > 0
+        && !list.is_following_tail()
+        && list.is_scrolled_to_end() != Some(true);
     if away {
         return None;
     }
@@ -243,7 +273,12 @@ pub fn new_messages(
     let words = tf("New messages since {0}", &[arg(since)]);
     let accent = tokens::accent_fill();
     let accent_hover = p.accent_hover;
-    let (st, ch, l, target) = (state.clone(), channel.to_owned(), list.clone(), last.clone());
+    let (st, ch, l, target) = (
+        state.clone(),
+        channel.to_owned(),
+        list.clone(),
+        last.clone(),
+    );
     let jump = crate::ui::kit::hrow()
         .id("new-messages-jump")
         .relative()
@@ -256,7 +291,15 @@ pub fn new_messages(
         .gap(px(12.))
         .whitespace_nowrap()
         .active(|d| d.opacity(0.85))
-        .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().when(rtl, |d| d.text_right()).child(words))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .when(rtl, |d| d.text_right())
+                .child(words),
+        )
         .child(
             crate::ui::kit::hrow()
                 .flex_none()
@@ -268,10 +311,24 @@ pub fn new_messages(
                 .child(icons::icon("caret-up", 16., on_accent)),
         )
         .on_click(move |_, _, cx| {
-            let ix = st.read(cx).store.messages.get(&ch).map(|m| row_of(m, &target)).unwrap_or(0);
-            l.scroll_to(ListOffset { item_ix: ix, offset_in_item: px(0.) });
+            let ix = st
+                .read(cx)
+                .store
+                .messages
+                .get(&ch)
+                .map(|m| row_of(m, &target))
+                .unwrap_or(0);
+            l.scroll_to(ListOffset {
+                item_ix: ix,
+                offset_in_item: px(0.),
+            });
             // (lane motion) the message jumped to flashes (zJumpFlash)
-            let first = st.read(cx).store.messages.get(&ch).and_then(|m| m.by_id.keys().find(|id| id.as_str() > target.as_str()).cloned());
+            let first = st.read(cx).store.messages.get(&ch).and_then(|m| {
+                m.by_id
+                    .keys()
+                    .find(|id| id.as_str() > target.as_str())
+                    .cloned()
+            });
             if let Some(first) = first {
                 crate::ui::kit::presence::flash(&first);
             }
@@ -316,7 +373,8 @@ pub fn new_messages(
         strip
             .with_animation(
                 SharedString::from(format!("new-messages-drop:{channel}")),
-                Animation::new(Duration::from_millis(220)).with_easing(crate::ui::kit::motion::cubic_bezier(0.2, 0., 0., 1.)),
+                Animation::new(Duration::from_millis(220))
+                    .with_easing(crate::ui::kit::motion::cubic_bezier(0.2, 0., 0., 1.)),
                 |d, t| d.mt(px(-30. * (1. - t))).opacity(t),
             )
             .into_any_element()
@@ -327,7 +385,17 @@ pub fn new_messages(
             .relative()
             .w_full()
             .h(px(0.))
-            .child(deferred(div().absolute().top_0().left(px(12.)).right(px(12.)).child(strip)).with_priority(1))
+            .child(
+                deferred(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left(px(12.))
+                        .right(px(12.))
+                        .child(strip),
+                )
+                .with_priority(1),
+            )
             .into_any_element(),
     )
 }

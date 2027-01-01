@@ -362,7 +362,8 @@ impl ChannelPermissionsPage {
             cx,
             move |api| async move {
                 let body = json!({ "permissions": { "allow": value.0, "deny": value.1 } });
-                api.put_channel_permissions_json(&channel, &target, &body).await
+                api.put_channel_permissions_json(&channel, &target, &body)
+                    .await
             },
             |this: &mut Self, r, cx| {
                 this.vis_busy = false;
@@ -933,22 +934,39 @@ impl Render for ChannelPermissionsPage {
             let mut sec = parts::section(t("Member overrides").into_owned());
             if can_edit {
                 let w = weak.clone();
-                let label = if self.pick_override { t("Close") } else { t("Add people") }.into_owned();
+                let label = if self.pick_override {
+                    t("Close")
+                } else {
+                    t("Add people")
+                }
+                .into_owned();
                 sec = sec.row(
                     row("channel-override-add", t("Members").into_owned())
                         .icon(L::UserPlus)
-                        .control(parts::button(&p, "channel-override-add-btn", label, Variant::Tonal).on_click(move |_, _, cx| {
-                            let _ = w.update(cx, |this, cx| {
-                                this.pick_override = !this.pick_override;
-                                this.picking = false;
-                                cx.notify();
-                            });
-                        })),
+                        .control(
+                            parts::button(&p, "channel-override-add-btn", label, Variant::Tonal)
+                                .on_click(move |_, _, cx| {
+                                    let _ = w.update(cx, |this, cx| {
+                                        this.pick_override = !this.pick_override;
+                                        this.picking = false;
+                                        cx.notify();
+                                    });
+                                }),
+                        ),
                 );
                 if self.pick_override {
                     let me = s.store.me.clone().unwrap_or_default();
-                    let owner = s.store.servers.get(&server).map(|v| v.owner.clone()).unwrap_or_default();
-                    let exclude: HashSet<&str> = members.iter().map(|m| m.0.as_str()).chain([me.as_str(), owner.as_str()]).collect();
+                    let owner = s
+                        .store
+                        .servers
+                        .get(&server)
+                        .map(|v| v.owner.clone())
+                        .unwrap_or_default();
+                    let exclude: HashSet<&str> = members
+                        .iter()
+                        .map(|m| m.0.as_str())
+                        .chain([me.as_str(), owner.as_str()])
+                        .collect();
                     sec = sec.child(self.picker_el(&p, &exclude, &weak, window, cx));
                 }
             }
@@ -972,14 +990,21 @@ impl Render for ChannelPermissionsPage {
                     .when(can_edit, |r| {
                         let (w, uid) = (weak.clone(), id.clone());
                         r.control(
-                            parts::button(&p, SharedString::from(format!("channel-override-remove-{id}")), t("Remove").into_owned(), Variant::Text)
-                                .when(busy, |d| d.opacity(0.5))
-                                .when(!busy, |d| {
-                                    d.on_click(move |_, _, cx| {
-                                        cx.stop_propagation();
-                                        let _ = w.update(cx, |this, cx| this.clear_override(uid.clone(), cx));
-                                    })
-                                }),
+                            parts::button(
+                                &p,
+                                SharedString::from(format!("channel-override-remove-{id}")),
+                                t("Remove").into_owned(),
+                                Variant::Text,
+                            )
+                            .when(busy, |d| d.opacity(0.5))
+                            .when(!busy, |d| {
+                                d.on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    let _ = w.update(cx, |this, cx| {
+                                        this.clear_override(uid.clone(), cx)
+                                    });
+                                })
+                            }),
                         )
                     }),
                 );

@@ -6,7 +6,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui::{AnyElement, Image, ImageFormat, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder, px};
+use gpui::{
+    AnyElement, Image, ImageFormat, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder, px,
+};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -50,12 +53,44 @@ macro_rules! art {
 }
 
 const ART: &[(&str, &str)] = art!(
-    "beta_tester", "beta_veteran", "big_community", "bot_verified", "bug_hunter", "community_builder",
-    "community_helper", "content_creator", "creator", "developer", "early_adopter", "early_supporter",
-    "elite_bug_hunter", "founder", "one_year", "partner", "platform_moderator", "plus", "reserved_1",
-    "reserved_2", "responsible_disclosure", "server_official", "server_owner", "server_verified", "staff",
-    "super_creator", "supporter", "three_years", "translator", "verified_bot_developer",
-    "verified_server_owner", "years_10", "years_2", "years_4", "years_5", "years_6", "years_7", "years_8",
+    "beta_tester",
+    "beta_veteran",
+    "big_community",
+    "bot_verified",
+    "bug_hunter",
+    "community_builder",
+    "community_helper",
+    "content_creator",
+    "creator",
+    "developer",
+    "early_adopter",
+    "early_supporter",
+    "elite_bug_hunter",
+    "founder",
+    "one_year",
+    "partner",
+    "platform_moderator",
+    "plus",
+    "reserved_1",
+    "reserved_2",
+    "responsible_disclosure",
+    "server_official",
+    "server_owner",
+    "server_verified",
+    "staff",
+    "super_creator",
+    "supporter",
+    "three_years",
+    "translator",
+    "verified_bot_developer",
+    "verified_server_owner",
+    "years_10",
+    "years_2",
+    "years_4",
+    "years_5",
+    "years_6",
+    "years_7",
+    "years_8",
     "years_9",
 );
 
@@ -65,7 +100,10 @@ fn full_years(created_ms: i64, now_ms: i64) -> i64 {
     if now_ms <= created_ms {
         return 0;
     }
-    let (Some(made), Some(now)) = (Utc.timestamp_millis_opt(created_ms).single(), Utc.timestamp_millis_opt(now_ms).single()) else {
+    let (Some(made), Some(now)) = (
+        Utc.timestamp_millis_opt(created_ms).single(),
+        Utc.timestamp_millis_opt(now_ms).single(),
+    ) else {
         return 0;
     };
     let mut years = (now.year() - made.year()) as i64;
@@ -75,7 +113,10 @@ fn full_years(created_ms: i64, now_ms: i64) -> i64 {
         day = 28;
     }
     let before = now.month() < made.month()
-        || (now.month() == made.month() && (now.day() < day || (now.day() == day && now.num_seconds_from_midnight() < made.num_seconds_from_midnight())));
+        || (now.month() == made.month()
+            && (now.day() < day
+                || (now.day() == day
+                    && now.num_seconds_from_midnight() < made.num_seconds_from_midnight())));
     if before {
         years -= 1;
     }
@@ -88,7 +129,9 @@ fn anniversary(bits: u32, created_ms: Option<i64>) -> Option<String> {
         return None;
     }
     let three = bits & THREE_YEARS != 0;
-    let counted = created_ms.map(|c| full_years(c, chrono::Utc::now().timestamp_millis())).unwrap_or(0);
+    let counted = created_ms
+        .map(|c| full_years(c, chrono::Utc::now().timestamp_millis()))
+        .unwrap_or(0);
     let (low, high) = if three { (3, MAX_YEARS) } else { (1, 2) };
     let years = counted.max(low).min(high);
     Some(match years {
@@ -104,8 +147,11 @@ pub fn badge_ids(user: &v0::User) -> Vec<String> {
         return vec![];
     }
     let created = Some(crate::ui::time::ulid_ms(&user.id)).filter(|ms| *ms > 0);
-    let mut list: Vec<(u32, String)> =
-        BADGES.iter().filter(|(_, bit, ..)| user.badges & bit != 0).map(|(id, _, prio, _)| (*prio, (*id).to_owned())).collect();
+    let mut list: Vec<(u32, String)> = BADGES
+        .iter()
+        .filter(|(_, bit, ..)| user.badges & bit != 0)
+        .map(|(id, _, prio, _)| (*prio, (*id).to_owned()))
+        .collect();
     if let Some(id) = anniversary(user.badges, created) {
         list.push((if id == "one_year" { 83 } else { 82 }, id));
     }
@@ -117,21 +163,45 @@ pub fn badge_ids(user: &v0::User) -> Vec<String> {
 pub fn text(id: &str) -> (String, String) {
     let (n, d) = match id {
         "founder" => ("Zrzur Founder", "Founded Zrzur."),
-        "staff" => ("Zrzur Staff", "A member of the official Zrzur team. Server moderators don't get this badge."),
+        "staff" => (
+            "Zrzur Staff",
+            "A member of the official Zrzur team. Server moderators don't get this badge.",
+        ),
         "developer" => ("Zrzur Developer", "Builds Zrzur itself."),
         "platform_moderator" => ("Platform Moderator", "Keeps Zrzur safe for everyone."),
-        "partner" => ("Zrzur Partner", "An established community with long-term activity, quality and responsible moderation."),
-        "super_creator" => ("Super Creator", "An outstanding Zrzur Designs creator, chosen by the team."),
-        "creator" => ("Creator", "Designs and publishes profile designs in Zrzur Designs."),
+        "partner" => (
+            "Zrzur Partner",
+            "An established community with long-term activity, quality and responsible moderation.",
+        ),
+        "super_creator" => (
+            "Super Creator",
+            "An outstanding Zrzur Designs creator, chosen by the team.",
+        ),
+        "creator" => (
+            "Creator",
+            "Designs and publishes profile designs in Zrzur Designs.",
+        ),
         "content_creator" => (
             "Content Creator",
             "Awarded to established creators of original, high-quality content who meet Zrzur's verification and quality standards.",
         ),
-        "elite_bug_hunter" => ("Elite Bug Hunter", "Exceptional bug and security contributions, recognised by the team."),
-        "bug_hunter" => ("Bug Hunter", "Found a real bug that the Zrzur team verified."),
+        "elite_bug_hunter" => (
+            "Elite Bug Hunter",
+            "Exceptional bug and security contributions, recognised by the team.",
+        ),
+        "bug_hunter" => (
+            "Bug Hunter",
+            "Found a real bug that the Zrzur team verified.",
+        ),
         "beta_tester" => ("Beta Tester", "Tries Zrzur features before everyone else."),
-        "beta_veteran" => ("Beta Veteran", "Completed a Zrzur beta cycle with real contributions."),
-        "plus" => ("Zrzur Feather", "Supports Zrzur with an active Feather subscription."),
+        "beta_veteran" => (
+            "Beta Veteran",
+            "Completed a Zrzur beta cycle with real contributions.",
+        ),
+        "plus" => (
+            "Zrzur Feather",
+            "Supports Zrzur with an active Feather subscription.",
+        ),
         "early_supporter" => ("Early Supporter", "Supported Zrzur in its early days."),
         "early_adopter" => ("Early Adopter", "Joined Zrzur in its first days."),
         "one_year" => ("One Year on Zrzur", "Has been on Zrzur for a year."),
@@ -144,18 +214,36 @@ pub fn text(id: &str) -> (String, String) {
         "years_8" => ("Eight Years on Zrzur", "Has been on Zrzur for eight years."),
         "years_9" => ("Nine Years on Zrzur", "Has been on Zrzur for nine years."),
         "years_10" => ("Ten Years on Zrzur", "Has been on Zrzur for ten years."),
-        "community_builder" => ("Community Builder", "Owns a server that reached 100 genuine human members."),
-        "big_community" => ("Big Community", "Owns a server that reached 1,000 genuine human members."),
-        "verified_server_owner" => ("Verified Server Owner", "Owns a server the Zrzur team verified."),
-        "verified_bot_developer" => ("Verified Bot Developer", "Owns or develops a bot that passed Zrzur's verification review."),
+        "community_builder" => (
+            "Community Builder",
+            "Owns a server that reached 100 genuine human members.",
+        ),
+        "big_community" => (
+            "Big Community",
+            "Owns a server that reached 1,000 genuine human members.",
+        ),
+        "verified_server_owner" => (
+            "Verified Server Owner",
+            "Owns a server the Zrzur team verified.",
+        ),
+        "verified_bot_developer" => (
+            "Verified Bot Developer",
+            "Owns or develops a bot that passed Zrzur's verification review.",
+        ),
         "community_helper" => ("Community Helper", "Helped people with support."),
         "translator" => ("Translator", "Helped translate Zrzur."),
-        "responsible_disclosure" => ("Responsible Disclosure", "Reported a security issue responsibly."),
+        "responsible_disclosure" => (
+            "Responsible Disclosure",
+            "Reported a security issue responsibly.",
+        ),
         "supporter" => ("Supporter", "Supported Zrzur."),
         "reserved_1" | "reserved_2" => ("Special badge", "A one-off badge."),
         "server_owner" => ("Server owner", "Owns this server."),
         "server_official" => ("Official Zrzur server", "Run by the Zrzur team."),
-        "server_verified" => ("Verified server", "The Zrzur team confirmed who runs this server."),
+        "server_verified" => (
+            "Verified server",
+            "The Zrzur team confirmed who runs this server.",
+        ),
         "bot_verified" => ("Verified bot", "The Zrzur team reviewed this bot."),
         other => return (other.to_owned(), String::new()),
     };
@@ -221,9 +309,21 @@ impl Look {
 fn filter_matrix(g: f32, b: f32) -> String {
     let a = 1. - g;
     let rows = [
-        [0.2126 + 0.7874 * a, 0.7152 - 0.7152 * a, 0.0722 - 0.0722 * a],
-        [0.2126 - 0.2126 * a, 0.7152 + 0.2848 * a, 0.0722 - 0.0722 * a],
-        [0.2126 - 0.2126 * a, 0.7152 - 0.7152 * a, 0.0722 + 0.9278 * a],
+        [
+            0.2126 + 0.7874 * a,
+            0.7152 - 0.7152 * a,
+            0.0722 - 0.0722 * a,
+        ],
+        [
+            0.2126 - 0.2126 * a,
+            0.7152 + 0.2848 * a,
+            0.0722 - 0.0722 * a,
+        ],
+        [
+            0.2126 - 0.2126 * a,
+            0.7152 - 0.7152 * a,
+            0.0722 + 0.9278 * a,
+        ],
     ];
     let mut out = String::new();
     for r in rows {
@@ -277,7 +377,11 @@ pub fn glyph(id: &str, size: f32, state: Option<BadgeState>) -> Option<gpui::Img
         Some(BadgeState::Quiet) => Look::Quiet,
         None => Look::Plain,
     };
-    Some(img(picture_look(id, look, size > 24.)?).size(px(size)).flex_none())
+    Some(
+        img(picture_look(id, look, size > 24.)?)
+            .size(px(size))
+            .flex_none(),
+    )
 }
 
 /// `BadgeTip`: the name (13/600) over the description (12/16, secondary),
@@ -293,13 +397,22 @@ struct BadgeTip {
 static TIP_SERIAL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 impl gpui::Render for BadgeTip {
-    fn render(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+    fn render(
+        &mut self,
+        window: &mut gpui::Window,
+        cx: &mut gpui::Context<Self>,
+    ) -> impl IntoElement {
         use crate::ui::home_kit::start;
         let t = crate::ui::kit::tokens(cx);
         let body = gpui_component::v_flex()
             .max_w(px(240.))
             .gap(px(2.))
-            .child(start(div()).text_size(px(13.)).font_weight(gpui::FontWeight::SEMIBOLD).child(crate::ui::dir_text::says(&self.name)))
+            .child(
+                start(div())
+                    .text_size(px(13.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(crate::ui::dir_text::says(&self.name)),
+            )
             .when(!self.line.is_empty(), |d| {
                 d.child(
                     start(div())
@@ -322,19 +435,19 @@ impl gpui::Render for BadgeTip {
                 .font_weight(gpui::FontWeight::MEDIUM)
                 .child(body),
             None => div()
-            .max_w(px(260.))
-            .py(px(6.))
-            .px(px(10.))
-            .rounded(px(t.radius))
-            .text_size(px(13.))
-            .line_height(px(20.))
-            .font_weight(gpui::FontWeight::MEDIUM)
-            .text_color(t.fg_primary)
-            .bg(t.popover_bg)
-            .border_1()
-            .border_color(t.popover_border)
-            .shadow(t.popover_lift())
-            .child(body),
+                .max_w(px(260.))
+                .py(px(6.))
+                .px(px(10.))
+                .rounded(px(t.radius))
+                .text_size(px(13.))
+                .line_height(px(20.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(t.fg_primary)
+                .bg(t.popover_bg)
+                .border_1()
+                .border_color(t.popover_border)
+                .shadow(t.popover_lift())
+                .child(body),
         };
         let m = window.mouse_position();
         let band = gpui::Bounds::new(gpui::point(m.x, m.y - px(12.)), gpui::size(px(0.), px(24.)));
@@ -344,7 +457,12 @@ impl gpui::Render for BadgeTip {
                 .anchor(gpui::Anchor::BottomCenter)
                 .offset(gpui::point(px(0.), px(-crate::ui::kit::tooltip::TIP_GAP)))
                 .snap_to_window_with_margin(px(8.))
-                .child(crate::ui::kit::motion::enter(card, ("badge-tip", self.serial), crate::ui::kit::motion::MotionArea::Tooltips, cx)),
+                .child(crate::ui::kit::motion::enter(
+                    card,
+                    ("badge-tip", self.serial),
+                    crate::ui::kit::motion::MotionArea::Tooltips,
+                    cx,
+                )),
         )
     }
 }
@@ -356,12 +474,24 @@ pub fn tip(id: &str) -> impl Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyV
     let look = super::glass::float_look();
     move |_, cx| {
         let serial = TIP_SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        gpui::AppContext::new(cx, |_| BadgeTip { name: name.clone(), line: line.clone(), serial, look }).into()
+        gpui::AppContext::new(cx, |_| BadgeTip {
+            name: name.clone(),
+            line: line.clone(),
+            serial,
+            look,
+        })
+        .into()
     }
 }
 
 /// `BadgeMark`: the one way to show a badge. Unknown ids draw nothing.
-pub fn badge_mark(id: &str, size: f32, mode: BadgeMode, state: Option<BadgeState>, key: &str) -> Option<AnyElement> {
+pub fn badge_mark(
+    id: &str,
+    size: f32,
+    mode: BadgeMode,
+    state: Option<BadgeState>,
+    key: &str,
+) -> Option<AnyElement> {
     let art = glyph(id, size, state)?;
     // `[data-state]`: 0.6 opacity over the filtered art
     let faded = state.is_some();
@@ -393,10 +523,22 @@ pub fn badge_mark(id: &str, size: f32, mode: BadgeMode, state: Option<BadgeState
             let group = SharedString::from(format!("badge-press-{key}-{id}"));
             let big = size > 24.;
             let layer = |look: Look| {
-                picture_look(id, look, big)
-                    .map(|p| div().absolute().inset_0().flex().items_center().justify_center().opacity(0.).child(img(p).size(px(size))))
+                picture_look(id, look, big).map(|p| {
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .opacity(0.)
+                        .child(img(p).size(px(size)))
+                })
             };
-            let (hover, active) = if state.is_none() { (layer(Look::Hover), layer(Look::Active)) } else { (None, None) };
+            let (hover, active) = if state.is_none() {
+                (layer(Look::Hover), layer(Look::Active))
+            } else {
+                (None, None)
+            };
             let g_hover = group.clone();
             let g_active = group.clone();
             let active_id = SharedString::from(format!("badge-active-{key}-{id}"));
@@ -423,7 +565,7 @@ pub fn badge_mark(id: &str, size: f32, mode: BadgeMode, state: Option<BadgeState
                 .tooltip(tip(id))
                 .child(art)
                 .children(hover.map(|l| l.group_hover(g_hover, |s| s.opacity(1.))))
-                .children(active.map(|l| l.id(active_id).group_active(g_active,|s| s.opacity(1.))))
+                .children(active.map(|l| l.id(active_id).group_active(g_active, |s| s.opacity(1.))))
                 .into_any_element()
         }
     })

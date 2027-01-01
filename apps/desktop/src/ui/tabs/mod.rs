@@ -27,7 +27,8 @@ use zrzur_core::models as v0;
 use zrzur_i18n::t;
 use zrzur_logic::state::tabs_keys::{KeyLike, TabKey, tab_key_for};
 use zrzur_logic::state::tabs_logic::{
-    self as logic, MAX_TABS, OpenOptions, Tab, TabsState, active_tab, focused_tab, split_tab, tab_path,
+    self as logic, MAX_TABS, OpenOptions, Tab, TabsState, active_tab, focused_tab, split_tab,
+    tab_path,
 };
 
 use crate::state::{AppState, Route};
@@ -80,7 +81,11 @@ pub fn forget_account() {
 /// The web address of a route (the paths the tabs keep)
 pub fn route_path(route: &Route) -> String {
     let join = |base: &str, rest: &[String]| {
-        if rest.is_empty() { base.to_owned() } else { format!("{base}/{}", rest.join("/")) }
+        if rest.is_empty() {
+            base.to_owned()
+        } else {
+            format!("{base}/{}", rest.join("/"))
+        }
     };
     match route {
         Route::Friends => "/friends".into(),
@@ -96,13 +101,18 @@ pub fn route_path(route: &Route) -> String {
         },
         Route::MyEvents => "/events".into(),
         Route::Badges => "/badges".into(),
-        Route::ServerTournaments { server, path } => join(&format!("/server/{server}/tournaments"), path),
+        Route::ServerTournaments { server, path } => {
+            join(&format!("/server/{server}/tournaments"), path)
+        }
         Route::Leagues { season } => match season {
             Some(s) => format!("/leagues/{s}"),
             None => "/leagues".into(),
         },
         Route::Designs { path } => join("/designs", path),
-        Route::ServerApplications { server, application } => match application {
+        Route::ServerApplications {
+            server,
+            application,
+        } => match application {
             Some(a) => format!("/server/{server}/applications/{a}"),
             None => format!("/server/{server}/applications"),
         },
@@ -136,7 +146,9 @@ thread_local! {
 /// The place the page `id` shows: its own (split view's side, a Screen
 /// layout part) or the app's
 pub fn route_for(id: gpui::EntityId, s: &AppState) -> Route {
-    PLACE_ROUTES.with(|m| m.borrow().get(&id).cloned()).unwrap_or_else(|| s.route.clone())
+    PLACE_ROUTES
+        .with(|m| m.borrow().get(&id).cloned())
+        .unwrap_or_else(|| s.route.clone())
 }
 
 /// Pages `ids` show `route` (a copy in a side or a part)
@@ -170,7 +182,11 @@ pub fn forget_place_route(id: gpui::EntityId) {
 /// The route of a web address (Home for one the app does not know)
 pub fn path_route(path: &str) -> Route {
     let path = path.split(['?', '#']).next().unwrap_or_default();
-    let seg: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(str::to_owned).collect();
+    let seg: Vec<String> = path
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
     let s = |i: usize| seg.get(i).cloned();
     let rest = |i: usize| seg.get(i..).map(|r| r.to_vec()).unwrap_or_default();
     match seg.first().map(String::as_str) {
@@ -179,10 +195,22 @@ pub fn path_route(path: &str) -> Route {
         Some("server") if seg.len() >= 2 => {
             let server = seg[1].clone();
             match s(2).as_deref() {
-                Some("channel") if seg.len() >= 4 => Route::Channel { server, channel: seg[3].clone() },
-                Some("events") => Route::ServerEvents { server, event: s(3) },
-                Some("tournaments") => Route::ServerTournaments { server, path: rest(3) },
-                Some("applications") => Route::ServerApplications { server, application: s(3) },
+                Some("channel") if seg.len() >= 4 => Route::Channel {
+                    server,
+                    channel: seg[3].clone(),
+                },
+                Some("events") => Route::ServerEvents {
+                    server,
+                    event: s(3),
+                },
+                Some("tournaments") => Route::ServerTournaments {
+                    server,
+                    path: rest(3),
+                },
+                Some("applications") => Route::ServerApplications {
+                    server,
+                    application: s(3),
+                },
                 Some("lobby") => Route::Lobby { server },
                 _ => Route::Server(server),
             }
@@ -194,12 +222,23 @@ pub fn path_route(path: &str) -> Route {
         Some("leagues") => Route::Leagues { season: s(1) },
         Some("designs") => Route::Designs { path: rest(1) },
         Some("developers") => Route::Developers { path: rest(1) },
-        Some("browse") => Route::Browse { page: (seg.len() > 1).then(|| rest(1).join("/")) },
-        Some("video") => Route::Video { site: s(1), id: s(2) },
-        Some("e") if s(1).as_deref() == Some("join") && seg.len() >= 3 => Route::EventInvitation { code: seg[2].clone() },
+        Some("browse") => Route::Browse {
+            page: (seg.len() > 1).then(|| rest(1).join("/")),
+        },
+        Some("video") => Route::Video {
+            site: s(1),
+            id: s(2),
+        },
+        Some("e") if s(1).as_deref() == Some("join") && seg.len() >= 3 => Route::EventInvitation {
+            code: seg[2].clone(),
+        },
         Some("t") if seg.len() >= 2 => Route::PublicTournament { id: seg[1].clone() },
-        Some("e") if seg.len() >= 2 => Route::EventLink { path: rest(1).join("/") },
-        Some("connections") if seg.len() >= 2 => Route::ConnectionReturn { service: seg[1].clone() },
+        Some("e") if seg.len() >= 2 => Route::EventLink {
+            path: rest(1).join("/"),
+        },
+        Some("connections") if seg.len() >= 2 => Route::ConnectionReturn {
+            service: seg[1].clone(),
+        },
         Some("discord-move") => Route::DiscordMove,
         _ => Route::Home,
     }
@@ -224,26 +263,52 @@ pub struct Label {
 
 /// `usePlaceLabel`: `tab` names a server's channel by the channel
 pub fn label(s: &AppState, path: &str, tab: bool) -> Label {
-    let icon = |icon: &'static str, name: String| Label { name, image: None, icon: Some(icon), server_name: None, voice: false };
+    let icon = |icon: &'static str, name: String| Label {
+        name,
+        image: None,
+        icon: Some(icon),
+        server_name: None,
+        voice: false,
+    };
     let route = path_route(path);
     let (server_id, channel_id) = match &route {
         Route::Channel { server, channel } => (Some(server.clone()), Some(channel.clone())),
         Route::Conversation(c) => (None, Some(c.clone())),
         Route::Server(sv) | Route::Lobby { server: sv } => (Some(sv.clone()), None),
-        Route::ServerEvents { server, .. } | Route::ServerTournaments { server, .. } | Route::ServerApplications { server, .. } => {
-            (Some(server.clone()), None)
-        }
+        Route::ServerEvents { server, .. }
+        | Route::ServerTournaments { server, .. }
+        | Route::ServerApplications { server, .. } => (Some(server.clone()), None),
         _ => (None, None),
     };
     let server = server_id.as_deref().and_then(|id| s.store.servers.get(id));
-    let in_server = channel_id.as_deref().and_then(|id| s.store.channels.get(id));
+    let in_server = channel_id
+        .as_deref()
+        .and_then(|id| s.store.channels.get(id));
     if let Some(server) = server {
-        let image = Some(server.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f)));
+        let image = Some(
+            server
+                .icon
+                .as_ref()
+                .and_then(|f| crate::ui::avatar::file_url(s, f)),
+        );
         if tab && let Some(v0::Channel::TextChannel { name, .. }) = in_server {
-            let voice = crate::ui::voice_channel::is_voice(s, channel_id.as_deref().unwrap_or_default());
-            return Label { name: name.clone(), image, icon: None, server_name: Some(server.name.clone()), voice };
+            let voice =
+                crate::ui::voice_channel::is_voice(s, channel_id.as_deref().unwrap_or_default());
+            return Label {
+                name: name.clone(),
+                image,
+                icon: None,
+                server_name: Some(server.name.clone()),
+                voice,
+            };
         }
-        return Label { name: server.name.clone(), image, icon: None, server_name: None, voice: false };
+        return Label {
+            name: server.name.clone(),
+            image,
+            icon: None,
+            server_name: None,
+            voice: false,
+        };
     }
     // streamer mode where windows cannot be hidden: not whose conversation it is
     if server_id.is_none() && channel_id.is_some() && crate::ui::stream_privacy::masked() {
@@ -254,13 +319,29 @@ pub fn label(s: &AppState, path: &str, tab: bool) -> Label {
             v0::Channel::SavedMessages { .. } => icon("notebook", t("Saved notes").into_owned()),
             ch @ v0::Channel::DirectMessage { .. } => {
                 let partner = s.store.dm_partner(ch);
-                let name = partner.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
+                let name = partner
+                    .map(|u| crate::ui::people::name_in(&s.store, &u.id, None))
+                    .unwrap_or_default();
                 let url = partner.and_then(|u| crate::ui::avatar::user_avatar(s, &u.id, None));
-                Label { name, image: Some(url), icon: None, server_name: None, voice: false }
+                Label {
+                    name,
+                    image: Some(url),
+                    icon: None,
+                    server_name: None,
+                    voice: false,
+                }
             }
-            v0::Channel::Group { name, icon: pic, .. } => {
+            v0::Channel::Group {
+                name, icon: pic, ..
+            } => {
                 let url = pic.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f));
-                Label { name: name.clone(), image: Some(url), icon: None, server_name: None, voice: false }
+                Label {
+                    name: name.clone(),
+                    image: Some(url),
+                    icon: None,
+                    server_name: None,
+                    voice: false,
+                }
             }
             other => icon(
                 "hash",
@@ -274,12 +355,25 @@ pub fn label(s: &AppState, path: &str, tab: bool) -> Label {
     match route {
         Route::Friends => icon("users", t("Friends").into_owned()),
         // the site as it writes itself ("YouTube", not "youtube")
-        Route::Video { site: Some(site), .. } => {
-            icon("play", super::pages::video::SITES.iter().find(|s| s.key == site).map_or(site, |s| s.name.to_owned()))
-        }
+        Route::Video {
+            site: Some(site), ..
+        } => icon(
+            "play",
+            super::pages::video::SITES
+                .iter()
+                .find(|s| s.key == site)
+                .map_or(site, |s| s.name.to_owned()),
+        ),
         Route::Video { .. } => icon("play", t("Video").into_owned()),
         Route::Browse { page: Some(p) } => {
-            let host = p.split("://").nth(1).unwrap_or(&p).split('/').next().unwrap_or_default().to_owned();
+            let host = p
+                .split("://")
+                .nth(1)
+                .unwrap_or(&p)
+                .split('/')
+                .next()
+                .unwrap_or_default()
+                .to_owned();
             icon("globe", host)
         }
         Route::Browse { page: None } => icon("globe", t("Web page").into_owned()),
@@ -301,7 +395,11 @@ pub fn label(s: &AppState, path: &str, tab: bool) -> Label {
 
 /// `advanced:tabs`
 pub fn enabled() -> bool {
-    crate::logic::stores().lock().settings.get_bool("advanced:tabs") == Some(true)
+    crate::logic::stores()
+        .lock()
+        .settings
+        .get_bool("advanced:tabs")
+        == Some(true)
 }
 
 /// The tabs, while they are on
@@ -321,7 +419,12 @@ pub fn full() -> bool {
 
 /// `sideHasFocus`: split view, the side view has the keys and the sidebar
 pub fn side_has_focus() -> bool {
-    with(|c| c.wide && c.tabs.as_ref().is_some_and(|t| t.split.is_some() && t.side_focus == Some(true)))
+    with(|c| {
+        c.wide
+            && c.tabs
+                .as_ref()
+                .is_some_and(|t| t.split.is_some() && t.side_focus == Some(true))
+    })
 }
 
 /// Split view is on and the window is wide enough to show it
@@ -331,7 +434,11 @@ pub fn split_shown() -> bool {
 
 /// The side tab's address (split view)
 pub fn side_path() -> Option<String> {
-    with(|c| c.tabs.as_ref().and_then(|t| split_tab(t).map(|tab| tab_path(tab).to_owned())))
+    with(|c| {
+        c.tabs
+            .as_ref()
+            .and_then(|t| split_tab(t).map(|tab| tab_path(tab).to_owned()))
+    })
 }
 
 /// Start following the app (once, from the shell)
@@ -380,10 +487,19 @@ fn sync(state: &Entity<AppState>, cx: &mut App) {
     match current {
         None => {
             let restored = with(|c| std::mem::replace(&mut c.restored, true));
-            let saved = if restored { None } else { crate::logic::stores().lock().tabs.saved().cloned() };
+            let saved = if restored {
+                None
+            } else {
+                crate::logic::stores().lock().tabs.saved().cloned()
+            };
             with(|c| c.last = here.clone());
             match saved {
-                None => put(state, logic::create_tabs(&here, &logic::new_tab_id()), false, cx),
+                None => put(
+                    state,
+                    logic::create_tabs(&here, &logic::new_tab_id()),
+                    false,
+                    cx,
+                ),
                 Some(saved) => match saved.tabs.iter().find(|tab| tab_path(tab) == here) {
                     Some(same) => {
                         let id = same.id.clone();
@@ -404,7 +520,11 @@ fn sync(state: &Entity<AppState>, cx: &mut App) {
             if next == cur {
                 return;
             }
-            let next = if next.split.is_some() && next.side_focus == Some(true) { logic::focus_side(&next, false) } else { next };
+            let next = if next.split.is_some() && next.side_focus == Some(true) {
+                logic::focus_side(&next, false)
+            } else {
+                next
+            };
             put(state, next, false, cx);
         }
     }
@@ -416,14 +536,19 @@ fn put(state: &Entity<AppState>, wanted: TabsState, follow: bool, cx: &mut App) 
     let before = with(|c| c.tabs.clone());
     let next = logic::one_video_tab(before.as_ref(), &wanted, is_video);
     // (0058) a closed tab frees what it held: its motion records go with it
-    if before.as_ref().is_some_and(|b| b.tabs.len() > next.tabs.len()) {
+    if before
+        .as_ref()
+        .is_some_and(|b| b.tabs.len() > next.tabs.len())
+    {
         let open: Vec<&str> = next.tabs.iter().map(|t| t.id.as_str()).collect();
         glide::forget_except(&open);
     }
     with(|c| c.tabs = Some(next.clone()));
     save(Some(&next));
     if follow || next != wanted {
-        let path = active_tab(&next).map(|t| tab_path(t).to_owned()).unwrap_or_else(|| "/app".into());
+        let path = active_tab(&next)
+            .map(|t| tab_path(t).to_owned())
+            .unwrap_or_else(|| "/app".into());
         if path != route_path(&state.read(cx).route) {
             with(|c| {
                 c.own = true;
@@ -452,7 +577,9 @@ pub fn divert(route: &Route) -> bool {
         if c.own || !c.wide {
             return false;
         }
-        let Some(cur) = c.tabs.as_ref() else { return false };
+        let Some(cur) = c.tabs.as_ref() else {
+            return false;
+        };
         if cur.split.is_none() || cur.side_focus != Some(true) {
             return false;
         }
@@ -473,8 +600,13 @@ fn update(cx: &mut App, change: impl FnOnce(&TabsState) -> TabsState) {
     let Some(state) = state() else { return };
     let next = change(&cur);
     let kept: Vec<&str> = next.tabs.iter().map(|t| t.id.as_str()).collect();
-    let gone: Vec<(Tab, usize)> =
-        cur.tabs.iter().enumerate().filter(|(_, t)| !kept.contains(&t.id.as_str())).map(|(at, t)| (t.clone(), at)).collect();
+    let gone: Vec<(Tab, usize)> = cur
+        .tabs
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| !kept.contains(&t.id.as_str()))
+        .map(|(at, t)| (t.clone(), at))
+        .collect();
     if !gone.is_empty() {
         with(|c| {
             c.closed.extend(gone);
@@ -525,7 +657,8 @@ pub fn swap(cx: &mut App) {
     update(cx, logic::swap_split);
 }
 pub fn focus(side: bool, cx: &mut App) {
-    let unchanged = tabs().is_none_or(|t| t.split.is_none() || (t.side_focus == Some(true)) == side);
+    let unchanged =
+        tabs().is_none_or(|t| t.split.is_none() || (t.side_focus == Some(true)) == side);
     if !unchanged {
         update(cx, |s| logic::focus_side(s, side));
     }
@@ -542,7 +675,9 @@ pub fn reopen(cx: &mut App) {
     if cur.tabs.len() >= MAX_TABS {
         return;
     }
-    let Some((tab, at)) = with(|c| c.closed.pop()) else { return };
+    let Some((tab, at)) = with(|c| c.closed.pop()) else {
+        return;
+    };
     let Some(state) = state() else { return };
     put(&state, logic::reopen_tab(&cur, &tab, at as i64), true, cx);
 }
@@ -584,7 +719,9 @@ fn code_of(key: &str) -> String {
         "tab" => "Tab".into(),
         "pagedown" => "PageDown".into(),
         "pageup" => "PageUp".into(),
-        k if k.len() == 1 && k.as_bytes()[0].is_ascii_alphabetic() => format!("Key{}", k.to_ascii_uppercase()),
+        k if k.len() == 1 && k.as_bytes()[0].is_ascii_alphabetic() => {
+            format!("Key{}", k.to_ascii_uppercase())
+        }
         k if k.len() == 1 && k.as_bytes()[0].is_ascii_digit() => format!("Digit{k}"),
         k => k.to_owned(),
     }
@@ -605,14 +742,20 @@ pub fn on_key(ev: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
         alt: m.alt,
         is_composing: false,
     };
-    let Some(key) = tab_key_for(&like, cfg!(target_os = "macos"), true) else { return false };
+    let Some(key) = tab_key_for(&like, cfg!(target_os = "macos"), true) else {
+        return false;
+    };
     run(key, window, cx)
 }
 
 /// (0058 tabs) The shortcuts screen's tab shortcuts (`tab_new` … Alt+Shift
 /// on Windows and Linux, changeable): they were listed there but did
 /// nothing. `true` when tabs are on and it was taken.
-pub fn shortcut(id: zrzur_logic::keybinds::keymap::ShortcutId, window: &mut Window, cx: &mut App) -> bool {
+pub fn shortcut(
+    id: zrzur_logic::keybinds::keymap::ShortcutId,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
     match zrzur_logic::state::tabs_keys::tab_shortcut(id.as_str()) {
         Some(key) if bar_visible() => run(key, window, cx),
         _ => false,
@@ -633,7 +776,16 @@ fn run(key: TabKey, window: &mut Window, cx: &mut App) -> bool {
             let from = focused_tab(&cur).cloned();
             if let Some(from) = from {
                 let path = tab_path(&from).to_owned();
-                update(cx, |s| logic::open_tab(s, &path, OpenOptions { from: Some(from.id.clone()), ..Default::default() }));
+                update(cx, |s| {
+                    logic::open_tab(
+                        s,
+                        &path,
+                        OpenOptions {
+                            from: Some(from.id.clone()),
+                            ..Default::default()
+                        },
+                    )
+                });
             }
             if let Some(state) = state() {
                 crate::ui::modals::switcher::open_quick_switcher(window, cx, &state);
@@ -654,7 +806,9 @@ fn run(key: TabKey, window: &mut Window, cx: &mut App) -> bool {
         }),
         TabKey::Cycle(step) => update(cx, |s| logic::cycle_tab(s, step)),
         TabKey::Position(i) => update(cx, |s| logic::activate_tab_at(s, i)),
-        TabKey::Last => update(cx, |s| logic::activate_tab_at(s, s.tabs.len().saturating_sub(1))),
+        TabKey::Last => update(cx, |s| {
+            logic::activate_tab_at(s, s.tabs.len().saturating_sub(1))
+        }),
         TabKey::Split if cur.split.is_some() => close_split(cx),
         TabKey::Split => split(None, cx),
         TabKey::SplitFocus if cur.split.is_some() => {
@@ -674,7 +828,13 @@ pub fn dev(arg: &str, cx: &mut App) {
     let mut it = arg.split_whitespace();
     let cmd = it.next().unwrap_or_default();
     let rest = it.next().unwrap_or_default();
-    let nth = |n: &str| tabs().and_then(|t| t.tabs.get(n.parse::<usize>().unwrap_or(0)).map(|t| t.id.clone()));
+    let nth = |n: &str| {
+        tabs().and_then(|t| {
+            t.tabs
+                .get(n.parse::<usize>().unwrap_or(0))
+                .map(|t| t.id.clone())
+        })
+    };
     match cmd {
         "on" | "off" => {
             crate::logic::stores().lock().update("settings", |s| {
@@ -719,9 +879,21 @@ pub fn dev(arg: &str, cx: &mut App) {
                 let row: Vec<String> = t
                     .tabs
                     .iter()
-                    .map(|tab| format!("{}{}{}", if tab.id == t.active { "*" } else { "" }, if tab.pinned { "^" } else { "" }, tab_path(tab)))
+                    .map(|tab| {
+                        format!(
+                            "{}{}{}",
+                            if tab.id == t.active { "*" } else { "" },
+                            if tab.pinned { "^" } else { "" },
+                            tab_path(tab)
+                        )
+                    })
                     .collect();
-                println!("tabs: {} split {:?} closed {}", row.join(" | "), t.split, with(|c| c.closed.len()));
+                println!(
+                    "tabs: {} split {:?} closed {}",
+                    row.join(" | "),
+                    t.split,
+                    with(|c| c.closed.len())
+                );
             }
             None => println!("tabs: off"),
         },

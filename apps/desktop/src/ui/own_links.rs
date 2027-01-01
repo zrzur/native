@@ -47,7 +47,10 @@ pub const WEB_APP_ORIGIN: &str = "https://app.zrzur.com";
 
 /// The short domain (a development build may set `ZRZUR_INVITE_ORIGIN`).
 pub fn short_origin() -> String {
-    crate::ui::modals::invite_origin().trim().trim_end_matches('/').to_owned()
+    crate::ui::modals::invite_origin()
+        .trim()
+        .trim_end_matches('/')
+        .to_owned()
 }
 
 /// The web app's address (a development build may set `ZRZUR_APP_ORIGIN`
@@ -62,7 +65,11 @@ pub fn web_app_origin() -> String {
 
 /// Where links to places in the app start (see the table above).
 pub fn place_origin() -> String {
-    if SHORT_SERVES_APP_PATHS { short_origin() } else { web_app_origin() }
+    if SHORT_SERVES_APP_PATHS {
+        short_origin()
+    } else {
+        web_app_origin()
+    }
 }
 
 /// A place in the app: `place_origin()` and `path` (starting with `/`).
@@ -78,7 +85,11 @@ pub fn web_page(path: &str) -> String {
 
 /// [`web_page`] of the server at `api`: of its own web app, from its own
 /// answer (`config`). `None` when it names none.
-pub fn server_page(api: &str, config: Option<&zrzur_core::InstanceConfig>, path: &str) -> Option<String> {
+pub fn server_page(
+    api: &str,
+    config: Option<&zrzur_core::InstanceConfig>,
+    path: &str,
+) -> Option<String> {
     if zrzur_core::accounts::is_default_server(api) {
         return Some(web_page(path));
     }
@@ -145,16 +156,28 @@ pub fn discover_server(id: &str) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OwnLink {
     Invite(String),
-    Bot { id: String, permissions: Option<i64> },
+    Bot {
+        id: String,
+        permissions: Option<i64>,
+    },
     /// by its place, or by its share link
     Event(EventLink),
     EventInvitation(String),
     Server(String),
     /// a server channel, or a conversation when `server` is None
-    Channel { server: Option<String>, channel: String },
-    Message { channel: String, message: String },
+    Channel {
+        server: Option<String>,
+        channel: String,
+    },
+    Message {
+        channel: String,
+        message: String,
+    },
     Tournament(String),
-    ServerTournaments { server: String, path: Vec<String> },
+    ServerTournaments {
+        server: String,
+        path: Vec<String>,
+    },
     DiscoverBot(String),
     /// `/activities/:id`: the card of a bot's activity
     Activity(ActivityLink),
@@ -176,16 +199,27 @@ pub struct ActivityLink {
 impl ActivityLink {
     /// Anybody can write one: what is not as we write it is left out
     fn read(app: &str, url: &Url) -> Self {
-        let word = |name: &str| url.query_pairs().find(|(n, _)| n == name).map(|(_, v)| v.into_owned());
+        let word = |name: &str| {
+            url.query_pairs()
+                .find(|(n, _)| n == name)
+                .map(|(_, v)| v.into_owned())
+        };
         ActivityLink {
             app: app.to_owned(),
             link: word("link").filter(|l| is_id(l)),
-            came: Came { custom: word("custom").filter(|c| Came::is_custom(c)), referrer: word("referrer").filter(|r| Came::is_sealed(r)) },
+            came: Came {
+                custom: word("custom").filter(|c| Came::is_custom(c)),
+                referrer: word("referrer").filter(|r| Came::is_sealed(r)),
+            },
         }
     }
 
     pub fn path(&self) -> String {
-        let link = self.link.as_ref().map(|l| format!("&link={l}")).unwrap_or_default();
+        let link = self
+            .link
+            .as_ref()
+            .map(|l| format!("&link={l}"))
+            .unwrap_or_default();
         let more = link + &self.came.write();
         format!("/activities/{}{}", self.app, more.replacen('&', "?", 1))
     }
@@ -193,7 +227,10 @@ impl ActivityLink {
 
 /// `RE_BOT_ID`: a ULID (every id)
 pub fn is_id(s: &str) -> bool {
-    s.len() == 26 && s.chars().all(|c| c.is_ascii_digit() || (c.is_ascii_uppercase() && !matches!(c, 'I' | 'L' | 'O' | 'U')))
+    s.len() == 26
+        && s.chars().all(|c| {
+            c.is_ascii_digit() || (c.is_ascii_uppercase() && !matches!(c, 'I' | 'L' | 'O' | 'U'))
+        })
 }
 
 fn plain_host(host: &str) -> String {
@@ -217,8 +254,10 @@ fn origin_host(origin: &str) -> Option<String> {
 
 /// Hosts where every page of the app lives (Home, Friends, Discover …).
 fn app_hosts() -> Vec<String> {
-    let mut hosts: Vec<String> =
-        [WEB_APP_ORIGIN, "https://beta.zrzur.com"].iter().filter_map(|o| origin_host(o)).collect();
+    let mut hosts: Vec<String> = [WEB_APP_ORIGIN, "https://beta.zrzur.com"]
+        .iter()
+        .filter_map(|o| origin_host(o))
+        .collect();
     hosts.extend(origin_host(&web_app_origin()));
     // the desktop's own origin when a local stack sets one (by default it
     // is the website, which has no app pages)
@@ -230,7 +269,10 @@ fn app_hosts() -> Vec<String> {
 /// events): the short domain, and the website for links older desktop
 /// builds made. Their bare address is a website, never Home.
 fn place_hosts() -> Vec<String> {
-    let mut hosts: Vec<String> = ["https://zrzur.cc", "https://zrzur.com"].iter().filter_map(|o| origin_host(o)).collect();
+    let mut hosts: Vec<String> = ["https://zrzur.cc", "https://zrzur.com"]
+        .iter()
+        .filter_map(|o| origin_host(o))
+        .collect();
     hosts.extend(origin_host(&short_origin()));
     hosts
 }
@@ -238,7 +280,12 @@ fn place_hosts() -> Vec<String> {
 /// Whether `origin` is one of Zrzur's own app addresses (not a self-hosted
 /// instance's), so its links go out on ours.
 pub fn is_zrzur_app(origin: &str) -> bool {
-    origin_host(origin).is_some_and(|h| matches!(h.as_str(), "app.zrzur.com" | "beta.zrzur.com" | "zrzur.com" | "zrzur.cc"))
+    origin_host(origin).is_some_and(|h| {
+        matches!(
+            h.as_str(),
+            "app.zrzur.com" | "beta.zrzur.com" | "zrzur.com" | "zrzur.cc"
+        )
+    })
 }
 
 /// Which of our links `href` is, in any form we hand out or handed out;
@@ -252,14 +299,22 @@ pub fn parse(href: &str) -> Option<OwnLink> {
         return match zrzur_core::links::parse(href)? {
             zrzur_core::links::Link::Invite(code) => Some(OwnLink::Invite(code)),
             zrzur_core::links::Link::Server(id) if is_id(&id) => Some(OwnLink::Server(id)),
-            zrzur_core::links::Link::Channel { server, channel } if is_id(&server) && is_id(&channel) => {
-                Some(OwnLink::Channel { server: Some(server), channel })
+            zrzur_core::links::Link::Channel { server, channel }
+                if is_id(&server) && is_id(&channel) =>
+            {
+                Some(OwnLink::Channel {
+                    server: Some(server),
+                    channel,
+                })
             }
             zrzur_core::links::Link::Tournament(id) if is_id(&id) => Some(OwnLink::Tournament(id)),
             _ => None,
         };
     }
-    if !matches!(url.scheme(), "https" | "http") || !url.username().is_empty() || url.password().is_some() {
+    if !matches!(url.scheme(), "https" | "http")
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
         return None;
     }
     // the parseOwnLink kinds first: invite, event, bot
@@ -290,15 +345,32 @@ pub fn parse(href: &str) -> Option<OwnLink> {
     let own = |s: &&str| (*s).to_owned();
     let found = match rest {
         // `paramsFromPathname` `exactMessage`
-        ["server", s, "channel", c, m] if is_id(s) && is_id(c) && is_id(m) => Some(OwnLink::Message { channel: own(c), message: own(m) }),
-        ["channel", c, m] if is_id(c) && is_id(m) => Some(OwnLink::Message { channel: own(c), message: own(m) }),
-        ["server", s, "channel", c, ..] if is_id(s) && is_id(c) => Some(OwnLink::Channel { server: Some(own(s)), channel: own(c) }),
-        ["channel", c, ..] if is_id(c) => Some(OwnLink::Channel { server: None, channel: own(c) }),
-        ["e", "join", code] if crate::ui::pages::event_links::is_invitation_code(code) => Some(OwnLink::EventInvitation(own(code))),
-        // (lane pagesx) `/server/:s/tournaments/...`
-        ["server", s, "tournaments", path @ ..] if is_id(s) => {
-            Some(OwnLink::ServerTournaments { server: own(s), path: path.iter().take(3).map(own).collect() })
+        ["server", s, "channel", c, m] if is_id(s) && is_id(c) && is_id(m) => {
+            Some(OwnLink::Message {
+                channel: own(c),
+                message: own(m),
+            })
         }
+        ["channel", c, m] if is_id(c) && is_id(m) => Some(OwnLink::Message {
+            channel: own(c),
+            message: own(m),
+        }),
+        ["server", s, "channel", c, ..] if is_id(s) && is_id(c) => Some(OwnLink::Channel {
+            server: Some(own(s)),
+            channel: own(c),
+        }),
+        ["channel", c, ..] if is_id(c) => Some(OwnLink::Channel {
+            server: None,
+            channel: own(c),
+        }),
+        ["e", "join", code] if crate::ui::pages::event_links::is_invitation_code(code) => {
+            Some(OwnLink::EventInvitation(own(code)))
+        }
+        // (lane pagesx) `/server/:s/tournaments/...`
+        ["server", s, "tournaments", path @ ..] if is_id(s) => Some(OwnLink::ServerTournaments {
+            server: own(s),
+            path: path.iter().take(3).map(own).collect(),
+        }),
         ["server", s, ..] if is_id(s) => Some(OwnLink::Server(own(s))),
         _ => None,
     };
@@ -312,7 +384,9 @@ pub fn parse(href: &str) -> Option<OwnLink> {
         ["discover", "bots", id] if is_id(id) => Some(OwnLink::DiscoverBot(own(id))),
         ["activities", id] if is_id(id) => Some(OwnLink::Activity(ActivityLink::read(id, &url))),
         // (lane gaps) `/voice-sign-in?code=…`
-        ["voice-sign-in"] => Some(OwnLink::VoiceSignIn(crate::ui::modals::voice_sign_in::code_of(url.query().unwrap_or_default()))),
+        ["voice-sign-in"] => Some(OwnLink::VoiceSignIn(
+            crate::ui::modals::voice_sign_in::code_of(url.query().unwrap_or_default()),
+        )),
         ["friends"] => Some(OwnLink::Friends),
         [] | ["app"] | ["home"] => Some(OwnLink::Home),
         _ => None,
@@ -340,81 +414,237 @@ mod tests {
     const E: &str = "01J0000000000000000000000D";
 
     fn ev(server: &str, id: &str) -> OwnLink {
-        OwnLink::Event(EventLink { server: Some(server.into()), id: Some(id.into()), share: None })
+        OwnLink::Event(EventLink {
+            server: Some(server.into()),
+            id: Some(id.into()),
+            share: None,
+        })
     }
 
     #[test]
     fn links_go_out_on_our_domains() {
         assert_eq!(invite("KFMgzH2C"), "https://zrzur.cc/KFMgzH2C");
         assert_eq!(bot(S, None), format!("https://zrzur.cc/b/{S}"));
-        assert_eq!(bot(S, Some(8)), format!("https://zrzur.cc/b/{S}?permissions=8"));
+        assert_eq!(
+            bot(S, Some(8)),
+            format!("https://zrzur.cc/b/{S}?permissions=8")
+        );
         assert_eq!(bot(S, Some(0)), format!("https://zrzur.cc/b/{S}"));
-        let base = if SHORT_SERVES_APP_PATHS { "https://zrzur.cc" } else { "https://app.zrzur.com" };
+        let base = if SHORT_SERVES_APP_PATHS {
+            "https://zrzur.cc"
+        } else {
+            "https://app.zrzur.com"
+        };
         assert_eq!(event(S, E), format!("{base}/server/{S}/events/{E}"));
-        assert_eq!(event_share(Some("night"), "bcdfghjk"), format!("{base}/e/night-bcdfghjk"));
-        assert_eq!(event_share(Some(" "), "bcdfghjk"), format!("{base}/e/bcdfghjk"));
-        assert_eq!(event_invitation("bcdfghjkbcdfghjk"), format!("{base}/e/join/bcdfghjkbcdfghjk"));
+        assert_eq!(
+            event_share(Some("night"), "bcdfghjk"),
+            format!("{base}/e/night-bcdfghjk")
+        );
+        assert_eq!(
+            event_share(Some(" "), "bcdfghjk"),
+            format!("{base}/e/bcdfghjk")
+        );
+        assert_eq!(
+            event_invitation("bcdfghjkbcdfghjk"),
+            format!("{base}/e/join/bcdfghjkbcdfghjk")
+        );
         assert_eq!(server(S), format!("{base}/server/{S}"));
-        assert_eq!(channel(Some(S), C), format!("{base}/server/{S}/channel/{C}"));
+        assert_eq!(
+            channel(Some(S), C),
+            format!("{base}/server/{S}/channel/{C}")
+        );
         assert_eq!(channel(None, C), format!("{base}/channel/{C}"));
-        assert_eq!(message(Some(S), C, M), format!("{base}/server/{S}/channel/{C}/{M}"));
+        assert_eq!(
+            message(Some(S), C, M),
+            format!("{base}/server/{S}/channel/{C}/{M}")
+        );
         assert_eq!(discover_server(S), format!("{base}/discover/servers/{S}"));
         assert_eq!(web_page("/login"), "https://app.zrzur.com/login");
         // never the website, which has no app pages
-        for l in [event(S, E), server(S), channel(Some(S), C), message(None, C, M), web_page("/login")] {
+        for l in [
+            event(S, E),
+            server(S),
+            channel(Some(S), C),
+            message(None, C, M),
+            web_page("/login"),
+        ] {
             assert!(!l.starts_with("https://zrzur.com/"), "{l}");
         }
     }
 
     #[test]
     fn what_we_build_we_read_back() {
-        assert_eq!(parse(&invite("KFMgzH2C")), Some(OwnLink::Invite("KFMgzH2C".into())));
-        assert_eq!(parse(&bot(S, Some(8))), Some(OwnLink::Bot { id: S.into(), permissions: Some(8) }));
+        assert_eq!(
+            parse(&invite("KFMgzH2C")),
+            Some(OwnLink::Invite("KFMgzH2C".into()))
+        );
+        assert_eq!(
+            parse(&bot(S, Some(8))),
+            Some(OwnLink::Bot {
+                id: S.into(),
+                permissions: Some(8)
+            })
+        );
         assert_eq!(parse(&event(S, E)), Some(ev(S, E)));
         assert_eq!(
             parse(&event_share(Some("night"), "bcdfghjk")),
-            Some(OwnLink::Event(EventLink { server: None, id: None, share: Some("night-bcdfghjk".into()) }))
+            Some(OwnLink::Event(EventLink {
+                server: None,
+                id: None,
+                share: Some("night-bcdfghjk".into())
+            }))
         );
-        assert_eq!(parse(&event_invitation("bcdfghjkbcdfghjk")), Some(OwnLink::EventInvitation("bcdfghjkbcdfghjk".into())));
+        assert_eq!(
+            parse(&event_invitation("bcdfghjkbcdfghjk")),
+            Some(OwnLink::EventInvitation("bcdfghjkbcdfghjk".into()))
+        );
         assert_eq!(parse(&server(S)), Some(OwnLink::Server(S.into())));
-        assert_eq!(parse(&channel(Some(S), C)), Some(OwnLink::Channel { server: Some(S.into()), channel: C.into() }));
-        assert_eq!(parse(&channel(None, C)), Some(OwnLink::Channel { server: None, channel: C.into() }));
-        assert_eq!(parse(&message(Some(S), C, M)), Some(OwnLink::Message { channel: C.into(), message: M.into() }));
-        assert_eq!(parse(&message(None, C, M)), Some(OwnLink::Message { channel: C.into(), message: M.into() }));
+        assert_eq!(
+            parse(&channel(Some(S), C)),
+            Some(OwnLink::Channel {
+                server: Some(S.into()),
+                channel: C.into()
+            })
+        );
+        assert_eq!(
+            parse(&channel(None, C)),
+            Some(OwnLink::Channel {
+                server: None,
+                channel: C.into()
+            })
+        );
+        assert_eq!(
+            parse(&message(Some(S), C, M)),
+            Some(OwnLink::Message {
+                channel: C.into(),
+                message: M.into()
+            })
+        );
+        assert_eq!(
+            parse(&message(None, C, M)),
+            Some(OwnLink::Message {
+                channel: C.into(),
+                message: M.into()
+            })
+        );
     }
 
     #[test]
     fn every_host_we_used() {
-        for host in ["https://zrzur.cc", "https://www.zrzur.cc", "https://app.zrzur.com", "https://beta.zrzur.com", "https://zrzur.com", "http://app.zrzur.com"] {
-            assert_eq!(parse(&format!("{host}/server/{S}/events/{E}")), Some(ev(S, E)), "{host}");
-            assert_eq!(parse(&format!("{host}/server/{S}/channel/{C}/{M}")), Some(OwnLink::Message { channel: C.into(), message: M.into() }), "{host}");
-            assert_eq!(parse(&format!("{host}/server/{S}")), Some(OwnLink::Server(S.into())), "{host}");
+        for host in [
+            "https://zrzur.cc",
+            "https://www.zrzur.cc",
+            "https://app.zrzur.com",
+            "https://beta.zrzur.com",
+            "https://zrzur.com",
+            "http://app.zrzur.com",
+        ] {
+            assert_eq!(
+                parse(&format!("{host}/server/{S}/events/{E}")),
+                Some(ev(S, E)),
+                "{host}"
+            );
+            assert_eq!(
+                parse(&format!("{host}/server/{S}/channel/{C}/{M}")),
+                Some(OwnLink::Message {
+                    channel: C.into(),
+                    message: M.into()
+                }),
+                "{host}"
+            );
+            assert_eq!(
+                parse(&format!("{host}/server/{S}")),
+                Some(OwnLink::Server(S.into())),
+                "{host}"
+            );
         }
         // the owner's event link (2026-12-19), old host
-        assert_eq!(parse(&format!("https://app.zrzur.com/server/{S}/events/{E}")), Some(ev(S, E)));
+        assert_eq!(
+            parse(&format!("https://app.zrzur.com/server/{S}/events/{E}")),
+            Some(ev(S, E))
+        );
         // invites: short `/code`, app `/invite/code`
-        assert_eq!(parse("https://zrzur.cc/arab-gamers"), Some(OwnLink::Invite("arab-gamers".into())));
-        assert_eq!(parse("https://app.zrzur.com/invite/KFMgzH2C"), Some(OwnLink::Invite("KFMgzH2C".into())));
-        assert_eq!(parse(&format!("https://app.zrzur.com/bot/{S}")), Some(OwnLink::Bot { id: S.into(), permissions: None }));
+        assert_eq!(
+            parse("https://zrzur.cc/arab-gamers"),
+            Some(OwnLink::Invite("arab-gamers".into()))
+        );
+        assert_eq!(
+            parse("https://app.zrzur.com/invite/KFMgzH2C"),
+            Some(OwnLink::Invite("KFMgzH2C".into()))
+        );
+        assert_eq!(
+            parse(&format!("https://app.zrzur.com/bot/{S}")),
+            Some(OwnLink::Bot {
+                id: S.into(),
+                permissions: None
+            })
+        );
         // `/i/<host>/…`
-        assert_eq!(parse(&format!("https://app.zrzur.com/i/app.zrzur.com/server/{S}")), Some(OwnLink::Server(S.into())));
-        assert_eq!(parse(&format!("https://app.zrzur.com/i/evil.com/server/{S}")), None);
+        assert_eq!(
+            parse(&format!("https://app.zrzur.com/i/app.zrzur.com/server/{S}")),
+            Some(OwnLink::Server(S.into()))
+        );
+        assert_eq!(
+            parse(&format!("https://app.zrzur.com/i/evil.com/server/{S}")),
+            None
+        );
         // zrzur:// (the registered scheme)
-        assert_eq!(parse("zrzur://invite/abc123"), Some(OwnLink::Invite("abc123".into())));
-        assert_eq!(parse(&format!("zrzur://server/{S}")), Some(OwnLink::Server(S.into())));
-        assert_eq!(parse(&format!("zrzur://channel/{S}/{C}")), Some(OwnLink::Channel { server: Some(S.into()), channel: C.into() }));
+        assert_eq!(
+            parse("zrzur://invite/abc123"),
+            Some(OwnLink::Invite("abc123".into()))
+        );
+        assert_eq!(
+            parse(&format!("zrzur://server/{S}")),
+            Some(OwnLink::Server(S.into()))
+        );
+        assert_eq!(
+            parse(&format!("zrzur://channel/{S}/{C}")),
+            Some(OwnLink::Channel {
+                server: Some(S.into()),
+                channel: C.into()
+            })
+        );
         assert_eq!(parse("zrzur://voice-sign-in?code=x"), None);
     }
 
     #[test]
     fn slashes_queries_and_fragments() {
-        assert_eq!(parse(&format!("https://zrzur.cc/server/{S}/events/{E}?x=1#top")), Some(ev(S, E)));
-        assert_eq!(parse(&format!("https://app.zrzur.com/server/{S}/channel/{C}/")), Some(OwnLink::Channel { server: Some(S.into()), channel: C.into() }));
-        assert_eq!(parse(&format!("  https://app.zrzur.com/server/{S}/channel/{C}/{M}?utm=x  ")), Some(OwnLink::Message { channel: C.into(), message: M.into() }));
-        assert_eq!(parse(&format!("https://app.zrzur.com/server/{S}/")), Some(OwnLink::Server(S.into())));
-        assert_eq!(parse("https://zrzur.cc/KFMgzH2C?ref=x"), Some(OwnLink::Invite("KFMgzH2C".into())));
+        assert_eq!(
+            parse(&format!("https://zrzur.cc/server/{S}/events/{E}?x=1#top")),
+            Some(ev(S, E))
+        );
+        assert_eq!(
+            parse(&format!("https://app.zrzur.com/server/{S}/channel/{C}/")),
+            Some(OwnLink::Channel {
+                server: Some(S.into()),
+                channel: C.into()
+            })
+        );
+        assert_eq!(
+            parse(&format!(
+                "  https://app.zrzur.com/server/{S}/channel/{C}/{M}?utm=x  "
+            )),
+            Some(OwnLink::Message {
+                channel: C.into(),
+                message: M.into()
+            })
+        );
+        assert_eq!(
+            parse(&format!("https://app.zrzur.com/server/{S}/")),
+            Some(OwnLink::Server(S.into()))
+        );
+        assert_eq!(
+            parse("https://zrzur.cc/KFMgzH2C?ref=x"),
+            Some(OwnLink::Invite("KFMgzH2C".into()))
+        );
         // a message id that is not one: the channel
-        assert_eq!(parse(&format!("https://app.zrzur.com/channel/{C}/nope")), Some(OwnLink::Channel { server: None, channel: C.into() }));
+        assert_eq!(
+            parse(&format!("https://app.zrzur.com/channel/{C}/nope")),
+            Some(OwnLink::Channel {
+                server: None,
+                channel: C.into()
+            })
+        );
     }
 
     #[test]
@@ -436,26 +666,66 @@ mod tests {
             assert_eq!(parse(&href), None, "{href}");
         }
         // pages of the app only on the app's hosts
-        assert_eq!(parse("https://app.zrzur.com/friends"), Some(OwnLink::Friends));
+        assert_eq!(
+            parse("https://app.zrzur.com/friends"),
+            Some(OwnLink::Friends)
+        );
         assert_eq!(parse("https://app.zrzur.com/"), Some(OwnLink::Home));
     }
 
     #[test]
     fn a_link_to_an_activity_keeps_what_its_page_hears() {
-        let read = |more: &str| match parse(&format!("https://app.zrzur.com/activities/{S}{more}")) {
+        let read = |more: &str| match parse(&format!("https://app.zrzur.com/activities/{S}{more}"))
+        {
             Some(OwnLink::Activity(a)) => a,
             other => panic!("{other:?}"),
         };
-        let plain = ActivityLink { app: S.into(), ..Default::default() };
-        assert_eq!((read(""), plain.path()), (plain.clone(), format!("/activities/{S}")));
-        let whole = ActivityLink { app: S.into(), link: Some(C.into()), came: Came { custom: Some("game-7.12".into()), referrer: Some("a.b_c-d".into()) } };
-        assert_eq!(whole.path(), format!("/activities/{S}?link={C}&custom=game-7.12&referrer=a.b_c-d"));
-        let only = ActivityLink { app: S.into(), came: Came { custom: Some("x".into()), referrer: None }, link: None };
+        let plain = ActivityLink {
+            app: S.into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            (read(""), plain.path()),
+            (plain.clone(), format!("/activities/{S}"))
+        );
+        let whole = ActivityLink {
+            app: S.into(),
+            link: Some(C.into()),
+            came: Came {
+                custom: Some("game-7.12".into()),
+                referrer: Some("a.b_c-d".into()),
+            },
+        };
+        assert_eq!(
+            whole.path(),
+            format!("/activities/{S}?link={C}&custom=game-7.12&referrer=a.b_c-d")
+        );
+        let only = ActivityLink {
+            app: S.into(),
+            came: Came {
+                custom: Some("x".into()),
+                referrer: None,
+            },
+            link: None,
+        };
         for one in [&whole, &only] {
-            assert_eq!(&read(one.path().strip_prefix(&format!("/activities/{S}")).unwrap()), one);
+            assert_eq!(
+                &read(
+                    one.path()
+                        .strip_prefix(&format!("/activities/{S}"))
+                        .unwrap()
+                ),
+                one
+            );
         }
         // what we never write is as if it were not there
-        for bad in ["?link=nope", "?custom=a%20b", "?custom=", "?referrer=a%26b", "?utm=1"] {
+        for bad in [
+            "?link=nope",
+            "?custom=a%20b",
+            "?custom=",
+            "?referrer=a%26b",
+            "?utm=1",
+        ] {
             assert_eq!(read(bad), plain, "{bad}");
         }
     }

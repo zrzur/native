@@ -12,18 +12,27 @@ static SEEN: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
 /// First thing in `main`.
 pub fn begin() {
     let (_, before_main) = *START.get_or_init(|| (Instant::now(), since_process_created()));
-    log::warn!("[startup] {:>6} ms process created -> main", before_main.as_millis());
+    log::warn!(
+        "[startup] {:>6} ms process created -> main",
+        before_main.as_millis()
+    );
 }
 
 /// Writes `step` with the time since the process was created (once).
 pub fn mark(step: &'static str) {
-    let Some((t0, before_main)) = START.get() else { return };
+    let Some((t0, before_main)) = START.get() else {
+        return;
+    };
     if let Ok(mut seen) = SEEN.lock()
         && !seen.get_or_insert_with(HashSet::new).insert(step)
     {
         return;
     }
-    log::warn!("[startup] {:>6} ms {:>6.1} MB {step}", (t0.elapsed() + *before_main).as_millis(), private_mb());
+    log::warn!(
+        "[startup] {:>6} ms {:>6.1} MB {step}",
+        (t0.elapsed() + *before_main).as_millis(),
+        private_mb()
+    );
 }
 
 /// The process's private bytes (commit), to see which start-up step costs memory.
@@ -49,7 +58,10 @@ pub fn private_mb() -> f64 {
         fn GetCurrentProcess() -> *mut std::ffi::c_void;
         fn K32GetProcessMemoryInfo(p: *mut std::ffi::c_void, c: *mut Counters, cb: u32) -> i32;
     }
-    let mut c = Counters { cb: std::mem::size_of::<Counters>() as u32, ..Default::default() };
+    let mut c = Counters {
+        cb: std::mem::size_of::<Counters>() as u32,
+        ..Default::default()
+    };
     if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) } == 0 {
         return 0.0;
     }
@@ -69,11 +81,23 @@ fn since_process_created() -> Duration {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetCurrentProcess() -> *mut std::ffi::c_void;
-        fn GetProcessTimes(p: *mut std::ffi::c_void, c: *mut FileTime, e: *mut FileTime, k: *mut FileTime, u: *mut FileTime) -> i32;
+        fn GetProcessTimes(
+            p: *mut std::ffi::c_void,
+            c: *mut FileTime,
+            e: *mut FileTime,
+            k: *mut FileTime,
+            u: *mut FileTime,
+        ) -> i32;
         fn GetSystemTimeAsFileTime(t: *mut FileTime);
     }
     let ticks = |f: FileTime| (f.1 as u64) << 32 | f.0 as u64;
-    let (mut c, mut e, mut k, mut u, mut now) = (FileTime::default(), FileTime::default(), FileTime::default(), FileTime::default(), FileTime::default());
+    let (mut c, mut e, mut k, mut u, mut now) = (
+        FileTime::default(),
+        FileTime::default(),
+        FileTime::default(),
+        FileTime::default(),
+        FileTime::default(),
+    );
     unsafe {
         if GetProcessTimes(GetCurrentProcess(), &mut c, &mut e, &mut k, &mut u) == 0 {
             return Duration::ZERO;
@@ -88,7 +112,6 @@ fn since_process_created() -> Duration {
 fn since_process_created() -> Duration {
     Duration::ZERO
 }
-
 
 /// Root renders (every window draw renders the root view): counted always,
 /// logged every 10 s as `[perf] renders` when `ZRZUR_PERF_RENDERS` is set.
@@ -114,7 +137,9 @@ pub fn count(what: &'static str) {
         return;
     }
     if let Ok(mut c) = COUNTS.lock() {
-        *c.get_or_insert_with(Default::default).entry(what).or_default() += 1;
+        *c.get_or_insert_with(Default::default)
+            .entry(what)
+            .or_default() += 1;
     }
 }
 

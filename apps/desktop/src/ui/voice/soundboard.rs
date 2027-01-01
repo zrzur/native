@@ -15,17 +15,17 @@ use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, div, prelude::FluentBuilder, px,
-};
 use gpui::StyledImage as _;
+use gpui::{
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+};
 use gpui_component::v_flex;
-use serde::Serialize;
-use zrzur_voice::sound::{self, Clip};
 use serde::Deserialize;
+use serde::Serialize;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
+use zrzur_voice::sound::{self, Clip};
 
 use super::{icon, tok};
 use crate::state::AppState;
@@ -83,7 +83,10 @@ thread_local! {
 
 /// Open or close the card; the first open loads the server's sounds
 pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
-    if CLOSED.take().is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(400)) {
+    if CLOSED
+        .take()
+        .is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(400))
+    {
         return;
     }
     let open = voice::get(cx).is_some_and(|v| v.read(cx).soundboard_open);
@@ -93,13 +96,20 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
     }
     let channel = voice::current_channel(cx).unwrap_or_default();
     let s = state.read(cx);
-    let (Some(server), Some(api)) = (server_of(s, &channel), s.api.clone()) else { return };
+    let (Some(server), Some(api)) = (server_of(s, &channel), s.api.clone()) else {
+        return;
+    };
     load_board(server, api, cx);
 }
 
 /// Fetch a server's sounds once
 fn load_board(server: String, api: zrzur_core::Api, cx: &mut App) {
-    let loaded = UI.with(|u| matches!(u.borrow().boards.get(&server), Some(Board::Ready(_)) | Some(Board::Loading)));
+    let loaded = UI.with(|u| {
+        matches!(
+            u.borrow().boards.get(&server),
+            Some(Board::Ready(_)) | Some(Board::Loading)
+        )
+    });
     if loaded {
         return;
     }
@@ -137,7 +147,10 @@ fn one() -> f32 {
 
 impl Default for Choices {
     fn default() -> Self {
-        Self { muted: false, volume: 1.0 }
+        Self {
+            muted: false,
+            volume: 1.0,
+        }
     }
 }
 
@@ -149,8 +162,18 @@ fn choices_path() -> std::path::PathBuf {
 pub fn choices() -> Choices {
     CHOICES.with(|c| {
         *c.borrow_mut().get_or_insert_with(|| {
-            let saved: Choices = std::fs::read(choices_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-            Choices { muted: saved.muted, volume: if saved.volume.is_finite() { saved.volume.clamp(0., 1.) } else { 1. } }
+            let saved: Choices = std::fs::read(choices_path())
+                .ok()
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .unwrap_or_default();
+            Choices {
+                muted: saved.muted,
+                volume: if saved.volume.is_finite() {
+                    saved.volume.clamp(0., 1.)
+                } else {
+                    1.
+                },
+            }
         })
     })
 }
@@ -158,7 +181,10 @@ pub fn choices() -> Choices {
 /// Change and keep a choice (the voice settings' "Mute the soundboard" and
 /// "Soundboard volume")
 pub fn set_choices(next: Choices) {
-    let next = Choices { muted: next.muted, volume: next.volume.clamp(0., 1.) };
+    let next = Choices {
+        muted: next.muted,
+        volume: next.volume.clamp(0., 1.),
+    };
     CHOICES.with(|c| *c.borrow_mut() = Some(next));
     let _ = std::fs::create_dir_all(crate::session::data_dir());
     if let Ok(json) = serde_json::to_vec(&next) {
@@ -207,7 +233,11 @@ fn find_sound(id: &str) -> Option<Sound> {
 pub fn on_gateway(event: &zrzur_core::types::EventV1, files: Option<String>, cx: &mut App) {
     use zrzur_core::types::EventV1;
     match event {
-        EventV1::SoundboardPlay { channel_id, sound_id, .. } => {
+        EventV1::SoundboardPlay {
+            channel_id,
+            sound_id,
+            ..
+        } => {
             if files.is_some() {
                 PLAYER.with(|p| p.borrow_mut().files = files);
             }
@@ -244,7 +274,10 @@ fn played(channel: &str, sound_id: &str, cx: &mut App) {
     let Some(v) = voice::get(cx) else { return };
     let (here, deafened) = {
         let vs = v.read(cx);
-        (vs.in_call(channel) && vs.phase == voice::Phase::Connected, vs.deafened())
+        (
+            vs.in_call(channel) && vs.phase == voice::Phase::Connected,
+            vs.deafened(),
+        )
     };
     if !here || deafened || choices().muted {
         return;
@@ -253,7 +286,11 @@ fn played(channel: &str, sound_id: &str, cx: &mut App) {
         play_local(sound_id, cx);
     } else {
         // the list is still loading (fetched when the call started)
-        PLAYER.with(|p| p.borrow_mut().waiting.push((channel.to_owned(), sound_id.to_owned())));
+        PLAYER.with(|p| {
+            p.borrow_mut()
+                .waiting
+                .push((channel.to_owned(), sound_id.to_owned()))
+        });
     }
 }
 
@@ -262,7 +299,9 @@ fn played(channel: &str, sound_id: &str, cx: &mut App) {
 pub fn preload(state: &Entity<AppState>, channel: &str, cx: &mut App) {
     let s = state.read(cx);
     let files = s.config.as_ref().and_then(|c| c.files_url());
-    let (Some(server), Some(api)) = (server_of(s, channel), s.api.clone()) else { return };
+    let (Some(server), Some(api)) = (server_of(s, channel), s.api.clone()) else {
+        return;
+    };
     PLAYER.with(|p| p.borrow_mut().files = files);
     load_board(server, api, cx);
 }
@@ -284,7 +323,9 @@ fn play_local(id: &str, cx: &mut App) {
     if gain <= 0. {
         return;
     }
-    let output = voice::get(cx).map(|v| v.read(cx).settings().output.clone()).unwrap_or_default();
+    let output = voice::get(cx)
+        .map(|v| v.read(cx).settings().output.clone())
+        .unwrap_or_default();
     let cached = PLAYER.with(|p| {
         let mut p = p.borrow_mut();
         let at = p.clips.iter().position(|(k, _)| k == id)?;
@@ -313,11 +354,17 @@ fn play_local(id: &str, cx: &mut App) {
         let bytes = crate::runtime::run(async move {
             // a soundboard file is small; refuse anything far too big
             // (secfix: also without a Content-Length; shared capped client)
-            zrzur_core::net_policy::get_capped(&url, 4_000_000).await.map_err(anyhow::Error::msg)
+            zrzur_core::net_policy::get_capped(&url, 4_000_000)
+                .await
+                .map_err(anyhow::Error::msg)
         })
         .await;
         let clip = match bytes {
-            Ok(Ok(bytes)) => cx.background_executor().spawn(async move { sound::decode(bytes) }).await.ok(),
+            Ok(Ok(bytes)) => cx
+                .background_executor()
+                .spawn(async move { sound::decode(bytes) })
+                .await
+                .ok(),
             _ => None,
         };
         let _ = cx.update(|_| {
@@ -328,7 +375,9 @@ fn play_local(id: &str, cx: &mut App) {
                 let clip = Arc::new(clip);
                 p.clips.push((key.clone(), clip.clone()));
                 // drop the least recently used until the cache fits again
-                while p.clips.iter().map(|(_, c)| c.bytes()).sum::<usize>() > MAX_BYTES && p.clips.len() > 1 {
+                while p.clips.iter().map(|(_, c)| c.bytes()).sum::<usize>() > MAX_BYTES
+                    && p.clips.len() > 1
+                {
                     p.clips.remove(0);
                 }
                 drop(p);
@@ -366,7 +415,9 @@ fn play(state: &Entity<AppState>, channel: &str, sound: &str, cx: &mut App) {
     if UI.with(|u| u.borrow().playing.is_some()) {
         return;
     }
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     UI.with(|u| {
         let mut u = u.borrow_mut();
         u.error = None;
@@ -419,8 +470,19 @@ pub fn dock(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
     server_of(state.read(cx), &channel)?;
     let card = super::connection::card_bounds()?;
     let rtl = crate::ui::is_rtl();
-    let at = gpui::point(if rtl { card.origin.x + card.size.width } else { card.origin.x }, card.origin.y - px(8.));
-    let anchor = if rtl { gpui::Anchor::BottomRight } else { gpui::Anchor::BottomLeft };
+    let at = gpui::point(
+        if rtl {
+            card.origin.x + card.size.width
+        } else {
+            card.origin.x
+        },
+        card.origin.y - px(8.),
+    );
+    let anchor = if rtl {
+        gpui::Anchor::BottomRight
+    } else {
+        gpui::Anchor::BottomLeft
+    };
     Some(
         gpui::deferred(
             gpui::anchored()
@@ -466,24 +528,47 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
 fn render_in(state: &Entity<AppState>, channel: &str, dock: bool, cx: &App) -> AnyElement {
     let cols = if dock { 2 } else { 3 };
     // --z-sound-tile in the dock: fg 7%; hover fg 12%, 8 px corners
-    let tile_bg = if dock { tok::fg_primary().opacity(0.07) } else { tok::bg_sidebar() };
+    let tile_bg = if dock {
+        tok::fg_primary().opacity(0.07)
+    } else {
+        tok::bg_sidebar()
+    };
     let server = server_of(state.read(cx), channel).unwrap_or_default();
     let files = state.read(cx).config.as_ref().and_then(|c| c.files_url());
     let (board, all, playing, error) = UI.with(|u| {
         let u = u.borrow();
-        (u.boards.get(&server).cloned().unwrap_or(Board::Loading), u.all, u.playing.clone(), u.error.clone())
+        (
+            u.boards.get(&server).cloned().unwrap_or(Board::Loading),
+            u.all,
+            u.playing.clone(),
+            u.error.clone(),
+        )
     });
     let count = match &board {
         Board::Ready(s) => s.len(),
         _ => 0,
     };
     // (lane buttons) a sentence in the UI direction (its full stop at the end in Arabic)
-    let muted = |text: String| div().px(px(4.)).text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(text));
+    let muted = |text: String| {
+        div()
+            .px(px(4.))
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .text_color(tok::fg_muted())
+            .child(crate::ui::dir_text::says(text))
+    };
     let head = crate::ui::kit::hrow()
         .gap(px(8.))
         .px(px(4.))
         .child(icon("music-note", 18., tok::icon_muted()))
-        .child(div().flex_1().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(t("Soundboard").into_owned()))
+        .child(
+            div()
+                .flex_1()
+                .text_size(px(14.))
+                .line_height(px(20.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(t("Soundboard").into_owned()),
+        )
         .when(count > SOUNDBOARD_FIRST, |h| {
             h.child(
                 div()
@@ -588,12 +673,30 @@ fn render_in(state: &Entity<AppState>, channel: &str, dock: bool, cx: &App) -> A
         .max_w(px(440.))
         .gap(px(12.))
         .p(px(12.))
-        .when(!dock, |c| c.rounded(px(crate::ui::kit::shape::card())).border_1().border_color(tok::border_subtle()).bg(tok::box_bg()))
+        .when(!dock, |c| {
+            c.rounded(px(crate::ui::kit::shape::card()))
+                .border_1()
+                .border_color(tok::border_subtle())
+                .bg(tok::box_bg())
+        })
         // the voice card's own chrome (--z-dock-*), so the two read as one piece
-        .when(dock, |c| c.rounded(px(12.)).border_1().border_color(tok::dock_border()).bg(tok::bg_dock()))
+        .when(dock, |c| {
+            c.rounded(px(12.))
+                .border_1()
+                .border_color(tok::dock_border())
+                .bg(tok::bg_dock())
+        })
         .text_color(tok::fg_primary())
         .child(head)
         .child(body)
-        .when_some(error, |c, e| c.child(div().px(px(4.)).text_size(px(13.)).text_color(tok::danger()).child(e)))
+        .when_some(error, |c, e| {
+            c.child(
+                div()
+                    .px(px(4.))
+                    .text_size(px(13.))
+                    .text_color(tok::danger())
+                    .child(e),
+            )
+        })
         .into_any_element()
 }

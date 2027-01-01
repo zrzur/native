@@ -5,8 +5,8 @@
 //! the call view live here too.
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, div, prelude::FluentBuilder, px,
+    AnyElement, App, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Disableable as _, Icon, Sizable as _,
@@ -41,33 +41,53 @@ pub fn signal_bars(phase: Phase, signal: Option<Signal>, size: f32) -> impl Into
             .items_end()
             .justify_center()
             .gap(px(size / 8.))
-            .children([0.4f32, 0.7, 1.].into_iter().enumerate().map(move |(i, h)| {
-                // connecting: zSignalPulse 1.2s ease-in-out, 1 → .35 → 1,
-                // each bar 150 ms behind the one before (lane motion)
-                let o = pulse.map(|t| {
-                    const STOPS: [(f32, f32); 3] = [(0., 1.), (0.5, 0.35), (1., 1.)];
-                    let p = (t - i as f32 * 150. / 1200.).rem_euclid(1.);
-                    crate::ui::kit::presence::keyframes_eased(&STOPS, p, crate::ui::kit::presence::Curve::EaseInOut)
-                });
-                div()
-                    .w(px(size / 5.))
-                    .h(px(inner * h))
-                    .rounded_full()
-                    .bg(color)
-                    .when(lost && i > 0, |d| d.opacity(0.3))
-                    .when_some(o, |d, o| d.opacity(o))
-            }))
+            .children(
+                [0.4f32, 0.7, 1.]
+                    .into_iter()
+                    .enumerate()
+                    .map(move |(i, h)| {
+                        // connecting: zSignalPulse 1.2s ease-in-out, 1 → .35 → 1,
+                        // each bar 150 ms behind the one before (lane motion)
+                        let o = pulse.map(|t| {
+                            const STOPS: [(f32, f32); 3] = [(0., 1.), (0.5, 0.35), (1., 1.)];
+                            let p = (t - i as f32 * 150. / 1200.).rem_euclid(1.);
+                            crate::ui::kit::presence::keyframes_eased(
+                                &STOPS,
+                                p,
+                                crate::ui::kit::presence::Curve::EaseInOut,
+                            )
+                        });
+                        div()
+                            .w(px(size / 5.))
+                            .h(px(inner * h))
+                            .rounded_full()
+                            .bg(color)
+                            .when(lost && i > 0, |d| d.opacity(0.3))
+                            .when_some(o, |d, o| d.opacity(o))
+                    }),
+            )
     };
     if !matches!(phase, Phase::Connecting | Phase::Reconnecting) {
         return bars(None).into_any_element();
     }
-    crate::ui::kit::presence::looping(div().flex_none(), ("signal-pulse", size as usize), 1200, crate::ui::kit::presence::Curve::Linear, 0., move |d, t| {
-        d.child(bars(Some(t)))
-    })
+    crate::ui::kit::presence::looping(
+        div().flex_none(),
+        ("signal-pulse", size as usize),
+        1200,
+        crate::ui::kit::presence::Curve::Linear,
+        0.,
+        move |d, t| d.child(bars(Some(t))),
+    )
 }
 
 /// `voiceAction`: a 32 px tile in the call's row of actions.
-fn action(id: &'static str, glyph: &'static str, label: String, disabled: bool, pressed: bool) -> gpui::Stateful<gpui::Div> {
+fn action(
+    id: &'static str,
+    glyph: &'static str,
+    label: String,
+    disabled: bool,
+    pressed: bool,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex_1()
@@ -78,19 +98,36 @@ fn action(id: &'static str, glyph: &'static str, label: String, disabled: bool, 
         .justify_center()
         .gap(px(6.))
         .rounded(px(8.))
-        .text_color(if pressed { gpui::white() } else { tok::fg_secondary() })
-        .bg(if pressed { tok::accent() } else { tok::fg_primary().opacity(0.07) })
+        .text_color(if pressed {
+            gpui::white()
+        } else {
+            tok::fg_secondary()
+        })
+        .bg(if pressed {
+            tok::accent()
+        } else {
+            tok::fg_primary().opacity(0.07)
+        })
         .when(disabled, |d| d.opacity(0.4))
         .when(!disabled && !pressed, |d| {
-            d.cursor_pointer().hover(|d| d.text_color(tok::fg_primary()).bg(tok::fg_primary().opacity(0.12)))
+            d.cursor_pointer().hover(|d| {
+                d.text_color(tok::fg_primary())
+                    .bg(tok::fg_primary().opacity(0.12))
+            })
         })
         .when(!disabled && pressed, |d| d.cursor_pointer())
         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
         // (lane fixJ) the icon rises on hover and gives in on a press
         .relative()
-        .child(crate::ui::kit::alive::layer(id, crate::ui::kit::alive::Feel::lift(), move |pose| {
-            icon(glyph, 20.).transform(pose.transformation()).into_any_element()
-        }))
+        .child(crate::ui::kit::alive::layer(
+            id,
+            crate::ui::kit::alive::Feel::lift(),
+            move |pose| {
+                icon(glyph, 20.)
+                    .transform(pose.transformation())
+                    .into_any_element()
+            },
+        ))
         .when(!disabled, |d| d.child(crate::ui::kit::alive::sensor(id)))
 }
 
@@ -124,20 +161,29 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
             (name.clone(), Some((server.clone(), server_name)))
         }
         Some(v0::Channel::Group { name, .. }) => (name.clone(), None),
-        Some(ch @ v0::Channel::DirectMessage { .. }) => {
-            (s.store.dm_partner(ch).map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default(), None)
-        }
+        Some(ch @ v0::Channel::DirectMessage { .. }) => (
+            s.store
+                .dm_partner(ch)
+                .map(|u| crate::ui::people::name_in(&s.store, &u.id, None))
+                .unwrap_or_default(),
+            None,
+        ),
         _ => (String::new(), None),
     };
     let (status_text, color) = match vs.phase {
-        Phase::Connected if vs.signal == Some(Signal::Lost) => (t("Voice connected"), tok::danger()),
+        Phase::Connected if vs.signal == Some(Signal::Lost) => {
+            (t("Voice connected"), tok::danger())
+        }
         Phase::Connected => (t("Voice connected"), tok::presence_online()),
         Phase::Reconnecting => (t("Reconnecting"), tok::status_warning()),
         Phase::Disconnected => (t("Disconnected"), tok::danger()),
         _ => (t("Connecting"), tok::status_warning()),
     };
     let route = match &server {
-        Some((sid, _)) => Route::Channel { server: sid.clone(), channel: channel.clone() },
+        Some((sid, _)) => Route::Channel {
+            server: sid.clone(),
+            channel: channel.clone(),
+        },
         None => Route::Conversation(channel.clone()),
     };
     // each part in its own direction, joined by " / "
@@ -149,7 +195,13 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
     // CommentaryShareQuality: beside a commentator's share button, the
     // quality the room allows, and on a free server what Level 3 gives
     let share_quality = vs.share_cap.filter(|_| video_allowed).map(|cap| {
-        let label = |cap: u32| if cap == 720 { "720p · 30 FPS" } else { "1080p · 60 FPS" };
+        let label = |cap: u32| {
+            if cap == 720 {
+                "720p · 30 FPS"
+            } else {
+                "1080p · 60 FPS"
+            }
+        };
         // `perks().top?.tournament_screen_quality`, 1080 when not known
         let top = 1080;
         crate::ui::kit::hrow()
@@ -171,12 +223,21 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                     div()
                         .font_weight(gpui::FontWeight::NORMAL)
                         .text_color(tok::fg_muted())
-                        .child(crate::ui::tf("{0} with Level 3", &[crate::ui::arg(label(top))])),
+                        .child(crate::ui::tf(
+                            "{0} with Level 3",
+                            &[crate::ui::arg(label(top))],
+                        )),
                 )
-                .child(crate::ui::pages::tournaments::parts::level_lock(state, server.as_ref().map(|(id, _)| id.clone()), 3))
+                .child(crate::ui::pages::tournaments::parts::level_lock(
+                    state,
+                    server.as_ref().map(|(id, _)| id.clone()),
+                    3,
+                ))
             })
     });
-    let activities = (!super::voice_mode::on()).then(|| super::room_apps::panel_button(state, vs, cx)).flatten();
+    let activities = (!super::voice_mode::on())
+        .then(|| super::room_apps::panel_button(state, vs, cx))
+        .flatten();
     let st = state.clone();
     // voiceTarget: 4 px 6 px inside, pulled 6 px to the start
     let target = |id: &'static str| {
@@ -214,7 +275,11 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
             .border_b_1()
             .border_color(tok::border_subtle())
             // (0072) the activity you are in, above the call
-            .children((!super::voice_mode::on()).then(|| super::activity::shown::line(state, &super::colors(cx), cx)).flatten())
+            .children(
+                (!super::voice_mode::on())
+                    .then(|| super::activity::shown::line(state, &super::colors(cx), cx))
+                    .flatten(),
+            )
             .child(
                 crate::ui::kit::hrow()
                     .gap(px(4.))
@@ -227,7 +292,9 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             .when(rtl, |d| d.items_end())
                             .child(
                                 target("voice-status")
-                                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Connection details").into_owned()))
+                                    .tooltip(crate::ui::kit::tooltip::tooltip(
+                                        t("Connection details").into_owned(),
+                                    ))
                                     // like Discord: "Voice connected" opens the connection's details
                                     .when(details_open, |d| d.bg(tok::fg_primary().opacity(0.06)))
                                     .on_click({
@@ -249,13 +316,19 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                                             .child(signal_bars(vs.phase, vs.signal, 16.))
                                             .child(status_text.into_owned())
                                             // the voice server this call is on ("Frankfurt")
-                                            .children(super::voice::connection::region_name(state, cx)),
+                                            .children(super::voice::connection::region_name(
+                                                state, cx,
+                                            )),
                                     ),
                             )
                             .child(
                                 target("voice-location")
-                                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Return to voice channel").into_owned()))
-                                    .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(route.clone(), cx)))
+                                    .tooltip(crate::ui::kit::tooltip::tooltip(
+                                        t("Return to voice channel").into_owned(),
+                                    ))
+                                    .on_click(move |_, _, cx| {
+                                        st.update(cx, |s, cx| s.navigate(route.clone(), cx))
+                                    })
                                     .child(
                                         div()
                                             .max_w_full()
@@ -279,25 +352,44 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             .justify_center()
                             .cursor_pointer()
                             .text_color(tok::danger())
-                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Disconnect").into_owned()))
+                            .tooltip(crate::ui::kit::tooltip::tooltip(
+                                t("Disconnect").into_owned(),
+                            ))
                             .on_click(|_, _, cx| voice::leave(cx))
                             // (lane fixJ) Discord's hang up rocks as the pointer arrives
-                            .child(crate::ui::kit::alive::layer("voice-disconnect", crate::ui::kit::alive::Feel::wiggle(), |pose| {
-                                icon("call-end", 20.).transform(pose.transformation()).into_any_element()
-                            }))
+                            .child(crate::ui::kit::alive::layer(
+                                "voice-disconnect",
+                                crate::ui::kit::alive::Feel::wiggle(),
+                                |pose| {
+                                    icon("call-end", 20.)
+                                        .transform(pose.transformation())
+                                        .into_any_element()
+                                },
+                            ))
                             .child(crate::ui::kit::alive::sensor("voice-disconnect")),
                     ),
             )
             // (fixU) in the person's language, never the raw error
-            .when_some(vs.error.as_deref().map(voice::error_text), |d, e| d.child(div().text_size(px(11.)).text_color(tok::danger()).child(e)))
+            .when_some(vs.error.as_deref().map(voice::error_text), |d, e| {
+                d.child(div().text_size(px(11.)).text_color(tok::danger()).child(e))
+            })
             .child(
                 crate::ui::kit::hrow()
                     .gap(px(6.))
                     .child(
                         action(
                             "voice-camera",
-                            if camera { "call-camera" } else { "call-camera-off" },
-                            if camera { t("Stop camera") } else { t("Start camera") }.into_owned(),
+                            if camera {
+                                "call-camera"
+                            } else {
+                                "call-camera-off"
+                            },
+                            if camera {
+                                t("Stop camera")
+                            } else {
+                                t("Start camera")
+                            }
+                            .into_owned(),
                             camera_disabled,
                             camera,
                         )
@@ -311,7 +403,12 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                         action(
                             "voice-screen",
                             "call-share",
-                            if sharing { t("Stop sharing") } else { t("Share screen") }.into_owned(),
+                            if sharing {
+                                t("Stop sharing")
+                            } else {
+                                t("Share screen")
+                            }
+                            .into_owned(),
                             screen_disabled,
                             sharing,
                         )
@@ -332,7 +429,14 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                     )
                     // Zrzur Voice is only for talking: no activities there
                     .children(activities.map(|(label, inside, press)| {
-                        action("voice-activities", super::room_apps::SIGN, label, not_ready, inside).on_click(move |_, _, cx| {
+                        action(
+                            "voice-activities",
+                            super::room_apps::CALL_SIGN,
+                            label,
+                            not_ready,
+                            inside,
+                        )
+                        .on_click(move |_, _, cx| {
                             if !not_ready {
                                 press(cx)
                             }
@@ -344,8 +448,13 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                         d.child(
                             action(
                                 "voice-sounds",
-                                "music-note",
-                                if soundboard_allowed { t("Soundboard") } else { t("Missing permission") }.into_owned(),
+                                "call-sound",
+                                if soundboard_allowed {
+                                    t("Soundboard")
+                                } else {
+                                    t("Missing permission")
+                                }
+                                .into_owned(),
                                 soundboard_disabled,
                                 soundboard_open,
                             )
@@ -366,7 +475,11 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                         d.child(
                             action(
                                 "voice-room",
-                                if room_locked { "call-lock" } else { "call-lock-open" },
+                                if room_locked {
+                                    "call-lock"
+                                } else {
+                                    "call-lock-open"
+                                },
                                 t("Room controls").into_owned(),
                                 false,
                                 super::modals::voice_dialogs::room_panel_open(),
@@ -421,27 +534,57 @@ pub fn signal_text(signal: Option<Signal>) -> Option<String> {
 }
 
 /// Mute / unmute your microphone
-pub fn mute_button(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, id: &'static str) -> Button {
+pub fn mute_button(
+    state: &Entity<AppState>,
+    vs: &VoiceState,
+    p: &Palette,
+    id: &'static str,
+) -> Button {
     let muted = vs.muted() || vs.deafened() || !vs.can_speak;
     let st = state.clone();
     Button::new(id)
         .ghost()
         .small()
-        .icon(Icon::new(if muted { L::MicOff } else { L::Mic }).text_color(if muted { p.error } else { p.fg_secondary }))
-        .tooltip(if muted { t("Unmute").into_owned() } else { t("Mute").into_owned() })
+        .icon(
+            Icon::new(if muted { L::MicOff } else { L::Mic }).text_color(if muted {
+                p.error
+            } else {
+                p.fg_secondary
+            }),
+        )
+        .tooltip(if muted {
+            t("Unmute").into_owned()
+        } else {
+            t("Mute").into_owned()
+        })
         .disabled(!vs.can_speak)
         .on_click(move |_, _, cx| voice::toggle_mute(&st, cx))
 }
 
 /// Deafen / undeafen
-pub fn deafen_button(state: &Entity<AppState>, vs: &VoiceState, p: &Palette, id: &'static str) -> Button {
+pub fn deafen_button(
+    state: &Entity<AppState>,
+    vs: &VoiceState,
+    p: &Palette,
+    id: &'static str,
+) -> Button {
     let deaf = vs.deafened();
     let st = state.clone();
     Button::new(id)
         .ghost()
         .small()
-        .icon(Icon::new(if deaf { L::HeadphoneOff } else { L::Headphones }).text_color(if deaf { p.error } else { p.fg_secondary }))
-        .tooltip(if deaf { t("Undeafen").into_owned() } else { t("Deafen").into_owned() })
+        .icon(
+            Icon::new(if deaf { L::HeadphoneOff } else { L::Headphones }).text_color(if deaf {
+                p.error
+            } else {
+                p.fg_secondary
+            }),
+        )
+        .tooltip(if deaf {
+            t("Undeafen").into_owned()
+        } else {
+            t("Deafen").into_owned()
+        })
         .on_click(move |_, _, cx| voice::toggle_deafen(&st, cx))
 }
 

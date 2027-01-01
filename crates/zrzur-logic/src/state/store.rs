@@ -205,7 +205,10 @@ pub mod read {
         v.get(key).and_then(Value::as_bool).unwrap_or(fallback)
     }
     pub fn str_or(v: &Value, key: &str, fallback: &str) -> String {
-        v.get(key).and_then(Value::as_str).unwrap_or(fallback).to_owned()
+        v.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or(fallback)
+            .to_owned()
     }
     pub fn opt_str(v: &Value, key: &str) -> Option<String> {
         v.get(key).and_then(Value::as_str).map(str::to_owned)
@@ -219,7 +222,11 @@ pub mod read {
     pub fn str_list(v: &Value, key: &str) -> Vec<String> {
         v.get(key)
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_owned))
+                    .collect()
+            })
             .unwrap_or_default()
     }
 }
@@ -269,7 +276,8 @@ mod tests {
     #[test]
     fn dirty_value_is_cleaned_and_resaved() {
         let disk = tmp();
-        disk.set("demo", &serde_json::json!({"on": "x", "extra": 1})).unwrap();
+        disk.set("demo", &serde_json::json!({"on": "x", "extra": 1}))
+            .unwrap();
         assert_eq!(load::<Demo>(&disk), (Demo { on: true }, true));
         let v = hydrate::<Demo>(&disk);
         assert_eq!(v, Demo { on: true });
@@ -286,7 +294,10 @@ mod tests {
         assert!(q.due(t + Duration::from_millis(1000)).is_empty());
         q.touch("settings", t + Duration::from_millis(1000));
         assert!(q.due(t + Duration::from_millis(1300)).is_empty());
-        assert_eq!(q.due(t + Duration::from_millis(2300)), vec!["settings".to_owned()]);
+        assert_eq!(
+            q.due(t + Duration::from_millis(2300)),
+            vec!["settings".to_owned()]
+        );
         assert!(q.is_empty());
     }
 }

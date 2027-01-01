@@ -5,8 +5,8 @@
 #[allow(unused_imports)]
 use gpui::StyledImage as _;
 use gpui::{
-    AnyElement, App, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_i18n::{t, t_ctx};
@@ -84,7 +84,8 @@ pub fn chip(icon: Option<&str>, dot: Hsla, fg: Hsla, label: impl Into<SharedStri
 /// for the few the tournament pages use beyond it.
 pub fn any_icon(name: &str, size: f32, color: Hsla) -> gpui::Img {
     match name {
-        "flag" | "hand-waving" | "prohibit" | "star" | "gavel" | "dots-six-vertical" | "trash" | "question" => crate::ui::menus::icons::icon(name, size, color),
+        "flag" | "hand-waving" | "prohibit" | "star" | "gavel" | "dots-six-vertical" | "trash"
+        | "question" => crate::ui::menus::icons::icon(name, size, color),
         _ => kit::icon(name, size, color),
     }
 }
@@ -102,7 +103,11 @@ pub fn tone_chip(tone: Tone, label: impl Into<SharedString>) -> gpui::Div {
         _ => tok::fg_primary(),
     };
     let c = chip(icon, tone_color(tone), fg, label);
-    if tone == Tone::Champion { c.bg(gold().opacity(0.13)) } else { c }
+    if tone == Tone::Champion {
+        c.bg(gold().opacity(0.13))
+    } else {
+        c
+    }
 }
 
 /// `StatusChip`: a live tournament (with a match in play) is the live
@@ -136,7 +141,12 @@ pub fn status_chip(status: &str, label: String, live: Option<bool>) -> AnyElemen
 }
 
 /// `EmptyState`: an icon, the words, a hint, on the page.
-pub fn empty_state(icon: &str, title: impl Into<SharedString>, hint: Option<String>, action: Option<AnyElement>) -> gpui::Div {
+pub fn empty_state(
+    icon: &str,
+    title: impl Into<SharedString>,
+    hint: Option<String>,
+    action: Option<AnyElement>,
+) -> gpui::Div {
     v_flex()
         .items_center()
         .gap(px(8.))
@@ -154,7 +164,9 @@ pub fn empty_state(icon: &str, title: impl Into<SharedString>, hint: Option<Stri
                 .text_color(tok::fg_primary())
                 .child(crate::ui::dir_text::says(title.into())), // (lane sweep) Arabic full stop at the end
         )
-        .when_some(hint, |d, h| d.child(div().text_center().child(crate::ui::dir_text::says(h))))
+        .when_some(hint, |d, h| {
+            d.child(div().text_center().child(crate::ui::dir_text::says(h)))
+        })
         .when_some(action, |d, a| d.child(a))
 }
 
@@ -209,12 +221,29 @@ pub fn fact(term: impl Into<SharedString>, value: impl IntoElement) -> gpui::Div
         .min_w(px(160.))
         .flex_1()
         .gap(px(2.))
-        .child(div().text_size(px(12.)).line_height(px(16.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(term.into()))
-        .child(div().text_size(px(14.)).line_height(px(20.)).text_color(tok::fg_primary()).child(value))
+        .child(
+            div()
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(tok::fg_muted())
+                .child(term.into()),
+        )
+        .child(
+            div()
+                .text_size(px(14.))
+                .line_height(px(20.))
+                .text_color(tok::fg_primary())
+                .child(value),
+        )
 }
 
 /// `LevelLock`: "Level 3", opens the server's Wings settings.
-pub fn level_lock(state: &gpui::Entity<crate::state::AppState>, server: Option<String>, level: i64) -> AnyElement {
+pub fn level_lock(
+    state: &gpui::Entity<crate::state::AppState>,
+    server: Option<String>,
+    level: i64,
+) -> AnyElement {
     let st = state.clone();
     hrow()
         .id(SharedString::from(format!("level-lock-{level}")))
@@ -234,7 +263,10 @@ pub fn level_lock(state: &gpui::Entity<crate::state::AppState>, server: Option<S
         .hover(|d| d.text_color(tok::fg_primary()))
         .cursor_pointer()
         .child(gpui_component::Icon::new(gpui_kit_assets::IconName::Lock).size(px(12.)))
-        .child(crate::ui::dir_text::says_line(crate::ui::tf("Level {0}", &[level.into()])))
+        .child(crate::ui::dir_text::says_line(crate::ui::tf(
+            "Level {0}",
+            &[level.into()],
+        )))
         .on_click(move |_, window, cx| {
             cx.stop_propagation();
             if let Some(server) = server.clone() {
@@ -245,7 +277,13 @@ pub fn level_lock(state: &gpui::Entity<crate::state::AppState>, server: Option<S
 }
 
 /// Server settings at one page (`openModal({ type: "settings", … })`).
-pub fn open_server_settings(state: &gpui::Entity<crate::state::AppState>, server: &str, page: &str, window: &mut Window, cx: &mut App) {
+pub fn open_server_settings(
+    state: &gpui::Entity<crate::state::AppState>,
+    server: &str,
+    page: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let _ = window;
     let target = crate::state::SettingsTarget::Server {
         server: server.to_owned(),
@@ -256,7 +294,11 @@ pub fn open_server_settings(state: &gpui::Entity<crate::state::AppState>, server
 
 /// `TournamentError`: the error, a level lock when a level is needed, or
 /// the "turned off" text.
-pub fn error_line(state: &gpui::Entity<crate::state::AppState>, fail: &Fail, server: Option<String>) -> AnyElement {
+pub fn error_line(
+    state: &gpui::Entity<crate::state::AppState>,
+    fail: &Fail,
+    server: Option<String>,
+) -> AnyElement {
     if fail.disabled() {
         // (lane functest) wraps inside the box (was: one line running past
         // its right edge, cut off by the window)
@@ -271,7 +313,9 @@ pub fn error_line(state: &gpui::Entity<crate::state::AppState>, fail: &Fail, ser
         .items_center()
         .gap(px(6.))
         .child(fail.text.clone())
-        .when_some(fail.level_required(), |d, level| d.child(level_lock(state, server, level)))
+        .when_some(fail.level_required(), |d, level| {
+            d.child(level_lock(state, server, level))
+        })
         .into_any_element()
 }
 
@@ -285,7 +329,11 @@ pub fn confirm_button(
     danger: bool,
     on_press: impl Fn(&mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
-    let variant = if armed || danger { Variant::Danger } else { Variant::Tonal };
+    let variant = if armed || danger {
+        Variant::Danger
+    } else {
+        Variant::Tonal
+    };
     let text: SharedString = if armed {
         t("Press again to confirm").into_owned().into()
     } else {
@@ -295,7 +343,12 @@ pub fn confirm_button(
 }
 
 /// `Tabs` of a page: underlined tabs in a row.
-pub fn tab(id: impl Into<SharedString>, label: impl Into<SharedString>, selected: bool, badge: Option<usize>) -> gpui::Stateful<gpui::Div> {
+pub fn tab(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    selected: bool,
+    badge: Option<usize>,
+) -> gpui::Stateful<gpui::Div> {
     let id: SharedString = id.into();
     hrow()
         .id(id)
@@ -305,10 +358,22 @@ pub fn tab(id: impl Into<SharedString>, label: impl Into<SharedString>, selected
         .gap(px(6.))
         .items_center()
         .border_b_2()
-        .border_color(if selected { tok::accent() } else { gpui::transparent_black() })
+        .border_color(if selected {
+            tok::accent()
+        } else {
+            gpui::transparent_black()
+        })
         .text_size(px(14.))
-        .font_weight(if selected { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
-        .text_color(if selected { tok::fg_primary() } else { tok::fg_secondary() })
+        .font_weight(if selected {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        })
+        .text_color(if selected {
+            tok::fg_primary()
+        } else {
+            tok::fg_secondary()
+        })
         .hover(|d| d.text_color(tok::fg_primary()))
         .cursor_pointer()
         .whitespace_nowrap()
@@ -345,7 +410,12 @@ pub fn sub_filters() -> gpui::Div {
 }
 
 /// (lane events) One part of [`sub_filters`]: the label and its count.
-pub fn sub_filter(id: impl Into<SharedString>, label: impl Into<SharedString>, count: Option<String>, on: bool) -> gpui::Stateful<gpui::Div> {
+pub fn sub_filter(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    count: Option<String>,
+    on: bool,
+) -> gpui::Stateful<gpui::Div> {
     hrow()
         .id(id.into())
         .items_center()
@@ -355,7 +425,11 @@ pub fn sub_filter(id: impl Into<SharedString>, label: impl Into<SharedString>, c
         .rounded(px(8.))
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(if on { tok::fg_primary() } else { tok::fg_secondary() })
+        .text_color(if on {
+            tok::fg_primary()
+        } else {
+            tok::fg_secondary()
+        })
         .when(on, |d| {
             d.bg(tok::nav_selected()).shadow(vec![gpui::BoxShadow {
                 color: gpui::black().opacity(0.25),
@@ -368,7 +442,14 @@ pub fn sub_filter(id: impl Into<SharedString>, label: impl Into<SharedString>, c
         .cursor_pointer()
         .hover(|d| d.text_color(tok::fg_primary()))
         .child(label.into())
-        .when_some(count, |d, c| d.child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(c)))
+        .when_some(count, |d, c| {
+            d.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(tok::fg_muted())
+                    .child(c),
+            )
+        })
 }
 
 /// A row of [`tab`]s with a quiet line under it.
@@ -384,7 +465,12 @@ pub fn tabs() -> gpui::Div {
 
 /// `GameArt`: the game's picture. Without one, the game's short name on a
 /// tone of its hue (`art_rule::initials_mark`).
-pub fn game_art(state: &crate::state::AppState, tournament: &serde_json::Value, size: f32, radius: f32) -> AnyElement {
+pub fn game_art(
+    state: &crate::state::AppState,
+    tournament: &serde_json::Value,
+    size: f32,
+    radius: f32,
+) -> AnyElement {
     let pictures = super::data::game_pictures(state, tournament, size >= 48.);
     let frame = div()
         .flex_none()
@@ -395,9 +481,18 @@ pub fn game_art(state: &crate::state::AppState, tournament: &serde_json::Value, 
         .items_center()
         .justify_center();
     match pictures.into_iter().next() {
-        Some(url) => frame.child(gpui::img(url).size_full().rounded(px(radius)).object_fit(gpui::ObjectFit::Cover)).into_any_element(),
+        Some(url) => frame
+            .child(
+                gpui::img(url)
+                    .size_full()
+                    .rounded(px(radius))
+                    .object_fit(gpui::ObjectFit::Cover),
+            )
+            .into_any_element(),
         // (lane events, Maher 2026-12-15: the controller in an empty frame looked
         // bad) the web's `[data-initials]` mark: the game's hue and short name
-        None => super::super::art_rule::initials_mark(&super::data::game_name(tournament), size, radius),
+        None => {
+            super::super::art_rule::initials_mark(&super::data::game_name(tournament), size, radius)
+        }
     }
 }

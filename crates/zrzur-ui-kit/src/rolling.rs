@@ -6,8 +6,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled,
-    div, px,
+    Animation, AnimationExt as _, AnyElement, App, FontWeight, Hsla, IntoElement, ParentElement,
+    SharedString, Styled, div, px,
 };
 
 use crate::motion;
@@ -30,11 +30,24 @@ static COUNTS: Mutex<Option<HashMap<String, Change>>> = Mutex::new(None);
 /// come in from below; going down, the other way. Only digits that changed
 /// move. `id` names this counter (one per place on screen); `size` and
 /// `line` are `--roll-size` (13) and `--roll-line` (18).
-pub fn rolling_count(id: &str, value: u64, size: f32, line: f32, color: Hsla, cx: &App) -> AnyElement {
+pub fn rolling_count(
+    id: &str,
+    value: u64,
+    size: f32,
+    line: f32,
+    color: Hsla,
+    cx: &App,
+) -> AnyElement {
     let (now, was, up, generation) = {
         let mut guard = COUNTS.lock().unwrap();
         let map = guard.get_or_insert_with(HashMap::new);
-        let c = map.entry(id.to_owned()).or_insert(Change { now: value, was: value, up: None, generation: 0, at: None });
+        let c = map.entry(id.to_owned()).or_insert(Change {
+            now: value,
+            was: value,
+            up: None,
+            generation: 0,
+            at: None,
+        });
         if c.now != value {
             c.was = c.now;
             c.up = Some(value > c.now);
@@ -47,8 +60,14 @@ pub fn rolling_count(id: &str, value: u64, size: f32, line: f32, color: Hsla, cx
         // (the pointer over a reaction chip, the row scrolled back in, the
         // list measuring rows again) replayed the roll and the number
         // jumped. Past its time the digits are drawn still.
-        let live = c.at.is_some_and(|at| at.elapsed() < Duration::from_millis(motion::slow(ROLL_MS) + 50));
-        (c.now.to_string(), if live { c.was } else { c.now }.to_string(), c.up.filter(|_| live), c.generation)
+        let live =
+            c.at.is_some_and(|at| at.elapsed() < Duration::from_millis(motion::slow(ROLL_MS) + 50));
+        (
+            c.now.to_string(),
+            if live { c.was } else { c.now }.to_string(),
+            c.up.filter(|_| live),
+            c.generation,
+        )
     };
     let still = motion::still(cx);
     let width = now.len().max(was.len());
@@ -70,10 +89,29 @@ pub fn rolling_count(id: &str, value: u64, size: f32, line: f32, color: Hsla, cx
     for (i, (digit, old)) in now.iter().zip(was.iter()).enumerate() {
         let moving = up.is_some() && digit != old && !still;
         let dir = if up == Some(true) { 1. } else { -1. };
-        let mut cell = div().relative().flex_none().w(px(if *digit == ' ' { 0. } else { ch })).h(px(line));
-        let face = |c: char| div().absolute().left_0().top_0().w(px(ch)).h(px(line)).flex().justify_center().child(SharedString::from(c.to_string()));
+        let mut cell = div()
+            .relative()
+            .flex_none()
+            .w(px(if *digit == ' ' { 0. } else { ch }))
+            .h(px(line));
+        let face = |c: char| {
+            div()
+                .absolute()
+                .left_0()
+                .top_0()
+                .w(px(ch))
+                .h(px(line))
+                .flex()
+                .justify_center()
+                .child(SharedString::from(c.to_string()))
+        };
         if moving && *old != ' ' {
-            let ease = motion::cubic_bezier(motion::EASE_MICRO.0, motion::EASE_MICRO.1, motion::EASE_MICRO.2, motion::EASE_MICRO.3);
+            let ease = motion::cubic_bezier(
+                motion::EASE_MICRO.0,
+                motion::EASE_MICRO.1,
+                motion::EASE_MICRO.2,
+                motion::EASE_MICRO.3,
+            );
             cell = cell.child(face(*old).with_animation(
                 SharedString::from(format!("roll-{id}-{generation}-{i}-out")),
                 Animation::new(Duration::from_millis(motion::slow(ROLL_MS))).with_easing(ease),
@@ -82,7 +120,12 @@ pub fn rolling_count(id: &str, value: u64, size: f32, line: f32, color: Hsla, cx
         }
         if *digit != ' ' {
             if moving {
-                let ease = motion::cubic_bezier(motion::EASE_MICRO.0, motion::EASE_MICRO.1, motion::EASE_MICRO.2, motion::EASE_MICRO.3);
+                let ease = motion::cubic_bezier(
+                    motion::EASE_MICRO.0,
+                    motion::EASE_MICRO.1,
+                    motion::EASE_MICRO.2,
+                    motion::EASE_MICRO.3,
+                );
                 cell = cell.child(face(*digit).with_animation(
                     SharedString::from(format!("roll-{id}-{generation}-{i}-in")),
                     Animation::new(Duration::from_millis(motion::slow(ROLL_MS))).with_easing(ease),

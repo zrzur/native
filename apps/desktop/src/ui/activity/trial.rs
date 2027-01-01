@@ -16,7 +16,12 @@ pub(super) fn at<'a>(u: &'a Ui, room: &str, slot: Slot) -> Option<&'a RoomActivi
 }
 
 /// [`at`], where the session is being changed
-pub(super) fn of<'a>(rooms: &'a Rooms, tests: &'a Tests, room: &str, slot: Slot) -> Option<&'a RoomActivity> {
+pub(super) fn of<'a>(
+    rooms: &'a Rooms,
+    tests: &'a Tests,
+    room: &str,
+    slot: Slot,
+) -> Option<&'a RoomActivity> {
     match slot {
         None => rooms.get(room),
         Some(app) => tests.get(room)?.iter().find(|a| is_of(a, app)),
@@ -51,7 +56,9 @@ pub(super) fn put(u: &mut Ui, room: &str, slot: Slot, a: Option<RoomActivity>) {
 
 /// You are in this one
 pub(super) fn sits(u: &Ui, room: &str, slot: Slot) -> bool {
-    u.session.as_ref().is_some_and(|s| s.channel == room && s.test.as_deref() == slot)
+    u.session
+        .as_ref()
+        .is_some_and(|s| s.channel == room && s.test.as_deref() == slot)
 }
 
 /// What a room shows this person: the one they are in, else everybody's, else
@@ -65,7 +72,10 @@ pub(super) fn near<'a>(u: &'a Ui, room: &str) -> Option<&'a RoomActivity> {
 
 /// All that run there and this person may know of, everybody's first
 pub(super) fn all<'a>(u: &'a Ui, room: &str) -> impl Iterator<Item = &'a RoomActivity> {
-    u.rooms.get(room).into_iter().chain(u.tests.get(room).into_iter().flatten())
+    u.rooms
+        .get(room)
+        .into_iter()
+        .chain(u.tests.get(room).into_iter().flatten())
 }
 
 /// The app, if this session is a test version beside the published one
@@ -81,7 +91,9 @@ pub(super) fn take(state: &Entity<AppState>, room: &str, list: Vec<RoomActivity>
         apply(state, room, Some(&app), None, cx);
     }
     for a in list {
-        let Some(app) = a.app.as_ref().map(|x| x.app_id.clone()) else { continue };
+        let Some(app) = a.app.as_ref().map(|x| x.app_id.clone()) else {
+            continue;
+        };
         if !too_short(&a, room, Some(&app), &me) {
             apply(state, room, Some(&app), Some(a), cx);
         }
@@ -90,8 +102,15 @@ pub(super) fn take(state: &Entity<AppState>, room: &str, list: Vec<RoomActivity>
 
 /// Known here, and not in the server's list any more
 fn missing(u: &Ui, room: &str, list: &[RoomActivity]) -> Vec<String> {
-    let ids = u.tests.get(room).into_iter().flatten().filter_map(|a| a.app.as_ref()).map(|x| x.app_id.clone());
-    ids.filter(|app| !list.iter().any(|a| is_of(a, app))).collect()
+    let ids = u
+        .tests
+        .get(room)
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a.app.as_ref())
+        .map(|x| x.app_id.clone());
+    ids.filter(|app| !list.iter().any(|a| is_of(a, app)))
+        .collect()
 }
 
 /// The test version of this app that runs in the room: its session, and how
@@ -116,16 +135,32 @@ mod tests {
         put(&mut u, "R", None, Some(runs("P", "A", 1, &["omar"])));
         put(&mut u, "R", Some("A"), Some(runs("T1", "A", 5, &["lina"])));
         put(&mut u, "R", Some("B"), Some(runs("T2", "B", 1, &["sami"])));
-        assert_eq!(all(&u, "R").map(|a| a.id.as_str()).collect::<Vec<_>>(), ["P", "T1", "T2"]);
+        assert_eq!(
+            all(&u, "R").map(|a| a.id.as_str()).collect::<Vec<_>>(),
+            ["P", "T1", "T2"]
+        );
         assert_eq!(near(&u, "R").unwrap().id, "P", "everybody's comes first");
         // news of one change nothing about the other, older news nothing at all
         put(&mut u, "R", None, Some(runs("P", "A", 2, &[])));
         put(&mut u, "R", Some("A"), Some(runs("T1", "A", 4, &[])));
-        assert_eq!((at(&u, "R", None).unwrap().revision, at(&u, "R", Some("A")).unwrap().revision), (2, 5));
+        assert_eq!(
+            (
+                at(&u, "R", None).unwrap().revision,
+                at(&u, "R", Some("A")).unwrap().revision
+            ),
+            (2, 5)
+        );
         // over, one by one
         put(&mut u, "R", None, None);
         assert_eq!(near(&u, "R").unwrap().id, "T1");
-        assert_eq!((slot_of(&u, "R", "T2"), slot_of(&u, "R", "P"), slot_of(&u, "Q", "T2")), (Some("B".into()), None, None));
+        assert_eq!(
+            (
+                slot_of(&u, "R", "T2"),
+                slot_of(&u, "R", "P"),
+                slot_of(&u, "Q", "T2")
+            ),
+            (Some("B".into()), None, None)
+        );
         put(&mut u, "R", Some("A"), None);
         put(&mut u, "R", Some("B"), None);
         assert!(near(&u, "R").is_none() && u.tests.is_empty());
@@ -137,7 +172,11 @@ mod tests {
         put(&mut u, "R", Some("A"), Some(runs("T1", "A", 1, &[])));
         put(&mut u, "R", Some("B"), Some(runs("T2", "B", 1, &[])));
         assert_eq!(missing(&u, "R", &[runs("T2", "B", 1, &[])]), ["A"]);
-        assert_eq!(missing(&u, "R", &[runs("T9", "A", 1, &[]), runs("T2", "B", 1, &[])]), Vec::<String>::new(), "another session of it takes its place");
+        assert_eq!(
+            missing(&u, "R", &[runs("T9", "A", 1, &[]), runs("T2", "B", 1, &[])]),
+            Vec::<String>::new(),
+            "another session of it takes its place"
+        );
         assert!(missing(&u, "Q", &[]).is_empty());
     }
 }

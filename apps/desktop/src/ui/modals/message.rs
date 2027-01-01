@@ -11,8 +11,9 @@
 use crate::ui::side::Side as _;
 use chrono::{DateTime, Local, TimeZone, Timelike};
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
+    div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Icon, WindowExt as _,
@@ -33,7 +34,10 @@ use crate::ui::{arg, colors, tf};
 
 // ------------------------------------------------------------ helpers
 
-fn act<V: 'static>(view: &Entity<V>, f: fn(&mut V, &mut Window, &mut Context<V>)) -> impl Fn(&mut Window, &mut App) + 'static {
+fn act<V: 'static>(
+    view: &Entity<V>,
+    f: fn(&mut V, &mut Window, &mut Context<V>),
+) -> impl Fn(&mut Window, &mut App) + 'static {
     let view = view.downgrade();
     move |window, cx| {
         let _ = view.update(cx, |v, cx| f(v, window, cx));
@@ -74,8 +78,19 @@ fn server_of(state: &AppState, channel: &str) -> Option<String> {
 // ---------------------------------------------------- DeleteMessage.tsx
 
 /// "Delete message": the question and the message in a box of its own.
-pub fn open_delete_message(window: &mut Window, cx: &mut App, state: &Entity<AppState>, channel: &str, message: &str) -> Entity<DeleteMessage> {
-    let view = cx.new(|_| DeleteMessage { state: state.clone(), channel: channel.into(), message: message.into(), busy: false });
+pub fn open_delete_message(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    channel: &str,
+    message: &str,
+) -> Entity<DeleteMessage> {
+    let view = cx.new(|_| DeleteMessage {
+        state: state.clone(),
+        channel: channel.into(),
+        message: message.into(),
+        busy: false,
+    });
     frame::open(window, cx, Size::Md, false, view.clone());
     super::dev_view(cx, &view, DeleteMessage::dev);
     view
@@ -158,11 +173,28 @@ impl DeleteMessage {
                                     hrow()
                                         .gap(px(8.))
                                         .items_center()
-                                        .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(name))
-                                        .child(div().text_size(px(12.)).text_color(p.fg_muted).child(crate::ui::chat::calendar_time(&m.id))),
+                                        .child(
+                                            div()
+                                                .text_size(px(15.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(p.fg_primary)
+                                                .child(name),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(12.))
+                                                .text_color(p.fg_muted)
+                                                .child(crate::ui::chat::calendar_time(&m.id)),
+                                        ),
                                 )
                                 .when(!words.is_empty(), |d| {
-                                    d.child(div().text_size(px(15.)).line_height(px(22.)).text_color(p.fg_primary).child(words))
+                                    d.child(
+                                        div()
+                                            .text_size(px(15.))
+                                            .line_height(px(22.))
+                                            .text_color(p.fg_primary)
+                                            .child(words),
+                                    )
                                 })
                                 .when(files > 0, |d| {
                                     d.child(
@@ -204,9 +236,23 @@ impl Render for DeleteMessage {
 // ------------------------------------------------------- PinMessage.tsx
 
 /// "Pin message" / "Unpin message".
-pub fn open_pin_message(window: &mut Window, cx: &mut App, state: &Entity<AppState>, channel: &str, message: &str) -> Entity<PinMessage> {
-    let pinned = find_message(state.read(cx), channel, message).and_then(|m| m.pinned).unwrap_or(false);
-    let view = cx.new(|_| PinMessage { state: state.clone(), channel: channel.into(), message: message.into(), pinned, busy: false });
+pub fn open_pin_message(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    channel: &str,
+    message: &str,
+) -> Entity<PinMessage> {
+    let pinned = find_message(state.read(cx), channel, message)
+        .and_then(|m| m.pinned)
+        .unwrap_or(false);
+    let view = cx.new(|_| PinMessage {
+        state: state.clone(),
+        channel: channel.into(),
+        message: message.into(),
+        pinned,
+        busy: false,
+    });
     frame::open(window, cx, Size::Md, false, view.clone());
     super::dev_view(cx, &view, PinMessage::dev);
     view
@@ -239,7 +285,13 @@ impl PinMessage {
             &self.state,
             window,
             cx,
-            move |api| async move { if pinned { api.unpin(&channel, &message).await } else { api.pin(&channel, &message).await } },
+            move |api| async move {
+                if pinned {
+                    api.unpin(&channel, &message).await
+                } else {
+                    api.pin(&channel, &message).await
+                }
+            },
             |this: &mut Self, r, window, cx| {
                 this.busy = false;
                 match r {
@@ -256,9 +308,17 @@ impl Render for PinMessage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let me = cx.entity();
         let (title, body, ok) = if self.pinned {
-            (t("Unpin message"), t("Are you sure you want to unpin this message?"), t("Unpin"))
+            (
+                t("Unpin message"),
+                t("Are you sure you want to unpin this message?"),
+                t("Unpin"),
+            )
         } else {
-            (t("Pin message"), t("Are you sure you want to pin this message?"), t("Pin"))
+            (
+                t("Pin message"),
+                t("Are you sure you want to pin this message?"),
+                t("Pin"),
+            )
         };
         Frame::new("pin-message")
             .title(title.into_owned())
@@ -279,7 +339,12 @@ pub fn open_remove_link_previews(
     channel: &str,
     message: &str,
 ) -> Entity<RemoveLinkPreviews> {
-    let view = cx.new(|_| RemoveLinkPreviews { state: state.clone(), channel: channel.into(), message: message.into(), busy: false });
+    let view = cx.new(|_| RemoveLinkPreviews {
+        state: state.clone(),
+        channel: channel.into(),
+        message: message.into(),
+        busy: false,
+    });
     frame::open(window, cx, Size::Sm, false, view.clone());
     super::dev_view(cx, &view, RemoveLinkPreviews::dev);
     view
@@ -367,18 +432,29 @@ enum Preset {
 }
 
 fn at_hour(day: DateTime<Local>, hour: u32) -> DateTime<Local> {
-    day.with_hour(hour).and_then(|d| d.with_minute(0)).and_then(|d| d.with_second(0)).and_then(|d| d.with_nanosecond(0)).unwrap_or(day)
+    day.with_hour(hour)
+        .and_then(|d| d.with_minute(0))
+        .and_then(|d| d.with_second(0))
+        .and_then(|d| d.with_nanosecond(0))
+        .unwrap_or(day)
 }
 
 /// `presetTimes`: the ready-made times, on the device's own clock.
 fn preset_times(now: DateTime<Local>) -> Vec<(Preset, DateTime<Local>)> {
-    let mut list = vec![(Preset::In20m, now + chrono::Duration::minutes(20)), (Preset::In1h, now + chrono::Duration::minutes(60))];
+    let mut list = vec![
+        (Preset::In20m, now + chrono::Duration::minutes(20)),
+        (Preset::In1h, now + chrono::Duration::minutes(60)),
+    ];
     let tonight = at_hour(now, TONIGHT_HOUR);
     if (tonight - now).num_milliseconds() >= TONIGHT_LEAD_MS {
         list.push((Preset::Tonight, tonight));
     }
     let same_day = now.hour() < NIGHT_OWL_HOUR;
-    let day = if same_day { now } else { now + chrono::Duration::days(1) };
+    let day = if same_day {
+        now
+    } else {
+        now + chrono::Duration::days(1)
+    };
     list.push((Preset::Morning { same_day }, at_hour(day, MORNING_HOUR)));
     list
 }
@@ -387,7 +463,10 @@ fn preset_times(now: DateTime<Local>) -> Vec<(Preset, DateTime<Local>)> {
 fn suggested_custom_time(now: DateTime<Local>) -> DateTime<Local> {
     let at = now + chrono::Duration::minutes(60);
     let m = at.minute();
-    let base = at.with_second(0).and_then(|d| d.with_nanosecond(0)).unwrap_or(at);
+    let base = at
+        .with_second(0)
+        .and_then(|d| d.with_nanosecond(0))
+        .unwrap_or(at);
     match m {
         0 => base,
         1..=30 => base.with_minute(30).unwrap_or(base),
@@ -468,7 +547,8 @@ impl RemindMessage {
     pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
             "preset" => {
-                if let Some((_, at)) = self.presets.get(arg.parse::<usize>().unwrap_or(0)).copied() {
+                if let Some((_, at)) = self.presets.get(arg.parse::<usize>().unwrap_or(0)).copied()
+                {
                     self.set(at, window, cx);
                 }
             }
@@ -518,7 +598,10 @@ impl RemindMessage {
                 match r {
                     Ok(_) => {
                         crate::ui::kit::snackbar::Snackbars::show(
-                            crate::ui::kit::snackbar::SnackbarItem::new(tf("Reminder set for {0}.", &[arg(calendar(ms))])),
+                            crate::ui::kit::snackbar::SnackbarItem::new(tf(
+                                "Reminder set for {0}.",
+                                &[arg(calendar(ms))],
+                            )),
                             cx,
                         );
                         window.close_dialog(cx);
@@ -532,7 +615,11 @@ impl RemindMessage {
 
     /// the hour for today's times, the day as well for another day's
     fn shown(&self, at: DateTime<Local>) -> String {
-        if at.date_naive() == self.now.date_naive() { dayjs(at, "LT") } else { dayjs(at, "ddd LT") }
+        if at.date_naive() == self.now.date_naive() {
+            dayjs(at, "LT")
+        } else {
+            dayjs(at, "ddd LT")
+        }
     }
 }
 
@@ -560,7 +647,11 @@ impl Render for RemindMessage {
                 .text_size(px(15.))
                 .text_color(p.fg_primary)
                 .when(busy, |d| d.opacity(0.6))
-                .when(!busy, |d| d.cursor_pointer().hover(move |d| d.bg(hover)).active(move |d| d.bg(active)))
+                .when(!busy, |d| {
+                    d.cursor_pointer()
+                        .hover(move |d| d.bg(hover))
+                        .active(move |d| d.bg(active))
+                })
         };
         let mut fields = v_flex().w_full().gap(px(12.));
         if !self.words.is_empty() {
@@ -571,7 +662,8 @@ impl Render for RemindMessage {
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .text_color(p.fg_secondary)
-                    .text_ellipsis().line_clamp(2)
+                    .text_ellipsis()
+                    .line_clamp(2)
                     .child(self.words.clone()),
             );
         }
@@ -588,7 +680,13 @@ impl Render for RemindMessage {
             choices = choices.child(
                 choice(("remind-preset", i))
                     .child(div().child(name.into_owned()))
-                    .child(div().flex_none().text_size(px(13.)).text_color(p.fg_muted).child(self.shown(at)))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(13.))
+                            .text_color(p.fg_muted)
+                            .child(self.shown(at)),
+                    )
                     .when(!busy, |d| {
                         d.on_click(move |_, window, cx| {
                             let _ = w.update(cx, |v, cx| v.set(at, window, cx));
@@ -600,7 +698,15 @@ impl Render for RemindMessage {
         choices = choices.child(
             choice(("remind-custom", 0))
                 .child(div().child(t("Pick a time").into_owned()))
-                .child(Icon::new(if self.custom { L::ChevronUp } else { L::ChevronDown }).size(px(16.)).text_color(parts::icon_neutral(&p)))
+                .child(
+                    Icon::new(if self.custom {
+                        L::ChevronUp
+                    } else {
+                        L::ChevronDown
+                    })
+                    .size(px(16.))
+                    .text_color(parts::icon_neutral(&p)),
+                )
                 .when(!busy, |d| {
                     d.on_click(move |_, _, cx| {
                         let _ = w.update(cx, |v, cx| {
@@ -633,16 +739,30 @@ impl Render for RemindMessage {
         }
         let editing = self.reminder.is_some();
         let mut frame = Frame::new("remind-message")
-            .title(if editing { t("Change the time") } else { t("Remind me") }.into_owned())
+            .title(
+                if editing {
+                    t("Change the time")
+                } else {
+                    t("Remind me")
+                }
+                .into_owned(),
+            )
             .error(self.error.clone())
             .disabled(self.busy)
             .child(fields)
             .action(Action::cancel());
         if self.custom {
             frame = frame.action(
-                Action::new(if editing { t("Save") } else { t("Set reminder") }.into_owned())
-                    .loading(self.busy)
-                    .on_click(act(&me, Self::set_custom)),
+                Action::new(
+                    if editing {
+                        t("Save")
+                    } else {
+                        t("Set reminder")
+                    }
+                    .into_owned(),
+                )
+                .loading(self.busy)
+                .on_click(act(&me, Self::set_custom)),
             );
         }
         frame
@@ -670,7 +790,9 @@ fn forward_targets(state: &AppState, source: &str, query: &str, limit: usize) ->
     let store = &state.store;
     let mature_of = |c: &v0::Channel| -> bool {
         match c {
-            v0::Channel::TextChannel { nsfw, server, .. } => *nsfw || store.servers.get(server).is_some_and(|s| s.nsfw),
+            v0::Channel::TextChannel { nsfw, server, .. } => {
+                *nsfw || store.servers.get(server).is_some_and(|s| s.nsfw)
+            }
             v0::Channel::Group { nsfw, .. } => *nsfw,
             _ => false,
         }
@@ -681,14 +803,25 @@ fn forward_targets(state: &AppState, source: &str, query: &str, limit: usize) ->
     for c in store.channels.values() {
         let (kind, last) = match c {
             v0::Channel::SavedMessages { .. } => ("SavedMessages", None),
-            v0::Channel::DirectMessage { active, last_message_id, .. } => {
+            v0::Channel::DirectMessage {
+                active,
+                last_message_id,
+                ..
+            } => {
                 if !*active {
                     continue;
                 }
                 ("DirectMessage", last_message_id.clone())
             }
-            v0::Channel::Group { last_message_id, .. } => ("Group", last_message_id.clone()),
-            v0::Channel::TextChannel { last_message_id, voice, forum, .. } => {
+            v0::Channel::Group {
+                last_message_id, ..
+            } => ("Group", last_message_id.clone()),
+            v0::Channel::TextChannel {
+                last_message_id,
+                voice,
+                forum,
+                ..
+            } => {
                 if forum.is_some() || voice.is_some() {
                     continue;
                 }
@@ -697,7 +830,11 @@ fn forward_targets(state: &AppState, source: &str, query: &str, limit: usize) ->
             _ => continue,
         };
         let id = c.id().to_owned();
-        if !zrzur_core::permissions::can(store, &id, zrzur_core::permissions::Permission::SendMessage) {
+        if !zrzur_core::permissions::can(
+            store,
+            &id,
+            zrzur_core::permissions::Permission::SendMessage,
+        ) {
             continue;
         }
         if source_mature && !mature_of(c) {
@@ -705,19 +842,45 @@ fn forward_targets(state: &AppState, source: &str, query: &str, limit: usize) ->
         }
         let name = crate::ui::chat::channel_name(state, &id);
         let (place, image) = match c {
-            v0::Channel::DirectMessage { .. } => {
-                (t("Direct message").into_owned(), store.dm_partner(c).and_then(|u| user_avatar(state, &u.id, None)))
+            v0::Channel::DirectMessage { .. } => (
+                t("Direct message").into_owned(),
+                store
+                    .dm_partner(c)
+                    .and_then(|u| user_avatar(state, &u.id, None)),
+            ),
+            v0::Channel::Group { icon, .. } => (
+                t("Group").into_owned(),
+                icon.as_ref()
+                    .and_then(|f| crate::ui::avatar::file_url(state, f)),
+            ),
+            v0::Channel::SavedMessages { user, .. } => {
+                (t("Only you").into_owned(), user_avatar(state, user, None))
             }
-            v0::Channel::Group { icon, .. } => (t("Group").into_owned(), icon.as_ref().and_then(|f| crate::ui::avatar::file_url(state, f))),
-            v0::Channel::SavedMessages { user, .. } => (t("Only you").into_owned(), user_avatar(state, user, None)),
-            v0::Channel::TextChannel { server, .. } => (store.servers.get(server).map(|s| s.name.clone()).unwrap_or_default(), None),
+            v0::Channel::TextChannel { server, .. } => (
+                store
+                    .servers
+                    .get(server)
+                    .map(|s| s.name.clone())
+                    .unwrap_or_default(),
+                None,
+            ),
             _ => (String::new(), None),
         };
         if !needle.is_empty() && !format!("{name}\n{place}").to_lowercase().contains(&needle) {
             continue;
         }
-        let updated = last.as_deref().map(crate::ui::time::ulid_ms).unwrap_or_else(|| crate::ui::time::ulid_ms(&id));
-        list.push(Target { id, kind, name, place, image, updated });
+        let updated = last
+            .as_deref()
+            .map(crate::ui::time::ulid_ms)
+            .unwrap_or_else(|| crate::ui::time::ulid_ms(&id));
+        list.push(Target {
+            id,
+            kind,
+            name,
+            place,
+            image,
+            updated,
+        });
     }
     list.sort_by(|a, b| b.updated.cmp(&a.updated));
     list.truncate(limit);
@@ -732,9 +895,13 @@ pub fn open_forward_message(
     channel: &str,
     message: &str,
 ) -> Entity<ForwardMessage> {
-    let view = cx.new(|cx| ForwardMessage::new(state.clone(), channel.into(), message.into(), window, cx));
+    let view =
+        cx.new(|cx| ForwardMessage::new(state.clone(), channel.into(), message.into(), window, cx));
     frame::open(window, cx, Size::Md, false, view.clone());
-    view.read(cx).query.clone().update(cx, |s, cx| s.focus(window, cx));
+    view.read(cx)
+        .query
+        .clone()
+        .update(cx, |s, cx| s.focus(window, cx));
     super::dev_view(cx, &view, ForwardMessage::dev);
     view
 }
@@ -744,7 +911,16 @@ pub fn open_forward_message(
 /// `without`: a chat that is not offered.
 /// `page`: a page asked for it and hears how it ended; the field then waits
 /// for a press of the person.
-pub fn open_send_text(window: &mut Window, cx: &mut App, state: &Entity<AppState>, title: String, line: String, text: String, without: String, page: Option<crate::ui::activity::Reply<()>>) {
+pub fn open_send_text(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    title: String,
+    line: String,
+    text: String,
+    without: String,
+    page: Option<crate::ui::activity::Reply<()>>,
+) {
     let asked = page.is_some();
     let view = cx.new(|cx| {
         let mut v = ForwardMessage::new(state.clone(), String::new(), String::new(), window, cx);
@@ -752,7 +928,8 @@ pub fn open_send_text(window: &mut Window, cx: &mut App, state: &Entity<AppState
         v.without = Some(without);
         v.refresh(cx);
         if let Some(mut reply) = page {
-            v._subs.extend(crate::ui::activity::close_when_over(window, cx));
+            v._subs
+                .extend(crate::ui::activity::close_when_over(window, cx));
             reply.shown();
             v.page = Some((frame::Hold::default(), reply));
         }
@@ -761,7 +938,10 @@ pub fn open_send_text(window: &mut Window, cx: &mut App, state: &Entity<AppState
     frame::open(window, cx, Size::Md, false, view.clone());
     super::dev_view(cx, &view, ForwardMessage::dev);
     if !asked {
-        view.read(cx).query.clone().update(cx, |s, cx| s.focus(window, cx));
+        view.read(cx)
+            .query
+            .clone()
+            .update(cx, |s, cx| s.focus(window, cx));
     }
 }
 
@@ -780,20 +960,35 @@ pub struct SendMore {
 
 /// The same box for [`SendMore`]; the page hears only whether it was sent.
 #[cfg(windows)]
-pub fn open_send_more(window: &mut Window, cx: &mut App, state: &Entity<AppState>, more: SendMore, mut reply: crate::ui::activity::Reply<()>) {
+pub fn open_send_more(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    more: SendMore,
+    mut reply: crate::ui::activity::Reply<()>,
+) {
     let line = match more.link {
-        Some(_) if more.anywhere => t("They get a card of the activity. Whoever may open it can start it where they are."),
+        Some(_) if more.anywhere => {
+            t("They get a card of the activity. Whoever may open it can start it where they are.")
+        }
         Some(_) => t("They get a card with the room. Only who may enter the room can join."),
         None => t("Only the place you choose gets it. The activity doesn't learn who."),
     };
     // the room's own people see that it runs: its chat is not offered
-    let own = more.link.as_ref().filter(|_| !more.anywhere).and_then(|_| crate::voice::get(cx)?.read(cx).channel.clone());
+    let own = more
+        .link
+        .as_ref()
+        .filter(|_| !more.anywhere)
+        .and_then(|_| crate::voice::get(cx)?.read(cx).channel.clone());
     let view = cx.new(|cx| {
         let mut v = ForwardMessage::new(state.clone(), String::new(), String::new(), window, cx);
         v.without = own;
         v.refresh(cx);
         let line = match more.link {
-            Some(_) => format!("{line}\n{}", t("The activity can learn that this link is from you.")),
+            Some(_) => format!(
+                "{line}\n{}",
+                t("The activity can learn that this link is from you.")
+            ),
             None => line.into_owned(),
         };
         v.text = Some((more.title, line, more.link.unwrap_or_default()));
@@ -805,7 +1000,8 @@ pub fn open_send_more(window: &mut Window, cx: &mut App, state: &Entity<AppState
             let shown = crate::ui::activity::picture_preview(&bytes, kind);
             (bytes, kind, shown)
         }));
-        v._subs.extend(crate::ui::activity::close_when_over(window, cx));
+        v._subs
+            .extend(crate::ui::activity::close_when_over(window, cx));
         reply.shown();
         v.page = Some((frame::Hold::default(), reply));
         v
@@ -815,13 +1011,28 @@ pub fn open_send_more(window: &mut Window, cx: &mut App, state: &Entity<AppState
 }
 
 /// A picture to send, and as it is shown
-type Shown = (std::sync::Arc<Vec<u8>>, gpui::ImageFormat, (std::sync::Arc<gpui::Image>, fn(std::sync::Arc<gpui::Image>) -> AnyElement));
+type Shown = (
+    std::sync::Arc<Vec<u8>>,
+    gpui::ImageFormat,
+    (
+        std::sync::Arc<gpui::Image>,
+        fn(std::sync::Arc<gpui::Image>) -> AnyElement,
+    ),
+);
 
 /// Where Enter or the button sends. A text of ours goes only where the person
 /// said; a forwarded message goes to the first one found on Enter, as in
 /// quick search.
-fn goes_to<'a>(text: bool, enter: bool, selected: Option<&str>, targets: &'a [Target]) -> Option<&'a Target> {
-    targets.iter().find(|t| Some(t.id.as_str()) == selected).or_else(|| targets.first().filter(|_| enter && !text))
+fn goes_to<'a>(
+    text: bool,
+    enter: bool,
+    selected: Option<&str>,
+    targets: &'a [Target],
+) -> Option<&'a Target> {
+    targets
+        .iter()
+        .find(|t| Some(t.id.as_str()) == selected)
+        .or_else(|| targets.first().filter(|_| enter && !text))
 }
 
 pub struct ForwardMessage {
@@ -849,18 +1060,31 @@ pub struct ForwardMessage {
 }
 
 impl ForwardMessage {
-    fn new(state: Entity<AppState>, channel: String, message: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search conversations and channels").into_owned()));
+    fn new(
+        state: Entity<AppState>,
+        channel: String,
+        message: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let query = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t("Search conversations and channels").into_owned())
+        });
         let note = cx.new(|cx| InputState::new(window, cx));
         let subs = vec![
-            cx.subscribe_in(&query, window, |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
-                InputEvent::Change => {
-                    this.refresh(cx);
-                    cx.notify();
-                }
-                InputEvent::PressEnter { .. } => this.send_first(window, cx),
-                _ => {}
-            }),
+            cx.subscribe_in(
+                &query,
+                window,
+                |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
+                    InputEvent::Change => {
+                        this.refresh(cx);
+                        cx.notify();
+                    }
+                    InputEvent::PressEnter { .. } => this.send_first(window, cx),
+                    _ => {}
+                },
+            ),
             cx.observe(&note, |_, _, cx| cx.notify()),
         ];
         let mut this = Self {
@@ -888,15 +1112,25 @@ impl ForwardMessage {
     fn refresh(&mut self, cx: &App) {
         let q = self.query.read(cx).value().to_string();
         self.targets = forward_targets(self.state.read(cx), &self.channel, &q, 50);
-        self.targets.retain(|t| Some(&t.id) != self.without.as_ref());
+        self.targets
+            .retain(|t| Some(&t.id) != self.without.as_ref());
     }
 
     /// `type <query>`, `pick <n>`, `note <text>`, `ok`
     pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
-            "type" => self.query.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
-            "pick" => self.selected = self.targets.get(arg.parse::<usize>().unwrap_or(0)).map(|t| t.id.clone()),
-            "note" => self.note.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "type" => self
+                .query
+                .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "pick" => {
+                self.selected = self
+                    .targets
+                    .get(arg.parse::<usize>().unwrap_or(0))
+                    .map(|t| t.id.clone())
+            }
+            "note" => self
+                .note
+                .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "ok" => self.send(window, cx),
             _ => {}
         }
@@ -905,7 +1139,13 @@ impl ForwardMessage {
     }
 
     fn chosen(&self, enter: bool) -> Option<Target> {
-        goes_to(self.text.is_some(), enter, self.selected.as_deref(), &self.targets).cloned()
+        goes_to(
+            self.text.is_some(),
+            enter,
+            self.selected.as_deref(),
+            &self.targets,
+        )
+        .cloned()
     }
 
     fn send_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -917,19 +1157,50 @@ impl ForwardMessage {
     }
 
     fn send_to(&mut self, first_if_none: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(target) = self.chosen(first_if_none) else { return };
-        if self.sending || self.page.as_ref().is_some_and(|(hold, _)| !hold.ready(window)) {
+        let Some(target) = self.chosen(first_if_none) else {
+            return;
+        };
+        if self.sending
+            || self
+                .page
+                .as_ref()
+                .is_some_and(|(hold, _)| !hold.ready(window))
+        {
             return;
         }
         self.selected = Some(target.id.clone());
-        let label = if target.kind == "SavedMessages" { t("Saved notes").into_owned() } else { target.name.clone() };
+        let label = if target.kind == "SavedMessages" {
+            t("Saved notes").into_owned()
+        } else {
+            target.name.clone()
+        };
         if let Some((_, _, text)) = &self.text {
             let text = text.clone();
-            let note: String = self.note.read(cx).value().trim().chars().take(NOTE_MAX).collect();
-            let picture = self.more.as_ref().and_then(|m| m.as_ref()).map(|(bytes, kind, _)| {
-                let (end, content_type) = if *kind == gpui::ImageFormat::Png { ("png", "image/png") } else { ("jpg", "image/jpeg") };
-                crate::state::OutgoingFile { name: format!("picture.{end}"), size: bytes.len() as u64, content_type: content_type.into(), source: crate::state::FileSource::Bytes(bytes.clone()) }
-            });
+            let note: String = self
+                .note
+                .read(cx)
+                .value()
+                .trim()
+                .chars()
+                .take(NOTE_MAX)
+                .collect();
+            let picture = self
+                .more
+                .as_ref()
+                .and_then(|m| m.as_ref())
+                .map(|(bytes, kind, _)| {
+                    let (end, content_type) = if *kind == gpui::ImageFormat::Png {
+                        ("png", "image/png")
+                    } else {
+                        ("jpg", "image/jpeg")
+                    };
+                    crate::state::OutgoingFile {
+                        name: format!("picture.{end}"),
+                        size: bytes.len() as u64,
+                        content_type: content_type.into(),
+                        source: crate::state::FileSource::Bytes(bytes.clone()),
+                    }
+                });
             self.state.update(cx, |s, cx| match picture {
                 Some(file) => s.send_with_files(&target.id, &note, vec![], vec![file], cx),
                 None => {
@@ -945,7 +1216,8 @@ impl ForwardMessage {
                 reply.yes(());
             }
             window.close_dialog(cx);
-            let done = crate::ui::kit::snackbar::SnackbarItem::new(tf("Sent to {0}", &[arg(label)]));
+            let done =
+                crate::ui::kit::snackbar::SnackbarItem::new(tf("Sent to {0}", &[arg(label)]));
             crate::ui::kit::snackbar::Snackbars::show(done, cx);
             return;
         }
@@ -953,18 +1225,28 @@ impl ForwardMessage {
         self.sending = true;
         cx.notify();
         let note: String = self.note.read(cx).value().chars().take(NOTE_MAX).collect();
-        let (channel, message, key) = (self.channel.clone(), self.message.clone(), self.key.clone());
+        let (channel, message, key) =
+            (self.channel.clone(), self.message.clone(), self.key.clone());
         let to = target.id.clone();
-        let Some(api) = self.state.read(cx).api.clone() else { return };
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
         cx.spawn_in(window, async move |this, cx| {
-            let r = crate::runtime::run(async move { api.forward_message(&to, &channel, &message, Some(&note), &key).await }).await;
+            let r = crate::runtime::run(async move {
+                api.forward_message(&to, &channel, &message, Some(&note), &key)
+                    .await
+            })
+            .await;
             let _ = this.update_in(cx, |this: &mut Self, window, cx| {
                 this.sending = false;
                 match r {
                     Ok(Ok(_)) => {
                         window.close_dialog(cx);
                         crate::ui::kit::snackbar::Snackbars::show(
-                            crate::ui::kit::snackbar::SnackbarItem::new(tf("Forwarded to {0}", &[arg(label)])),
+                            crate::ui::kit::snackbar::SnackbarItem::new(tf(
+                                "Forwarded to {0}",
+                                &[arg(label)],
+                            )),
                             cx,
                         );
                     }
@@ -998,7 +1280,10 @@ impl ForwardMessage {
                 } else {
                     t("Embed only").into_owned()
                 };
-                (author_name(s, m, server_of(s, &self.channel).as_deref()), text)
+                (
+                    author_name(s, m, server_of(s, &self.channel).as_deref()),
+                    text,
+                )
             }
             None => (String::new(), String::new()),
         };
@@ -1011,15 +1296,31 @@ impl ForwardMessage {
             .bg(frame::box_bg())
             .border_1()
             .border_color(frame::box_border())
-            .child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_muted).child(author))
-            .child(div().text_size(px(14.)).text_color(p.fg_primary).text_ellipsis().line_clamp(2).child(text))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.fg_muted)
+                    .child(author),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .text_color(p.fg_primary)
+                    .text_ellipsis()
+                    .line_clamp(2)
+                    .child(text),
+            )
             .into_any_element()
     }
 }
 
 impl Render for ForwardMessage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
+        crate::ui::stream_privacy::private(
+            crate::ui::stream_privacy::Private::Conversations,
+            window,
+        );
         let me = cx.entity();
         let p = colors(cx);
         let (hover, accent, ours) = (p.hover, p.accent, self.text.is_some());
@@ -1034,11 +1335,21 @@ impl Render for ForwardMessage {
             .border_1()
             .border_color(parts::border_subtle());
         if self.targets.is_empty() {
-            list = list.child(div().p(px(12.)).text_size(px(14.)).text_color(p.fg_muted).child(t("Nothing found. Try another name.").into_owned()));
+            list = list.child(
+                div()
+                    .p(px(12.))
+                    .text_size(px(14.))
+                    .text_color(p.fg_muted)
+                    .child(t("Nothing found. Try another name.").into_owned()),
+            );
         }
         for (i, target) in self.targets.iter().enumerate() {
             let is_selected = self.selected.as_deref() == Some(target.id.as_str());
-            let label = if target.kind == "SavedMessages" { t("Saved notes").into_owned() } else { target.name.clone() };
+            let label = if target.kind == "SavedMessages" {
+                t("Saved notes").into_owned()
+            } else {
+                target.name.clone()
+            };
             let mark: AnyElement = if target.kind == "TextChannel" {
                 div()
                     .flex_none()
@@ -1047,7 +1358,11 @@ impl Render for ForwardMessage {
                     .items_center()
                     .justify_center()
                     // bare `#`, no tile (Maher 2026-12-15)
-                    .child(Icon::new(L::Hash).size(px(20.)).text_color(if is_selected { accent } else { parts::icon_muted() }))
+                    .child(Icon::new(L::Hash).size(px(20.)).text_color(if is_selected {
+                        accent
+                    } else {
+                        parts::icon_muted()
+                    }))
                     .into_any_element()
             } else {
                 avatar(target.image.clone(), 32., &p, None)
@@ -1068,15 +1383,31 @@ impl Render for ForwardMessage {
                     .text_color(p.fg_primary)
                     // the choice is its border alone, always there so nothing moves
                     .border_2()
-                    .border_color(if is_selected { accent } else { gpui::transparent_black() })
+                    .border_color(if is_selected {
+                        accent
+                    } else {
+                        gpui::transparent_black()
+                    })
                     .when(!is_selected, |d| d.hover(move |d| d.bg(hover)))
                     .child(mark)
                     .child(
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).truncate().child(label))
-                            .child(div().text_size(px(12.)).text_color(p.fg_muted).truncate().child(target.place.clone())),
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .truncate()
+                                    .child(label),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(p.fg_muted)
+                                    .truncate()
+                                    .child(target.place.clone()),
+                            ),
                     )
                     .on_click(move |ev, window, cx| {
                         let double = ev.click_count() >= 2 && !ours;
@@ -1096,32 +1427,76 @@ impl Render for ForwardMessage {
             .min_w_0()
             .gap(px(16.))
             .when(self.text.is_none(), |d| d.child(self.preview(cx)))
-            .when_some(self.more.as_ref().and_then(|m| m.as_ref()), |d, (_, _, (picture, draw))| d.child(draw(picture.clone())))
+            .when_some(
+                self.more.as_ref().and_then(|m| m.as_ref()),
+                |d, (_, _, (picture, draw))| d.child(draw(picture.clone())),
+            )
             .child(
                 v_flex()
                     .w_full()
                     .gap(px(8.))
-                    .child(frame::text_field(window, cx, Some(SharedString::from(t("Send to").into_owned())), &self.query, None))
+                    .child(frame::text_field(
+                        window,
+                        cx,
+                        Some(SharedString::from(t("Send to").into_owned())),
+                        &self.query,
+                        None,
+                    ))
                     .child(list),
             )
             .when(self.text.is_none() || self.more.is_some(), |d| {
-                let field = frame::text_field(window, cx, Some(SharedString::from(t("Add a note (optional)").into_owned())), &self.note, Some(NOTE_MAX));
-                let by = self.suggested.as_ref().filter(|(words, _)| self.note.read(cx).value().as_ref() == words).map(|(_, by)| tf("Suggested by {0}", &[arg(by.clone())]));
-                d.child(field.children(by.map(|by| div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(crate::ui::dir_text::says_line(by)))))
+                let field = frame::text_field(
+                    window,
+                    cx,
+                    Some(SharedString::from(t("Add a note (optional)").into_owned())),
+                    &self.note,
+                    Some(NOTE_MAX),
+                );
+                let by = self
+                    .suggested
+                    .as_ref()
+                    .filter(|(words, _)| self.note.read(cx).value().as_ref() == words)
+                    .map(|(_, by)| tf("Suggested by {0}", &[arg(by.clone())]));
+                d.child(field.children(by.map(|by| {
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(18.))
+                        .text_color(p.fg_muted)
+                        .child(crate::ui::dir_text::says_line(by))
+                })))
             })
-            .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(14.)).text_color(p.error).child(e)));
+            .when_some(self.error.clone(), |d, e| {
+                d.child(div().text_size(px(14.)).text_color(p.error).child(e))
+            });
         Frame::new("forward-message")
             .held(self.page.as_ref().map(|p| &p.0))
-            .title(self.text.as_ref().map_or_else(|| t("Forward message").into_owned(), |x| x.0.clone()))
-            .description(self.text.as_ref().map_or_else(|| t("A copy goes to the place you choose. Nobody it mentions is notified.").into_owned(), |x| x.1.clone()))
+            .title(
+                self.text
+                    .as_ref()
+                    .map_or_else(|| t("Forward message").into_owned(), |x| x.0.clone()),
+            )
+            .description(self.text.as_ref().map_or_else(
+                || {
+                    t("A copy goes to the place you choose. Nobody it mentions is notified.")
+                        .into_owned()
+                },
+                |x| x.1.clone(),
+            ))
             .disabled(self.sending)
             .child(fields)
             .action(Action::cancel().variant(ActionVariant::Text))
             .action(
-                Action::new(if self.text.is_some() { t("Send") } else { t("Forward") }.into_owned())
-                    .disabled(self.chosen(false).is_none())
-                    .loading(self.sending)
-                    .on_click(act(&me, Self::send)),
+                Action::new(
+                    if self.text.is_some() {
+                        t("Send")
+                    } else {
+                        t("Forward")
+                    }
+                    .into_owned(),
+                )
+                .disabled(self.chosen(false).is_none())
+                .loading(self.sending)
+                .on_click(act(&me, Self::send)),
             )
     }
 }
@@ -1130,12 +1505,23 @@ impl Render for ForwardMessage {
 
 /// The newest message of a channel, for `last`.
 fn last_message(state: &AppState, channel: &str) -> String {
-    state.store.messages.get(channel).and_then(|c| c.newest().map(str::to_owned)).unwrap_or_default()
+    state
+        .store
+        .messages
+        .get(channel)
+        .and_then(|c| c.newest().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 /// `modal delete-message . <msg|last>`, `pin-message`, `remove-link-previews`,
 /// `remind-message`, `forward-message` (same arguments).
-pub fn dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> bool {
+pub fn dev_modal(
+    name: &str,
+    args: &[String],
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> bool {
     let channel = args.first().cloned().unwrap_or_default();
     let message = match args.get(1).map(String::as_str) {
         None | Some("last") => last_message(state.read(cx), &channel),
@@ -1168,11 +1554,22 @@ mod tests {
 
     #[test]
     fn a_text_of_ours_goes_only_where_the_person_said() {
-        let place = |id: &str| Target { id: id.into(), kind: "TextChannel", name: id.into(), place: String::new(), image: None, updated: 0 };
+        let place = |id: &str| Target {
+            id: id.into(),
+            kind: "TextChannel",
+            name: id.into(),
+            place: String::new(),
+            image: None,
+            updated: 0,
+        };
         let all = [place("a"), place("b")];
         let to = |text, enter, chosen| goes_to(text, enter, chosen, &all).map(|t| t.id.clone());
         assert_eq!(to(true, true, None), None, "Enter with nothing chosen");
-        assert_eq!(to(true, true, Some("gone")), None, "not in the list any more");
+        assert_eq!(
+            to(true, true, Some("gone")),
+            None,
+            "not in the list any more"
+        );
         assert_eq!(to(true, true, Some("b")).as_deref(), Some("b"));
         assert_eq!(to(true, false, Some("b")).as_deref(), Some("b"));
         // forwarding stays as it was

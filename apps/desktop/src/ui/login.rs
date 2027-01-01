@@ -9,14 +9,15 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, AppContext, ClickEvent, Context, Div, Entity, FontWeight, Hsla, Image, IntoElement, ParentElement,
-    Render, SharedString, TextAlign, Stateful, Styled, Subscription, Window, div, img, prelude::*, px, relative,
+    AnyElement, AppContext, ClickEvent, Context, Div, Entity, FontWeight, Hsla, Image, IntoElement,
+    ParentElement, Render, SharedString, Stateful, Styled, Subscription, TextAlign, Window, div,
+    img, prelude::*, px, relative,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{Sizable as _, v_flex};
 use serde_json::json;
-use zrzur_core::models as v0;
 use zrzur_core::ApiError;
+use zrzur_core::models as v0;
 use zrzur_i18n::{Locale, t};
 
 use super::colors;
@@ -34,14 +35,18 @@ mod login_qr;
 // proposal 0087, point 1: the address of a community's own server
 #[path = "login_server.rs"]
 mod login_server;
-use auth::{Flow, Route};
 use crate::runtime::run;
 use crate::state::AppState;
 use crate::theme::Palette;
+use auth::{Flow, Route};
 
 enum Step {
     Password,
-    Mfa { ticket: String, recovery: bool, can_switch: bool },
+    Mfa {
+        ticket: String,
+        recovery: bool,
+        can_switch: bool,
+    },
 }
 
 /// The fields of the flows' forms (a problem message belongs to one).
@@ -123,20 +128,39 @@ const SOURCE_CODE_URL: &str = "https://github.com/zrzur";
 
 impl LoginView {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let email = cx.new(|cx| InputState::new(window, cx).placeholder(t("Your email").into_owned()));
-        let password = cx.new(|cx| InputState::new(window, cx).placeholder(t("Your password").into_owned()).masked(true));
+        let email =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("Your email").into_owned()));
+        let password = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t("Your password").into_owned())
+                .masked(true)
+        });
         let code = cx.new(|cx| InputState::new(window, cx).placeholder("000000"));
-        let new_password =
-            cx.new(|cx| InputState::new(window, cx).placeholder(t("At least 10 characters").into_owned()).masked(true));
-        let invite = cx.new(|cx| InputState::new(window, cx).placeholder(t("Your invite code").into_owned()));
-        let enter = |this: &mut Self, input: &Entity<InputState>, ev: &InputEvent, window: &mut Window, cx: &mut Context<Self>| {
+        let new_password = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t("At least 10 characters").into_owned())
+                .masked(true)
+        });
+        let invite = cx
+            .new(|cx| InputState::new(window, cx).placeholder(t("Your invite code").into_owned()));
+        let enter = |this: &mut Self,
+                     input: &Entity<InputState>,
+                     ev: &InputEvent,
+                     window: &mut Window,
+                     cx: &mut Context<Self>| {
             match ev {
                 InputEvent::PressEnter { .. } => this.submit(window, cx),
                 InputEvent::Change => {
                     // a problem goes once its field is changed
-                    let field = [Field::Email, Field::Password, Field::NewPassword, Field::Invite, Field::Code]
-                        .into_iter()
-                        .find(|f| this.input_of(*f) == input);
+                    let field = [
+                        Field::Email,
+                        Field::Password,
+                        Field::NewPassword,
+                        Field::Invite,
+                        Field::Code,
+                    ]
+                    .into_iter()
+                    .find(|f| this.input_of(*f) == input);
                     this.problems.retain(|(f, _)| Some(*f) != field);
                     cx.notify();
                 }
@@ -207,10 +231,15 @@ impl LoginView {
                     }
                     this.captcha = config.captcha_key().is_some_and(|k| !k.is_empty());
                     this.invite_only = config.feature("invite_only");
-                    this.email_on = config.features.get("email").and_then(serde_json::Value::as_bool).unwrap_or(true);
+                    this.email_on = config
+                        .features
+                        .get("email")
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(true);
                     this.join_by_link = config.feature("join_by_link");
                     this.files = config.files_url();
-                    this.passkey_app = Some(config.app.clone()).filter(|a| super::passkey_flow::supported(a));
+                    this.passkey_app =
+                        Some(config.app.clone()).filter(|a| super::passkey_flow::supported(a));
                     this.config = Some(config);
                     cx.notify();
                 });
@@ -246,7 +275,11 @@ impl LoginView {
         self.passkey_app = None;
         self.passkey_error = None;
         self.passkey_last = false;
-        let to = if matches!(self.flow, Flow::Create { .. }) { Route::Create { code: None } } else { Route::Login };
+        let to = if matches!(self.flow, Flow::Create { .. }) {
+            Route::Create { code: None }
+        } else {
+            Route::Login
+        };
         self.navigate(to, window, cx);
         Self::load_config(self.state.clone(), cx);
     }
@@ -259,15 +292,18 @@ impl LoginView {
     /// A page the people who run the server in use wrote
     /// (`InstanceConfig::legal_link`); Zrzur's own has its known addresses.
     fn legal(&self, name: &str, cx: &gpui::App) -> Option<String> {
-        self.config.as_ref().and_then(|c| c.legal_link(name)).or_else(|| {
-            let own = match name {
-                "terms_of_service" => auth::flows::TERMS,
-                "privacy_policy" => auth::flows::PRIVACY,
-                "guidelines" => auth::flows::GUIDELINES,
-                _ => return None,
-            };
-            self.other_server(cx).is_none().then(|| own.to_owned())
-        })
+        self.config
+            .as_ref()
+            .and_then(|c| c.legal_link(name))
+            .or_else(|| {
+                let own = match name {
+                    "terms_of_service" => auth::flows::TERMS,
+                    "privacy_policy" => auth::flows::PRIVACY,
+                    "guidelines" => auth::flows::GUIDELINES,
+                    _ => return None,
+                };
+                self.other_server(cx).is_none().then(|| own.to_owned())
+            })
     }
 
     /// The page shows the server beside its main button ([`Self::server_line`])
@@ -284,16 +320,26 @@ impl LoginView {
     fn server_line(&self, p: &Palette, rtl: bool, cx: &mut Context<Self>) -> Div {
         let other = self.other_server(cx);
         let plain = self.state.read(cx).api_base.starts_with("http://");
-        let host = other.clone().unwrap_or_else(|| zrzur_core::own_server::DEFAULT_NAME.to_owned());
+        let host = other
+            .clone()
+            .unwrap_or_else(|| zrzur_core::own_server::DEFAULT_NAME.to_owned());
         let shown = format!("\u{2068}{host}\u{2069}");
-        let line = zrzur_i18n::t_args("Server: {host}", &[("host", zrzur_i18n::Arg::from(shown.as_str()))]);
-        let (size, weight, color) =
-            if other.is_some() { (14., FontWeight::SEMIBOLD, p.fg_primary) } else { (13., FontWeight::NORMAL, p.fg_muted) };
-        let change = Self::help_link("auth-server-change", p, t("Change").into_owned()).on_click(cx.listener(|this, _, window, cx| {
-            if !this.busy {
-                login_server::open(this.state.clone(), cx.entity().downgrade(), window, cx);
-            }
-        }));
+        let line = zrzur_i18n::t_args(
+            "Server: {host}",
+            &[("host", zrzur_i18n::Arg::from(shown.as_str()))],
+        );
+        let (size, weight, color) = if other.is_some() {
+            (14., FontWeight::SEMIBOLD, p.fg_primary)
+        } else {
+            (13., FontWeight::NORMAL, p.fg_muted)
+        };
+        let change = Self::help_link("auth-server-change", p, t("Change").into_owned()).on_click(
+            cx.listener(|this, _, window, cx| {
+                if !this.busy {
+                    login_server::open(this.state.clone(), cx.entity().downgrade(), window, cx);
+                }
+            }),
+        );
         let words = |s: &str, size: f32, weight, color| {
             div()
                 .w_full()
@@ -312,15 +358,34 @@ impl LoginView {
                     .w_full()
                     .items_center()
                     .gap(px(12.))
-                    .child(div().flex_1().min_w_0().child(words(&line, size, weight, color)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(words(&line, size, weight, color)),
+                    )
                     .child(change),
             )
-            .when(plain, |d| d.child(words(&t("This connection is not encrypted."), 13., FontWeight::MEDIUM, p.warning)))
+            .when(plain, |d| {
+                d.child(words(
+                    &t("This connection is not encrypted."),
+                    13.,
+                    FontWeight::MEDIUM,
+                    p.warning,
+                ))
+            })
     }
 
     /// (secfix) "Connect to another server?": the person agrees once per
     /// server, or goes back to Zrzur's own.
-    fn server_prompt(&mut self, p: &Palette, rtl: bool, host: &str, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn server_prompt(
+        &mut self,
+        p: &Palette,
+        rtl: bool,
+        host: &str,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let shown = format!("\u{2068}{host}\u{2069}");
         let body = zrzur_i18n::t_args(
             "Zrzur was started with the server {host}. It is not Zrzur's own server. Continue only if you run this server or trust it: your email, password and messages go there.",
@@ -340,9 +405,14 @@ impl LoginView {
             },
             cx,
         );
-        let home = Self::help_link("auth-server-default", p, t("Use Zrzur's server").into_owned()).on_click(cx.listener(
-            |this, _, window, cx| this.change_server(crate::DEFAULT_API, window, cx),
-        ));
+        let home = Self::help_link(
+            "auth-server-default",
+            p,
+            t("Use Zrzur's server").into_owned(),
+        )
+        .on_click(
+            cx.listener(|this, _, window, cx| this.change_server(crate::DEFAULT_API, window, cx)),
+        );
         v_flex()
             .w_full()
             .max_w(px(400.))
@@ -354,7 +424,13 @@ impl LoginView {
                 v_flex()
                     .w_full()
                     .items_end()
-                    .child(self.heading(p, rtl, t("Connect to another server?").into_owned(), None, window))
+                    .child(self.heading(
+                        p,
+                        rtl,
+                        t("Connect to another server?").into_owned(),
+                        None,
+                        window,
+                    ))
                     .child(
                         div()
                             .w_full()
@@ -366,7 +442,13 @@ impl LoginView {
                             .child(crate::ui::dir_text::says(&body)),
                     )
             } else {
-                v_flex().w_full().child(self.heading(p, rtl, t("Connect to another server?").into_owned(), Some(body), window))
+                v_flex().w_full().child(self.heading(
+                    p,
+                    rtl,
+                    t("Connect to another server?").into_owned(),
+                    Some(body),
+                    window,
+                ))
             })
             .child(row(rtl).w_full().child(go))
             .child(row(rtl).w_full().justify_center().mt(px(-8.)).child(home))
@@ -382,17 +464,23 @@ impl LoginView {
         let inner = self.card_inner(p, rtl, window, cx);
         // (secfix) another server than Zrzur's is always named: beside the
         // main button, else above the form
-        let Some(host) = host.filter(|_| !self.names_server()) else { return inner };
+        let Some(host) = host.filter(|_| !self.names_server()) else {
+            return inner;
+        };
         let shown = format!("\u{2068}{host}\u{2069}");
-        let line = zrzur_i18n::t_args("Server: {host}", &[("host", zrzur_i18n::Arg::from(shown.as_str()))]);
+        let line = zrzur_i18n::t_args(
+            "Server: {host}",
+            &[("host", zrzur_i18n::Arg::from(shown.as_str()))],
+        );
         v_flex()
             .w_full()
             .max_w(px(400.))
             .gap(px(16.))
             .child(
-                row(rtl)
-                    .w_full()
-                    .child(text(line, 14., 20., FontWeight::MEDIUM, p.fg_secondary).when(rtl, |d| d.text_right())),
+                row(rtl).w_full().child(
+                    text(line, 14., 20., FontWeight::MEDIUM, p.fg_secondary)
+                        .when(rtl, |d| d.text_right()),
+                ),
             )
             .child(inner)
     }
@@ -419,10 +507,14 @@ impl LoginView {
                 let password = self.password.read(cx).value().to_string();
                 // FlowLogin: nothing is sent while a field is empty
                 if email.is_empty() {
-                    self.problems.push((Field::Email, t("Please fill in this field.").into_owned()));
+                    self.problems
+                        .push((Field::Email, t("Please fill in this field.").into_owned()));
                 }
                 if password.is_empty() {
-                    self.problems.push((Field::Password, t("Please fill in this field.").into_owned()));
+                    self.problems.push((
+                        Field::Password,
+                        t("Please fill in this field.").into_owned(),
+                    ));
                 }
                 if !self.problems.is_empty() {
                     cx.notify();
@@ -432,14 +524,21 @@ impl LoginView {
                 self.passkey_error = None;
                 json!({ "email": email, "password": password })
             }
-            Step::Mfa { ticket, recovery, .. } => {
+            Step::Mfa {
+                ticket, recovery, ..
+            } => {
                 let code = self.code.read(cx).value().trim().replace(' ', "");
                 if code.is_empty() {
-                    self.problems.push((Field::Code, t("Please fill in this field.").into_owned()));
+                    self.problems
+                        .push((Field::Code, t("Please fill in this field.").into_owned()));
                     cx.notify();
                     return;
                 }
-                let response = if *recovery { json!({ "recovery_code": code }) } else { json!({ "totp_code": code }) };
+                let response = if *recovery {
+                    json!({ "recovery_code": code })
+                } else {
+                    json!({ "totp_code": code })
+                };
                 json!({ "mfa_ticket": ticket, "mfa_response": response })
             }
         };
@@ -462,47 +561,72 @@ impl LoginView {
         self.busy = true;
         self.error = None;
         cx.notify();
-        self.request(auth::flows::AuthRequest::Login(body), window, cx, |this, result, _, cx| {
-            let result = result.and_then(|v| {
-                serde_json::from_value::<v0::ResponseLogin>(v).map_err(|e| ApiError::Decode(e.to_string()))
-            });
-            match result {
-                Ok(v0::ResponseLogin::Success(session)) => {
-                    this.state.update(cx, |s, cx| s.signed_in(session, cx));
-                }
-                Ok(v0::ResponseLogin::MFA { ticket, allowed_methods }) => {
-                    let totp = allowed_methods.iter().any(|m| matches!(m, v0::MFAMethod::Totp));
-                    let recovery = allowed_methods.iter().any(|m| matches!(m, v0::MFAMethod::Recovery));
-                    this.flow = Flow::Login;
-                    this.step = Step::Mfa { ticket, recovery: !totp, can_switch: totp && recovery };
-                }
-                Ok(v0::ResponseLogin::Disabled { .. }) => {
-                    this.flow = Flow::Restricted(auth::Restriction { kind: "Disabled".into(), ..Default::default() });
-                }
-                Err(e) => {
-                    if let Some(r) = auth::restriction_of(&e) {
-                        this.step = Step::Password;
-                        this.flow = Flow::Restricted(r);
-                    } else if let Flow::Verify { state, .. } = &mut this.flow {
-                        // the account is verified either way: say what went
-                        // wrong and offer the normal login (the ticket is used)
-                        *state = auth::Verify::Success { ticket: None, login_error: Some(login_error(&e)) };
-                    } else if auth::error_kind(&e).as_deref() == Some("CaptchaFailed") && this.captcha {
-                        // the captcha the server now asks for is a web widget
-                        if let Some(page) = this.web_page("/login", cx) {
-                            cx.open_url(&page);
+        self.request(
+            auth::flows::AuthRequest::Login(body),
+            window,
+            cx,
+            |this, result, _, cx| {
+                let result = result.and_then(|v| {
+                    serde_json::from_value::<v0::ResponseLogin>(v)
+                        .map_err(|e| ApiError::Decode(e.to_string()))
+                });
+                match result {
+                    Ok(v0::ResponseLogin::Success(session)) => {
+                        this.state.update(cx, |s, cx| s.signed_in(session, cx));
+                    }
+                    Ok(v0::ResponseLogin::MFA {
+                        ticket,
+                        allowed_methods,
+                    }) => {
+                        let totp = allowed_methods
+                            .iter()
+                            .any(|m| matches!(m, v0::MFAMethod::Totp));
+                        let recovery = allowed_methods
+                            .iter()
+                            .any(|m| matches!(m, v0::MFAMethod::Recovery));
+                        this.flow = Flow::Login;
+                        this.step = Step::Mfa {
+                            ticket,
+                            recovery: !totp,
+                            can_switch: totp && recovery,
+                        };
+                    }
+                    Ok(v0::ResponseLogin::Disabled { .. }) => {
+                        this.flow = Flow::Restricted(auth::Restriction {
+                            kind: "Disabled".into(),
+                            ..Default::default()
+                        });
+                    }
+                    Err(e) => {
+                        if let Some(r) = auth::restriction_of(&e) {
+                            this.step = Step::Password;
+                            this.flow = Flow::Restricted(r);
+                        } else if let Flow::Verify { state, .. } = &mut this.flow {
+                            // the account is verified either way: say what went
+                            // wrong and offer the normal login (the ticket is used)
+                            *state = auth::Verify::Success {
+                                ticket: None,
+                                login_error: Some(login_error(&e)),
+                            };
+                        } else if auth::error_kind(&e).as_deref() == Some("CaptchaFailed")
+                            && this.captcha
+                        {
+                            // the captcha the server now asks for is a web widget
+                            if let Some(page) = this.web_page("/login", cx) {
+                                cx.open_url(&page);
+                            }
+                            this.error = Some(login_error(&e));
+                        } else {
+                            this.error = Some(login_error(&e));
                         }
-                        this.error = Some(login_error(&e));
-                    } else {
-                        this.error = Some(login_error(&e));
-                    }
-                    // (lane passkey) a passkey sign-in says why under the form
-                    if this.passkey_last && this.error.is_some() {
-                        this.passkey_error = this.error.take();
+                        // (lane passkey) a passkey sign-in says why under the form
+                        if this.passkey_last && this.error.is_some() {
+                            this.passkey_error = this.error.take();
+                        }
                     }
                 }
-            }
-        });
+            },
+        );
     }
 
     fn toggle_recovery(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -533,9 +657,14 @@ fn login_error(e: &ApiError) -> String {
 }
 
 fn session_name() -> String {
-    use zrzur_logic::client::session_name::{DESKTOP_DEVICE, FRIENDLY_NAME, FRIENDLY_NAME_UNKNOWN, desktop_os_name};
+    use zrzur_logic::client::session_name::{
+        DESKTOP_DEVICE, FRIENDLY_NAME, FRIENDLY_NAME_UNKNOWN, desktop_os_name,
+    };
     match desktop_os_name(std::env::consts::OS) {
-        Some(os) => zrzur_i18n::t_args(FRIENDLY_NAME, &[("name", DESKTOP_DEVICE.into()), ("os", os.into())]),
+        Some(os) => zrzur_i18n::t_args(
+            FRIENDLY_NAME,
+            &[("name", DESKTOP_DEVICE.into()), ("os", os.into())],
+        ),
         None => zrzur_i18n::t(FRIENDLY_NAME_UNKNOWN).into_owned(),
     }
 }
@@ -554,7 +683,10 @@ fn row(_rtl: bool) -> Div {
 /// Between two RIGHT-TO-LEFT MARKs they take the line's own direction (as
 /// `bidi_text.rs` does).
 fn directed(s: &str) -> String {
-    if super::is_rtl() && s.chars().any(|c| matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FEFF}')) {
+    if super::is_rtl()
+        && s.chars()
+            .any(|c| matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FEFF}'))
+    {
         format!("\u{200F}{s}\u{200F}")
     } else {
         s.to_owned()
@@ -564,7 +696,12 @@ fn directed(s: &str) -> String {
 /// Text at a fixed size and line height.
 fn text(s: impl Into<SharedString>, size: f32, line: f32, weight: FontWeight, color: Hsla) -> Div {
     let s: SharedString = s.into();
-    div().text_size(px(size)).line_height(px(line)).font_weight(weight).text_color(color).child(directed(&s))
+    div()
+        .text_size(px(size))
+        .line_height(px(line))
+        .font_weight(weight)
+        .text_color(color)
+        .child(directed(&s))
 }
 
 fn picture(image: Arc<Image>, size: f32) -> impl IntoElement + use<> {
@@ -583,7 +720,11 @@ fn measure(window: &Window, font: &gpui::Font, size: f32, s: &str) -> f32 {
         underline: None,
         strikethrough: None,
     };
-    window.text_system().shape_line(SharedString::from(s.to_owned()), px(size), &[run], None).width.into()
+    window
+        .text_system()
+        .shape_line(SharedString::from(s.to_owned()), px(size), &[run], None)
+        .width
+        .into()
 }
 
 /// `text` broken into lines no wider than `width`, in reading order: at
@@ -595,7 +736,11 @@ fn wrap(window: &Window, size: f32, weight: FontWeight, text: &str, width: f32) 
     let mut lines = Vec::new();
     let mut current = String::new();
     for word in text.split(' ') {
-        let candidate = if current.is_empty() { word.to_owned() } else { format!("{current} {word}") };
+        let candidate = if current.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{current} {word}")
+        };
         if measure(window, &font, size, &candidate) <= width {
             current = candidate;
             continue;
@@ -630,7 +775,11 @@ fn balanced_width(window: &Window, text: &str, size: f32, weight: FontWeight, ma
     let (mut lo, mut hi) = (max / target as f32, max);
     while hi - lo > 1. {
         let mid = (lo + hi) / 2.;
-        if wrap(window, size, weight, text, mid).len() > target { lo = mid } else { hi = mid }
+        if wrap(window, size, weight, text, mid).len() > target {
+            lo = mid
+        } else {
+            hi = mid
+        }
     }
     hi.ceil() + 1.
 }
@@ -659,17 +808,28 @@ fn paragraph(
             TextAlign::Right => d.items_end(),
             TextAlign::Left => d.items_start(),
         })
-        .children(lines.into_iter().map(|l| div().whitespace_nowrap().child(directed(&l))))
+        .children(
+            lines
+                .into_iter()
+                .map(|l| div().whitespace_nowrap().child(directed(&l))),
+        )
 }
 
 impl LoginView {
     fn focused(&self, input: &Entity<InputState>, window: &Window, cx: &gpui::App) -> bool {
-        input.read(cx).presentation().focus_handle().is_focused(window)
+        input
+            .read(cx)
+            .presentation()
+            .focus_handle()
+            .is_focused(window)
     }
 
     /// The message under a field, if its value has a problem.
     fn problem(&self, field: Field) -> Option<String> {
-        self.problems.iter().find(|(f, _)| *f == field).map(|(_, m)| m.clone())
+        self.problems
+            .iter()
+            .find(|(f, _)| *f == field)
+            .map(|(_, m)| m.clone())
     }
 
     /// A field as the auth card draws it: label above (13/20, 600), a
@@ -702,8 +862,7 @@ impl LoginView {
             .py_0()
             .text_size(px(15.))
             .line_height(px(22.))
-            .text_color(p.fg_primary)
-            ;
+            .text_color(p.fg_primary);
         let frame = div()
             .id(id)
             .flex()
@@ -738,12 +897,22 @@ impl LoginView {
                 .child(text(message, 13., 18., FontWeight::MEDIUM, p.error));
             crate::ui::kit::presence::rise_in(hint, id, 160)
         });
-        v_flex().w_full().gap(px(8.)).child(label_row).child(frame).children(alert)
+        v_flex()
+            .w_full()
+            .gap(px(8.))
+            .child(label_row)
+            .child(frame)
+            .children(alert)
     }
 
     /// The primary action: 48 px, radius 12, 15 px bold, a light on its
     /// top edge and the accent's glow under it.
-    fn primary_button(&mut self, p: &Palette, label: String, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn primary_button(
+        &mut self,
+        p: &Palette,
+        label: String,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let busy = self.busy;
         self.action_button("auth-submit", p, label, busy, Self::on_submit, cx)
     }
@@ -792,10 +961,18 @@ impl LoginView {
             ])
             .when(busy, |d| {
                 d.child(
-                    gpui_component::spinner::Spinner::new().color(crate::ui::frame::tok::current().on_accent).with_size(px(16.)),
+                    gpui_component::spinner::Spinner::new()
+                        .color(crate::ui::frame::tok::current().on_accent)
+                        .with_size(px(16.)),
                 )
             })
-            .child(text(label, 15., 20., FontWeight::BOLD, crate::ui::frame::tok::current().on_accent))
+            .child(text(
+                label,
+                15.,
+                20.,
+                FontWeight::BOLD,
+                crate::ui::frame::tok::current().on_accent,
+            ))
             .on_click(cx.listener(move |this, ev, window, cx| {
                 if !this.busy {
                     on_click(this, ev, window, cx)
@@ -821,14 +998,44 @@ impl LoginView {
             .child(label)
     }
 
-    fn heading(&self, p: &Palette, ar: bool, title: String, subtitle: Option<String>, window: &Window) -> impl IntoElement + use<> {
-        let align = if ar { TextAlign::Right } else { TextAlign::Left };
+    fn heading(
+        &self,
+        p: &Palette,
+        ar: bool,
+        title: String,
+        subtitle: Option<String>,
+        window: &Window,
+    ) -> impl IntoElement + use<> {
+        let align = if ar {
+            TextAlign::Right
+        } else {
+            TextAlign::Left
+        };
         v_flex()
             .w_full()
             .when(ar, |d| d.items_end())
-            .child(paragraph(&title, 28., if ar { 44. } else { 36. }, FontWeight::BOLD, p.header_primary, 400., align, window))
+            .child(paragraph(
+                &title,
+                28.,
+                if ar { 44. } else { 36. },
+                FontWeight::BOLD,
+                p.header_primary,
+                400.,
+                align,
+                window,
+            ))
             .children(subtitle.map(|s| {
-                paragraph(&s, 15., if ar { 28. } else { 24. }, FontWeight::NORMAL, p.fg_secondary, 400., align, window).mt(px(8.))
+                paragraph(
+                    &s,
+                    15.,
+                    if ar { 28. } else { 24. },
+                    FontWeight::NORMAL,
+                    p.fg_secondary,
+                    400.,
+                    align,
+                    window,
+                )
+                .mt(px(8.))
             }))
     }
 
@@ -863,7 +1070,13 @@ impl LoginView {
         ))
     }
 
-    fn card_inner(&mut self, p: &Palette, rtl: bool, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn card_inner(
+        &mut self,
+        p: &Palette,
+        rtl: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let ar = rtl;
         let mut card = v_flex().w_full().max_w(px(400.)).gap(px(28.));
         // (G-194, G-195) a step after signing in takes the page (the web's
@@ -890,7 +1103,9 @@ impl LoginView {
                 // a server without e-mail can send neither link
                 let forgot = self.email_on.then(|| {
                     Self::help_link("auth-forgot", p, t("Forgot password?").into_owned())
-                        .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Reset, window, cx)))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.navigate(Route::Reset, window, cx)
+                        }))
                         .into_any_element()
                 });
                 let email = self.email.clone();
@@ -906,24 +1121,61 @@ impl LoginView {
                     window,
                     cx,
                 );
-                let password_field = self.password_field("auth-password", p, rtl, Field::Password, forgot, window, cx);
-                let help = row(rtl).w_full().justify_between().mt(px(-8.)).when(self.email_on, |d| {
-                    d.child(
-                        Self::help_link("auth-resend", p, t("Resend verification").into_owned())
-                            .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Resend, window, cx))),
-                    )
-                })
-                // (lane passkey) only where passkeys work, as the web's `passkeysSupported()`
-                .when(self.passkey_app.is_some(), |d| {
-                    d.child(
-                        Self::help_link("auth-passkey", p, t("Sign in with a passkey").into_owned())
-                            .on_click(cx.listener(|this, _, window, cx| this.passkey_sign_in(false, window, cx))),
-                    )
-                });
+                let password_field = self.password_field(
+                    "auth-password",
+                    p,
+                    rtl,
+                    Field::Password,
+                    forgot,
+                    window,
+                    cx,
+                );
+                let help = row(rtl)
+                    .w_full()
+                    .justify_between()
+                    .mt(px(-8.))
+                    .when(self.email_on, |d| {
+                        d.child(
+                            Self::help_link(
+                                "auth-resend",
+                                p,
+                                t("Resend verification").into_owned(),
+                            )
+                            .on_click(cx.listener(
+                                |this, _, window, cx| this.navigate(Route::Resend, window, cx),
+                            )),
+                        )
+                    })
+                    // (lane passkey) only where passkeys work, as the web's `passkeysSupported()`
+                    .when(self.passkey_app.is_some(), |d| {
+                        d.child(
+                            Self::help_link(
+                                "auth-passkey",
+                                p,
+                                t("Sign in with a passkey").into_owned(),
+                            )
+                            .on_click(cx.listener(
+                                |this, _, window, cx| this.passkey_sign_in(false, window, cx),
+                            )),
+                        )
+                    });
                 // the web's `<FlowText role="alert">` under the form
                 let passkey_error = self.passkey_error.clone().map(|e| {
-                    let align = if ar { TextAlign::Right } else { TextAlign::Left };
-                    paragraph(&e, 15., if ar { 26. } else { 24. }, FontWeight::NORMAL, p.fg_secondary, 400., align, window)
+                    let align = if ar {
+                        TextAlign::Right
+                    } else {
+                        TextAlign::Left
+                    };
+                    paragraph(
+                        &e,
+                        15.,
+                        if ar { 26. } else { 24. },
+                        FontWeight::NORMAL,
+                        p.fg_secondary,
+                        400.,
+                        align,
+                        window,
+                    )
                 });
                 let error = self.error_box(p, rtl);
                 let server = self.server_line(p, rtl, cx);
@@ -953,14 +1205,23 @@ impl LoginView {
                     .children(self.back_to_accounts(p, rtl, cx))
                     .child(self.account_switch(p, rtl, false, cx));
             }
-            Step::Mfa { recovery, can_switch, .. } => {
+            Step::Mfa {
+                recovery,
+                can_switch,
+                ..
+            } => {
                 let (recovery, can_switch) = (*recovery, *can_switch);
                 let code = self.code.clone();
                 let code_field = self.field(
                     "auth-code",
                     p,
                     rtl,
-                    if recovery { t("Recovery code") } else { t("Code from your authenticator app") }.into_owned(),
+                    if recovery {
+                        t("Recovery code")
+                    } else {
+                        t("Code from your authenticator app")
+                    }
+                    .into_owned(),
                     None,
                     &code,
                     None,
@@ -968,7 +1229,13 @@ impl LoginView {
                     window,
                     cx,
                 );
-                let arrow = self.art.icon(if rtl { "arrow-right" } else { "arrow-left" }, 18., p.fg_secondary, 0., 0.);
+                let arrow = self.art.icon(
+                    if rtl { "arrow-right" } else { "arrow-left" },
+                    18.,
+                    p.fg_secondary,
+                    0.,
+                    0.,
+                );
                 let back = row(rtl)
                     .id("auth-back")
                     .role(gpui::Role::Button)
@@ -982,53 +1249,76 @@ impl LoginView {
                     .cursor_pointer()
                     .hover(|s| s.bg(p.hover))
                     .child(picture(arrow, 18.))
-                    .child(text(t("Back").into_owned(), 15., 22., FontWeight::MEDIUM, p.fg_secondary))
+                    .child(text(
+                        t("Back").into_owned(),
+                        15.,
+                        22.,
+                        FontWeight::MEDIUM,
+                        p.fg_secondary,
+                    ))
                     .on_click(cx.listener(Self::back));
                 let error = self.error_box(p, rtl);
                 let button = self.primary_button(p, t("Confirm").into_owned(), cx);
                 card = card
-                    .child(self.heading(
-                        p,
-                        ar,
-                        t("Confirm it's you").into_owned(),
-                        Some(
-                            if recovery {
-                                t("Enter one of the recovery codes you saved.")
-                            } else {
-                                t("Enter the 6-digit code from your authenticator app.")
-                            }
-                            .into_owned(),
+                    .child(
+                        self.heading(
+                            p,
+                            ar,
+                            t("Confirm it's you").into_owned(),
+                            Some(
+                                if recovery {
+                                    t("Enter one of the recovery codes you saved.")
+                                } else {
+                                    t("Enter the 6-digit code from your authenticator app.")
+                                }
+                                .into_owned(),
+                            ),
+                            window,
                         ),
-                        window,
-                    ))
+                    )
                     .child(
                         v_flex()
                             .w_full()
                             .gap(px(20.))
                             .child(code_field)
                             .children(error)
-                            .child(row(rtl).w_full().mt(px(8.)).gap(px(12.)).child(back).child(button)),
+                            .child(
+                                row(rtl)
+                                    .w_full()
+                                    .mt(px(8.))
+                                    .gap(px(12.))
+                                    .child(back)
+                                    .child(button),
+                            ),
                     )
                     .when(can_switch, |c| {
                         c.child(
-                            crate::ui::kit::hrow().w_full().justify_center().mt(px(-8.)).child(
-                                div()
-                                    .id("auth-switch-method")
-                                    .flex()
-                                    .items_center()
-                                    .min_h(px(36.))
-                                    .px(px(4.))
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(p.accent_text)
-                                    .cursor_pointer()
-                                    .hover(|s| s.underline())
-                                    .child(
-                                        if recovery { t("Use your authenticator app") } else { t("Use a recovery code instead") }
+                            crate::ui::kit::hrow()
+                                .w_full()
+                                .justify_center()
+                                .mt(px(-8.))
+                                .child(
+                                    div()
+                                        .id("auth-switch-method")
+                                        .flex()
+                                        .items_center()
+                                        .min_h(px(36.))
+                                        .px(px(4.))
+                                        .text_size(px(15.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(p.accent_text)
+                                        .cursor_pointer()
+                                        .hover(|s| s.underline())
+                                        .child(
+                                            if recovery {
+                                                t("Use your authenticator app")
+                                            } else {
+                                                t("Use a recovery code instead")
+                                            }
                                             .into_owned(),
-                                    )
-                                    .on_click(cx.listener(Self::toggle_recovery)),
-                            ),
+                                        )
+                                        .on_click(cx.listener(Self::toggle_recovery)),
+                                ),
                         )
                     });
             }
@@ -1046,10 +1336,26 @@ impl LoginView {
         if accounts.is_empty() {
             return None;
         }
-        let mut links = row(rtl).w_full().flex_wrap().justify_center().gap_x(px(24.)).gap_y(px(4.)).mt(px(-8.));
+        let mut links = row(rtl)
+            .w_full()
+            .flex_wrap()
+            .justify_center()
+            .gap_x(px(24.))
+            .gap_y(px(4.))
+            .mt(px(-8.));
         for (i, account) in accounts.into_iter().enumerate() {
-            let name = [&account.name, &account.username].into_iter().find(|n| !n.is_empty()).cloned().unwrap_or_else(|| "…".into());
-            let label = zrzur_i18n::t_args("Back to {name}", &[("name", zrzur_i18n::Arg::from(format!("\u{2068}{name}\u{2069}").as_str()))]);
+            let name = [&account.name, &account.username]
+                .into_iter()
+                .find(|n| !n.is_empty())
+                .cloned()
+                .unwrap_or_else(|| "…".into());
+            let label = zrzur_i18n::t_args(
+                "Back to {name}",
+                &[(
+                    "name",
+                    zrzur_i18n::Arg::from(format!("\u{2068}{name}\u{2069}").as_str()),
+                )],
+            );
             let user = account.key().to_owned();
             links = links.child(
                 div()
@@ -1068,19 +1374,36 @@ impl LoginView {
                     .child(label)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let user = user.clone();
-                        this.state.update(cx, |s, cx| s.return_to_account(&user, cx));
+                        this.state
+                            .update(cx, |s, cx| s.return_to_account(&user, cx));
                     })),
             );
         }
         Some(links)
     }
 
-    fn account_switch(&mut self, p: &Palette, rtl: bool, create: bool, cx: &mut Context<Self>) -> Div {
-        let arrow = self.art.icon(if rtl { "arrow-left" } else { "arrow-right" }, 16., p.accent_text, 0., 0.);
+    fn account_switch(
+        &mut self,
+        p: &Palette,
+        rtl: bool,
+        create: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let arrow = self.art.icon(
+            if rtl { "arrow-left" } else { "arrow-right" },
+            16.,
+            p.accent_text,
+            0.,
+            0.,
+        );
         let (question, link, to) = if create {
             (t("Already have an account?"), t("Log in"), Route::Login)
         } else {
-            (t("New to Zrzur?"), t("Create account"), Route::Create { code: None })
+            (
+                t("New to Zrzur?"),
+                t("Create account"),
+                Route::Create { code: None },
+            )
         };
         row(rtl)
             .w_full()
@@ -1091,7 +1414,13 @@ impl LoginView {
             .pt(px(20.))
             .border_t_1()
             .border_color(hairline(p, 0.08))
-            .child(text(question.into_owned(), 14., 20., FontWeight::NORMAL, p.fg_secondary))
+            .child(text(
+                question.into_owned(),
+                14.,
+                20.,
+                FontWeight::NORMAL,
+                p.fg_secondary,
+            ))
             .child(
                 row(rtl)
                     .id("auth-switch")
@@ -1106,11 +1435,18 @@ impl LoginView {
                     .hover(|s| s.underline())
                     .child(link.into_owned())
                     .child(picture(arrow, 16.))
-                    .on_click(cx.listener(move |this, _, window, cx| this.navigate(to.clone(), window, cx))),
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.navigate(to.clone(), window, cx)
+                    })),
             )
     }
 
-    fn top_bar(&mut self, p: &Palette, rtl: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn top_bar(
+        &mut self,
+        p: &Palette,
+        rtl: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         // Maher 2026-12-15: the title bar already shows the logo right above; the brand row keeps the word only
         let _ = &self.art;
         let globe = self.art.icon("globe", 16., p.fg_primary, 0., 0.);
@@ -1153,17 +1489,32 @@ impl LoginView {
                                 .text_ellipsis()
                                 .whitespace_nowrap()
                                 .when(rtl, |d| d.text_right())
-                                .child(text(ts.label, 13., 19.5, FontWeight::SEMIBOLD, p.fg_secondary)),
+                                .child(text(
+                                    ts.label,
+                                    13.,
+                                    19.5,
+                                    FontWeight::SEMIBOLD,
+                                    p.fg_secondary,
+                                )),
                         )
-                        .child(crate::ui::kit::select::chevron(ts.open, 16., quiet_icon(&p)))
+                        .child(crate::ui::kit::select::chevron(
+                            ts.open,
+                            16.,
+                            quiet_icon(&p),
+                        ))
                         .into_any_element()
                 })
         };
-        let brand = row(rtl)
-            .items_center()
-            .gap(px(10.))
-            .min_w_0()
-            .child(text(t("Zrzur").into_owned(), 22., 30., FontWeight::BOLD, p.header_primary).whitespace_nowrap());
+        let brand = row(rtl).items_center().gap(px(10.)).min_w_0().child(
+            text(
+                t("Zrzur").into_owned(),
+                22.,
+                30.,
+                FontWeight::BOLD,
+                p.header_primary,
+            )
+            .whitespace_nowrap(),
+        );
         let _ = cx;
         row(rtl)
             .w_full()
@@ -1206,9 +1557,15 @@ impl LoginView {
                     .flex_wrap()
                     .gap(px(16.))
                     .children(terms.map(|url| link("auth-terms", t("Terms").into_owned(), url)))
-                    .children(privacy.map(|url| link("auth-privacy", t("Privacy").into_owned(), url)))
+                    .children(
+                        privacy.map(|url| link("auth-privacy", t("Privacy").into_owned(), url)),
+                    )
                     // the guide to the app, whatever the server
-                    .child(link("auth-help", t("Help").into_owned(), "https://zrzur.com/guide".to_owned())),
+                    .child(link(
+                        "auth-help",
+                        t("Help").into_owned(),
+                        "https://zrzur.com/guide".to_owned(),
+                    )),
             )
             .child(
                 div()
@@ -1226,7 +1583,15 @@ impl LoginView {
 
     /// The panel at the end side of wide windows: the scattered icons in the
     /// accent, the big mark with its glow, the headline and the line under it.
-    fn showcase(&mut self, p: &Palette, rtl: bool, short: bool, page_w: f32, panel_w: f32, window: &Window) -> impl IntoElement + use<> {
+    fn showcase(
+        &mut self,
+        p: &Palette,
+        rtl: bool,
+        short: bool,
+        page_w: f32,
+        panel_w: f32,
+        window: &Window,
+    ) -> impl IntoElement + use<> {
         let accent = p.accent;
         let bg = p.bg_app;
         let icons: Vec<_> = self
@@ -1237,13 +1602,16 @@ impl LoginView {
             .into_iter()
             .map(|(icon, x, y, size, turn, strength)| {
                 // a turned icon needs room: the picture is 1.5 × the icon
-                let image = self.art.icon(icon, size, mix(accent, bg, strength), turn, 6.);
+                let image = self
+                    .art
+                    .icon(icon, size, mix(accent, bg, strength), turn, 6.);
                 let full = size * 1.5;
                 let d = div().absolute().top(relative(y / 100.)).mt(px(-full / 2.));
                 let d = if rtl {
                     // inset-inline-start is the right edge; the -50 % shift
                     // still moves the icon to the left
-                    d.right(relative(x / 100.)).mr(px(size / 2. - (full - size) / 2.))
+                    d.right(relative(x / 100.))
+                        .mr(px(size / 2. - (full - size) / 2.))
                 } else {
                     d.left(relative(x / 100.)).ml(px(-full / 2.))
                 };
@@ -1254,7 +1622,11 @@ impl LoginView {
         // in windows up to 820 px tall, of the panel's content width
         let pad_x = (page_w * 0.05).clamp(40., 80.);
         let content_w = panel_w - 2. * pad_x;
-        let mark_w = if short { (content_w * 0.22).clamp(140., 220.) } else { (content_w * 0.28).clamp(180., 300.) };
+        let mark_w = if short {
+            (content_w * 0.22).clamp(140., 220.)
+        } else {
+            (content_w * 0.28).clamp(180., 300.)
+        };
         let mark_h = mark_w * 112. / 216.;
         let mark = self.art.showcase_mark(mark_w, accent);
         let heading_size = (page_w * 0.024).clamp(28., 36.);
@@ -1262,7 +1634,13 @@ impl LoginView {
         // the web sets -0.01em letter spacing, which gpui cannot: break the
         // lines where the web does, with room for the tighter letters
         let spacing = 0.01 * heading_size * headline.chars().count() as f32;
-        let heading_w = balanced_width(window, &headline, heading_size, FontWeight::BOLD, content_w.min(580.) + spacing);
+        let heading_w = balanced_width(
+            window,
+            &headline,
+            heading_size,
+            FontWeight::BOLD,
+            content_w.min(580.) + spacing,
+        );
         let ar = rtl;
         div()
             .relative()
@@ -1342,7 +1720,11 @@ impl Render for LoginView {
         let wide = page_w >= 1024.;
         // windows up to 820 px tall: the web's tighter spacing
         let short = page_h <= 820.;
-        let form_w = if wide { (page_w * 5. / 11.).max(460.) } else { page_w };
+        let form_w = if wide {
+            (page_w * 5. / 11.).max(460.)
+        } else {
+            page_w
+        };
 
         let top = self.top_bar(&p, rtl, cx);
         let card = self.card(&p, rtl, window, cx);
@@ -1371,10 +1753,17 @@ impl Render for LoginView {
                             // and fades in (the web's scale .985 waits for K29; lane motion)
                             .child(crate::ui::kit::presence::css_once(
                                 card,
-                                gpui::ElementId::Name(format!("auth-card:{:?}", std::mem::discriminant(&self.flow)).into()),
+                                gpui::ElementId::Name(
+                                    format!("auth-card:{:?}", std::mem::discriminant(&self.flow))
+                                        .into(),
+                                ),
                                 360,
                                 crate::ui::kit::presence::Curve::Standard,
-                                |d, t| d.opacity(t.clamp(0., 1.)).relative().top(px(12. * (1. - t))),
+                                |d, t| {
+                                    d.opacity(t.clamp(0., 1.))
+                                        .relative()
+                                        .top(px(12. * (1. - t)))
+                                },
                             )),
                     ),
             )

@@ -5,9 +5,9 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
-    px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState, TextareaState},
@@ -79,7 +79,9 @@ pub fn open_pending(state: &Entity<AppState>, cx: &mut App) {
     let _ = handle.update(cx, move |_, window, cx| {
         let view = cx.new(|cx| ModalForm::new(st, m, window, cx));
         // Escape leaves the form as Cancel does: it is not opened again
-        frame::open_dismissable(window, cx, frame::Size::Md, true, view.clone(), |_, cx| store_mut(cx).modal = None);
+        frame::open_dismissable(window, cx, frame::Size::Md, true, view.clone(), |_, cx| {
+            store_mut(cx).modal = None
+        });
         crate::ui::modals::dev_view(cx, &view, ModalForm::dev);
     });
 }
@@ -150,13 +152,21 @@ pub(super) fn accepts(types: &[String], name: &str) -> bool {
     let mime = zrzur_core::client::content_type_of(name);
     types.iter().any(|t| {
         let t = t.trim().to_lowercase();
-        if t.starts_with('.') { lower.ends_with(&t) } else { mime.starts_with(&format!("{t}/")) }
+        if t.starts_with('.') {
+            lower.ends_with(&t)
+        } else {
+            mime.starts_with(&format!("{t}/"))
+        }
     })
 }
 
 /// A label with the required mark (` *`), as the web's `Required`
 fn marked(label: String, required: bool) -> String {
-    if required && !label.is_empty() { format!("{label} *") } else { label }
+    if required && !label.is_empty() {
+        format!("{label} *")
+    } else {
+        label
+    }
 }
 
 /// A bot's choices with their emoji (`SelectOption`), as the menus draw them.
@@ -167,7 +177,11 @@ fn opts(options: &[v0::SelectOption]) -> Vec<super::components::Opt> {
             value: o.value.clone(),
             label: o.label.clone(),
             description: o.description.clone(),
-            mark: o.emoji.clone().map(super::components::Mark::Emoji).unwrap_or(super::components::Mark::None),
+            mark: o
+                .emoji
+                .clone()
+                .map(super::components::Mark::Emoji)
+                .unwrap_or(super::components::Mark::None),
         })
         .collect()
 }
@@ -251,11 +265,15 @@ impl ModalForm {
                     i
                 });
                 // Enter in a one-line field sends the form, as a web form
-                cx.subscribe_in(&input, window, |this: &mut Self, _, ev: &InputEvent, window, cx| {
-                    if let InputEvent::PressEnter { .. } = ev {
-                        this.submit(window, cx);
-                    }
-                })
+                cx.subscribe_in(
+                    &input,
+                    window,
+                    |this: &mut Self, _, ev: &InputEvent, window, cx| {
+                        if let InputEvent::PressEnter { .. } = ev {
+                            this.submit(window, cx);
+                        }
+                    },
+                )
                 .detach();
                 fields.push(Field::Text {
                     id: custom_id.clone(),
@@ -379,7 +397,8 @@ impl ModalForm {
             } => {
                 // `initialValue`: who or what the bot chose beforehand
                 picked.insert(custom_id.clone(), default_values.clone());
-                let options = super::components::entity_options(state.read(cx), server.as_deref(), c);
+                let options =
+                    super::components::entity_options(state.read(cx), server.as_deref(), c);
                 fields.push(Field::Choice {
                     id: custom_id.clone(),
                     label: marked(label, min_values.unwrap_or(1) > 0),
@@ -415,7 +434,9 @@ impl ModalForm {
         for b in &modal.modal.components {
             match b {
                 v0::ComponentBlock::Field {
-                    label, description, component,
+                    label,
+                    description,
+                    component,
                 } => {
                     add(label.clone(), component, &mut fields, cx);
                     helps.resize(fields.len() - 1, None);
@@ -426,7 +447,9 @@ impl ModalForm {
                         add(String::new(), c, &mut fields, cx);
                     }
                 }
-                v0::ComponentBlock::Text { content } => fields.push(Field::Text2(zrzur_markdown::parse(content))),
+                v0::ComponentBlock::Text { content } => {
+                    fields.push(Field::Text2(zrzur_markdown::parse(content)))
+                }
                 _ => {}
             }
         }
@@ -525,7 +548,10 @@ impl ModalForm {
     /// `upload`: picks files and uploads each to `attachments`; their ids
     /// go with the form.
     fn pick_files(&mut self, field: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Field::Files { max, files, types, .. }) = self.fields.get(field) else {
+        let Some(Field::Files {
+            max, files, types, ..
+        }) = self.fields.get(field)
+        else {
             return;
         };
         let types = types.clone();
@@ -552,7 +578,10 @@ impl ModalForm {
                 })
                 .collect();
             let all = picked.len();
-            let picked: Vec<(String, Vec<u8>)> = picked.into_iter().filter(|(n, _)| accepts(&types, n)).collect();
+            let picked: Vec<(String, Vec<u8>)> = picked
+                .into_iter()
+                .filter(|(n, _)| accepts(&types, n))
+                .collect();
             if picked.len() < all {
                 let _ = this.update(cx, |this, cx| {
                     this.error = Some(t("This file type is not allowed.").into_owned());
@@ -698,8 +727,12 @@ impl Field {
     /// The typed text of a text field
     fn value(&self, cx: &App) -> Option<String> {
         match self {
-            Field::Text { input, max, .. } => Some(input.read(cx).value().chars().take(*max).collect()),
-            Field::Area { input, max, .. } => Some(input.read(cx).value().chars().take(*max).collect()),
+            Field::Text { input, max, .. } => {
+                Some(input.read(cx).value().chars().take(*max).collect())
+            }
+            Field::Area { input, max, .. } => {
+                Some(input.read(cx).value().chars().take(*max).collect())
+            }
             _ => None,
         }
     }
@@ -734,8 +767,16 @@ impl Render for ModalForm {
                         _ => None,
                     };
                     let p = crate::ui::colors(cx);
-                    let ctx = crate::ui::markdown::Ctx { store: &s.store, server: server.as_deref(), p: &p, key: &format!("modal-text-{i}") };
-                    panels::start_text(div()).text_size(px(14.)).text_color(z::fg_primary()).child(crate::ui::markdown::render(&ctx, doc))
+                    let ctx = crate::ui::markdown::Ctx {
+                        store: &s.store,
+                        server: server.as_deref(),
+                        p: &p,
+                        key: &format!("modal-text-{i}"),
+                    };
+                    panels::start_text(div())
+                        .text_size(px(14.))
+                        .text_color(z::fg_primary())
+                        .child(crate::ui::markdown::render(&ctx, doc))
                 }),
                 Field::Area { label, input, .. } => body.child(
                     crate::ui::modals::manage::textarea_field(window, cx, label.clone(), input),
@@ -871,7 +912,15 @@ impl Render for ModalForm {
                             ),
                     )
                 }
-                Field::Choice { id, label, options, multi, max, dropdown, .. } => {
+                Field::Choice {
+                    id,
+                    label,
+                    options,
+                    multi,
+                    max,
+                    dropdown,
+                    ..
+                } => {
                     let chosen = self.picked.get(id).cloned().unwrap_or_default();
                     let (multi, max) = (*multi, *max);
                     let open = self.open == Some(i);
@@ -879,7 +928,8 @@ impl Render for ModalForm {
                     // the chosen ones in the accent, never a check mark
                     let option_row = |o: &super::components::Opt, boxed: bool| {
                         let on = chosen.contains(&o.value);
-                        let (w, id2, v, dropdown) = (weak.clone(), id.clone(), o.value.clone(), *dropdown);
+                        let (w, id2, v, dropdown) =
+                            (weak.clone(), id.clone(), o.value.clone(), *dropdown);
                         row()
                             .id(SharedString::from(format!("modal-option-{i}-{}", o.value)))
                             .items_center()
@@ -888,7 +938,11 @@ impl Render for ModalForm {
                             .py(px(8.))
                             .rounded(px(6.))
                             .border_1()
-                            .border_color(if on { z::accent() } else { gpui::transparent_black() })
+                            .border_color(if on {
+                                z::accent()
+                            } else {
+                                gpui::transparent_black()
+                            })
                             .when(on, |d| d.bg(z::accent_muted()))
                             .when(!on, |d| d.hover(|s| s.bg(z::float_hover())))
                             .cursor_pointer()
@@ -923,7 +977,11 @@ impl Render for ModalForm {
                                         .when(multi, |d| d.rounded(px(4.)))
                                         .when(!multi, |d| d.rounded_full())
                                         .border_1()
-                                        .border_color(if on { z::accent() } else { z::border_strong() })
+                                        .border_color(if on {
+                                            z::accent()
+                                        } else {
+                                            z::border_strong()
+                                        })
                                         .bg(if on { z::accent() } else { z::bg_raised() }),
                                 )
                             })
@@ -932,26 +990,57 @@ impl Render for ModalForm {
                                 v_flex()
                                     .flex_1()
                                     .min_w_0()
-                                    .child(div().truncate().text_size(px(14.)).font_weight(FontWeight::MEDIUM).text_color(z::fg_primary()).child(o.label.clone()))
-                                    .children(o.description.clone().map(|d| div().truncate().text_size(px(12.)).text_color(z::fg_muted()).child(d))),
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(14.))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(z::fg_primary())
+                                            .child(o.label.clone()),
+                                    )
+                                    .children(o.description.clone().map(|d| {
+                                        div()
+                                            .truncate()
+                                            .text_size(px(12.))
+                                            .text_color(z::fg_muted())
+                                            .child(d)
+                                    })),
                             )
                     };
                     let field: AnyElement = if *dropdown {
-                        let picked_opts: Vec<&super::components::Opt> = options.iter().filter(|o| chosen.contains(&o.value)).collect();
+                        let picked_opts: Vec<&super::components::Opt> = options
+                            .iter()
+                            .filter(|o| chosen.contains(&o.value))
+                            .collect();
                         let shown: AnyElement = match picked_opts.as_slice() {
-                            [] => div().truncate().text_color(z::fg_muted()).child(t("Make a selection").into_owned()).into_any_element(),
+                            [] => div()
+                                .truncate()
+                                .text_color(z::fg_muted())
+                                .child(t("Make a selection").into_owned())
+                                .into_any_element(),
                             [one] => row()
                                 .min_w_0()
                                 .gap(px(8.))
                                 .items_center()
                                 .children(super::components::mark_element(&one.mark))
-                                .child(div().min_w_0().truncate().text_color(z::fg_primary()).child(one.label.clone()))
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_color(z::fg_primary())
+                                        .child(one.label.clone()),
+                                )
                                 .into_any_element(),
                             many => div()
                                 .min_w_0()
                                 .truncate()
                                 .text_color(z::fg_primary())
-                                .child(many.iter().map(|o| o.label.as_str()).collect::<Vec<_>>().join(", "))
+                                .child(
+                                    many.iter()
+                                        .map(|o| o.label.as_str())
+                                        .collect::<Vec<_>>()
+                                        .join(", "),
+                                )
                                 .into_any_element(),
                         };
                         let w = weak.clone();
@@ -983,7 +1072,9 @@ impl Render for ModalForm {
                                 div()
                                     .flex_none()
                                     .when(open, |d| d.child(icon("caret-up", 16., z::fg_primary())))
-                                    .when(!open, |d| d.child(icon("caret-down", 16., z::icon_muted()))),
+                                    .when(!open, |d| {
+                                        d.child(icon("caret-down", 16., z::icon_muted()))
+                                    }),
                             );
                         let list = open.then(|| {
                             v_flex()
@@ -999,14 +1090,33 @@ impl Render for ModalForm {
                                 .shadow_lg()
                                 .children(options.iter().map(|o| option_row(o, false)))
                                 .when(options.is_empty(), |d| {
-                                    d.child(div().px(px(10.)).py(px(8.)).text_size(px(14.)).text_color(z::fg_muted()).child(t("Nothing found").into_owned()))
+                                    d.child(
+                                        div()
+                                            .px(px(10.))
+                                            .py(px(8.))
+                                            .text_size(px(14.))
+                                            .text_color(z::fg_muted())
+                                            .child(t("Nothing found").into_owned()),
+                                    )
                                 })
                         });
-                        v_flex().gap(px(4.)).child(trigger).children(list).into_any_element()
+                        v_flex()
+                            .gap(px(4.))
+                            .child(trigger)
+                            .children(list)
+                            .into_any_element()
                     } else {
-                        v_flex().gap(px(4.)).children(options.iter().map(|o| option_row(o, true))).into_any_element()
+                        v_flex()
+                            .gap(px(4.))
+                            .children(options.iter().map(|o| option_row(o, true)))
+                            .into_any_element()
                     };
-                    body.child(v_flex().gap(px(8.)).when(!label.is_empty(), |d| d.child(legend(label))).child(field))
+                    body.child(
+                        v_flex()
+                            .gap(px(8.))
+                            .when(!label.is_empty(), |d| d.child(legend(label)))
+                            .child(field),
+                    )
                 }
             };
             // the field's `description`, small under it (`Help`)

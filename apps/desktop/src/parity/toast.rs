@@ -37,13 +37,16 @@ static SENDER: OnceLock<futures::channel::mpsc::UnboundedSender<Activation>> = O
 
 /// Activations from before the window was up (a toast that started Zrzur),
 /// and the last one handed on (both Windows paths may report one click)
-static WAITING: Mutex<(Vec<Activation>, Option<(Activation, std::time::Instant)>)> = Mutex::new((Vec::new(), None));
+static WAITING: Mutex<(Vec<Activation>, Option<(Activation, std::time::Instant)>)> =
+    Mutex::new((Vec::new(), None));
 
 /// Hands a toast's activation to the app: now, or once the window is up.
 /// The same activation twice within 2 s is one click.
 pub fn deliver(action: Activation) {
     let mut w = WAITING.lock().unwrap_or_else(|e| e.into_inner());
-    if w.1.as_ref().is_some_and(|(last, at)| *last == action && at.elapsed() < std::time::Duration::from_secs(2)) {
+    if w.1.as_ref().is_some_and(|(last, at)| {
+        *last == action && at.elapsed() < std::time::Duration::from_secs(2)
+    }) {
         return;
     }
     w.1 = Some((action.clone(), std::time::Instant::now()));
@@ -112,7 +115,9 @@ fn act(state: &Entity<AppState>, window: AnyWindowHandle, action: Activation, cx
                 let state = state.clone();
                 cx.spawn(async move |cx: &mut AsyncApp| {
                     for _ in 0..60 {
-                        cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(500))
+                            .await;
                         if cx.update(|cx| open(&state, &channel, cx)) {
                             break;
                         }
@@ -130,7 +135,9 @@ fn act(state: &Entity<AppState>, window: AnyWindowHandle, action: Activation, cx
         // (fixU) only while it still rings here (a late click on an old
         // toast does nothing)
         Activation::Answer(channel) => {
-            if crate::voice::get(cx).is_some_and(|v| v.read(cx).rings.iter().any(|r| r.channel == channel)) {
+            if crate::voice::get(cx)
+                .is_some_and(|v| v.read(cx).rings.iter().any(|r| r.channel == channel))
+            {
                 crate::desktop::tray::show(window, cx);
                 crate::voice::accept_ring(state, &channel, cx);
                 state.update(cx, |s, cx| s.navigate(Route::Conversation(channel), cx));
@@ -148,7 +155,13 @@ pub fn show_call(channel: &str, title: String, body: String, avatar: Option<Stri
     if crate::ui::hide_all::on() {
         return;
     }
-    let toast = Toast { title, body, channel: channel.to_owned(), avatar, reply: false };
+    let toast = Toast {
+        title,
+        body,
+        channel: channel.to_owned(),
+        avatar,
+        reply: false,
+    };
     std::thread::spawn(move || {
         #[cfg(windows)]
         {
@@ -190,7 +203,10 @@ fn call_xml(t: &Toast, picture: Option<&std::path::Path>) -> String {
     let image = picture
         .map(|p| {
             let src = format!("file:///{}", p.to_string_lossy().replace('\\', "/"));
-            format!(r#"<image placement="appLogoOverride" hint-crop="circle" src="{}"/>"#, xml_escape(&src))
+            format!(
+                r#"<image placement="appLogoOverride" hint-crop="circle" src="{}"/>"#,
+                xml_escape(&src)
+            )
         })
         .unwrap_or_default();
     let ch = xml_escape(&t.channel);
@@ -209,7 +225,10 @@ fn call_xml(t: &Toast, picture: Option<&std::path::Path>) -> String {
 /// Opens the conversation; false while it is not known yet.
 fn open(state: &Entity<AppState>, channel: &str, cx: &mut App) -> bool {
     let route = match state.read(cx).store.channels.get(channel) {
-        Some(v0::Channel::TextChannel { server, .. }) => Route::Channel { server: server.clone(), channel: channel.to_owned() },
+        Some(v0::Channel::TextChannel { server, .. }) => Route::Channel {
+            server: server.clone(),
+            channel: channel.to_owned(),
+        },
         Some(_) => Route::Conversation(channel.to_owned()),
         None => return false,
     };
@@ -236,7 +255,12 @@ pub fn show(state: &AppState, title: String, body: String, message: &v0::Message
     let streamer = crate::ui::voice::streamer::on();
     // only pictures on the instance's own file server (a bot's masquerade
     // picture can be any address: fetching it would tell that site about you)
-    let avatar = if streamer || message.masquerade.as_ref().is_some_and(|m| m.avatar.is_some()) {
+    let avatar = if streamer
+        || message
+            .masquerade
+            .as_ref()
+            .is_some_and(|m| m.avatar.is_some())
+    {
         None
     } else {
         // a webhook's own picture (our file server) or its default face
@@ -276,7 +300,13 @@ pub fn show(state: &AppState, title: String, body: String, message: &v0::Message
 /// (dev command `toast-test <channel>`) a toast for that conversation
 #[cfg(windows)]
 pub fn show_test(channel: &str) {
-    let toast = Toast { title: "Zrzur".into(), body: "Toast activation test".into(), channel: channel.to_owned(), avatar: None, reply: true };
+    let toast = Toast {
+        title: "Zrzur".into(),
+        body: "Toast activation test".into(),
+        channel: channel.to_owned(),
+        avatar: None,
+        reply: true,
+    };
     if let Err(e) = imp::show(&toast) {
         log::warn!("toast-test: {e}");
     }
@@ -306,7 +336,10 @@ fn xml(t: &Toast, picture: Option<&std::path::Path>) -> String {
     let image = picture
         .map(|p| {
             let src = format!("file:///{}", p.to_string_lossy().replace('\\', "/"));
-            format!(r#"<image placement="appLogoOverride" hint-crop="circle" src="{}"/>"#, xml_escape(&src))
+            format!(
+                r#"<image placement="appLogoOverride" hint-crop="circle" src="{}"/>"#,
+                xml_escape(&src)
+            )
         })
         .unwrap_or_default();
     let actions = if t.reply {
@@ -336,7 +369,11 @@ fn picture(url: &str) -> Option<std::path::PathBuf> {
     // (secfix) named by SHA-256 of the address: another address cannot be
     // made to land on (and swap) a cached picture
     use sha2::Digest as _;
-    let hash: String = sha2::Sha256::digest(url.as_bytes()).iter().take(16).map(|b| format!("{b:02x}")).collect();
+    let hash: String = sha2::Sha256::digest(url.as_bytes())
+        .iter()
+        .take(16)
+        .map(|b| format!("{b:02x}"))
+        .collect();
     let path = dir.join(format!("{hash}.png"));
     if path.exists() {
         return Some(path);
@@ -360,7 +397,9 @@ fn picture(url: &str) -> Option<std::path::PathBuf> {
         crate::assets::Assets.load(url).ok().flatten()?.into_owned()
     };
     // (secfix) decoded within limits: a sender's picture, never a huge one
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().ok()?;
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
+        .with_guessed_format()
+        .ok()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(4096);
     limits.max_image_height = Some(4096);
@@ -374,7 +413,9 @@ fn picture(url: &str) -> Option<std::path::PathBuf> {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).ok()?;
     }
-    image.save_with_format(&path, image::ImageFormat::Png).ok()?;
+    image
+        .save_with_format(&path, image::ImageFormat::Png)
+        .ok()?;
     Some(path)
 }
 
@@ -383,7 +424,9 @@ mod imp {
     use super::*;
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::{IReference, TypedEventHandler};
-    use windows::UI::Notifications::{ToastActivatedEventArgs, ToastNotification, ToastNotificationManager};
+    use windows::UI::Notifications::{
+        ToastActivatedEventArgs, ToastNotification, ToastNotificationManager,
+    };
     use windows::core::{HSTRING, IInspectable, Interface as _};
 
     /// Toasts stay alive while they can still be clicked in the Action
@@ -402,16 +445,23 @@ mod imp {
         let doc = XmlDocument::new()?;
         doc.LoadXml(&HSTRING::from(xml(t, picture.as_deref())))?;
         let toast = ToastNotification::CreateToastNotification(&doc)?;
-        toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(|_, args| {
-            if let Ok(args) = args.ok().and_then(|a| a.cast::<ToastActivatedEventArgs>()) {
-                let arguments = args.Arguments().map(|a| a.to_string_lossy()).unwrap_or_default();
-                if let Some(action) = parse_arguments(&arguments, reply_text(&args)) {
-                    deliver(action);
+        toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
+            |_, args| {
+                if let Ok(args) = args.ok().and_then(|a| a.cast::<ToastActivatedEventArgs>()) {
+                    let arguments = args
+                        .Arguments()
+                        .map(|a| a.to_string_lossy())
+                        .unwrap_or_default();
+                    if let Some(action) = parse_arguments(&arguments, reply_text(&args)) {
+                        deliver(action);
+                    }
                 }
-            }
-            Ok(())
-        }))?;
-        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(crate::platform::identity::APP_ID))?;
+                Ok(())
+            },
+        ))?;
+        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(
+            crate::platform::identity::APP_ID,
+        ))?;
         notifier.Show(&toast)?;
         if let Ok(mut alive) = ALIVE.lock() {
             alive.push(toast);
@@ -431,16 +481,23 @@ mod imp {
         let toast = ToastNotification::CreateToastNotification(&doc)?;
         // one toast per call: a second ring replaces the first
         toast.SetTag(&HSTRING::from(format!("call-{}", t.channel)))?;
-        toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(|_, args| {
-            if let Ok(args) = args.ok().and_then(|a| a.cast::<ToastActivatedEventArgs>()) {
-                let arguments = args.Arguments().map(|a| a.to_string_lossy()).unwrap_or_default();
-                if let Some(action) = parse_arguments(&arguments, None) {
-                    deliver(action);
+        toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
+            |_, args| {
+                if let Ok(args) = args.ok().and_then(|a| a.cast::<ToastActivatedEventArgs>()) {
+                    let arguments = args
+                        .Arguments()
+                        .map(|a| a.to_string_lossy())
+                        .unwrap_or_default();
+                    if let Some(action) = parse_arguments(&arguments, None) {
+                        deliver(action);
+                    }
                 }
-            }
-            Ok(())
-        }))?;
-        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(crate::platform::identity::APP_ID))?;
+                Ok(())
+            },
+        ))?;
+        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(
+            crate::platform::identity::APP_ID,
+        ))?;
         notifier.Show(&toast)?;
         if let Ok(mut calls) = CALLS.lock() {
             calls.retain(|(c, _)| *c != t.channel);
@@ -452,13 +509,16 @@ mod imp {
     pub(super) fn keep_calls(ringing: &[String]) {
         let gone: Vec<ToastNotification> = match CALLS.lock() {
             Ok(mut calls) if calls.iter().any(|(c, _)| !ringing.contains(c)) => {
-                let (gone, keep): (Vec<_>, Vec<_>) = calls.drain(..).partition(|(c, _)| !ringing.contains(c));
+                let (gone, keep): (Vec<_>, Vec<_>) =
+                    calls.drain(..).partition(|(c, _)| !ringing.contains(c));
                 *calls = keep;
                 gone.into_iter().map(|(_, t)| t).collect()
             }
             _ => return,
         };
-        let Ok(notifier) = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(crate::platform::identity::APP_ID)) else {
+        let Ok(notifier) = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(
+            crate::platform::identity::APP_ID,
+        )) else {
             return;
         };
         for toast in gone {
@@ -480,11 +540,17 @@ mod linux {
         let mut n = notify_rust::Notification::new();
         // (secfix) servers that read body markup would draw a sender's
         // `<a>`/`<img>`: the text is escaped
-        let body = t.body.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let body = t
+            .body
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
         n.summary(&t.title)
             .body(&body)
             .appname("Zrzur")
-            .hint(notify_rust::Hint::DesktopEntry(crate::platform::identity::APP_ID.into()))
+            .hint(notify_rust::Hint::DesktopEntry(
+                crate::platform::identity::APP_ID.into(),
+            ))
             .action("default", "Open");
         if let Some(p) = t.avatar.as_deref().and_then(picture) {
             n.image_path(&p.to_string_lossy());
@@ -511,14 +577,26 @@ mod tests {
 
     #[test]
     fn arguments() {
-        assert_eq!(parse_arguments("open|01ABC", None), Some(Activation::Open("01ABC".into())));
-        assert_eq!(parse_arguments("reply|01ABC", Some("  hi ".into())), Some(Activation::Reply("01ABC".into(), "hi".into())));
+        assert_eq!(
+            parse_arguments("open|01ABC", None),
+            Some(Activation::Open("01ABC".into()))
+        );
+        assert_eq!(
+            parse_arguments("reply|01ABC", Some("  hi ".into())),
+            Some(Activation::Reply("01ABC".into(), "hi".into()))
+        );
         assert_eq!(parse_arguments("reply|01ABC", Some("   ".into())), None);
         assert_eq!(parse_arguments("open|../x", None), None);
         assert_eq!(parse_arguments("delete|01ABC", None), None);
         // (fixU) a call toast's buttons
-        assert_eq!(parse_arguments("answer|01ABC", None), Some(Activation::Answer("01ABC".into())));
-        assert_eq!(parse_arguments("decline|01ABC", None), Some(Activation::Decline("01ABC".into())));
+        assert_eq!(
+            parse_arguments("answer|01ABC", None),
+            Some(Activation::Answer("01ABC".into()))
+        );
+        assert_eq!(
+            parse_arguments("decline|01ABC", None),
+            Some(Activation::Decline("01ABC".into()))
+        );
         assert_eq!(parse_arguments("answer|01 AB", None), None);
     }
 
@@ -526,19 +604,30 @@ mod tests {
     /// kept on screen, the names escaped
     #[test]
     fn call_toast_xml() {
-        let t = Toast { title: "A & B".into(), body: "is calling you".into(), channel: "01ABC".into(), avatar: None, reply: false };
+        let t = Toast {
+            title: "A & B".into(),
+            body: "is calling you".into(),
+            channel: "01ABC".into(),
+            avatar: None,
+            reply: false,
+        };
         let x = call_xml(&t, None);
         assert!(x.contains(r#"arguments="answer|01ABC""#));
         assert!(x.contains(r#"arguments="decline|01ABC""#));
         assert!(x.contains(r#"scenario="incomingCall""#));
         assert!(x.contains(r#"<audio silent="true"/>"#));
         // Decline red, Accept green (`useButtonStyle` lets the hints apply)
-        assert!(x.contains(r#"useButtonStyle="true""#) && x.contains(r#"hint-buttonStyle="Success""#));
+        assert!(
+            x.contains(r#"useButtonStyle="true""#) && x.contains(r#"hint-buttonStyle="Success""#)
+        );
         assert!(x.contains("A &amp; B"));
     }
 
     #[test]
     fn escaping() {
-        assert_eq!(xml_escape(r#"<b>"x" & 'y'"#), "&lt;b&gt;&quot;x&quot; &amp; &apos;y&apos;");
+        assert_eq!(
+            xml_escape(r#"<b>"x" & 'y'"#),
+            "&lt;b&gt;&quot;x&quot; &amp; &apos;y&apos;"
+        );
     }
 }

@@ -244,11 +244,7 @@ fn build_entries(s: &AppState) -> Vec<Entry> {
         }
         let id = channel.id();
         let mut item = match channel {
-            v0::Channel::TextChannel {
-                server,
-                name,
-                ..
-            } => {
+            v0::Channel::TextChannel { server, name, .. } => {
                 let place = s.store.servers.get(server).map(|sv| sv.name.clone());
                 let mut item = Entry::new(
                     SwitchKind::Channel,
@@ -512,13 +508,7 @@ impl QuickSwitcher {
                     .items_center()
                     .justify_center()
                     // bare glyph, no tile (Maher 2026-12-15)
-                    .child(
-                        crate::ui::frame::icon(
-                            entry.glyph,
-                            20.,
-                        )
-                        .text_color(icon_color),
-                    )
+                    .child(crate::ui::frame::icon(entry.glyph, 20.).text_color(icon_color))
                     .into_any_element(),
                 // a server keeps the rail's rounded square
                 SwitchKind::Server => {
@@ -539,7 +529,9 @@ impl QuickSwitcher {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(tok::fg_primary())
                         // (lane setx) dir="auto", "…" on the end side
-                        .when(crate::ui::dir_text::has_arabic(&entry.name), |d| d.flex().when(rtl, |d| d.justify_end()))
+                        .when(crate::ui::dir_text::has_arabic(&entry.name), |d| {
+                            d.flex().when(rtl, |d| d.justify_end())
+                        })
                         .child(crate::ui::dir_text::auto_one(&entry.name)),
                 ))
                 .when_some(entry.place.clone().filter(|s| !s.is_empty()), |d, place| {
@@ -550,7 +542,9 @@ impl QuickSwitcher {
                             .text_size(px(12.))
                             .line_height(px(16.))
                             .text_color(tok::fg_muted())
-                            .when(crate::ui::dir_text::has_arabic(&place), |d| d.flex().when(rtl, |d| d.justify_end()))
+                            .when(crate::ui::dir_text::has_arabic(&place), |d| {
+                                d.flex().when(rtl, |d| d.justify_end())
+                            })
                             .child(crate::ui::dir_text::auto_one(&place)),
                     ))
                 });
@@ -670,7 +664,9 @@ fn round_avatar(p: &Palette, url: Option<String>, name: &str, size: f32) -> AnyE
         .text_size(px(12. * size / 32.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(tok::fg_primary())
-        .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(name)))
+        .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(
+            name,
+        )))
         .into_any_element()
 }
 
@@ -693,7 +689,10 @@ fn kbd(key: &str) -> gpui::Div {
 
 impl Render for QuickSwitcher {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
+        crate::ui::stream_privacy::private(
+            crate::ui::stream_privacy::Private::Conversations,
+            window,
+        );
         let searching = !self.query_text(cx).trim().is_empty();
         let heading = if searching {
             t("Results")
@@ -717,14 +716,18 @@ impl Render for QuickSwitcher {
                 .child(t("Nothing found. Try another name.").into_owned())
                 .into_any_element()
         } else {
-            uniform_list("switch-results", count, cx.processor(|this, range, window, cx| {
-                // rows' pictures in the app's bounded cache (image_cache.rs)
-                let rows = this.render_rows(range, window, cx);
-                crate::image_cache::held_rows(rows, cx)
-            }))
-                .track_scroll(&self.scroll)
-                .size_full()
-                .into_any_element()
+            uniform_list(
+                "switch-results",
+                count,
+                cx.processor(|this, range, window, cx| {
+                    // rows' pictures in the app's bounded cache (image_cache.rs)
+                    let rows = this.render_rows(range, window, cx);
+                    crate::image_cache::held_rows(rows, cx)
+                }),
+            )
+            .track_scroll(&self.scroll)
+            .size_full()
+            .into_any_element()
         };
         let key_group = |keys: &[&str], label: String| {
             hrow()
@@ -974,7 +977,9 @@ impl Render for Onboarding {
                 .text_size(px(12.))
                 .line_height(px(16.))
                 .text_color(p.fg_muted)
-                .child(crate::ui::dir_text::says(t("Latin letters, numbers, _ and . (2 to 32)."))),
+                .child(crate::ui::dir_text::says(t(
+                    "Latin letters, numbers, _ and . (2 to 32).",
+                ))),
         };
         let below = if is_rtl() { below.text_right() } else { below };
         Frame::new("onboarding")
@@ -1348,7 +1353,10 @@ impl Render for Interests {
                             .gap(px(2.))
                             .py(px(8.))
                             .child(start_text(
-                                div().w_full().truncate().child(crate::ui::dir_text::name_one(&option.label)),
+                                div()
+                                    .w_full()
+                                    .truncate()
+                                    .child(crate::ui::dir_text::name_one(&option.label)),
                             ))
                             // which role this gives, when the answer says otherwise
                             .when(role.name != option.label, |d| {
@@ -1359,14 +1367,20 @@ impl Render for Interests {
                                         .text_size(px(12.))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(tok::fg_muted())
-                                        .child(crate::ui::dir_text::says_line(tf("Role: {0}", &[arg(role.name.clone())]))),
+                                        .child(crate::ui::dir_text::says_line(tf(
+                                            "Role: {0}",
+                                            &[arg(role.name.clone())],
+                                        ))),
                                 ))
                             }),
                     )
                     // no mark on a chosen one: its border says it (Maher: no
                     // circled checks, no icon in a circle)
                     .children(state_icon.map(|i| {
-                        div().flex_none().text_color(tok::fg_secondary()).child(Icon::new(i).size(px(16.)))
+                        div()
+                            .flex_none()
+                            .text_color(tok::fg_secondary())
+                            .child(Icon::new(i).size(px(16.)))
                     }));
                 choices.push(choice.into_any_element());
             }

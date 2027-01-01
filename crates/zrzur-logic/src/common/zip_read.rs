@@ -25,11 +25,13 @@ pub struct ZipEntry {
 }
 
 fn u16_at(b: &[u8], at: usize) -> Option<u16> {
-    b.get(at..at.checked_add(2)?).map(|x| u16::from_le_bytes([x[0], x[1]]))
+    b.get(at..at.checked_add(2)?)
+        .map(|x| u16::from_le_bytes([x[0], x[1]]))
 }
 
 fn u32_at(b: &[u8], at: usize) -> Option<u32> {
-    b.get(at..at.checked_add(4)?).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
+    b.get(at..at.checked_add(4)?)
+        .map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
 }
 
 fn read_at<R: Read + Seek>(r: &mut R, at: u64, len: u64) -> io::Result<Vec<u8>> {
@@ -48,7 +50,9 @@ pub fn list_zip<R: Read + Seek>(r: &mut R) -> Option<Vec<ZipEntry>> {
     // the end record: the last `PK\x05\x06` within the comment's reach
     let tail_len = len.min(22 + 0xFFFF);
     let tail = read_at(r, len - tail_len, tail_len).ok()?;
-    let end = (0..tail.len().saturating_sub(21)).rev().find(|&i| u32_at(&tail, i) == Some(0x0605_4b50))?;
+    let end = (0..tail.len().saturating_sub(21))
+        .rev()
+        .find(|&i| u32_at(&tail, i) == Some(0x0605_4b50))?;
     let count = u16_at(&tail, end + 10)? as usize;
     let dir_size = u32_at(&tail, end + 12)? as u64;
     let dir_at = u32_at(&tail, end + 16)? as u64;
@@ -74,7 +78,14 @@ pub fn list_zip<R: Read + Seek>(r: &mut R) -> Option<Vec<ZipEntry>> {
         let name = dir.get(at + 46..at + 46 + name_len)?;
         let path = String::from_utf8_lossy(name).replace('\\', "/");
         if !path.ends_with('/') {
-            out.push(ZipEntry { path, method, size, packed, at: local, crc });
+            out.push(ZipEntry {
+                path,
+                method,
+                size,
+                packed,
+                at: local,
+                crc,
+            });
         }
         at += 46 + name_len + extra + comment;
     }
@@ -109,7 +120,10 @@ pub fn read_entry<R: Read + Seek>(r: &mut R, e: &ZipEntry, max: u64) -> Option<V
             data.take(max + 1).read_to_end(&mut out).ok()?;
         }
         8 => {
-            flate2::read::DeflateDecoder::new(data).take(max + 1).read_to_end(&mut out).ok()?;
+            flate2::read::DeflateDecoder::new(data)
+                .take(max + 1)
+                .read_to_end(&mut out)
+                .ok()?;
         }
         _ => return None,
     }
@@ -177,7 +191,8 @@ mod tests {
         assert_eq!(read_entry(&mut r, &list[0], ENTRY_MAX).unwrap(), b"hi");
 
         let body = vec![7u8; 5000];
-        let mut enc = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut enc =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
         enc.write_all(&body).unwrap();
         let packed = enc.finish().unwrap();
         let mut r = Cursor::new(zip_of("b.png", 8, &packed, 5000, crc_of(&body)));
@@ -205,7 +220,11 @@ mod tests {
         for claimed in [10u32, 64 << 20, u32::MAX] {
             let mut r = Cursor::new(zip_of("bomb.png", 8, &packed, claimed, 0));
             let list = list_zip(&mut r).unwrap();
-            assert_eq!(read_entry(&mut r, &list[0], ENTRY_MAX), None, "claimed {claimed}");
+            assert_eq!(
+                read_entry(&mut r, &list[0], ENTRY_MAX),
+                None,
+                "claimed {claimed}"
+            );
         }
         // a caller's smaller cap holds too
         let mut r = Cursor::new(zip_of("bomb.png", 8, &packed, 1000, 0));

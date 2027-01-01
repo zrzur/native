@@ -269,7 +269,10 @@ thread_local! {
 use crate::theme::tokens::css_hex_alpha as hex; // (lane infra)
 
 fn inner(svg: &str) -> &str {
-    let start = svg.find("<svg").and_then(|i| svg[i..].find('>').map(|j| i + j + 1)).unwrap_or(0);
+    let start = svg
+        .find("<svg")
+        .and_then(|i| svg[i..].find('>').map(|j| i + j + 1))
+        .unwrap_or(0);
     let end = svg.rfind("</svg>").unwrap_or(svg.len());
     &svg[start..end]
 }
@@ -313,10 +316,14 @@ pub fn picture(name: &str, size: f32, color: Hsla, filled: bool) -> Arc<Image> {
 
 /// An outline icon (`<Icon name size>`), `size` px, in `color`.
 pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
-    img(picture(name, size, color, false)).size(px(size)).flex_none()
+    img(picture(name, size, color, false))
+        .size(px(size))
+        .flex_none()
 }
 
 /// A filled icon (`<Icon filled>`, `<Symbol fill>`).
 pub fn filled(name: &str, size: f32, color: Hsla) -> Img {
-    img(picture(name, size, color, true)).size(px(size)).flex_none()
+    img(picture(name, size, color, true))
+        .size(px(size))
+        .flex_none()
 }

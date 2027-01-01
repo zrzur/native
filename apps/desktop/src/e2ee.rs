@@ -11,7 +11,10 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use gpui::{AnyElement, App, AppContext, Context, Entity, Global, IntoElement, ParentElement, Styled, Task, div, px};
+use gpui::{
+    AnyElement, App, AppContext, Context, Entity, Global, IntoElement, ParentElement, Styled, Task,
+    div, px,
+};
 use zrzur_core::models as v0;
 use zrzur_core::types::EventV1;
 use zrzur_e2ee_client::{Chat, Codec, Decoded, E2ee, Event, Sealed, Status};
@@ -38,7 +41,13 @@ pub fn init(state: &Entity<AppState>, cx: &mut App) {
     if cx.try_global::<EncryptionGlobal>().is_some() {
         return;
     }
-    let entity = cx.new(|_| Encryption { state: state.clone(), e2ee: None, account: None, status: Status::Unavailable, _pump: None });
+    let entity = cx.new(|_| Encryption {
+        state: state.clone(),
+        e2ee: None,
+        account: None,
+        status: Status::Unavailable,
+        _pump: None,
+    });
     cx.set_global(EncryptionGlobal(entity.clone()));
     let e = entity.clone();
     cx.subscribe(state, move |_, event: &StateEvent, cx| {
@@ -73,7 +82,9 @@ pub fn status(cx: &App) -> Status {
     if let Some(shown) = *SHOW.lock() {
         return shown;
     }
-    get(cx).map(|e| e.read(cx).status).unwrap_or(Status::Unavailable)
+    get(cx)
+        .map(|e| e.read(cx).status)
+        .unwrap_or(Status::Unavailable)
 }
 
 /// The account's encryption, while signed in
@@ -89,7 +100,10 @@ pub fn is_encrypted(channel: &str, cx: &App) -> bool {
 fn chat_of(channel: &v0::Channel) -> Option<Chat> {
     match channel {
         v0::Channel::DirectMessage { recipients, .. } | v0::Channel::Group { recipients, .. } => {
-            Some(Chat { private: true, recipients: recipients.clone() })
+            Some(Chat {
+                private: true,
+                recipients: recipients.clone(),
+            })
         }
         _ => None,
     }
@@ -112,14 +126,21 @@ impl Encryption {
                             e2ee.set_chat(channel.id(), chat);
                         }
                     }
-                    EventV1::MessageUpdate { id, channel, data, .. } if data.e2ee.is_some() => {
+                    EventV1::MessageUpdate {
+                        id, channel, data, ..
+                    } if data.e2ee.is_some() => {
                         // an encrypted message was edited: read its new ciphertext
                         if let Some(e2ee) = &self.e2ee {
                             e2ee.forget(id);
                         }
                         let (id, channel) = (id.clone(), channel.clone());
                         self.state.update(cx, |s, _| {
-                            if let Some(m) = s.store.messages.get_mut(&channel).and_then(|l| l.by_id.get_mut(&id)) {
+                            if let Some(m) = s
+                                .store
+                                .messages
+                                .get_mut(&channel)
+                                .and_then(|l| l.by_id.get_mut(&id))
+                            {
                                 m.content = None;
                             }
                         });
@@ -131,7 +152,9 @@ impl Encryption {
                     e2ee.on_event(e);
                 }
             }
-            StateEvent::Messages(channel) | StateEvent::OlderLoaded(channel) => self.scan(Some(channel), cx),
+            StateEvent::Messages(channel) | StateEvent::OlderLoaded(channel) => {
+                self.scan(Some(channel), cx)
+            }
             _ => {}
         }
     }
@@ -139,18 +162,33 @@ impl Encryption {
     /// Ready: make (or keep) the account's encryption and look whether it is on
     fn start(&mut self, cx: &mut Context<Self>) {
         let s = self.state.read(cx);
-        let (Some(api), Some(me)) = (s.api.clone(), s.store.me.clone()) else { return };
-        let chats: Vec<(String, Chat)> =
-            s.store.channels.iter().filter_map(|(id, c)| chat_of(c).map(|chat| (id.clone(), chat))).collect();
+        let (Some(api), Some(me)) = (s.api.clone(), s.store.me.clone()) else {
+            return;
+        };
+        let chats: Vec<(String, Chat)> = s
+            .store
+            .channels
+            .iter()
+            .filter_map(|(id, c)| chat_of(c).map(|chat| (id.clone(), chat)))
+            .collect();
         if self.account.as_deref() != Some(me.as_str()) || self.e2ee.is_none() {
             self.stop(cx);
             let s = self.state.read(cx);
             let available = s.config.as_ref().is_some_and(|c| c.feature("e2ee"));
-            let session = s.accounts.current().map(|a| a.session_id.clone()).unwrap_or_default();
+            let session = s
+                .accounts
+                .current()
+                .map(|a| a.session_id.clone())
+                .unwrap_or_default();
             let platform = s.core.platform().clone();
             // (security M2) staying-unlocked entries of accounts no longer
             // on this device, or past 12 hours, go before anything resumes
-            let live: Vec<String> = s.accounts.ordered().iter().map(|a| a.key().to_owned()).collect();
+            let live: Vec<String> = s
+                .accounts
+                .ordered()
+                .iter()
+                .map(|a| a.key().to_owned())
+                .collect();
             zrzur_e2ee_client::service::sweep_resume(platform.secure.as_ref(), &live);
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Event>();
             let e2ee = E2ee::new(
@@ -178,7 +216,9 @@ impl Encryption {
                 }
             }));
         }
-        let Some(e2ee) = self.e2ee.clone() else { return };
+        let Some(e2ee) = self.e2ee.clone() else {
+            return;
+        };
         for (id, chat) in chats {
             e2ee.set_chat(&id, chat);
         }
@@ -203,9 +243,17 @@ impl Encryption {
                 self.status = status;
                 self.state.update(cx, |_, cx| cx.notify());
             }
-            Event::Text { channel, message, text } => {
+            Event::Text {
+                channel,
+                message,
+                text,
+            } => {
                 self.state.update(cx, |s, cx| {
-                    if let Some(m) = s.store.messages.get_mut(&channel).and_then(|l| l.by_id.get_mut(&message))
+                    if let Some(m) = s
+                        .store
+                        .messages
+                        .get_mut(&channel)
+                        .and_then(|l| l.by_id.get_mut(&message))
                         && m.e2ee.is_some()
                         && m.content != text
                         && text.is_some()
@@ -243,14 +291,20 @@ impl Encryption {
                     cx.notify();
                 });
             }
-            Event::CallKey { channel, epoch, key } => crate::voice::e2ee_call_key(&channel, epoch, key, cx),
+            Event::CallKey {
+                channel,
+                epoch,
+                key,
+            } => crate::voice::e2ee_call_key(&channel, epoch, key, cx),
         }
         cx.notify();
     }
 
     /// Encrypted messages without text in `channel` (or every loaded chat): read them
     fn scan(&mut self, channel: Option<&str>, cx: &mut Context<Self>) {
-        let Some(e2ee) = self.e2ee.clone() else { return };
+        let Some(e2ee) = self.e2ee.clone() else {
+            return;
+        };
         let mut fill: Vec<(String, String, String)> = Vec::new();
         let mut sealed: Vec<Sealed> = Vec::new();
         {
@@ -285,7 +339,12 @@ impl Encryption {
             self.state.update(cx, |s, cx| {
                 let mut chans = HashSet::new();
                 for (ch, id, text) in fill {
-                    if let Some(m) = s.store.messages.get_mut(&ch).and_then(|l| l.by_id.get_mut(&id)) {
+                    if let Some(m) = s
+                        .store
+                        .messages
+                        .get_mut(&ch)
+                        .and_then(|l| l.by_id.get_mut(&id))
+                    {
                         m.content = Some(text);
                         chans.insert(ch);
                     }
@@ -320,7 +379,10 @@ pub fn placeholder(message: &str, cx: &App) -> AnyElement {
     let failed = e2ee(cx).and_then(|e| e.decoded(message)) == Some(Decoded::Failed);
     let words = if status == Status::Unlocked && failed {
         t("This device cannot read this message.")
-    } else if matches!(status, Status::Unlocked | Status::Unlocking | Status::Loading) {
+    } else if matches!(
+        status,
+        Status::Unlocked | Status::Unlocking | Status::Loading
+    ) {
         t("Decrypting…")
     } else {
         t("Encrypted message. Unlock encryption to read it.")
@@ -330,8 +392,22 @@ pub fn placeholder(message: &str, cx: &App) -> AnyElement {
         .gap(px(4.))
         .text_color(p.fg_muted)
         .italic()
-        .child(div().flex_none().h(px(22.)).flex().items_center().child(crate::ui::panels::icon("lock-simple", 14., p.fg_muted)))
-        .child(div().flex_1().min_w_0().text_size(px(16.)).line_height(px(22.)).child(words.into_owned()))
+        .child(
+            div()
+                .flex_none()
+                .h(px(22.))
+                .flex()
+                .items_center()
+                .child(crate::ui::panels::icon("lock-simple", 14., p.fg_muted)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(px(16.))
+                .line_height(px(22.))
+                .child(words.into_owned()),
+        )
         .into_any_element()
 }
 
@@ -342,13 +418,20 @@ thread_local! {
 
 /// `EncryptionBar`: the bar above the message box of a private chat, or `None`
 pub fn bar(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyElement> {
-    let private = state.read(cx).store.channels.get(channel).is_some_and(|c| chat_of(c).is_some());
+    let private = state
+        .read(cx)
+        .store
+        .channels
+        .get(channel)
+        .is_some_and(|c| chat_of(c).is_some());
     let status = status(cx);
     // `checkChat` when the chat opens, and again when the device locks or unlocks
     if private && matches!(status, Status::Locked | Status::Unlocked) {
         let again = CHECKED.with(|c| {
             let mut c = c.borrow_mut();
-            let fresh = c.as_ref().is_none_or(|(ch, st)| ch != channel || *st != status);
+            let fresh = c
+                .as_ref()
+                .is_none_or(|(ch, st)| ch != channel || *st != status);
             if fresh {
                 *c = Some((channel.to_owned(), status));
             }
@@ -358,12 +441,17 @@ pub fn bar(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEleme
             check_chat(channel, cx);
         }
     }
-    if !private || !is_encrypted(channel, cx) || !matches!(status, Status::Locked | Status::Unlocking) {
+    if !private
+        || !is_encrypted(channel, cx)
+        || !matches!(status, Status::Locked | Status::Unlocking)
+    {
         return None;
     }
     let st = state.clone();
     Some(crate::ui::message_extras::encryption_bar(
-        crate::ui::message_extras::E2eeBar::Locked { unlocking: status == Status::Unlocking },
+        crate::ui::message_extras::E2eeBar::Locked {
+            unlocking: status == Status::Unlocking,
+        },
         move |window, cx| {
             crate::ui::modals::account::open_e2ee_unlock(window, cx, &st);
         },
@@ -379,7 +467,13 @@ pub fn unlock_with_words<V: 'static>(
     let Some(e2ee) = e2ee(cx) else {
         return;
     };
-    let words = zrzur_cache::Zeroizing::new(words.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase());
+    let words = zrzur_cache::Zeroizing::new(
+        words
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase(),
+    );
     let fut = crate::runtime::run(async move { e2ee.unlock_with_words(&words).await });
     cx.spawn(async move |this, cx| {
         let result = match fut.await {
@@ -421,15 +515,25 @@ impl Encryption {
     ///   e2ee-status         log the status
     ///   e2ee-renew <chat>   new epoch for a chat (as when a call starts)
     fn dev(&mut self, name: &str, arg: &str, cx: &mut Context<Self>) {
-        let Some(e2ee) = self.e2ee.clone() else { return };
+        let Some(e2ee) = self.e2ee.clone() else {
+            return;
+        };
         match name {
             "e2ee-words" => {
                 let Ok(words) = std::fs::read_to_string(arg) else {
                     log::warn!("e2ee dev: no words file");
                     return;
                 };
-                let words = zrzur_cache::Zeroizing::new(words.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase());
-                let fut = crate::runtime::run(async move { e2ee.unlock_with_words(&words).await.map_err(|e| e.kind()) });
+                let words = zrzur_cache::Zeroizing::new(
+                    words
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        .to_lowercase(),
+                );
+                let fut = crate::runtime::run(async move {
+                    e2ee.unlock_with_words(&words).await.map_err(|e| e.kind())
+                });
                 cx.spawn(async move |_, _| {
                     let r = fut.await;
                     log::warn!("e2ee dev: unlock {:?}", r.map(|r| r.map(|_| ())));

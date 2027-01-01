@@ -27,7 +27,11 @@ use zrzur_core::models as v0;
 pub struct Codec(pub E2ee);
 
 impl MessageCodec for Codec {
-    fn encode(&self, channel: String, body: serde_json::Value) -> CodecFuture<Result<serde_json::Value, String>> {
+    fn encode(
+        &self,
+        channel: String,
+        body: serde_json::Value,
+    ) -> CodecFuture<Result<serde_json::Value, String>> {
         let e2ee = self.0.clone();
         Box::pin(async move {
             match e2ee.encode(&channel, &body).await {
@@ -41,9 +45,18 @@ impl MessageCodec for Codec {
         })
     }
 
-    fn encode_edit(&self, channel: String, _message: String, content: String) -> CodecFuture<Result<serde_json::Value, String>> {
+    fn encode_edit(
+        &self,
+        channel: String,
+        _message: String,
+        content: String,
+    ) -> CodecFuture<Result<serde_json::Value, String>> {
         let e2ee = self.0.clone();
-        Box::pin(async move { e2ee.encode_edit(&channel, &content).await.map_err(|e| e.kind()) })
+        Box::pin(async move {
+            e2ee.encode_edit(&channel, &content)
+                .await
+                .map_err(|e| e.kind())
+        })
     }
 
     fn sent(&self, message: &v0::Message) {

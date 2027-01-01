@@ -17,8 +17,8 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, AnyView, App, AppContext, Context, Entity, IntoElement, StatefulInteractiveElement, ParentElement, Render, SharedString, Styled,
-    Window, div, prelude::FluentBuilder, px,
+    AnyElement, AnyView, App, AppContext, Context, Entity, IntoElement, ParentElement, Render,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -48,12 +48,22 @@ fn field(name: &str) -> String {
 fn lines(r: &Value) -> Vec<String> {
     let c = &r["changes"];
     let mut out = vec![];
-    for (key, label) in [("display_name", t("Display name")), ("pronouns", t("Pronouns")), ("status_text", t("Status text")), ("bio", t("Bio"))] {
+    for (key, label) in [
+        ("display_name", t("Display name")),
+        ("pronouns", t("Pronouns")),
+        ("status_text", t("Status text")),
+        ("bio", t("Bio")),
+    ] {
         if let Some(v) = c[key].as_str().filter(|v| !v.is_empty()) {
             out.push(format!("{label}: {v}"));
         }
     }
-    for f in c["remove"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+    for f in c["remove"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
         out.push(tx("Remove: {0}", &[&field(f)]));
     }
     out
@@ -68,13 +78,23 @@ pub struct ChangeRequests {
 
 impl ChangeRequests {
     fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
-        let mut this = Self { state, list: Load::Loading, busy: None, error: None };
+        let mut this = Self {
+            state,
+            list: Load::Loading,
+            busy: None,
+            error: None,
+        };
         this.refetch(cx);
         this
     }
 
     fn refetch(&mut self, cx: &mut Context<Self>) {
-        kit::load(&self.state, cx, |api| async move { api.change_requests().await }, |this: &mut Self, l| this.list = l);
+        kit::load(
+            &self.state,
+            cx,
+            |api| async move { api.change_requests().await },
+            |this: &mut Self, l| this.list = l,
+        );
     }
 
     fn answer(&mut self, id: String, accept: bool, cx: &mut Context<Self>) {
@@ -103,7 +123,12 @@ impl ChangeRequests {
 impl Render for ChangeRequests {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
-        let list = self.list.value().and_then(Value::as_array).cloned().unwrap_or_default();
+        let list = self
+            .list
+            .value()
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
         if list.is_empty() {
             return div().into_any_element();
         }
@@ -111,7 +136,11 @@ impl Render for ChangeRequests {
         let mut sec = section(t("Requests from Zrzur")).description(t("Zrzur asks you to agree to these changes to your profile. Nothing changes unless you accept."));
         for r in &list {
             let id = kit::s(r, "_id").to_owned();
-            let by = kit::ms(&r["expires_at"]).map(|ms| crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::ShortDate)).unwrap_or_default();
+            let by = kit::ms(&r["expires_at"])
+                .map(|ms| {
+                    crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::ShortDate)
+                })
+                .unwrap_or_default();
             let (a, b) = (cx.entity().downgrade(), cx.entity().downgrade());
             let (ia, ib) = (id.clone(), id.clone());
             sec = sec.child(
@@ -123,28 +152,72 @@ impl Render for ChangeRequests {
                     .text_size(px(14.))
                     .text_color(p.fg_primary)
                     .child(start(div()).child(kit::s(r, "reason").to_owned()))
-                    .child(v_flex().gap(px(2.)).children(lines(r).into_iter().map(|l| start(div()).child(format!("• {l}")))))
-                    .child(start(div().text_size(px(12.)).text_color(p.fg_muted)).child(crate::ui::dir_text::says(tx("Answer by {0}. Without an answer, nothing changes.", &[&by]))))
+                    .child(
+                        v_flex().gap(px(2.)).children(
+                            lines(r)
+                                .into_iter()
+                                .map(|l| start(div()).child(format!("• {l}"))),
+                        ),
+                    )
+                    .child(
+                        start(div().text_size(px(12.)).text_color(p.fg_muted)).child(
+                            crate::ui::dir_text::says(tx(
+                                "Answer by {0}. Without an answer, nothing changes.",
+                                &[&by],
+                            )),
+                        ),
+                    )
                     .child(
                         hrow()
                             .flex_wrap()
                             .gap(px(8.))
-                            .child(parts::button(&p, SharedString::from(format!("cr-yes-{id}")), t("Accept change"), Variant::Filled).when(busy, |d| d.opacity(0.5)).on_click(move |_, _, cx| {
-                                let id = ia.clone();
-                                let _ = a.update(cx, |this, cx| this.answer(id, true, cx));
-                            }))
-                            .child(parts::button(&p, SharedString::from(format!("cr-no-{id}")), t("Decline"), Variant::Tonal).when(busy, |d| d.opacity(0.5)).on_click(move |_, _, cx| {
-                                let id = ib.clone();
-                                let _ = b.update(cx, |this, cx| this.answer(id, false, cx));
-                            })),
+                            .child(
+                                parts::button(
+                                    &p,
+                                    SharedString::from(format!("cr-yes-{id}")),
+                                    t("Accept change"),
+                                    Variant::Filled,
+                                )
+                                .when(busy, |d| d.opacity(0.5))
+                                .on_click(move |_, _, cx| {
+                                    let id = ia.clone();
+                                    let _ = a.update(cx, |this, cx| this.answer(id, true, cx));
+                                }),
+                            )
+                            .child(
+                                parts::button(
+                                    &p,
+                                    SharedString::from(format!("cr-no-{id}")),
+                                    t("Decline"),
+                                    Variant::Tonal,
+                                )
+                                .when(busy, |d| d.opacity(0.5))
+                                .on_click(move |_, _, cx| {
+                                    let id = ib.clone();
+                                    let _ = b.update(cx, |this, cx| this.answer(id, false, cx));
+                                }),
+                            ),
                     ),
             );
         }
         if let Some(e) = &self.error {
-            sec = sec.child(start(div().px(px(16.)).pb(px(12.)).text_size(px(13.)).text_color(p.danger)).child(e.clone()));
+            sec = sec.child(
+                start(
+                    div()
+                        .px(px(16.))
+                        .pb(px(12.))
+                        .text_size(px(13.))
+                        .text_color(p.danger),
+                )
+                .child(e.clone()),
+            );
         }
         // the page's own gap: with no requests nothing is left between its parts
-        div().w_full().pt(px(32.)).child(sec.render(&p)).into_any_element()
+        div()
+            .w_full()
+            .pt(px(32.))
+            .child(sec.render(&p))
+            .into_any_element()
     }
 }
 
@@ -152,12 +225,16 @@ impl Render for ChangeRequests {
 /// window's keyed state; nothing while there are no requests).
 pub fn change_requests(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> AnyElement {
     let state = state.clone();
-    let view = window.use_keyed_state("setx-change-requests", cx, move |_, cx| cx.new(|cx| ChangeRequests::new(state, cx)));
+    let view = window.use_keyed_state("setx-change-requests", cx, move |_, cx| {
+        cx.new(|cx| ChangeRequests::new(state, cx))
+    });
     AnyView::from(view.read(cx).clone()).into_any_element()
 }
 
 fn notice_file(user: &str) -> std::path::PathBuf {
-    crate::session::data_dir().join("state").join(format!("username-notice-{user}.txt"))
+    crate::session::data_dir()
+        .join("state")
+        .join(format!("username-notice-{user}.txt"))
 }
 
 /// `UsernameNotice`: once a day while the account keeps an old number tag.
@@ -170,7 +247,10 @@ pub fn username_notice(state: &Entity<AppState>, cx: &mut App) {
     }
     let id = me.id.clone();
     let now = chrono::Utc::now().timestamp_millis();
-    let last = std::fs::read_to_string(notice_file(&id)).ok().and_then(|s| s.trim().parse::<i64>().ok()).unwrap_or(0);
+    let last = std::fs::read_to_string(notice_file(&id))
+        .ok()
+        .and_then(|s| s.trim().parse::<i64>().ok())
+        .unwrap_or(0);
     if now - last < AGAIN_AFTER_MS {
         return;
     }
@@ -205,18 +285,29 @@ pub fn change_request_notice(state: &Entity<AppState>, cx: &mut App) {
             let Some(api) = api else { break };
             // (lane voicex) on the tokio runtime: awaited here directly it panicked
             // every app at sign-in ("no reactor running")
-            if let Ok(Ok(Value::Array(list))) = crate::runtime::run(async move { api.change_requests().await }).await {
-                let fresh: Vec<String> = list.iter().map(|r| kit::s(r, "_id").to_owned()).filter(|id| !id.is_empty() && !told.contains(id)).collect();
+            if let Ok(Ok(Value::Array(list))) =
+                crate::runtime::run(async move { api.change_requests().await }).await
+            {
+                let fresh: Vec<String> = list
+                    .iter()
+                    .map(|r| kit::s(r, "_id").to_owned())
+                    .filter(|id| !id.is_empty() && !told.contains(id))
+                    .collect();
                 if !fresh.is_empty() {
                     told.extend(fresh);
                     let st = state.clone();
                     let _ = cx.update(|cx| {
                         Snackbars::show(
-                            SnackbarItem::new(t("Zrzur asks you to agree to a change to your profile.").into_owned())
-                                .action(t("Review").into_owned(), move |_, cx| {
-                                    st.update(cx, |s, cx| s.open_settings(SettingsTarget::User("account".into()), cx));
-                                })
-                                .closeable(),
+                            SnackbarItem::new(
+                                t("Zrzur asks you to agree to a change to your profile.")
+                                    .into_owned(),
+                            )
+                            .action(t("Review").into_owned(), move |_, cx| {
+                                st.update(cx, |s, cx| {
+                                    s.open_settings(SettingsTarget::User("account".into()), cx)
+                                });
+                            })
+                            .closeable(),
                             cx,
                         );
                     });

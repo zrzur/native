@@ -615,14 +615,13 @@ impl Render for OnJoinSettings {
                             for (id, name) in menu_channels.clone() {
                                 let pg = pg.clone();
                                 let checked = id == current;
-                                menu =
-                                    menu.item(SelectItem::new(name).checked(checked).on_click(
-                                        move |_, _, cx| {
-                                            pg.update(cx, |this, cx| {
-                                                this.change(cx, |d| d.channel = id.clone())
-                                            })
-                                        },
-                                    ));
+                                menu = menu.item(SelectItem::new(name).checked(checked).on_click(
+                                    move |_, _, cx| {
+                                        pg.update(cx, |this, cx| {
+                                            this.change(cx, |d| d.channel = id.clone())
+                                        })
+                                    },
+                                ));
                             }
                             menu
                         },

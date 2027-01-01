@@ -31,8 +31,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, anchored, canvas, deferred, div, point, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, anchored,
+    canvas, deferred, div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState},
@@ -88,9 +89,14 @@ struct Line {
 /// box (above the whole control, hidden while its menu is open) so it never
 /// covers the control or the menu it opens. `key` is the control's id;
 /// [`control_probe`] in the control records its box.
-fn control_tip(key: &str, text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {
+fn control_tip(
+    key: &str,
+    text: impl Into<SharedString>,
+) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView + 'static {
     let key = key.to_owned();
-    crate::ui::kit::tooltip::tooltip_at(text, move || CONTROL_BOX.with(|m| m.borrow().get(&key).copied()))
+    crate::ui::kit::tooltip::tooltip_at(text, move || {
+        CONTROL_BOX.with(|m| m.borrow().get(&key).copied())
+    })
 }
 
 /// (fixS) A part's rounded corners, painted over everything in it. GPUI
@@ -136,16 +142,31 @@ pub fn round_corners(radius: f32, border: f32) -> AnyElement {
 /// (lane tall) Records where the control `key` is painted (see [`control_tip`])
 fn control_probe(key: &str) -> impl IntoElement {
     let key = key.to_owned();
-    canvas(move |b, _, _| CONTROL_BOX.with(|m| m.borrow_mut().insert(key, b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()
+    canvas(
+        move |b, _, _| CONTROL_BOX.with(|m| m.borrow_mut().insert(key, b)),
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// (lane tall) The keys that switch wide and tall (Ctrl+Shift+L is
 /// streamer mode, so the free Y is used; Command on a Mac)
-pub const TOGGLE_KEYS: [&str; 3] = if cfg!(target_os = "macos") { ["Cmd", "Shift", "Y"] } else { ["Ctrl", "Shift", "Y"] };
+pub const TOGGLE_KEYS: [&str; 3] = if cfg!(target_os = "macos") {
+    ["Cmd", "Shift", "Y"]
+} else {
+    ["Ctrl", "Shift", "Y"]
+};
 
 /// (lane tall) Whether a key press is the wide/tall shortcut
 pub fn is_toggle_key(k: &gpui::Keystroke) -> bool {
-    let main = if cfg!(target_os = "macos") { k.modifiers.platform } else { k.modifiers.control };
+    let main = if cfg!(target_os = "macos") {
+        k.modifiers.platform
+    } else {
+        k.modifiers.control
+    };
     k.key.eq_ignore_ascii_case("y") && main && k.modifiers.shift && !k.modifiers.alt
 }
 
@@ -175,7 +196,12 @@ pub fn screens(cx: &App) -> Vec<(String, i32, i32)> {
         .iter()
         .map(|d| {
             let b = d.bounds();
-            let (x, y, w, h) = (f32::from(b.origin.x) as i32, f32::from(b.origin.y) as i32, f32::from(b.size.width) as i32, f32::from(b.size.height) as i32);
+            let (x, y, w, h) = (
+                f32::from(b.origin.x) as i32,
+                f32::from(b.origin.y) as i32,
+                f32::from(b.size.width) as i32,
+                f32::from(b.size.height) as i32,
+            );
             (x, y, store::screen_key(x, y, w, h), w, h)
         })
         .collect();
@@ -231,16 +257,30 @@ fn update_part(parts: &[Part], id: &str, change: impl Fn(&mut Part)) -> Vec<Part
 /// `setKind`: making a part `here` makes the part that was `here` show
 /// what this one showed (there is always exactly one)
 fn set_kind(parts: &[Part], id: &str, kind: &str, path: Option<String>) -> Vec<Part> {
-    let Some(target) = parts.iter().find(|p| p.id == id).cloned() else { return parts.to_vec() };
-    let path = if kind == "place" { path.or(target.path.clone()) } else { None };
+    let Some(target) = parts.iter().find(|p| p.id == id).cloned() else {
+        return parts.to_vec();
+    };
+    let path = if kind == "place" {
+        path.or(target.path.clone())
+    } else {
+        None
+    };
     if kind == "here" && target.kind != "here" {
         return parts
             .iter()
             .map(|p| {
                 if p.id == id {
-                    Part { kind: "here".into(), path: None, ..p.clone() }
+                    Part {
+                        kind: "here".into(),
+                        path: None,
+                        ..p.clone()
+                    }
                 } else if p.kind == "here" {
-                    Part { kind: target.kind.clone(), path: target.path.clone(), ..p.clone() }
+                    Part {
+                        kind: target.kind.clone(),
+                        path: target.path.clone(),
+                        ..p.clone()
+                    }
                 } else {
                     p.clone()
                 }
@@ -248,21 +288,46 @@ fn set_kind(parts: &[Part], id: &str, kind: &str, path: Option<String>) -> Vec<P
             .collect();
     }
     if target.kind == "here" && kind != "here" {
-        let other = parts.iter().find(|p| p.id != id).map(|p| p.id.clone()).unwrap_or_default();
+        let other = parts
+            .iter()
+            .find(|p| p.id != id)
+            .map(|p| p.id.clone())
+            .unwrap_or_default();
         return parts
             .iter()
             .map(|p| {
                 if p.id == id {
-                    Part { kind: kind.into(), path: path.clone(), ..p.clone() }
+                    Part {
+                        kind: kind.into(),
+                        path: path.clone(),
+                        ..p.clone()
+                    }
                 } else if p.id == other {
-                    Part { kind: "here".into(), path: None, ..p.clone() }
+                    Part {
+                        kind: "here".into(),
+                        path: None,
+                        ..p.clone()
+                    }
                 } else {
                     p.clone()
                 }
             })
             .collect();
     }
-    parts.iter().map(|p| if p.id == id { Part { kind: kind.into(), path: path.clone(), ..p.clone() } } else { p.clone() }).collect()
+    parts
+        .iter()
+        .map(|p| {
+            if p.id == id {
+                Part {
+                    kind: kind.into(),
+                    path: path.clone(),
+                    ..p.clone()
+                }
+            } else {
+                p.clone()
+            }
+        })
+        .collect()
 }
 
 /// `withSidePart`: split view on a tall window shows the side tab in the
@@ -285,7 +350,10 @@ fn with_side_part(parts: &[Part], path: &str) -> Vec<Part> {
 
 /// `sidePartId`
 fn side_part_id(parts: &[Part]) -> Option<String> {
-    parts.iter().find(|p| p.kind == "place").map(|p| p.id.clone())
+    parts
+        .iter()
+        .find(|p| p.kind == "place")
+        .map(|p| p.id.clone())
 }
 
 fn save(parts: Vec<Part>, cx: &mut App) {
@@ -306,10 +374,19 @@ pub fn set_window(window: &Window, cx: &mut App) {
     TALL.with(|t| t.set(tall));
     let screen = window.display(cx).map(|d| {
         let b = d.bounds();
-        store::screen_key(f32::from(b.origin.x) as i32, f32::from(b.origin.y) as i32, f32::from(b.size.width) as i32, f32::from(b.size.height) as i32)
+        store::screen_key(
+            f32::from(b.origin.x) as i32,
+            f32::from(b.origin.y) as i32,
+            f32::from(b.size.width) as i32,
+            f32::from(b.size.height) as i32,
+        )
     });
     let l = store::get();
-    let next = if FORCE.with(Cell::get) { Some(l.arrangement.clone()) } else { store::effective(&l, screen.as_deref(), tall) };
+    let next = if FORCE.with(Cell::get) {
+        Some(l.arrangement.clone())
+    } else {
+        store::effective(&l, screen.as_deref(), tall)
+    };
     // this screen remembers another arrangement than the one in use: its
     // parts come too (they stayed those of the other screen)
     if let Some(id) = next.as_deref().filter(|id| *id != l.arrangement) {
@@ -337,7 +414,11 @@ pub fn set_window(window: &Window, cx: &mut App) {
 fn forget_parts(parts: &[Part], cx: &mut App) {
     let gone: Vec<Entity<PlaceView>> = PLACES.with(|m| {
         let mut m = m.borrow_mut();
-        let ids: Vec<String> = m.keys().filter(|id| !parts.iter().any(|p| &p.id == *id && p.kind == "place")).cloned().collect();
+        let ids: Vec<String> = m
+            .keys()
+            .filter(|id| !parts.iter().any(|p| &p.id == *id && p.kind == "place"))
+            .cloned()
+            .collect();
         ids.iter().filter_map(|id| m.remove(id)).collect()
     });
     for view in gone {
@@ -374,7 +455,10 @@ pub fn list_in_parts() -> bool {
 /// Full pages keep their own layout (`partsOn`); the video tab is the
 /// video alone (Maher 2026-12-18: no channel or conversation list part)
 pub fn on_for(route: &Route) -> bool {
-    on() && !matches!(route, Route::Discover | Route::Designs { .. } | Route::Developers { .. } | Route::Video { .. })
+    on() && !matches!(
+        route,
+        Route::Discover | Route::Designs { .. } | Route::Developers { .. } | Route::Video { .. }
+    )
 }
 
 /// The tall frame (strip on top, account bar below) is there: the parts, and
@@ -392,7 +476,11 @@ pub fn dev(arg: &str, cx: &mut App) {
     let b = it.next().map(str::to_owned);
     let c = it.next();
     let parts = store::get().parts;
-    let nth = |n: &str| parts.get(n.parse::<usize>().unwrap_or(0)).map(|p| p.id.clone());
+    let nth = |n: &str| {
+        parts
+            .get(n.parse::<usize>().unwrap_or(0))
+            .map(|p| p.id.clone())
+    };
     match cmd {
         "force" => FORCE.with(|f| f.set(a != "off")),
         // (lane tall) `screen-parts arr <id>`, `mode <off|auto|always>`, `toggle`
@@ -403,12 +491,18 @@ pub fn dev(arg: &str, cx: &mut App) {
         // the ☰ button, without a click (Arabic mirrors the window)
         "list" => tower::toggle_list(cx),
         "chat" | "rooms" | "call" | "stream" => {
-            let second = parts.iter().find(|p| p.kind == "place").and_then(|p| p.path.clone());
+            let second = parts
+                .iter()
+                .find(|p| p.kind == "place")
+                .and_then(|p| p.path.clone());
             save(store::preset(cmd, second), cx)
         }
         "split" => {
             if let Some(id) = nth(&a) {
-                save(grid::split(&parts, &id, b.as_deref().unwrap_or("members"), None), cx)
+                save(
+                    grid::split(&parts, &id, b.as_deref().unwrap_or("members"), None),
+                    cx,
+                )
             }
         }
         "fold" => {
@@ -425,7 +519,17 @@ pub fn dev(arg: &str, cx: &mut App) {
         "beside" => {
             let n = |v: Option<&str>| v.and_then(|v| v.parse().ok()).unwrap_or(0);
             if let Some(id) = nth(&a) {
-                save(grid::put(&parts, &id, grid::Spot::Beside { row: n(b.as_deref()), cell: n(c) }), cx)
+                save(
+                    grid::put(
+                        &parts,
+                        &id,
+                        grid::Spot::Beside {
+                            row: n(b.as_deref()),
+                            cell: n(c),
+                        },
+                    ),
+                    cx,
+                )
             }
         }
         "size" => {
@@ -435,17 +539,25 @@ pub fn dev(arg: &str, cx: &mut App) {
         }
         "items" => {
             if let (Some(id), Some(list)) = (nth(&a), b) {
-                save(update_part(&parts, &id, |p| p.items = list.split(',').map(str::to_owned).collect()), cx)
+                save(
+                    update_part(&parts, &id, |p| {
+                        p.items = list.split(',').map(str::to_owned).collect()
+                    }),
+                    cx,
+                )
             }
         }
         #[cfg(debug_assertions)]
         "picture" => {
             if let (Some(id), Some(path)) = (nth(&a), b) {
-                cx.spawn(async move |cx| widgets::set_picture(id, path.into(), cx).await).detach();
+                cx.spawn(async move |cx| widgets::set_picture(id, path.into(), cx).await)
+                    .detach();
             }
         }
         #[cfg(debug_assertions)]
-        "arrange" | "lift" | "hand" | "drop" | "back" | "key" | "undo" => arrange::dev(cmd, &a, b.as_deref(), c, cx),
+        "arrange" | "lift" | "hand" | "drop" | "back" | "key" | "undo" => {
+            arrange::dev(cmd, &a, b.as_deref(), c, cx)
+        }
         "kind" => {
             if let (Some(id), Some(kind)) = (nth(&a), b) {
                 save(set_kind(&parts, &id, &kind, None), cx)
@@ -491,29 +603,56 @@ fn part_name(s: &AppState, part: &Part) -> (String, &'static str) {
 }
 
 fn place_name(s: &AppState, path: Option<&str>) -> (String, &'static str) {
-    let Some(path) = path else { return (t("A place").into_owned(), "compass") };
+    let Some(path) = path else {
+        return (t("A place").into_owned(), "compass");
+    };
     match crate::ui::tabs::path_route(path) {
         Route::Channel { server, channel } => {
             let name = match s.store.channels.get(&channel) {
                 Some(v0::Channel::TextChannel { name, .. }) => name.clone(),
                 _ => return (t("A channel").into_owned(), "hash"),
             };
-            let server = s.store.servers.get(&server).map(|sv| sv.name.clone()).unwrap_or_default();
-            let glyph = if crate::ui::voice_channel::is_voice(s, &channel) { "speaker-high" } else { "hash" };
+            let server = s
+                .store
+                .servers
+                .get(&server)
+                .map(|sv| sv.name.clone())
+                .unwrap_or_default();
+            let glyph = if crate::ui::voice_channel::is_voice(s, &channel) {
+                "speaker-high"
+            } else {
+                "hash"
+            };
             (format!("{name} · {server}"), glyph)
         }
         Route::Conversation(channel) => match s.store.channels.get(&channel) {
-            Some(v0::Channel::SavedMessages { .. }) => (t("Saved notes").into_owned(), "chat-circle"),
+            Some(v0::Channel::SavedMessages { .. }) => {
+                (t("Saved notes").into_owned(), "chat-circle")
+            }
             Some(_) => {
                 let name = crate::ui::tabs::label(s, path, false).name;
-                (if name.is_empty() { t("Conversation").into_owned() } else { name }, "chat-circle")
+                (
+                    if name.is_empty() {
+                        t("Conversation").into_owned()
+                    } else {
+                        name
+                    },
+                    "chat-circle",
+                )
             }
             None => (t("A channel").into_owned(), "hash"),
         },
         Route::Friends => (t("Friends").into_owned(), "users-three"),
         Route::Video { site, .. } => (site.unwrap_or_else(|| t("Video").into_owned()), "play"),
         Route::Browse { page } => (page.unwrap_or_else(|| t("Web page").into_owned()), "globe"),
-        Route::Server(server) => (s.store.servers.get(&server).map(|sv| sv.name.clone()).unwrap_or_else(|| t("Server").into_owned()), "house"),
+        Route::Server(server) => (
+            s.store
+                .servers
+                .get(&server)
+                .map(|sv| sv.name.clone())
+                .unwrap_or_else(|| t("Server").into_owned()),
+            "house",
+        ),
         Route::Home => (t("Home").into_owned(), "house"),
         // the pages: the tab's own name and icon (`placeLabel`)
         _ => {
@@ -539,26 +678,44 @@ fn shows_menu(state: &Entity<AppState>, part: &Part) -> Build {
                 Item::new(SharedString::from(format!("part-{k}")), label)
                     .icon(glyph)
                     .selected(now == k)
-                    .on(move |_: &mut Window, cx: &mut App| save(set_kind(&store::get().parts, &id, k, None), cx)),
+                    .on(move |_: &mut Window, cx: &mut App| {
+                        save(set_kind(&store::get().parts, &id, k, None), cx)
+                    }),
             )
         };
         let mut e = vec![
             Entry::Heading(t("Location").into_owned().into()),
             kind("here", t("Where I am (main page)").into_owned(), "compass"),
-            Entry::Item(Item::new("part-place", t("A place of its own: channel or chat").into_owned()).icon("at").selected(now == "place").on({
-                let id = id.clone();
-                move |_, cx| {
-                    PICKING.with(|p| *p.borrow_mut() = Some(id.clone()));
-                    cx.refresh_windows();
-                }
-            })),
+            Entry::Item(
+                Item::new(
+                    "part-place",
+                    t("A place of its own: channel or chat").into_owned(),
+                )
+                .icon("at")
+                .selected(now == "place")
+                .on({
+                    let id = id.clone();
+                    move |_, cx| {
+                        PICKING.with(|p| *p.borrow_mut() = Some(id.clone()));
+                        cx.refresh_windows();
+                    }
+                }),
+            ),
             Entry::Heading(t("Call").into_owned().into()),
             kind("call", t("People and buttons").into_owned(), "users"),
             kind("stage", t("Screen share").into_owned(), "monitor"),
-            kind("callchat", t("Call chat").into_owned(), "chat-centered-text"),
+            kind(
+                "callchat",
+                t("Call chat").into_owned(),
+                "chat-centered-text",
+            ),
             Entry::Heading(t("Server and mine").into_owned().into()),
             kind("channels", t("Channel list").into_owned(), "list"),
-            kind("chips", t("Channels in one line").into_owned(), "dots-three"),
+            kind(
+                "chips",
+                t("Channels in one line").into_owned(),
+                "dots-three",
+            ),
             kind("members", t("Members").into_owned(), "users-three"),
             kind("mentions", t("Mentions").into_owned(), "at"),
         ];
@@ -566,13 +723,22 @@ fn shows_menu(state: &Entity<AppState>, part: &Part) -> Build {
         // tab) in a part of its own: watch on the tall screen
         {
             let id = id.clone();
-            let video = part.kind == "place" && part.path.as_deref().is_some_and(|p| p.starts_with("/video"));
+            let video = part.kind == "place"
+                && part
+                    .path
+                    .as_deref()
+                    .is_some_and(|p| p.starts_with("/video"));
             e.push(Entry::Heading(t("Watch").into_owned().into()));
             e.push(Entry::Item(
                 Item::new("part-video", t("Video (YouTube and more)").into_owned())
                     .icon("play")
                     .selected(video)
-                    .on(move |_, cx| save(set_kind(&store::get().parts, &id, "place", Some("/video".into())), cx)),
+                    .on(move |_, cx| {
+                        save(
+                            set_kind(&store::get().parts, &id, "place", Some("/video".into())),
+                            cx,
+                        )
+                    }),
             ));
         }
         let mut menu = Menu::new(e);
@@ -593,15 +759,23 @@ fn more_menu(state: &Entity<AppState>, part: &Part) -> Build {
         {
             if crate::ui::tabs::bar_visible() {
                 let path = path.clone();
-                e.push(Entry::Item(Item::new("part-tab", t("Open in a new tab").into_owned()).icon("plus").on(move |_, cx| {
-                    crate::ui::tabs::open_path(&path, cx);
-                })));
+                e.push(Entry::Item(
+                    Item::new("part-tab", t("Open in a new tab").into_owned())
+                        .icon("plus")
+                        .on(move |_, cx| {
+                            crate::ui::tabs::open_path(&path, cx);
+                        }),
+                ));
             }
             if crate::ui::menus::prefs::own_window() {
                 let st = st.clone();
-                e.push(Entry::Item(Item::new("part-window", t("Open in a new window").into_owned()).icon("arrow-square-out").on(move |_, cx| {
-                    crate::ui::screens::windows::open_place(&st, path.clone(), cx);
-                })));
+                e.push(Entry::Item(
+                    Item::new("part-window", t("Open in a new window").into_owned())
+                        .icon("arrow-square-out")
+                        .on(move |_, cx| {
+                            crate::ui::screens::windows::open_place(&st, path.clone(), cx);
+                        }),
+                ));
             }
             e.push(Entry::Divider);
         }
@@ -613,19 +787,43 @@ fn more_menu(state: &Entity<AppState>, part: &Part) -> Build {
             e.push(Entry::Item(
                 Item::new("part-split", t("Split the part").into_owned())
                     .icon("arrows-out-line-vertical")
-                    .on(move |_, cx| arrange::commit(grid::split(&store::get().parts, &id, "members", None), cx)),
+                    .on(move |_, cx| {
+                        arrange::commit(grid::split(&store::get().parts, &id, "members", None), cx)
+                    }),
             ));
         }
-        let at = rows.iter().position(|r| r.cells.iter().any(|p| p.id == id)).unwrap_or(0);
+        let at = rows
+            .iter()
+            .position(|r| r.cells.iter().any(|p| p.id == id))
+            .unwrap_or(0);
         let shared = rows.get(at).is_some_and(|r| r.cells.len() > 1);
         for (key, label, glyph, dir, can) in [
-            ("part-up", t("Move up"), "caret-up", grid::Dir::Up, at > 0 || shared),
-            ("part-down", t("Move down"), "caret-down", grid::Dir::Down, at + 1 < rows.len() || shared),
+            (
+                "part-up",
+                t("Move up"),
+                "caret-up",
+                grid::Dir::Up,
+                at > 0 || shared,
+            ),
+            (
+                "part-down",
+                t("Move down"),
+                "caret-down",
+                grid::Dir::Down,
+                at + 1 < rows.len() || shared,
+            ),
         ] {
             if can {
                 let id = id.clone();
                 e.push(Entry::Item(
-                    Item::new(key, label.into_owned()).icon(glyph).on(move |_, cx| arrange::commit(grid::step(&store::get().parts, &id, dir, board::area().w), cx)),
+                    Item::new(key, label.into_owned())
+                        .icon(glyph)
+                        .on(move |_, cx| {
+                            arrange::commit(
+                                grid::step(&store::get().parts, &id, dir, board::area().w),
+                                cx,
+                            )
+                        }),
                 ));
             }
         }
@@ -637,20 +835,38 @@ fn more_menu(state: &Entity<AppState>, part: &Part) -> Build {
             e.push(Entry::Divider);
             for setup in setups {
                 let sid = setup.id.clone();
-                e.push(Entry::Item(Item::new(SharedString::from(format!("part-setup-{}", setup.id)), setup.name.clone()).icon("squares-four").on(
-                    move |_, cx| {
+                e.push(Entry::Item(
+                    Item::new(
+                        SharedString::from(format!("part-setup-{}", setup.id)),
+                        setup.name.clone(),
+                    )
+                    .icon("squares-four")
+                    .on(move |_, cx| {
                         store::change(|l| store::apply_setup(l, &sid));
                         cx.refresh_windows();
-                    },
-                )));
+                    }),
+                ));
             }
         }
         e.push(Entry::Divider);
-        e.push(Entry::Item(Item::new("part-off", t("Use wide").into_owned()).icon("monitor").on(|_, cx| toggle(cx))));
+        e.push(Entry::Item(
+            Item::new("part-off", t("Use wide").into_owned())
+                .icon("monitor")
+                .on(|_, cx| toggle(cx)),
+        ));
         let st2 = st.clone();
-        e.push(Entry::Item(Item::new("part-settings", t("Screen layout settings").into_owned()).icon("sliders-horizontal").on(move |_, cx| {
-            st2.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User("screen-layout".into()), cx));
-        })));
+        e.push(Entry::Item(
+            Item::new("part-settings", t("Screen layout settings").into_owned())
+                .icon("sliders-horizontal")
+                .on(move |_, cx| {
+                    st2.update(cx, |s, cx| {
+                        s.open_settings(
+                            crate::state::SettingsTarget::User("screen-layout".into()),
+                            cx,
+                        )
+                    });
+                }),
+        ));
         let mut menu = Menu::new(e);
         menu.min_w = 230.;
         menu
@@ -659,7 +875,11 @@ fn more_menu(state: &Entity<AppState>, part: &Part) -> Build {
 
 /// "Arrange Zrzur": the mode that moves everything by hand
 fn arrange_entry() -> Entry {
-    Entry::Item(Item::new("part-arrange", t("Arrange Zrzur").into_owned()).icon("squares-four").on(|_, cx| arrange::start(cx)))
+    Entry::Item(
+        Item::new("part-arrange", t("Arrange Zrzur").into_owned())
+            .icon("squares-four")
+            .on(|_, cx| arrange::start(cx)),
+    )
 }
 
 fn remove_entry(id: &str) -> Entry {
@@ -679,8 +899,16 @@ fn widget_menu(state: &Entity<AppState>, part: &Part) -> Build {
         let mut e = vec![];
         if matches!(part.kind.as_str(), "picture" | "shortcuts") {
             let (st, p) = (st.clone(), part.clone());
-            let label = if part.kind == "picture" { t("Choose a picture") } else { t("Choose shortcuts") };
-            e.push(Entry::Item(Item::new("widget-set", label.into_owned()).icon("pencil-simple").on(move |window, cx| change_content(&st, &p, window, cx))));
+            let label = if part.kind == "picture" {
+                t("Choose a picture")
+            } else {
+                t("Choose shortcuts")
+            };
+            e.push(Entry::Item(
+                Item::new("widget-set", label.into_owned())
+                    .icon("pencil-simple")
+                    .on(move |window, cx| change_content(&st, &p, window, cx)),
+            ));
         }
         e.push(arrange_entry());
         e.push(Entry::Divider);
@@ -715,12 +943,24 @@ fn bar(state: &Entity<AppState>, part: &Part, at: grid::Rect, cx: &App) -> AnyEl
     };
     let folded = part.folded;
     let group = SharedString::from(format!("part-bar-{}", part.id));
-    let quiet = |d: gpui::Stateful<gpui::Div>| d.opacity(0.6).group_hover(group.clone(), |d| d.opacity(1.));
-    let (st, st2, p, p2, id) = (state.clone(), state.clone(), part.clone(), part.clone(), part.id.clone());
+    let quiet =
+        |d: gpui::Stateful<gpui::Div>| d.opacity(0.6).group_hover(group.clone(), |d| d.opacity(1.));
+    let (st, st2, p, p2, id) = (
+        state.clone(),
+        state.clone(),
+        part.clone(),
+        part.clone(),
+        part.id.clone(),
+    );
     let grip = part.id.clone();
     // beside others there is less room: "Shows" is its arrow alone
     let narrow = at.w < 330.;
-    let fold_label = if folded { t("Unfold this part") } else { t("Fold this part") }.into_owned();
+    let fold_label = if folded {
+        t("Unfold this part")
+    } else {
+        t("Fold this part")
+    }
+    .into_owned();
     let dragging = RESIZE.with(Cell::get).is_some();
     let small = |id: SharedString| {
         div()
@@ -744,14 +984,19 @@ fn bar(state: &Entity<AppState>, part: &Part, at: grid::Rect, cx: &App) -> AnyEl
         .gap(px(6.))
         .px(px(6.))
         .bg(tok::bg_raised())
-        .when(!folded, |d| d.border_b_1().border_color(tok::border_subtle()))
+        .when(!folded, |d| {
+            d.border_b_1().border_color(tok::border_subtle())
+        })
         .child(
             quiet(div().id(SharedString::from(format!("part-grip-{}", part.id))))
                 .relative()
                 .child(control_probe(&format!("part-grip-{}", part.id)))
                 .flex_none()
                 .cursor_grab()
-                .tooltip(control_tip(&format!("part-grip-{}", part.id), t("Drag the part to move it").into_owned()))
+                .tooltip(control_tip(
+                    &format!("part-grip-{}", part.id),
+                    t("Drag the part to move it").into_owned(),
+                ))
                 .on_mouse_down(MouseButton::Left, move |ev, _, cx| {
                     cx.stop_propagation();
                     arrange::press(&grip, ev.position, cx);
@@ -764,11 +1009,32 @@ fn bar(state: &Entity<AppState>, part: &Part, at: grid::Rect, cx: &App) -> AnyEl
                 .min_w_0()
                 .flex_1()
                 .gap(px(6.))
-                .child(div().min_w_0().truncate().text_size(px(13.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(title))
-                .children(sub.map(|s| div().min_w_0().truncate().text_size(px(12.)).text_color(tok::fg_muted()).child(s))),
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(tok::fg_primary())
+                        .child(title),
+                )
+                .children(sub.map(|s| {
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(12.))
+                        .text_color(tok::fg_muted())
+                        .child(s)
+                })),
         )
         .when(dragging && !folded, |d| {
-            d.child(div().flex_none().text_size(px(12.)).text_color(tok::fg_muted()).child(format!("{:.0} × {:.0}", at.w, at.h)))
+            d.child(
+                div()
+                    .flex_none()
+                    .text_size(px(12.))
+                    .text_color(tok::fg_muted())
+                    .child(format!("{:.0} × {:.0}", at.w, at.h)),
+            )
         })
         .child(
             quiet(div().id(SharedString::from(format!("part-shows-{}", part.id))))
@@ -787,7 +1053,13 @@ fn bar(state: &Entity<AppState>, part: &Part, at: grid::Rect, cx: &App) -> AnyEl
                 .text_size(px(12.))
                 .text_color(tok::fg_secondary())
                 .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
-                .tooltip(control_tip(&format!("part-shows-{}", part.id), t_args("Change what this part shows: {0}", &[("0", Arg::Str(name.clone().into()))])))
+                .tooltip(control_tip(
+                    &format!("part-shows-{}", part.id),
+                    t_args(
+                        "Change what this part shows: {0}",
+                        &[("0", Arg::Str(name.clone().into()))],
+                    ),
+                ))
                 .when(!narrow, |d| d.child(t("Shows").into_owned()))
                 .child(icon("caret-down", 12., tok::fg_muted()))
                 .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
@@ -798,12 +1070,21 @@ fn bar(state: &Entity<AppState>, part: &Part, at: grid::Rect, cx: &App) -> AnyEl
         .child(
             quiet(small(SharedString::from(format!("part-fold-{}", part.id))))
                 .tooltip(control_tip(&format!("part-fold-{}", part.id), fold_label))
-                .child(icon(if folded { "caret-down" } else { "caret-up" }, 15., tok::fg_muted()))
-                .on_click(move |_, _, cx| arrange::commit(grid::fold(&store::get().parts, &id), cx)),
+                .child(icon(
+                    if folded { "caret-down" } else { "caret-up" },
+                    15.,
+                    tok::fg_muted(),
+                ))
+                .on_click(move |_, _, cx| {
+                    arrange::commit(grid::fold(&store::get().parts, &id), cx)
+                }),
         )
         .child(
             quiet(small(SharedString::from(format!("part-more-{}", part.id))))
-                .tooltip(control_tip(&format!("part-more-{}", part.id), t("More").into_owned()))
+                .tooltip(control_tip(
+                    &format!("part-more-{}", part.id),
+                    t("More").into_owned(),
+                ))
                 .child(icon("dots-three", 16., tok::fg_muted()))
                 .on_mouse_down(MouseButton::Left, move |ev, window, cx| {
                     cx.stop_propagation();
@@ -813,7 +1094,11 @@ fn bar(state: &Entity<AppState>, part: &Part, at: grid::Rect, cx: &App) -> AnyEl
         .into_any_element()
 }
 
-fn empty(text: String, action: Option<(String, Box<dyn Fn(&mut Window, &mut App) + 'static>)>, cx: &App) -> AnyElement {
+fn empty(
+    text: String,
+    action: Option<(String, Box<dyn Fn(&mut Window, &mut App) + 'static>)>,
+    cx: &App,
+) -> AnyElement {
     let accent = crate::ui::colors(cx).accent_text;
     v_flex()
         .size_full()
@@ -842,7 +1127,12 @@ fn empty(text: String, action: Option<(String, Box<dyn Fn(&mut Window, &mut App)
 /// (lane tall) The tall layout: the server strip on top, the account card
 /// under everything, and between them the chat tower (the default) or the
 /// parts on top of each other; `page` is the page you are on
-pub fn render(state: &Entity<AppState>, page: AnyElement, window: &mut Window, cx: &mut App) -> AnyElement {
+pub fn render(
+    state: &Entity<AppState>,
+    page: AnyElement,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     if !on_for(&state.read(cx).route) {
         // a full page: nothing of the parts is on screen
         arrange::stop(cx);
@@ -861,12 +1151,21 @@ pub fn render(state: &Entity<AppState>, page: AnyElement, window: &mut Window, c
             .into_any_element();
         return tower::frame(state, body, window, cx);
     }
-    let body = if tower_on() { tower::body(state, page, cx) } else { parts_column(state, page, window, cx) };
+    let body = if tower_on() {
+        tower::body(state, page, cx)
+    } else {
+        parts_column(state, page, window, cx)
+    };
     tower::frame(state, body, window, cx)
 }
 
 /// The window in parts, `page` (the page you are on) in the "here" part
-fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window, cx: &mut App) -> AnyElement {
+fn parts_column(
+    state: &Entity<AppState>,
+    page: AnyElement,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let mut parts = store::get().parts;
     // split view: the side tab shows in the first place part, in step
     let side = crate::ui::tabs::side_path();
@@ -900,7 +1199,15 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
         let a = board::area();
         let v = window.viewport_size();
         // (nothing drawn yet: about right, corrected in the same frame)
-        if a.w > 0. { a } else { grid::Rect { w: f32::from(v.width) - 16., h: f32::from(v.height) - 180., ..a } }
+        if a.w > 0. {
+            a
+        } else {
+            grid::Rect {
+                w: f32::from(v.width) - 16.,
+                h: f32::from(v.height) - 180.,
+                ..a
+            }
+        }
     };
     let places = grid::places(&parts, area.w, area.h, rtl);
     let mut board = board::board(parts.clone(), rtl);
@@ -911,7 +1218,10 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
     }
     for part in parts.iter() {
         let id = part.id.clone();
-        let held = carried.as_ref().filter(|(c, _)| *c == id).map(|(_, at)| *at);
+        let held = carried
+            .as_ref()
+            .filter(|(c, _)| *c == id)
+            .map(|(_, at)| *at);
         let at = held.or_else(|| places.of(&id)).unwrap_or_default();
         let widget = grid::is_widget(&part.kind);
         // a large part in the hand is a card with its name
@@ -923,7 +1233,11 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
             match part.kind.as_str() {
                 "here" => page.take().unwrap_or_else(|| div().into_any_element()),
                 "place" => {
-                    let path = if side_id.as_deref() == Some(id.as_str()) { side.clone() } else { part.path.clone() };
+                    let path = if side_id.as_deref() == Some(id.as_str()) {
+                        side.clone()
+                    } else {
+                        part.path.clone()
+                    };
                     match path {
                         Some(path) => {
                             let view = PLACES.with(|m| {
@@ -940,7 +1254,11 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
                             let is_side = side_id.as_deref() == Some(id.as_str());
                             div()
                                 .size_full()
-                                .when(is_side, |d| d.on_mouse_down(MouseButton::Left, |_, _, cx| crate::ui::tabs::focus(true, cx)))
+                                .when(is_side, |d| {
+                                    d.on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                        crate::ui::tabs::focus(true, cx)
+                                    })
+                                })
                                 .child(view)
                                 .into_any_element()
                         }
@@ -971,7 +1289,12 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
                         .flex_col()
                         .min_h_0()
                         // a wide part fills its width in columns (`ListColumns`)
-                        .child(crate::ui::sidebar::channel_list_columns(state, server.as_deref(), at.w - 2., cx))
+                        .child(crate::ui::sidebar::channel_list_columns(
+                            state,
+                            server.as_deref(),
+                            at.w - 2.,
+                            cx,
+                        ))
                         .into_any_element()
                 }
                 "call" => call::render(state, cx),
@@ -979,17 +1302,28 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
                 // tiles (green while speaking) and the buttons
                 "stage" => match crate::voice::current_channel(cx) {
                     Some(room) => crate::ui::voice_channel::render(state, &room, None, window, cx),
-                    None => empty(t("Join a voice room: its shared screen and people show here.").into_owned(), None, cx),
+                    None => empty(
+                        t("Join a voice room: its shared screen and people show here.")
+                            .into_owned(),
+                        None,
+                        cx,
+                    ),
                 },
                 // (lane tall) the chat of the call you are in, in big text
                 "callchat" => match crate::voice::current_channel(cx) {
                     Some(room) => {
-                        let linked = crate::ui::voice_channel::room_chat_of(state.read(cx), &room).0;
+                        let linked =
+                            crate::ui::voice_channel::room_chat_of(state.read(cx), &room).0;
                         let view = CALL_CHAT.with(|c| {
                             let mut c = c.borrow_mut();
                             if c.as_ref().is_none_or(|(id, _)| id != &linked) {
                                 let (st, ch) = (state.clone(), linked.clone());
-                                *c = Some((linked.clone(), cx.new(|cx| crate::ui::chat::ChatView::room_chat(st, ch, window, cx))));
+                                *c = Some((
+                                    linked.clone(),
+                                    cx.new(|cx| {
+                                        crate::ui::chat::ChatView::room_chat(st, ch, window, cx)
+                                    }),
+                                ));
                             }
                             c.as_ref().map(|(_, v)| v.clone())
                         });
@@ -998,7 +1332,11 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
                             None => div().into_any_element(),
                         }
                     }
-                    None => empty(t("Join a voice room: its chat shows here.").into_owned(), None, cx),
+                    None => empty(
+                        t("Join a voice room: its chat shows here.").into_owned(),
+                        None,
+                        cx,
+                    ),
                 },
                 // (lane tall) the mentions, as the inbox lists them
                 "mentions" => {
@@ -1007,7 +1345,12 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
                             .get_or_insert_with(|| {
                                 let st = state.clone();
                                 cx.new(|cx| {
-                                    let mut inbox = crate::ui::inbox::Inbox::new(st, crate::ui::inbox::View::Mentions, window, cx);
+                                    let mut inbox = crate::ui::inbox::Inbox::new(
+                                        st,
+                                        crate::ui::inbox::View::Mentions,
+                                        window,
+                                        cx,
+                                    );
                                     inbox.fill = true;
                                     inbox
                                 })
@@ -1016,16 +1359,39 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
                     });
                     // the inbox scrolls its own list (a scroll around it would
                     // give it no height to scroll in)
-                    div().id("part-mentions").size_full().min_h_0().flex().flex_col().child(view).into_any_element()
+                    div()
+                        .id("part-mentions")
+                        .size_full()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .child(view)
+                        .into_any_element()
                 }
                 _ => {
                     let open = state.read(cx).current_channel().is_some_and(|c| {
-                        matches!(state.read(cx).store.channels.get(&c), Some(v0::Channel::TextChannel { .. } | v0::Channel::Group { .. }))
+                        matches!(
+                            state.read(cx).store.channels.get(&c),
+                            Some(v0::Channel::TextChannel { .. } | v0::Channel::Group { .. })
+                        )
                     });
                     // (lane screens) a wide part fills its width in columns (`membersClass`)
-                    match open.then(|| crate::ui::members::panel_columns(state, at.w - 2., cx)).flatten() {
-                        Some(list) => div().id("part-members").relative().size_full().pt(px(4.)).child(list).into_any_element(),
-                        None => empty(t("Open a channel to see who is in it.").into_owned(), None, cx),
+                    match open
+                        .then(|| crate::ui::members::panel_columns(state, at.w - 2., cx))
+                        .flatten()
+                    {
+                        Some(list) => div()
+                            .id("part-members")
+                            .relative()
+                            .size_full()
+                            .pt(px(4.))
+                            .child(list)
+                            .into_any_element(),
+                        None => empty(
+                            t("Open a channel to see who is in it.").into_owned(),
+                            None,
+                            cx,
+                        ),
                     }
                 }
             }
@@ -1046,7 +1412,16 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
             // widgets and the line of channels have no bar of their own
             .when(!as_card && (!bare || part.folded), |d| {
                 // while arranging the cover has the name and the buttons
-                d.child(if arranging { div().flex_none().w_full().h(px(BAR)).bg(tok::bg_raised().opacity(0.6)).into_any_element() } else { bar(state, part, at, cx) })
+                d.child(if arranging {
+                    div()
+                        .flex_none()
+                        .w_full()
+                        .h(px(BAR))
+                        .bg(tok::bg_raised().opacity(0.6))
+                        .into_any_element()
+                } else {
+                    bar(state, part, at, cx)
+                })
             })
             .children(body.map(|b| div().flex_1().min_h_0().min_w_0().flex().child(b)))
             .when(bare && !arranging, |d| {
@@ -1064,7 +1439,8 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
         } else {
             crate::ui::screens::unique::Pane::Part(id.clone())
         };
-        let cover = (arranging && held.is_none() && picking.as_deref() != Some(id.as_str())).then(|| arrange::cover(state, part, at, name, glyph));
+        let cover = (arranging && held.is_none() && picking.as_deref() != Some(id.as_str()))
+            .then(|| arrange::cover(state, part, at, name, glyph));
         let boxed = boxed
             .relative()
             .children(crate::ui::screens::unique::overlay(&pane, window, cx))
@@ -1077,12 +1453,18 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
     for (row, _) in &places.rows {
         // between rows that cannot change there is nothing to drag
         if rows[..=*row].iter().any(moves) && rows[row + 1..].iter().any(moves) {
-            board.put(board::Slot::Row(*row), line(*row, None, rows[*row].cells.first().map(|p| p.id.clone())));
+            board.put(
+                board::Slot::Row(*row),
+                line(*row, None, rows[*row].cells.first().map(|p| p.id.clone())),
+            );
         }
     }
     for (row, cell, _) in &places.cells {
         if !rows[*row].folded() {
-            board.put(board::Slot::Cell(*row, *cell), line(*row, Some(*cell), None));
+            board.put(
+                board::Slot::Cell(*row, *cell),
+                line(*row, Some(*cell), None),
+            );
         }
     }
     // dragging a line: the whole window follows the pointer
@@ -1094,13 +1476,29 @@ fn parts_column(state: &Entity<AppState>, page: AnyElement, window: &mut Window,
                     .id("parts-drag")
                     .w(size.width)
                     .h(size.height)
-                    .map(|d| if drags.cell.is_some() { d.cursor_col_resize() } else { d.cursor_row_resize() })
+                    .map(|d| {
+                        if drags.cell.is_some() {
+                            d.cursor_col_resize()
+                        } else {
+                            d.cursor_row_resize()
+                        }
+                    })
                     .on_mouse_move(|ev, _, cx| {
-                        let Some(line) = RESIZE.with(Cell::get) else { return };
+                        let Some(line) = RESIZE.with(Cell::get) else {
+                            return;
+                        };
                         if !ev.dragging() {
                             return line_end(cx);
                         }
-                        line_to(line, if line.cell.is_some() { f32::from(ev.position.x) } else { f32::from(ev.position.y) }, cx);
+                        line_to(
+                            line,
+                            if line.cell.is_some() {
+                                f32::from(ev.position.x)
+                            } else {
+                                f32::from(ev.position.y)
+                            },
+                            cx,
+                        );
                     })
                     .on_mouse_up(MouseButton::Left, |_, _, cx| line_end(cx)),
             ),
@@ -1132,10 +1530,22 @@ fn line_to(line: Line, now: f32, cx: &mut App) {
     }
     let a = board::area();
     let next = match line.cell {
-        Some(cell) => grid::resize_cell(&parts, line.row, cell, if crate::ui::is_rtl() { -delta } else { delta }, a.w),
+        Some(cell) => grid::resize_cell(
+            &parts,
+            line.row,
+            cell,
+            if crate::ui::is_rtl() { -delta } else { delta },
+            a.w,
+        ),
         None => grid::resize_row(&parts, line.row, delta, a.h),
     };
-    RESIZE.with(|r| r.set(Some(Line { last: now, moved: true, ..line })));
+    RESIZE.with(|r| {
+        r.set(Some(Line {
+            last: now,
+            moved: true,
+            ..line
+        }))
+    });
     // on disk once, when the hand lets go
     store::change_live(|l| l.parts = next);
     cx.refresh_windows();
@@ -1153,7 +1563,11 @@ fn line_end(cx: &mut App) {
 fn line(row: usize, cell: Option<usize>, first: Option<String>) -> impl IntoElement {
     let across = cell.is_some();
     let group = SharedString::from(format!("part-line-{row}-{}", cell.map_or(-1, |c| c as i64)));
-    let color = if arrange::on() { tok::accent().opacity(0.6) } else { tok::border_strong() };
+    let color = if arrange::on() {
+        tok::accent().opacity(0.6)
+    } else {
+        tok::border_strong()
+    };
     div()
         .id(group.clone())
         .group(group.clone())
@@ -1162,32 +1576,64 @@ fn line(row: usize, cell: Option<usize>, first: Option<String>) -> impl IntoElem
         .items_center()
         .justify_center()
         .rounded(px(4.))
-        .map(|d| if across { d.cursor_col_resize() } else { d.cursor_row_resize() })
+        .map(|d| {
+            if across {
+                d.cursor_col_resize()
+            } else {
+                d.cursor_row_resize()
+            }
+        })
         // (lane tall) the line takes the keyboard too: Tab to it, then the
         // arrows (Shift: larger steps)
         .tab_index(0)
         .focus_visible(|d| d.bg(tok::nav_hover()))
         .on_key_down(move |ev, _, cx| {
-            let step = if ev.keystroke.modifiers.shift { 120. } else { 24. };
+            let step = if ev.keystroke.modifiers.shift {
+                120.
+            } else {
+                24.
+            };
             let by = match (ev.keystroke.key.as_str(), across) {
                 ("up", false) | ("left", true) => -step,
                 ("down", false) | ("right", true) => step,
                 _ => return,
             };
             cx.stop_propagation();
-            line_to(Line { row, cell, last: 0., moved: false }, by, cx);
+            line_to(
+                Line {
+                    row,
+                    cell,
+                    last: 0.,
+                    moved: false,
+                },
+                by,
+                cx,
+            );
             line_end(cx);
         })
         .child(
             div()
-                .map(|d| if across { d.w(px(3.)).h(px(44.)) } else { d.w(px(44.)).h(px(3.)) })
+                .map(|d| {
+                    if across {
+                        d.w(px(3.)).h(px(44.))
+                    } else {
+                        d.w(px(44.)).h(px(3.))
+                    }
+                })
                 .rounded(px(2.))
                 .bg(color)
                 .group_hover(group, |d| d.bg(tok::accent())),
         )
         .on_mouse_down(MouseButton::Left, move |ev, _, cx| {
             let last = f32::from(if across { ev.position.x } else { ev.position.y });
-            RESIZE.with(|r| r.set(Some(Line { row, cell, last, moved: false })));
+            RESIZE.with(|r| {
+                r.set(Some(Line {
+                    row,
+                    cell,
+                    last,
+                    moved: false,
+                }))
+            });
             cx.refresh_windows();
         })
         .on_click(move |ev, _, cx| {
@@ -1209,9 +1655,18 @@ pub struct PlacePicker {
 }
 
 impl PlacePicker {
-    fn new(state: Entity<AppState>, part: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find a channel, a server or a conversation").into_owned()));
-        cx.subscribe(&input, |_, _, _: &InputEvent, cx| cx.notify()).detach();
+    fn new(
+        state: Entity<AppState>,
+        part: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t("Find a channel, a server or a conversation").into_owned())
+        });
+        cx.subscribe(&input, |_, _, _: &InputEvent, cx| cx.notify())
+            .detach();
         input.update(cx, |i, cx| i.focus(window, cx));
         Self { state, part, input }
     }
@@ -1220,11 +1675,18 @@ impl PlacePicker {
         PICKING.with(|p| p.borrow_mut().take());
         // (lane screens) one channel, one pane: the pane showing it flashes
         let main = self.state.read(cx).route.clone();
-        if let Some(there) = crate::ui::screens::unique::open_elsewhere(&main, &path, &crate::ui::screens::unique::Pane::Part(self.part.clone())) {
+        if let Some(there) = crate::ui::screens::unique::open_elsewhere(
+            &main,
+            &path,
+            &crate::ui::screens::unique::Pane::Part(self.part.clone()),
+        ) {
             crate::ui::screens::unique::flash(there, cx);
             return;
         }
-        arrange::commit(set_kind(&store::get().parts, &self.part, "place", Some(path)), cx);
+        arrange::commit(
+            set_kind(&store::get().parts, &self.part, "place", Some(path)),
+            cx,
+        );
     }
 }
 
@@ -1234,7 +1696,10 @@ fn fold(text: &str) -> String {
 
 impl Render for PlacePicker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
+        crate::ui::stream_privacy::private(
+            crate::ui::stream_privacy::Private::Conversations,
+            window,
+        );
         let query = fold(&self.input.read(cx).value());
         let matches = |text: &str| query.is_empty() || fold(text).contains(&query);
         let s = self.state.read(cx);
@@ -1268,14 +1733,26 @@ impl Render for PlacePicker {
         let me = cx.entity().downgrade();
         // (lane screens) places already shown in another pane are greyed out
         let here = crate::ui::screens::unique::Pane::Part(self.part.clone());
-        let elsewhere = |path: &str| crate::ui::screens::unique::open_elsewhere(&s.route, path, &here).is_some();
-        let mut list = v_flex().id("place-picker-list").flex_1().min_h_0().overflow_y_scroll().px(px(10.)).pt(px(8.)).pb(px(12.)).gap(px(10.));
+        let elsewhere = |path: &str| {
+            crate::ui::screens::unique::open_elsewhere(&s.route, path, &here).is_some()
+        };
+        let mut list = v_flex()
+            .id("place-picker-list")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(px(10.))
+            .pt(px(8.))
+            .pb(px(12.))
+            .gap(px(10.));
         let friends = t("Friends").into_owned();
         if matches(&friends) {
             let me = me.clone();
-            list = list.child(row("pick-friends".into(), "users-three", friends).on_click(move |_, _, cx| {
-                let _ = me.update(cx, |p, cx| p.pick("/friends".into(), cx));
-            }));
+            list = list.child(row("pick-friends".into(), "users-three", friends).on_click(
+                move |_, _, cx| {
+                    let _ = me.update(cx, |p, cx| p.pick("/friends".into(), cx));
+                },
+            ));
         }
         for server in s.store.ordered_servers() {
             let channels: Vec<(String, String)> = s
@@ -1285,7 +1762,9 @@ impl Render for PlacePicker {
                 .flat_map(|(_, list)| list)
                 .filter(|id| zrzur_core::permissions::can(&s.store, id, Permission::ViewChannel))
                 .filter_map(|id| match s.store.channels.get(&id) {
-                    Some(v0::Channel::TextChannel { name, parent: None, .. }) => Some((id.clone(), name.clone())),
+                    Some(v0::Channel::TextChannel {
+                        name, parent: None, ..
+                    }) => Some((id.clone(), name.clone())),
                     _ => None,
                 })
                 .filter(|(_, name)| matches(name) || matches(&server.name))
@@ -1293,17 +1772,31 @@ impl Render for PlacePicker {
             if channels.is_empty() {
                 continue;
             }
-            let url = server.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f));
-            let mut group = v_flex().child(head(crate::ui::frame::server_icon(url, &server.name, 20.), server.name.clone()));
+            let url = server
+                .icon
+                .as_ref()
+                .and_then(|f| crate::ui::avatar::file_url(s, f));
+            let mut group = v_flex().child(head(
+                crate::ui::frame::server_icon(url, &server.name, 20.),
+                server.name.clone(),
+            ));
             for (cid, name) in channels {
-                let glyph = if crate::ui::voice_channel::is_voice(s, &cid) { "speaker-high" } else { "hash" };
+                let glyph = if crate::ui::voice_channel::is_voice(s, &cid) {
+                    "speaker-high"
+                } else {
+                    "hash"
+                };
                 let path = format!("/server/{}/channel/{cid}", server.id);
                 let me = me.clone();
                 let taken = elsewhere(&path);
-                group = group.child(row(SharedString::from(format!("pick-{cid}")), glyph, name).when(taken, |d| d.opacity(0.45)).on_click(move |_, _, cx| {
-                    let path = path.clone();
-                    let _ = me.update(cx, |p, cx| p.pick(path, cx));
-                }));
+                group = group.child(
+                    row(SharedString::from(format!("pick-{cid}")), glyph, name)
+                        .when(taken, |d| d.opacity(0.45))
+                        .on_click(move |_, _, cx| {
+                            let path = path.clone();
+                            let _ = me.update(cx, |p, cx| p.pick(path, cx));
+                        }),
+                );
             }
             list = list.child(group);
         }
@@ -1311,7 +1804,12 @@ impl Render for PlacePicker {
             .store
             .conversations()
             .into_iter()
-            .filter(|c| matches!(c, v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. }))
+            .filter(|c| {
+                matches!(
+                    c,
+                    v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. }
+                )
+            })
             .map(|c| {
                 let id = channel_id(c);
                 let name = crate::ui::tabs::label(s, &format!("/channel/{id}"), false).name;
@@ -1321,14 +1819,25 @@ impl Render for PlacePicker {
             .take(20)
             .collect();
         if !conversations.is_empty() {
-            let mut group = v_flex().child(head(icon("chat-circle", 18., tok::fg_muted()).into_any_element(), t("Conversations").into_owned()));
+            let mut group = v_flex().child(head(
+                icon("chat-circle", 18., tok::fg_muted()).into_any_element(),
+                t("Conversations").into_owned(),
+            ));
             for (cid, name) in conversations {
                 let me = me.clone();
                 let taken = elsewhere(&format!("/channel/{cid}"));
-                group = group.child(row(SharedString::from(format!("pick-{cid}")), "chat-circle", name).when(taken, |d| d.opacity(0.45)).on_click(move |_, _, cx| {
-                    let path = format!("/channel/{cid}");
-                    let _ = me.update(cx, |p, cx| p.pick(path, cx));
-                }));
+                group = group.child(
+                    row(
+                        SharedString::from(format!("pick-{cid}")),
+                        "chat-circle",
+                        name,
+                    )
+                    .when(taken, |d| d.opacity(0.45))
+                    .on_click(move |_, _, cx| {
+                        let path = format!("/channel/{cid}");
+                        let _ = me.update(cx, |p, cx| p.pick(path, cx));
+                    }),
+                );
             }
             list = list.child(group);
         }
@@ -1352,7 +1861,15 @@ impl Render for PlacePicker {
                     .border_b_1()
                     .border_color(tok::border_subtle())
                     .child(icon("magnifying-glass", 16., tok::fg_muted()))
-                    .child(div().flex_1().min_w_0().child(crate::ui::kit::TextField::new("screen-part-input", &self.input)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(crate::ui::kit::TextField::new(
+                                "screen-part-input",
+                                &self.input,
+                            )),
+                    )
                     .child(
                         div()
                             .id("place-picker-cancel")

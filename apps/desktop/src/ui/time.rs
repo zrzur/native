@@ -17,13 +17,19 @@ fn chrono_locale() -> chrono::Locale {
 }
 
 fn local(unix: i64) -> DateTime<Local> {
-    Local.timestamp_opt(unix, 0).single().unwrap_or_else(|| Utc::now().with_timezone(&Local))
+    Local
+        .timestamp_opt(unix, 0)
+        .single()
+        .unwrap_or_else(|| Utc::now().with_timezone(&Local))
 }
 
 fn fmt(t: DateTime<Local>, pattern: &str) -> String {
     let pattern = intl_pattern(pattern);
     // (lane setx) an Arabic date keeps its order ("14 ديسمبر 2026")
-    crate::ui::dir_text::line(intl_tidy(t.format_localized(&pattern, chrono_locale()).to_string())).to_string()
+    crate::ui::dir_text::line(intl_tidy(
+        t.format_localized(&pattern, chrono_locale()).to_string(),
+    ))
+    .to_string()
 }
 
 /// A `<t:…>` timestamp in a message.
@@ -34,7 +40,9 @@ pub fn timestamp(unix: i64, style: TimestampStyle) -> String {
         TimestampStyle::LongTime => fmt(t, "%H:%M:%S"),
         TimestampStyle::ShortDate => fmt(t, "%x"),
         TimestampStyle::LongDate => fmt(t, "%e %B %Y"),
-        TimestampStyle::ShortDateTime | TimestampStyle::ShortDateShortTime => fmt(t, "%e %B %Y %H:%M"),
+        TimestampStyle::ShortDateTime | TimestampStyle::ShortDateShortTime => {
+            fmt(t, "%e %B %Y %H:%M")
+        }
         TimestampStyle::LongDateTime => fmt(t, "%A, %e %B %Y %H:%M"),
         TimestampStyle::ShortDateLongTime => fmt(t, "%x %H:%M:%S"),
         TimestampStyle::Relative => from_now(unix),
@@ -46,7 +54,11 @@ pub fn relative(unix: i64) -> String {
     let secs = Utc::now().timestamp() - unix;
     let mins = secs.abs() / 60;
     let t = local(unix);
-    if mins < 60 * 24 { fmt(t, "%H:%M") } else { fmt(t, "%e %B %Y") }
+    if mins < 60 * 24 {
+        fmt(t, "%H:%M")
+    } else {
+        fmt(t, "%e %B %Y")
+    }
 }
 
 /// dayjs `fromNow()` (the web's `<t:…:R>` and "New messages since …"):
@@ -214,7 +226,10 @@ mod from_now_tests {
 pub fn ulid_ms(id: &str) -> i64 {
     const ALPHABET: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     id.bytes().take(10).fold(0i64, |acc, c| {
-        let v = ALPHABET.iter().position(|a| *a == c.to_ascii_uppercase()).unwrap_or(0) as i64;
+        let v = ALPHABET
+            .iter()
+            .position(|a| *a == c.to_ascii_uppercase())
+            .unwrap_or(0) as i64;
         acc * 32 + v
     })
 }
@@ -222,7 +237,11 @@ pub fn ulid_ms(id: &str) -> i64 {
 /// Time shown next to a message: today "14:05", else the date and time.
 pub fn message_time(id: &str) -> String {
     let t = local(ulid_ms(id) / 1000);
-    if t.date_naive() == Local::now().date_naive() { fmt(t, "%H:%M") } else { fmt(t, "%x %H:%M") }
+    if t.date_naive() == Local::now().date_naive() {
+        fmt(t, "%H:%M")
+    } else {
+        fmt(t, "%x %H:%M")
+    }
 }
 
 /// Short time on grouped messages (shown on hover).
@@ -252,12 +271,26 @@ pub fn intl_pattern(pattern: &str) -> std::borrow::Cow<'_, str> {
 }
 
 fn shaped<'a>(pattern: &'a str, lang: &str) -> std::borrow::Cow<'a, str> {
-    let pattern = if pattern.contains("%e") { std::borrow::Cow::Owned(pattern.replace("%e", "%-d")) } else { std::borrow::Cow::Borrowed(pattern) };
+    let pattern = if pattern.contains("%e") {
+        std::borrow::Cow::Owned(pattern.replace("%e", "%-d"))
+    } else {
+        std::borrow::Cow::Borrowed(pattern)
+    };
     match lang {
         "ar" => {}
         "de" => return pattern.replace("%-d %", "%-d. %").into(),
-        "es" => return pattern.replace("%-d %B %Y", "%-d de %B de %Y").replace("%-d %B", "%-d de %B").into(),
-        "ru" => return pattern.replace("%-d %B %Y", "%-d %B %Y г.").replace("г. г.", "г.").into(),
+        "es" => {
+            return pattern
+                .replace("%-d %B %Y", "%-d de %B de %Y")
+                .replace("%-d %B", "%-d de %B")
+                .into();
+        }
+        "ru" => {
+            return pattern
+                .replace("%-d %B %Y", "%-d %B %Y г.")
+                .replace("г. г.", "г.")
+                .into();
+        }
         "zh-Hans" => {
             // the day of the week after the date, then the time
             let mut p = pattern.into_owned();
@@ -275,7 +308,10 @@ fn shaped<'a>(pattern: &'a str, lang: &str) -> std::borrow::Cow<'a, str> {
                 for sep in [", ", " "] {
                     if let Some(rest) = p.strip_prefix(&format!("{day}{sep}")) {
                         let (date, time) = match rest.find("%H") {
-                            Some(i) => (rest[..i].trim_end_matches([',', ' ']), format!(" {}", &rest[i..])),
+                            Some(i) => (
+                                rest[..i].trim_end_matches([',', ' ']),
+                                format!(" {}", &rest[i..]),
+                            ),
                             None => (rest, String::new()),
                         };
                         p = format!("{date} {day}{time}");
@@ -309,7 +345,11 @@ pub fn month_title(year: i32, month: u32) -> String {
 /// (lane rtlfix) chrono's Arabic names as Intl writes them: no tatweel
 /// ("الجمعـة" -> "الجمعة").
 pub fn intl_tidy(s: String) -> String {
-    if s.contains('\u{640}') { s.replace('\u{640}', "") } else { s }
+    if s.contains('\u{640}') {
+        s.replace('\u{640}', "")
+    } else {
+        s
+    }
 }
 
 /// (lane rtlfix) dayjs `ddd` in Arabic (dayjs/locale/ar weekdaysShort,
@@ -327,8 +367,13 @@ mod shape_tests {
     use super::shaped;
 
     fn say(pattern: &str, lang: &str, locale: chrono::Locale) -> String {
-        let at = chrono::NaiveDate::from_ymd_opt(2026, 12, 24).unwrap().and_hms_opt(21, 0, 0).unwrap().and_utc();
-        at.format_localized(&shaped(pattern, lang), locale).to_string()
+        let at = chrono::NaiveDate::from_ymd_opt(2026, 12, 24)
+            .unwrap()
+            .and_hms_opt(21, 0, 0)
+            .unwrap()
+            .and_utc();
+        at.format_localized(&shaped(pattern, lang), locale)
+            .to_string()
     }
 
     #[test]
@@ -336,15 +381,30 @@ mod shape_tests {
         use chrono::Locale as L;
         assert_eq!(say("%e %B %Y", "de", L::de_DE), "24. Dezember 2026");
         assert_eq!(say("%a, %-d %b %Y", "de", L::de_DE), "Do, 24. Dez 2026");
-        assert_eq!(say("%A, %-d. %B", "de", L::de_DE), "Donnerstag, 24. Dezember");
+        assert_eq!(
+            say("%A, %-d. %B", "de", L::de_DE),
+            "Donnerstag, 24. Dezember"
+        );
         assert_eq!(say("%e %B %Y", "es", L::es_ES), "24 de diciembre de 2026");
-        assert_eq!(say("%A, %-d de %B", "es", L::es_ES), "jueves, 24 de diciembre");
+        assert_eq!(
+            say("%A, %-d de %B", "es", L::es_ES),
+            "jueves, 24 de diciembre"
+        );
         assert_eq!(say("%e %B %Y", "ru", L::ru_RU), "24 декабря 2026 г.");
         assert_eq!(say("%e %B %Y", "en", L::en_US), "24 December 2026");
         assert_eq!(say("%e %B %Y", "ar", L::ar_SA), "24 ديسمبر 2026");
-        assert_eq!(say("%a, %-d %b %Y", "zh-Hans", L::zh_CN), "2026年12月24日 周四");
-        assert_eq!(say("%a, %-d %b, %H:%M", "zh-Hans", L::zh_CN), "12月24日 周四 21:00");
+        assert_eq!(
+            say("%a, %-d %b %Y", "zh-Hans", L::zh_CN),
+            "2026年12月24日 周四"
+        );
+        assert_eq!(
+            say("%a, %-d %b, %H:%M", "zh-Hans", L::zh_CN),
+            "12月24日 周四 21:00"
+        );
         assert_eq!(say("%-m月%-d日%a", "zh-Hans", L::zh_CN), "12月24日周四");
-        assert_eq!(say("%A, %e %B %Y %H:%M", "zh-Hans", L::zh_CN), "2026年12月24日 星期四 21:00");
+        assert_eq!(
+            say("%A, %e %B %Y %H:%M", "zh-Hans", L::zh_CN),
+            "2026年12月24日 星期四 21:00"
+        );
     }
 }

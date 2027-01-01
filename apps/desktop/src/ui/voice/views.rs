@@ -47,7 +47,15 @@ pub fn on_screen(scale: f32) -> Option<HashMap<VideoKey, (u32, u32)>> {
         Some(
             d.iter()
                 .filter(|(_, v)| newest.duration_since(v.2) < STALE)
-                .map(|(k, v)| (k.clone(), ((v.0 * scale).round().max(1.) as u32, (v.1 * scale).round().max(1.) as u32)))
+                .map(|(k, v)| {
+                    (
+                        k.clone(),
+                        (
+                            (v.0 * scale).round().max(1.) as u32,
+                            (v.1 * scale).round().max(1.) as u32,
+                        ),
+                    )
+                })
                 .collect(),
         )
     })

@@ -31,19 +31,22 @@
 
 pub mod activity;
 pub mod activity_page;
-pub mod rpc;
-pub mod rpc_protocol;
-pub mod ws;
 pub mod config;
 pub mod game;
+pub mod rpc;
+pub mod rpc_protocol;
 pub mod settings_rows;
 mod view;
 pub mod win;
+pub mod ws;
 
 use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
-use gpui::{AnyWindowHandle, App, AppContext, AsyncApp, Context, Entity, Global, Styled as _, Task, WeakEntity};
+use gpui::{
+    AnyWindowHandle, App, AppContext, AsyncApp, Context, Entity, Global, Styled as _, Task,
+    WeakEntity,
+};
 
 use crate::state::{AppState, StateEvent};
 use config::OverlayConfig;
@@ -287,11 +290,18 @@ impl Overlay {
 
     /// Something may have to show within a blink
     fn lively(&self) -> bool {
-        self.snap.in_call || self.open || self.shown || self.open_wanted || !self.toasts.is_empty() || self.preview
+        self.snap.in_call
+            || self.open
+            || self.shown
+            || self.open_wanted
+            || !self.toasts.is_empty()
+            || self.preview
     }
 
     pub fn chat_target(&self) -> Option<String> {
-        self.chat_channel.clone().or_else(|| self.snap.channel.clone())
+        self.chat_channel
+            .clone()
+            .or_else(|| self.snap.channel.clone())
     }
 
     pub fn state(&self) -> &Entity<AppState> {
@@ -300,20 +310,34 @@ impl Overlay {
 
     /// The call as the overlay shows it, from the voice state
     fn snapshot(&self, cx: &App) -> Snapshot {
-        let Some(voice) = crate::voice::get(cx) else { return Snapshot::default() };
+        let Some(voice) = crate::voice::get(cx) else {
+            return Snapshot::default();
+        };
         let v = voice.read(cx);
-        let Some(channel) = v.channel.clone() else { return Snapshot::default() };
+        let Some(channel) = v.channel.clone() else {
+            return Snapshot::default();
+        };
         let st = self.state.read(cx);
         let (call_name, server) = match st.store.channels.get(&channel) {
-            Some(zrzur_core::models::Channel::TextChannel { name, server, .. }) => (name.clone(), Some(server.clone())),
+            Some(zrzur_core::models::Channel::TextChannel { name, server, .. }) => {
+                (name.clone(), Some(server.clone()))
+            }
             Some(zrzur_core::models::Channel::Group { name, .. }) => (name.clone(), None),
             Some(zrzur_core::models::Channel::DirectMessage { recipients, .. }) => {
-                let other = recipients.iter().find(|r| Some(*r) != st.store.me.as_ref()).cloned().unwrap_or_default();
+                let other = recipients
+                    .iter()
+                    .find(|r| Some(*r) != st.store.me.as_ref())
+                    .cloned()
+                    .unwrap_or_default();
                 (st.store.display_name(&other, None), None)
             }
             _ => (String::new(), None),
         };
-        let server_name = server.as_ref().and_then(|s| st.store.servers.get(s)).map(|s| s.name.clone()).unwrap_or_default();
+        let server_name = server
+            .as_ref()
+            .and_then(|s| st.store.servers.get(s))
+            .map(|s| s.name.clone())
+            .unwrap_or_default();
         let states = st.store.voice.get(&channel);
         let person = |id: &str, me: bool, muted: bool, deafened: bool| {
             let media = v.media_of(id);
@@ -334,7 +358,9 @@ impl Overlay {
             people.push(person(&me, true, v.muted(), v.deafened()));
         }
         for p in &v.people {
-            let deaf = states.and_then(|l| l.iter().find(|s| s.id == p.id)).is_some_and(|s| !s.is_receiving);
+            let deaf = states
+                .and_then(|l| l.iter().find(|s| s.id == p.id))
+                .is_some_and(|s| !s.is_receiving);
             people.push(person(&p.id, false, p.muted, deaf));
         }
         Snapshot {
@@ -361,8 +387,16 @@ impl Overlay {
                 let mut list: Vec<(String, bool, usize)> = v
                     .images
                     .iter()
-                    .filter(|((id, src), _)| *src != zrzur_voice::VideoSource::Screen || self.watching.contains(id))
-                    .map(|((id, src), img)| (id.clone(), *src == zrzur_voice::VideoSource::Screen, std::sync::Arc::as_ptr(img) as usize))
+                    .filter(|((id, src), _)| {
+                        *src != zrzur_voice::VideoSource::Screen || self.watching.contains(id)
+                    })
+                    .map(|((id, src), img)| {
+                        (
+                            id.clone(),
+                            *src == zrzur_voice::VideoSource::Screen,
+                            std::sync::Arc::as_ptr(img) as usize,
+                        )
+                    })
                     .collect();
                 list.sort();
                 list
@@ -375,7 +409,9 @@ impl Overlay {
     /// A camera or a watched screen is on the overlay now. Only then are
     /// videos received and decoded for it (`voice::mark_seen`).
     fn videos_wanted(&self) -> bool {
-        self.shown && (self.draws("video") && self.has_cameras() || self.draws("streams") && self.watches_someone())
+        self.shown
+            && (self.draws("video") && self.has_cameras()
+                || self.draws("streams") && self.watches_someone())
     }
 
     fn has_cameras(&self) -> bool {
@@ -384,7 +420,10 @@ impl Overlay {
 
     /// Someone whose screen is watched here is sharing now
     fn watches_someone(&self) -> bool {
-        self.snap.people.iter().any(|p| p.live && !p.me && self.watching.contains(&p.id))
+        self.snap
+            .people
+            .iter()
+            .any(|p| p.live && !p.me && self.watching.contains(&p.id))
     }
 
     /// The sample of "Try it": you and up to two friends, someone speaking
@@ -395,7 +434,12 @@ impl Overlay {
             .store
             .users
             .values()
-            .filter(|u| matches!(u.relationship, zrzur_core::models::RelationshipStatus::Friend))
+            .filter(|u| {
+                matches!(
+                    u.relationship,
+                    zrzur_core::models::RelationshipStatus::Friend
+                )
+            })
             .collect();
         friends.sort_by(|a, b| a.id.cmp(&b.id));
         ids.extend(friends.into_iter().take(2).map(|u| u.id.clone()));
@@ -412,7 +456,14 @@ impl Overlay {
                 ..Default::default()
             })
             .collect();
-        Snapshot { in_call: true, connected: true, can_speak: true, can_hear: true, people, ..Default::default() }
+        Snapshot {
+            in_call: true,
+            connected: true,
+            can_speak: true,
+            can_hear: true,
+            people,
+            ..Default::default()
+        }
     }
 
     /// You and two friends, for the look in Settings
@@ -422,7 +473,11 @@ impl Overlay {
 
     /// Something changed in the call: draw again only if what shows differs
     fn sync(&mut self, cx: &mut Context<Self>) {
-        let snap = if self.preview { self.demo(cx) } else { self.snapshot(cx) };
+        let snap = if self.preview {
+            self.demo(cx)
+        } else {
+            self.snapshot(cx)
+        };
         if snap.channel != self.snap.channel {
             self.chat_channel = None;
             self.watching.clear();
@@ -431,7 +486,11 @@ impl Overlay {
             self.snap = snap;
             // the call is drawn by the bar (open) and these widgets alone:
             // with none of them up, nothing is drawn again
-            if self.open || ["voice", "video", "streams", "chat"].iter().any(|n| self.draws(n)) {
+            if self.open
+                || ["voice", "video", "streams", "chat"]
+                    .iter()
+                    .any(|n| self.draws(n))
+            {
                 self.redraw(cx);
             }
         }
@@ -466,31 +525,39 @@ impl Overlay {
         // (and once more a moment later, the game's window settling), else
         // every 10 s; it looked every 1.5 s
         let mut changes = crate::sysevents::foreground_changes();
-        self._poll = Some(cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let mut wait = if quick { POLL } else { POLL_IDLE };
-            let mut settle = false;
-            loop {
-                if wait == POLL {
-                    cx.background_executor().timer(wait).await;
-                } else {
-                    let rest = if std::mem::take(&mut settle) { POLL_IDLE } else { IDLE_FALLBACK };
-                    let timer = cx.background_executor().timer(rest);
-                    futures::pin_mut!(timer);
-                    if let futures::future::Either::Right((Some(()), _)) = futures::future::select(timer, changes.next()).await {
-                        while let Ok(Some(())) = changes.try_next() {}
-                        settle = true;
+        self._poll = Some(
+            cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                let mut wait = if quick { POLL } else { POLL_IDLE };
+                let mut settle = false;
+                loop {
+                    if wait == POLL {
+                        cx.background_executor().timer(wait).await;
+                    } else {
+                        let rest = if std::mem::take(&mut settle) {
+                            POLL_IDLE
+                        } else {
+                            IDLE_FALLBACK
+                        };
+                        let timer = cx.background_executor().timer(rest);
+                        futures::pin_mut!(timer);
+                        if let futures::future::Either::Right((Some(()), _)) =
+                            futures::future::select(timer, changes.next()).await
+                        {
+                            while let Ok(Some(())) = changes.try_next() {}
+                            settle = true;
+                        }
                     }
+                    let Ok(quick) = this.update(cx, |this, cx| {
+                        this.tick(cx);
+                        this.quick = this.lively();
+                        this.quick
+                    }) else {
+                        return;
+                    };
+                    wait = if quick { POLL } else { POLL_IDLE };
                 }
-                let Ok(quick) = this.update(cx, |this, cx| {
-                    this.tick(cx);
-                    this.quick = this.lively();
-                    this.quick
-                }) else {
-                    return;
-                };
-                wait = if quick { POLL } else { POLL_IDLE };
-            }
-        }));
+            }),
+        );
     }
 
     /// One look: over a game (or any app with "Also over other apps")?
@@ -523,7 +590,9 @@ impl Overlay {
         let front = self.front();
         // open: the keyboard went to another app (not the game, not us)
         if self.open
-            && self.opened_at.is_some_and(|t| now.duration_since(t) > OPEN_GRACE)
+            && self
+                .opened_at
+                .is_some_and(|t| now.duration_since(t) > OPEN_GRACE)
             && front.hwnd != self.hwnd
             && !front.ours
         {
@@ -532,12 +601,20 @@ impl Overlay {
         self.look_at(&front, cx);
         // the game in front: a listed one in a window or over the screen,
         // any other program over the whole screen
-        let game = self.playing.as_ref().filter(|g| front.other && g.hwnd == front.hwnd);
+        let game = self
+            .playing
+            .as_ref()
+            .filter(|g| front.other && g.hwnd == front.hwnd);
         let off = game.is_some_and(|g| self.config.game_off(&g.id));
         // a game in a window: over the window, not the whole screen
-        let inside = game.filter(|_| !front.full_screen).and_then(|g| win::inside_of(g.hwnd)).filter(|a| a.w >= SMALLEST.0 && a.h >= SMALLEST.1);
+        let inside = game
+            .filter(|_| !front.full_screen)
+            .and_then(|g| win::inside_of(g.hwnd))
+            .filter(|a| a.w >= SMALLEST.0 && a.h >= SMALLEST.1);
         let is_game = game.is_some() && (front.full_screen || inside.is_some());
-        let over = self.open || self.preview || (front.other && !off && (is_game || self.config.overlay_always));
+        let over = self.open
+            || self.preview
+            || (front.other && !off && (is_game || self.config.overlay_always));
         if over {
             let area = if self.open {
                 self.area
@@ -567,8 +644,19 @@ impl Overlay {
     /// beside the screen without taking anyone's mouse or keyboard.
     fn front(&self) -> win::Front {
         match test_area() {
-            Some(_) if self.open => win::Front { ours: true, hwnd: self.hwnd, ..Default::default() },
-            Some(area) => win::Front { full_screen: true, other: true, ours: false, hwnd: self.main_hwnd, area: Some(area), pid: std::process::id() },
+            Some(_) if self.open => win::Front {
+                ours: true,
+                hwnd: self.hwnd,
+                ..Default::default()
+            },
+            Some(area) => win::Front {
+                full_screen: true,
+                other: true,
+                ours: false,
+                hwnd: self.main_hwnd,
+                area: Some(area),
+                pid: std::process::id(),
+            },
             None => win::front(),
         }
     }
@@ -583,8 +671,12 @@ impl Overlay {
             return;
         }
         self.asked = key;
-        let choices = activity::get(cx).map(|a| a.read(cx).choices.clone()).unwrap_or_default();
-        let Some(mut found) = game::in_front(front, &choices) else { return };
+        let choices = activity::get(cx)
+            .map(|a| a.read(cx).choices.clone())
+            .unwrap_or_default();
+        let Some(mut found) = game::in_front(front, &choices) else {
+            return;
+        };
         // back in the same game: its time goes on
         if let Some(was) = self.playing.take() {
             if was.hwnd == found.hwnd && was.id == found.id {
@@ -600,21 +692,37 @@ impl Overlay {
 
     /// The game (or full-screen program) that still runs, for Settings
     pub fn running_game(&self) -> Option<&game::Game> {
-        self.playing.as_ref().filter(|g| !g.name.is_empty() && win::alive(g.hwnd))
+        self.playing
+            .as_ref()
+            .filter(|g| !g.name.is_empty() && win::alive(g.hwnd))
     }
 
     /// What the activity widget shows: the game in front, else what the
     /// activity found: name, seconds, picture
-    pub fn activity(&self, cx: &App) -> Option<(String, u64, Option<std::sync::Arc<gpui::RenderImage>>)> {
+    pub fn activity(
+        &self,
+        cx: &App,
+    ) -> Option<(String, u64, Option<std::sync::Arc<gpui::RenderImage>>)> {
         let a = activity::get(cx);
         let a = a.as_ref().map(|a| a.read(cx));
-        let found = a.and_then(|a| a.detected.as_ref()).filter(|d| d.category == "game" || d.kind == "Playing");
+        let found = a
+            .and_then(|a| a.detected.as_ref())
+            .filter(|d| d.category == "game" || d.kind == "Playing");
         let since = a.and_then(|a| a.since.as_ref()).map(|s| s.1);
         if let Some(g) = self.running_game().filter(|g| g.known) {
-            let from = found.filter(|d| d.id == g.id).and(since).map_or(g.since, |s| s.min(g.since));
+            let from = found
+                .filter(|d| d.id == g.id)
+                .and(since)
+                .map_or(g.since, |s| s.min(g.since));
             return Some((g.name.clone(), from.elapsed().as_secs(), g.icon.clone()));
         }
-        found.map(|d| (d.name.clone(), since.map(|s| s.elapsed().as_secs()).unwrap_or(0), None))
+        found.map(|d| {
+            (
+                d.name.clone(),
+                since.map(|s| s.elapsed().as_secs()).unwrap_or(0),
+                None,
+            )
+        })
     }
 
     /// The play time moves on by the second while it is on screen
@@ -745,15 +853,18 @@ impl Overlay {
         self.open
             || self.preview
             || self.open_wanted
-            || config::WIDGETS.iter().filter(|n| self.config.widget(n).pinned).any(|n| match *n {
-                "notifications" => !self.toasts.is_empty(),
-                "voice" => self.snap.people.iter().any(|p| !p.me),
-                "video" => self.has_cameras(),
-                "streams" => self.watches_someone(),
-                "activity" => self.activity(cx).is_some(),
-                "chat" => self.chat_target().is_some(),
-                _ => false,
-            })
+            || config::WIDGETS
+                .iter()
+                .filter(|n| self.config.widget(n).pinned)
+                .any(|n| match *n {
+                    "notifications" => !self.toasts.is_empty(),
+                    "voice" => self.snap.people.iter().any(|p| !p.me),
+                    "video" => self.has_cameras(),
+                    "streams" => self.watches_someone(),
+                    "activity" => self.activity(cx).is_some(),
+                    "chat" => self.chat_target().is_some(),
+                    _ => false,
+                })
     }
 
     /// Over a game with nothing to draw: the window goes, the key stays
@@ -796,28 +907,42 @@ impl Overlay {
             return;
         }
         // a key another app holds is tried again only every 10 s
-        if self.key_failed.is_some_and(|t| t.elapsed() < Duration::from_secs(10)) {
+        if self
+            .key_failed
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(10))
+        {
             return;
         }
-        let Some(key) = win::KeyBind::parse(&self.config.overlay_key) else { return };
+        let Some(key) = win::KeyBind::parse(&self.config.overlay_key) else {
+            return;
+        };
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
         self.hotkey = win::HotKey::start(key, move || {
             let _ = tx.unbounded_send(());
         });
-        self.key_failed = if self.hotkey.is_none() { Some(Instant::now()) } else { None };
-        self._keys = Some(cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            while rx.next().await.is_some() {
-                if this.update(cx, |o, cx| o.toggle(cx)).is_err() {
-                    return;
+        self.key_failed = if self.hotkey.is_none() {
+            Some(Instant::now())
+        } else {
+            None
+        };
+        self._keys = Some(
+            cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                while rx.next().await.is_some() {
+                    if this.update(cx, |o, cx| o.toggle(cx)).is_err() {
+                        return;
+                    }
                 }
-            }
-        }));
+            }),
+        );
     }
 
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         let open = !self.open;
         // the key while a message shows answers it
-        if open && self.config.widget("notifications").pinned && let Some(t) = self.toasts.first().map(|t| t.id) {
+        if open
+            && self.config.widget("notifications").pinned
+            && let Some(t) = self.toasts.first().map(|t| t.id)
+        {
             self.answer(t, cx);
             return;
         }
@@ -855,7 +980,13 @@ impl Overlay {
             if let Some(ch) = self.chat_target() {
                 // the chat's messages, if not loaded yet
                 self.on_screen = Some(crate::state::OnScreen::new(&ch));
-                let loaded = self.state.read(cx).store.messages.get(&ch).is_some_and(|l| l.at_end);
+                let loaded = self
+                    .state
+                    .read(cx)
+                    .store
+                    .messages
+                    .get(&ch)
+                    .is_some_and(|l| l.at_end);
                 if !loaded {
                     self.state.update(cx, |s, cx| s.load_messages(ch, cx));
                 }
@@ -882,7 +1013,14 @@ impl Overlay {
         }
     }
 
-    fn add_toast(&mut self, title: String, body: String, author: &str, channel: String, cx: &mut Context<Self>) {
+    fn add_toast(
+        &mut self,
+        title: String,
+        body: String,
+        author: &str,
+        channel: String,
+        cx: &mut Context<Self>,
+    ) {
         if !self.config.overlay || !self.config.overlay_notifications {
             return;
         }
@@ -900,8 +1038,19 @@ impl Overlay {
         let avatar = crate::ui::avatar::user_avatar(self.state.read(cx), author, None);
         self.serial += 1;
         // more from the same conversation: the newest line stands for it
-        self.toasts.retain(|t| t.channel != channel || channel.is_empty());
-        self.toasts.insert(0, Toast { id: self.serial, title, body, avatar, channel, at: Instant::now() });
+        self.toasts
+            .retain(|t| t.channel != channel || channel.is_empty());
+        self.toasts.insert(
+            0,
+            Toast {
+                id: self.serial,
+                title,
+                body,
+                avatar,
+                channel,
+                at: Instant::now(),
+            },
+        );
         self.toasts.truncate(MAX_TOASTS);
         self.redraw(cx);
         self.run(cx);
@@ -919,36 +1068,45 @@ impl Overlay {
         if !self.config.overlay_click || self._pointer.is_some() {
             return;
         }
-        self._pointer = Some(cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            loop {
-                cx.background_executor().timer(POINTER).await;
-                let Ok((hwnd, now, change, more)) = this.update(cx, |o, _| {
-                    let more = !o.toasts.is_empty() && !o.open && o.config.overlay_click;
-                    let over = more && o.shown && o.hwnd != 0 && o.pointer_on_toast();
-                    let change = over != o.catching;
-                    o.catching = over;
-                    if !more {
-                        o._pointer = None;
+        self._pointer = Some(
+            cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+                loop {
+                    cx.background_executor().timer(POINTER).await;
+                    let Ok((hwnd, now, change, more)) = this.update(cx, |o, _| {
+                        let more = !o.toasts.is_empty() && !o.open && o.config.overlay_click;
+                        let over = more && o.shown && o.hwnd != 0 && o.pointer_on_toast();
+                        let change = over != o.catching;
+                        o.catching = over;
+                        if !more {
+                            o._pointer = None;
+                        }
+                        // open: the whole window has the clicks already
+                        (o.hwnd, over, change && !o.open, more)
+                    }) else {
+                        return;
+                    };
+                    // outside the update (win.rs)
+                    if change && hwnd != 0 {
+                        win::clicks(hwnd, now);
                     }
-                    // open: the whole window has the clicks already
-                    (o.hwnd, over, change && !o.open, more)
-                }) else {
-                    return;
-                };
-                // outside the update (win.rs)
-                if change && hwnd != 0 {
-                    win::clicks(hwnd, now);
+                    if !more {
+                        return;
+                    }
                 }
-                if !more {
-                    return;
-                }
-            }
-        }));
+            }),
+        );
     }
 
     fn pointer_on_toast(&self) -> bool {
-        let (Some((r, scale)), Some(area), Some((x, y))) = (self.toast_area.get(), self.area, win::pointer()) else { return false };
-        let at = gpui::point(gpui::px((x - area.x) as f32 / scale), gpui::px((y - area.y) as f32 / scale));
+        let (Some((r, scale)), Some(area), Some((x, y))) =
+            (self.toast_area.get(), self.area, win::pointer())
+        else {
+            return false;
+        };
+        let at = gpui::point(
+            gpui::px((x - area.x) as f32 / scale),
+            gpui::px((y - area.y) as f32 / scale),
+        );
         r.contains(&at)
     }
 
@@ -992,13 +1150,22 @@ impl Overlay {
 
     /// Share the game itself, at the saved quality
     pub fn share_game(&mut self, cx: &mut Context<Self>) {
-        let Some(hwnd) = self.game_to_share() else { return self.share_pick(cx) };
-        crate::ui::voice::screen::share_now(&self.state.clone(), zrzur_voice::screen::Kind::Window, Some(hwnd as u64), cx);
+        let Some(hwnd) = self.game_to_share() else {
+            return self.share_pick(cx);
+        };
+        crate::ui::voice::screen::share_now(
+            &self.state.clone(),
+            zrzur_voice::screen::Kind::Window,
+            Some(hwnd as u64),
+            cx,
+        );
     }
 
     /// The window of the game under the overlay
     pub fn game_to_share(&self) -> Option<isize> {
-        self.running_game().filter(|g| g.hwnd == self.game).map(|g| g.hwnd)
+        self.running_game()
+            .filter(|g| g.hwnd == self.game)
+            .map(|g| g.hwnd)
     }
 
     /// Choose what to share: the picker is in Zrzur's own window
@@ -1008,14 +1175,18 @@ impl Overlay {
         if let Some(w) = self.main_window(cx) {
             // after this update: the window comes to the front first
             cx.defer(move |cx| {
-                let _ = w.update(cx, |_, window, cx| crate::ui::voice::screen::open(&state, window, cx));
+                let _ = w.update(cx, |_, window, cx| {
+                    crate::ui::voice::screen::open(&state, window, cx)
+                });
             });
         }
     }
 
     fn main_window(&self, cx: &App) -> Option<AnyWindowHandle> {
         let own = self.window.map(|w| w.window_id());
-        cx.windows().into_iter().find(|w| Some(w.window_id()) != own)
+        cx.windows()
+            .into_iter()
+            .find(|w| Some(w.window_id()) != own)
     }
 
     /// A toast clicked while open: its chat, to answer
@@ -1023,8 +1194,16 @@ impl Overlay {
         if let Some(t) = self.toasts.iter().find(|t| t.id == id) {
             let ch = t.channel.clone();
             self.on_screen = Some(crate::state::OnScreen::new(&ch));
-            if !self.state.read(cx).store.messages.get(&ch).is_some_and(|l| l.at_end) {
-                self.state.update(cx, |s, cx| s.load_messages(ch.clone(), cx));
+            if !self
+                .state
+                .read(cx)
+                .store
+                .messages
+                .get(&ch)
+                .is_some_and(|l| l.at_end)
+            {
+                self.state
+                    .update(cx, |s, cx| s.load_messages(ch.clone(), cx));
             }
             self.chat_channel = Some(ch);
             self.toasts.retain(|t| t.id != id);
@@ -1081,15 +1260,25 @@ fn test_area() -> Option<Area> {
         return None;
     }
     let text = std::env::var("ZRZUR_OVERLAY_TEST").ok()?;
-    let n: Vec<i32> = text.split(',').filter_map(|p| p.trim().parse().ok()).collect();
-    (n.len() == 4).then(|| Area { x: n[0], y: n[1], w: n[2], h: n[3] })
+    let n: Vec<i32> = text
+        .split(',')
+        .filter_map(|p| p.trim().parse().ok())
+        .collect();
+    (n.len() == 4).then(|| Area {
+        x: n[0],
+        y: n[1],
+        w: n[2],
+        h: n[3],
+    })
 }
 
 /// Click-through needs a layered window; `ZRZUR_OVERLAY_REGION=1` clips the
 /// window to its widgets instead (for systems where a layered GPUI window
 /// does not draw)
 fn layered() -> bool {
-    std::env::var("ZRZUR_OVERLAY_REGION").map(|v| v != "1").unwrap_or(true)
+    std::env::var("ZRZUR_OVERLAY_REGION")
+        .map(|v| v != "1")
+        .unwrap_or(true)
 }
 
 /// Dev builds: `overlay on|off|open|close|preview|toast <text>|corner <n>`
@@ -1201,4 +1390,3 @@ pub fn dev(rest: &str, cx: &mut App) {
         _ => {}
     });
 }
-

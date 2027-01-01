@@ -29,32 +29,61 @@ pub fn on_gateway(event: &EventV1, state: &Entity<AppState>, cx: &mut App) {
     match event {
         EventV1::GameJoinRequest(request) => {
             let v = serde_json::to_value(request).unwrap_or_default();
-            let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+            let s = |k: &str| {
+                v.get(k)
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            };
             let (id, user) = (s("_id"), s("user"));
-            let game = v.pointer("/game/name").and_then(Value::as_str).unwrap_or_default().to_owned();
+            let game = v
+                .pointer("/game/name")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
             let left = chrono::DateTime::parse_from_rfc3339(&s("expires_at"))
-                .map(|at| (at.timestamp_millis() - chrono::Utc::now().timestamp_millis()).max(0) as u64)
-                .unwrap_or(0);
-            let message = crate::ui::tf("{0} asks to join your game {1}", &[crate::ui::arg(name(state, &user, cx)), crate::ui::arg(game)]);
-            let st = state.clone();
-            let item = SnackbarItem::new(message).closeable().action(t("Accept").into_owned(), move |_, cx| {
-                let Some(api) = st.read(cx).api.clone() else { return };
-                let rid = id.clone();
-                cx.spawn(async move |cx: &mut AsyncApp| {
-                    let r = crate::runtime::run(async move { api.accept_game_invite_request(&rid).await }).await;
-                    let ok = matches!(r, Ok(Ok(_)) | Ok(Err(zrzur_core::ApiError::Decode(_))));
-                    if !ok {
-                        cx.update(|cx| {
-                            Snackbars::show(SnackbarItem::new(t("The request expired before your answer.").into_owned()), cx);
-                        });
-                    }
+                .map(|at| {
+                    (at.timestamp_millis() - chrono::Utc::now().timestamp_millis()).max(0) as u64
                 })
-                .detach();
-            });
+                .unwrap_or(0);
+            let message = crate::ui::tf(
+                "{0} asks to join your game {1}",
+                &[crate::ui::arg(name(state, &user, cx)), crate::ui::arg(game)],
+            );
+            let st = state.clone();
+            let item = SnackbarItem::new(message).closeable().action(
+                t("Accept").into_owned(),
+                move |_, cx| {
+                    let Some(api) = st.read(cx).api.clone() else {
+                        return;
+                    };
+                    let rid = id.clone();
+                    cx.spawn(async move |cx: &mut AsyncApp| {
+                        let r = crate::runtime::run(async move {
+                            api.accept_game_invite_request(&rid).await
+                        })
+                        .await;
+                        let ok = matches!(r, Ok(Ok(_)) | Ok(Err(zrzur_core::ApiError::Decode(_))));
+                        if !ok {
+                            cx.update(|cx| {
+                                Snackbars::show(
+                                    SnackbarItem::new(
+                                        t("The request expired before your answer.").into_owned(),
+                                    ),
+                                    cx,
+                                );
+                            });
+                        }
+                    })
+                    .detach();
+                },
+            );
             let id = Snackbars::show(item, cx);
             // an expired request is no longer yours to answer
             cx.spawn(async move |cx: &mut AsyncApp| {
-                cx.background_executor().timer(Duration::from_millis(left)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(left))
+                    .await;
                 cx.update(|cx| Snackbars::dismiss(id, cx));
             })
             .detach();
@@ -63,8 +92,15 @@ pub fn on_gateway(event: &EventV1, state: &Entity<AppState>, cx: &mut App) {
             let message = match join {
                 Some(join) if *accepted => {
                     let v = serde_json::to_value(join).unwrap_or_default();
-                    let game = v.pointer("/game/name").and_then(Value::as_str).unwrap_or_default().to_owned();
-                    t_args("You're in. Start {game} and join through its friends list.", &[("game", game.into())])
+                    let game = v
+                        .pointer("/game/name")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned();
+                    t_args(
+                        "You're in. Start {game} and join through its friends list.",
+                        &[("game", game.into())],
+                    )
                 }
                 _ => t("Your request to join was declined.").into_owned(),
             };

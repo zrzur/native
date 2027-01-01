@@ -7,8 +7,9 @@
 
 use chrono::{Datelike, Duration, Local, NaiveDate, TimeZone};
 use gpui::{
-    AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
+    px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -91,7 +92,13 @@ fn chrono_locale() -> chrono::Locale {
 
 fn f(d: NaiveDate, pattern: &str) -> String {
     let pattern = crate::ui::time::intl_pattern(pattern);
-    crate::ui::dir_text::line(crate::ui::time::intl_tidy(d.format_localized(&pattern, chrono_locale()).to_string().trim().to_owned())).to_string()
+    crate::ui::dir_text::line(crate::ui::time::intl_tidy(
+        d.format_localized(&pattern, chrono_locale())
+            .to_string()
+            .trim()
+            .to_owned(),
+    ))
+    .to_string()
 }
 
 /// `calendarTitle`: "November 2026", or a week "16 – 22 Nov 2026".
@@ -162,30 +169,40 @@ struct Extra {
 /// The synced `calendar`: tournaments (for your own calendar only) and
 /// your own entries.
 fn read_extras(json: &str, tournaments: bool) -> Vec<Extra> {
-    let Ok(v) = serde_json::from_str::<Value>(json) else { return vec![] };
+    let Ok(v) = serde_json::from_str::<Value>(json) else {
+        return vec![];
+    };
     let mut out = vec![];
     if tournaments && let Some(map) = v.get("tournaments").and_then(Value::as_object) {
         for (id, item) in map {
-            let Some(starts) = events::parse_ms(js(item, "starts_at")) else { continue };
+            let Some(starts) = events::parse_ms(js(item, "starts_at")) else {
+                continue;
+            };
             out.push(Extra {
                 id: id.clone(),
                 personal: false,
                 starts,
                 title: js(item, "name").unwrap_or_default().to_owned(),
-                detail: js(item, "game").filter(|g| !g.is_empty()).map(str::to_owned),
+                detail: js(item, "game")
+                    .filter(|g| !g.is_empty())
+                    .map(str::to_owned),
                 server: js(item, "server").map(str::to_owned),
             });
         }
     }
     if let Some(map) = v.get("entries").and_then(Value::as_object) {
         for (id, item) in map {
-            let Some(starts) = events::parse_ms(js(item, "starts_at")) else { continue };
+            let Some(starts) = events::parse_ms(js(item, "starts_at")) else {
+                continue;
+            };
             out.push(Extra {
                 id: id.clone(),
                 personal: true,
                 starts,
                 title: js(item, "title").unwrap_or_default().to_owned(),
-                detail: js(item, "note").filter(|g| !g.is_empty()).map(str::to_owned),
+                detail: js(item, "note")
+                    .filter(|g| !g.is_empty())
+                    .map(str::to_owned),
                 server: None,
             });
         }
@@ -220,19 +237,35 @@ impl EventCalendar {
     fn load_extras(&mut self, cx: &mut Context<Self>) {
         self.extras_asked = true;
         let tournaments = matches!(self.source, Source::Mine);
-        kit::load(&self.state, cx, |api| async move { api.fetch_settings(&["calendar"]).await }, move |this: &mut Self, r, cx| {
-            if let Ok(settings) = r {
-                this.extras = settings.get("calendar").map(|(_, json)| read_extras(json, tournaments)).unwrap_or_default();
-                cx.notify();
-            }
-        });
+        kit::load(
+            &self.state,
+            cx,
+            |api| async move { api.fetch_settings(&["calendar"]).await },
+            move |this: &mut Self, r, cx| {
+                if let Ok(settings) = r {
+                    this.extras = settings
+                        .get("calendar")
+                        .map(|(_, json)| read_extras(json, tournaments))
+                        .unwrap_or_default();
+                    cx.notify();
+                }
+            },
+        );
     }
 
     /// `openExtra` / `addOn`: the calendar entry dialog; the extras are read
     /// again when it closes.
-    fn open_entry(&mut self, id: Option<String>, day: Option<NaiveDate>, window: &mut Window, cx: &mut Context<Self>) {
-        let entry = crate::ui::modals::events::open_calendar_entry(window, cx, &self.state, id, day);
-        cx.observe_release(&entry, |this, _, cx| this.load_extras(cx)).detach();
+    fn open_entry(
+        &mut self,
+        id: Option<String>,
+        day: Option<NaiveDate>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let entry =
+            crate::ui::modals::events::open_calendar_entry(window, cx, &self.state, id, day);
+        cx.observe_release(&entry, |this, _, cx| this.load_extras(cx))
+            .detach();
     }
 
     fn open_extra(&mut self, extra: &Extra, window: &mut Window, cx: &mut Context<Self>) {
@@ -270,7 +303,10 @@ impl EventCalendar {
         let start = week_starts_on();
         let days: Vec<NaiveDate> = match self.view {
             View::Week => week_of(self.anchor, start),
-            View::Month => month_weeks(self.anchor, start).into_iter().flatten().collect(),
+            View::Month => month_weeks(self.anchor, start)
+                .into_iter()
+                .flatten()
+                .collect(),
         };
         let from = days[0];
         let to = days[days.len() - 1] + Duration::days(1);
@@ -292,8 +328,12 @@ impl EventCalendar {
     fn load(&mut self, cx: &mut Context<Self>) {
         let Some((from, to)) = self.asked else { return };
         let iso = |d: NaiveDate| {
-            let t = Local.from_local_datetime(&d.and_hms_opt(0, 0, 0).unwrap_or_default()).earliest().unwrap_or_else(Local::now);
-            t.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+            let t = Local
+                .from_local_datetime(&d.and_hms_opt(0, 0, 0).unwrap_or_default())
+                .earliest()
+                .unwrap_or_else(Local::now);
+            t.with_timezone(&chrono::Utc)
+                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
         };
         let (from_s, to_s) = (iso(from), iso(to));
         let server = match &self.source {
@@ -302,25 +342,32 @@ impl EventCalendar {
         };
         self.loading = true;
         self.error = None;
-        kit::load(&self.state, cx, move |api| async move { match server {
-            Some(s) => api.server_events_between(&s, &from_s, &to_s).await,
-            None => api.my_events_between(&from_s, &to_s, 200).await,
-        } }, move |this: &mut Self, r, cx| {
-            this.loading = false;
-            if this.asked != Some((from, to)) {
-                return;
-            }
-            match r {
-                Ok(list) => {
-                    this.ids = this.store.update(cx, |s, cx| {
-                        cx.notify();
-                        s.apply_range(&list)
-                    })
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move {
+                match server {
+                    Some(s) => api.server_events_between(&s, &from_s, &to_s).await,
+                    None => api.my_events_between(&from_s, &to_s, 200).await,
                 }
-                Err(e) => this.error = Some(e),
-            }
-            cx.notify();
-        });
+            },
+            move |this: &mut Self, r, cx| {
+                this.loading = false;
+                if this.asked != Some((from, to)) {
+                    return;
+                }
+                match r {
+                    Ok(list) => {
+                        this.ids = this.store.update(cx, |s, cx| {
+                            cx.notify();
+                            s.apply_range(&list)
+                        })
+                    }
+                    Err(e) => this.error = Some(e),
+                }
+                cx.notify();
+            },
+        );
     }
 
     /// `moveAnchor` and the chosen day following into the new span.
@@ -329,7 +376,8 @@ impl EventCalendar {
             View::Week => self.anchor + Duration::days(7 * step as i64),
             View::Month => {
                 let m0 = self.anchor.year() * 12 + self.anchor.month0() as i32 + step;
-                NaiveDate::from_ymd_opt(m0.div_euclid(12), (m0.rem_euclid(12) + 1) as u32, 1).unwrap_or(self.anchor)
+                NaiveDate::from_ymd_opt(m0.div_euclid(12), (m0.rem_euclid(12) + 1) as u32, 1)
+                    .unwrap_or(self.anchor)
             }
         };
         self.anchor = next;
@@ -351,7 +399,12 @@ impl EventCalendar {
         // events made after the load show too
         let known: Vec<Value> = match &self.source {
             Source::Server(sv) => store.for_server(sv),
-            Source::Mine => s.store.servers.keys().flat_map(|sv| store.for_server(sv)).collect(),
+            Source::Mine => s
+                .store
+                .servers
+                .keys()
+                .flat_map(|sv| store.for_server(sv))
+                .collect(),
         };
         for e in &known {
             let d = day_of(e);
@@ -391,15 +444,23 @@ impl Render for EventCalendar {
         // the bar: arrows, the month, then Add, Today and Month/Week
         let arrow = |id: &'static str, icon: &'static str, step: i32| {
             let this = this.clone();
-            parts::button(&p, id, "", Variant::Text).child(kit::icon(icon, 16., tok::fg_secondary())).on_click(move |_, _, cx| {
-                let _ = this.update(cx, |v, cx| v.step(step, cx));
-            })
+            parts::button(&p, id, "", Variant::Text)
+                .child(kit::icon(icon, 16., tok::fg_secondary()))
+                .on_click(move |_, _, cx| {
+                    let _ = this.update(cx, |v, cx| v.step(step, cx));
+                })
         };
         // the drawn carets turn round in right-to-left on their own
         let (back, fwd) = ("caret-left", "caret-right");
         let today_btn = {
             let this = this.clone();
-            parts::button(&p, "calendar-today", t_ctx("calendar", "Today").into_owned(), Variant::Text).on_click(move |_, _, cx| {
+            parts::button(
+                &p,
+                "calendar-today",
+                t_ctx("calendar", "Today").into_owned(),
+                Variant::Text,
+            )
+            .on_click(move |_, _, cx| {
                 let _ = this.update(cx, |v, cx| {
                     v.anchor = Local::now().date_naive();
                     v.chosen = v.anchor;
@@ -410,10 +471,16 @@ impl Render for EventCalendar {
         let add_btn = {
             let this = this.clone();
             let chosen = self.chosen;
-            parts::icon_button(&p, "calendar-add", gpui_kit_assets::IconName::Plus, t("Add to this day").into_owned(), Variant::Tonal)
-                .on_click(move |_, window, cx| {
-                    let _ = this.update(cx, |v, cx| v.open_entry(None, Some(chosen), window, cx));
-                })
+            parts::icon_button(
+                &p,
+                "calendar-add",
+                gpui_kit_assets::IconName::Plus,
+                t("Add to this day").into_owned(),
+                Variant::Tonal,
+            )
+            .on_click(move |_, window, cx| {
+                let _ = this.update(cx, |v, cx| v.open_entry(None, Some(chosen), window, cx));
+            })
         };
         let seg_this = this.clone();
         let segmented = parts::segmented(
@@ -421,8 +488,16 @@ impl Render for EventCalendar {
             "calendar-view",
             &self.view,
             vec![
-                (View::Month, t_ctx("calendar", "Month").into_owned().into(), None),
-                (View::Week, t_ctx("calendar", "Week").into_owned().into(), None),
+                (
+                    View::Month,
+                    t_ctx("calendar", "Month").into_owned().into(),
+                    None,
+                ),
+                (
+                    View::Week,
+                    t_ctx("calendar", "Week").into_owned().into(),
+                    None,
+                ),
             ],
             move |v, _, cx| {
                 let _ = seg_this.update(cx, |c, cx| {
@@ -435,7 +510,13 @@ impl Render for EventCalendar {
             .items_center()
             .gap(px(8.))
             .min_w_0()
-            .child(hrow().flex_none().gap(px(2.)).child(arrow("calendar-previous", back, -1)).child(arrow("calendar-next", fwd, 1)))
+            .child(
+                hrow()
+                    .flex_none()
+                    .gap(px(2.))
+                    .child(arrow("calendar-previous", back, -1))
+                    .child(arrow("calendar-next", fwd, 1)),
+            )
             .child(
                 div()
                     .flex_1()
@@ -449,7 +530,15 @@ impl Render for EventCalendar {
                     .text_color(tok::header_primary())
                     .child(title(self.view, self.anchor, start)),
             )
-            .child(hrow().flex_none().items_center().gap(px(8.)).child(add_btn).child(today_btn).child(segmented));
+            .child(
+                hrow()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(add_btn)
+                    .child(today_btn)
+                    .child(segmented),
+            );
 
         // the grid
         let weeks: Vec<&[NaiveDate]> = days.chunks(7).collect();
@@ -491,8 +580,11 @@ impl Render for EventCalendar {
                 let extras = self.extras_on(key);
                 let total = list.len() + extras.len();
                 // events and extras together, by time
-                let mut items: Vec<(i64, Option<&Value>, Option<Extra>)> =
-                    list.iter().map(|e| (starts_ms(e), Some(*e), None)).chain(extras.into_iter().map(|x| (x.starts, None, Some(x)))).collect();
+                let mut items: Vec<(i64, Option<&Value>, Option<Extra>)> = list
+                    .iter()
+                    .map(|e| (starts_ms(e), Some(*e), None))
+                    .chain(extras.into_iter().map(|x| (x.starts, None, Some(x))))
+                    .collect();
                 items.sort_by_key(|i| i.0);
                 if self.view == View::Month {
                     items.truncate(CELL_EVENTS);
@@ -506,7 +598,11 @@ impl Render for EventCalendar {
                     let Some(e) = ev else { continue };
                     let id = js(e, "_id").unwrap_or_default().to_owned();
                     let server = js(e, "server").unwrap_or_default().to_owned();
-                    let mine = self.store.read(cx).answer_of(&id).is_some_and(|a| a.answer != "NotGoing");
+                    let mine = self
+                        .store
+                        .read(cx)
+                        .answer_of(&id)
+                        .is_some_and(|a| a.answer != "NotGoing");
                     let live = status(e) == "Active";
                     let off = status(e) == "Cancelled";
                     let st = self.state.clone();
@@ -517,21 +613,35 @@ impl Render for EventCalendar {
                         .items_center()
                         .gap(px(4.))
                         .text_color(tok::fg_muted())
-                        .when(live, |d| d.child(div().size(px(6.)).rounded_full().bg(tok::success())))
+                        .when(live, |d| {
+                            d.child(div().size(px(6.)).rounded_full().bg(tok::success()))
+                        })
                         .child(events::fmt(starts_ms(e), "%H:%M"));
                     let name = div()
                         .min_w_0()
                         .overflow_hidden()
                         .when(!week_view, |d| d.text_ellipsis().whitespace_nowrap())
                         .when(week_view, |d| d.line_clamp(3))
-                        .font_weight(if mine { FontWeight(650.) } else { FontWeight::MEDIUM })
+                        .font_weight(if mine {
+                            FontWeight(650.)
+                        } else {
+                            FontWeight::MEDIUM
+                        })
                         .when(off, |d| d.line_through().text_color(tok::fg_muted()))
                         .child(js(e, "title").unwrap_or_default().to_owned());
                     let chip = div()
                         .id(SharedString::from(format!("calendar-event-{id}")))
                         .flex()
-                        .when(!week_view, |d| d.flex_row().items_baseline().gap(px(6.)).py(px(3.)).px(px(6.)))
-                        .when(week_view, |d| d.flex_col().gap(px(2.)).py(px(6.)).px(px(8.)))
+                        .when(!week_view, |d| {
+                            d.flex_row()
+                                .items_baseline()
+                                .gap(px(6.))
+                                .py(px(3.))
+                                .px(px(6.))
+                        })
+                        .when(week_view, |d| {
+                            d.flex_col().gap(px(2.)).py(px(6.)).px(px(8.))
+                        })
                         .when(rtl && !week_view, |d| d.flex_row_reverse())
                         .min_w_0()
                         .rounded(px(6.))
@@ -564,7 +674,10 @@ impl Render for EventCalendar {
                                     cx.notify();
                                 });
                             })
-                            .child(crate::ui::dir_text::says_line(crate::ui::tf("{0} more", &[(total - CELL_EVENTS).into()]))),
+                            .child(crate::ui::dir_text::says_line(crate::ui::tf(
+                                "{0} more",
+                                &[(total - CELL_EVENTS).into()],
+                            ))),
                     );
                 }
                 let this2 = this.clone();
@@ -593,13 +706,29 @@ impl Render for EventCalendar {
                             .justify_center()
                             .text_size(px(13.))
                             .line_height(px(16.))
-                            .when(is_today, |d| d.bg(tok::accent()).text_color(gpui::white()).font_weight(FontWeight::BOLD))
+                            .when(is_today, |d| {
+                                d.bg(tok::accent())
+                                    .text_color(gpui::white())
+                                    .font_weight(FontWeight::BOLD)
+                            })
                             .when(!is_today, |d| {
-                                d.font_weight(if outside { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD })
-                                    .text_color(if outside { tok::fg_muted() } else { tok::fg_secondary() })
-                                    .group_hover(SharedString::from(format!("day-{key}")), |d| {
-                                        d.text_color(tok::fg_primary()).bg(tok::rgba(240, 241, 248, 0.07))
-                                    })
+                                d.font_weight(if outside {
+                                    FontWeight::MEDIUM
+                                } else {
+                                    FontWeight::SEMIBOLD
+                                })
+                                .text_color(if outside {
+                                    tok::fg_muted()
+                                } else {
+                                    tok::fg_secondary()
+                                })
+                                .group_hover(
+                                    SharedString::from(format!("day-{key}")),
+                                    |d| {
+                                        d.text_color(tok::fg_primary())
+                                            .bg(tok::rgba(240, 241, 248, 0.07))
+                                    },
+                                )
                             })
                             .child(d.day().to_string()),
                     );
@@ -622,7 +751,11 @@ impl Render for EventCalendar {
         }
 
         // the chosen day's list
-        let chosen_events: Vec<Value> = events.iter().filter(|e| day_of(e) == self.chosen).cloned().collect();
+        let chosen_events: Vec<Value> = events
+            .iter()
+            .filter(|e| day_of(e) == self.chosen)
+            .cloned()
+            .collect();
         let chosen_extras = self.extras_on(self.chosen);
         let extra_rows = (!chosen_extras.is_empty()).then(|| {
             let mut col = v_flex().gap(px(8.));
@@ -634,8 +767,12 @@ impl Render for EventCalendar {
         let day_list: AnyElement = if !chosen_events.is_empty() {
             let show_server = matches!(self.source, Source::Mine);
             let store = self.store.read(cx);
-            let rows: Vec<Row> =
-                chosen_events.iter().map(|e| events::event_card(&self.state, store, e, events::now_ms(), show_server, cx)).collect();
+            let rows: Vec<Row> = chosen_events
+                .iter()
+                .map(|e| {
+                    events::event_card(&self.state, store, e, events::now_ms(), show_server, cx)
+                })
+                .collect();
             untitled().rows(rows).render(&p)
         } else if self.loading && self.ids.is_empty() {
             quiet(t("Loading events").into_owned()).into_any_element()
@@ -666,26 +803,51 @@ impl Render for EventCalendar {
                 .text_size(px(13.))
                 .text_color(tok::danger())
                 .child(e)
-                .child(parts::button(&p, "calendar-retry", t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                    let _ = this.update(cx, |v, cx| v.load(cx));
-                }))
+                .child(
+                    parts::button(
+                        &p,
+                        "calendar-retry",
+                        t("Try again").into_owned(),
+                        Variant::Tonal,
+                    )
+                    .on_click(move |_, _, cx| {
+                        let _ = this.update(cx, |v, cx| v.load(cx));
+                    }),
+                )
         });
 
-        v_flex().w_full().min_w_0().gap(px(16.)).child(bar).children(problem).child(grid).child(day_section)
+        v_flex()
+            .w_full()
+            .min_w_0()
+            .gap(px(16.))
+            .child(bar)
+            .children(problem)
+            .child(grid)
+            .child(day_section)
     }
 }
 
 impl EventCalendar {
     /// The colour of an extra: the premium colour for a tournament, green for your own.
     fn extra_color(personal: bool) -> gpui::Hsla {
-        if personal { tok::hex(0x2fbf9b) } else { tok::hex(0xf5b94a) }
+        if personal {
+            tok::hex(0x2fbf9b)
+        } else {
+            tok::hex(0xf5b94a)
+        }
     }
 
     fn extra_chip(&self, x: Extra, this: gpui::WeakEntity<Self>) -> AnyElement {
         let color = Self::extra_color(x.personal);
         let week_view = self.view == View::Week;
         let icon = if x.personal { "note-pencil" } else { "trophy" };
-        let time = hrow().flex_none().items_center().gap(px(4.)).text_color(tok::fg_muted()).child(kit::icon(icon, 11., color)).child(events::fmt(x.starts, "%H:%M"));
+        let time = hrow()
+            .flex_none()
+            .items_center()
+            .gap(px(4.))
+            .text_color(tok::fg_muted())
+            .child(kit::icon(icon, 11., color))
+            .child(events::fmt(x.starts, "%H:%M"));
         let name = div()
             .min_w_0()
             .overflow_hidden()
@@ -697,8 +859,16 @@ impl EventCalendar {
         div()
             .id(id)
             .flex()
-            .when(!week_view, |d| d.flex_row().items_baseline().gap(px(6.)).py(px(3.)).px(px(6.)))
-            .when(week_view, |d| d.flex_col().gap(px(2.)).py(px(6.)).px(px(8.)))
+            .when(!week_view, |d| {
+                d.flex_row()
+                    .items_baseline()
+                    .gap(px(6.))
+                    .py(px(3.))
+                    .px(px(6.))
+            })
+            .when(week_view, |d| {
+                d.flex_col().gap(px(2.)).py(px(6.)).px(px(8.))
+            })
             .min_w_0()
             .rounded(px(6.))
             .text_size(px(12.))
@@ -745,14 +915,31 @@ impl EventCalendar {
                 }
             })
             // bare icon, no tile (Maher 2026-12-15)
-            .child(div().flex_none().size(px(36.)).flex().items_center().justify_center().child(kit::icon(icon, 18., color)))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(36.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(kit::icon(icon, 18., color)),
+            )
             .child(
                 v_flex()
                     .flex_1()
                     .min_w_0()
                     .gap(px(2.))
-                    .child(kit::auto_dir(&x.title).text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()))
-                    .child(kit::auto_dir(&small).text_size(px(12.)).text_color(tok::fg_secondary())),
+                    .child(
+                        kit::auto_dir(&x.title)
+                            .text_size(px(14.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(tok::fg_primary()),
+                    )
+                    .child(
+                        kit::auto_dir(&small)
+                            .text_size(px(12.))
+                            .text_color(tok::fg_secondary()),
+                    ),
             )
             .child(kit::icon(caret, 16., tok::fg_muted()))
             .into_any_element()
@@ -760,5 +947,9 @@ impl EventCalendar {
 }
 
 fn quiet(text: String) -> gpui::Div {
-    kit::start(div()).text_size(px(14.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(text)
+    kit::start(div())
+        .text_size(px(14.))
+        .line_height(px(20.))
+        .text_color(tok::fg_secondary())
+        .child(text)
 }

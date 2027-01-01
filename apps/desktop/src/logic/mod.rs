@@ -23,7 +23,9 @@ pub use zrzur_core::stores::Stores;
 /// The app's stores (one set per computer, like the web's per browser;
 /// `accountSettings` swaps the synced part when switching accounts).
 pub fn stores() -> &'static Mutex<Stores> {
-    zrzur_core::stores::global_or_init(&crate::platform::services::DesktopPaths, || sys_locale::get_locales().collect())
+    zrzur_core::stores::global_or_init(&crate::platform::services::DesktopPaths, || {
+        sys_locale::get_locales().collect()
+    })
 }
 
 /// Starts the disk writer and the settings sync. Call once at startup.

@@ -17,11 +17,20 @@ pub trait MessageCodec: Send + Sync {
     /// The `DataMessageSend` body of a message to `channel` → the body to
     /// send (the same, or with `e2ee` in place of `content`), or the error
     /// type to show (`E2eeRequired`, `FileTypeNotAllowed`, …).
-    fn encode(&self, channel: String, body: serde_json::Value) -> CodecFuture<Result<serde_json::Value, String>>;
+    fn encode(
+        &self,
+        channel: String,
+        body: serde_json::Value,
+    ) -> CodecFuture<Result<serde_json::Value, String>>;
 
     /// An edit of `message` in `channel` → the `DataEditMessage` body, or
     /// the error type.
-    fn encode_edit(&self, channel: String, message: String, content: String) -> CodecFuture<Result<serde_json::Value, String>>;
+    fn encode_edit(
+        &self,
+        channel: String,
+        message: String,
+        content: String,
+    ) -> CodecFuture<Result<serde_json::Value, String>>;
 
     /// The server stored a message this device sent (an encrypted one is
     /// remembered: MLS cannot decrypt its own messages).

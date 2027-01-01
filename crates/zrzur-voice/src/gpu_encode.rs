@@ -10,7 +10,9 @@ use std::mem::ManuallyDrop;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoIncrementMTAUsage, CoInitializeEx, CoTaskMemFree, CoUninitialize};
+use windows::Win32::System::Com::{
+    COINIT_MULTITHREADED, CoIncrementMTAUsage, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+};
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::{GUID, Interface, PWSTR};
 
@@ -87,8 +89,14 @@ impl Encoder {
                 // unloads the driver's part under threads that still run in it
                 let _ = CoIncrementMTAUsage();
             });
-            let input = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: MFVideoFormat_NV12 };
-            let output = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: MFVideoFormat_H264 };
+            let input = MFT_REGISTER_TYPE_INFO {
+                guidMajorType: MFMediaType_Video,
+                guidSubtype: MFVideoFormat_NV12,
+            };
+            let output = MFT_REGISTER_TYPE_INFO {
+                guidMajorType: MFMediaType_Video,
+                guidSubtype: MFVideoFormat_H264,
+            };
             let mut raw: *mut Option<IMFActivate> = std::ptr::null_mut();
             let mut count = 0u32;
             MFTEnumEx(
@@ -144,7 +152,11 @@ impl Encoder {
 
     /// The connection takes more or less now
     pub fn set_bitrate(&self, bitrate: u32) -> bool {
-        let _ = set(&self.codec, &CODECAPI_AVEncCommonBufferSize, buffer(bitrate));
+        let _ = set(
+            &self.codec,
+            &CODECAPI_AVEncCommonBufferSize,
+            buffer(bitrate),
+        );
         set(&self.codec, &CODECAPI_AVEncCommonMeanBitRate, bitrate).is_ok()
     }
 
@@ -177,7 +189,9 @@ impl Encoder {
             let sample = MFCreateSample().map_err(text)?;
             sample.AddBuffer(&buffer).map_err(text)?;
             sample.SetSampleTime(timestamp_us * 10).map_err(text)?;
-            sample.SetSampleDuration(10_000_000 / i64::from(self.fps)).map_err(text)?;
+            sample
+                .SetSampleDuration(10_000_000 / i64::from(self.fps))
+                .map_err(text)?;
             self.transform.ProcessInput(0, &sample, 0).map_err(text)?;
         }
         self.wanted -= 1;
@@ -221,10 +235,15 @@ impl Encoder {
                 None
             } else {
                 let sample = MFCreateSample().map_err(text)?;
-                sample.AddBuffer(&MFCreateMemoryBuffer(self.output_size.max(1 << 20)).map_err(text)?).map_err(text)?;
+                sample
+                    .AddBuffer(&MFCreateMemoryBuffer(self.output_size.max(1 << 20)).map_err(text)?)
+                    .map_err(text)?;
                 Some(sample)
             };
-            let mut data = [MFT_OUTPUT_DATA_BUFFER { pSample: ManuallyDrop::new(sample), ..Default::default() }];
+            let mut data = [MFT_OUTPUT_DATA_BUFFER {
+                pSample: ManuallyDrop::new(sample),
+                ..Default::default()
+            }];
             let mut status = 0u32;
             let result = self.transform.ProcessOutput(0, &mut data, &mut status);
             let sample = ManuallyDrop::take(&mut data[0].pSample);
@@ -240,7 +259,9 @@ impl Encoder {
                 Err(e) if e.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => return Ok(None),
                 Err(e) => return Err(text(e)),
             }
-            let Some(sample) = sample else { return Ok(None) };
+            let Some(sample) = sample else {
+                return Ok(None);
+            };
             let buffer = sample.ConvertToContiguousBuffer().map_err(text)?;
             let (mut at, mut len) = (std::ptr::null_mut(), 0u32);
             buffer.Lock(&mut at, None, Some(&mut len)).map_err(text)?;
@@ -253,7 +274,11 @@ impl Encoder {
                 bytes = whole;
             }
             let timestamp_us = sample.GetSampleTime().map_err(text)? / 10;
-            Ok(Some(Packet { data: bytes, key: idr, timestamp_us }))
+            Ok(Some(Packet {
+                data: bytes,
+                key: idr,
+                timestamp_us,
+            }))
         }
     }
 }
@@ -307,11 +332,15 @@ impl Drop for Encoder {
     fn drop(&mut self) {
         // SAFETY: the transform is ours and used by this thread only
         unsafe {
-            let _ = self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
+            let _ = self
+                .transform
+                .ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
             if let Err(why) = self.drain() {
                 log::debug!("screen share: the last pictures: {why}");
             }
-            let _ = self.transform.ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
+            let _ = self
+                .transform
+                .ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
             if let Ok(shutdown) = self.transform.cast::<IMFShutdown>() {
                 let _ = shutdown.Shutdown();
             }
@@ -325,12 +354,14 @@ impl Drop for Encoder {
         };
         // no thread to be had: better a little memory lost than a crash
         let rest = ManuallyDrop::new(rest);
-        let _ = std::thread::Builder::new().name("share-gpu-rest".into()).spawn(move || {
-            let mut rest = rest;
-            std::thread::sleep(REST);
-            // SAFETY: once, and nobody uses it afterwards
-            unsafe { ManuallyDrop::drop(&mut rest) };
-        });
+        let _ = std::thread::Builder::new()
+            .name("share-gpu-rest".into())
+            .spawn(move || {
+                let mut rest = rest;
+                std::thread::sleep(REST);
+                // SAFETY: once, and nobody uses it afterwards
+                unsafe { ManuallyDrop::drop(&mut rest) };
+            });
     }
 }
 
@@ -375,7 +406,10 @@ fn name(activate: &IMFActivate) -> String {
     let (mut name, mut len) = (PWSTR::null(), 0u32);
     // SAFETY: the string is ours to free once read
     unsafe {
-        if activate.GetAllocatedString(&MFT_FRIENDLY_NAME_Attribute, &mut name, &mut len).is_err() {
+        if activate
+            .GetAllocatedString(&MFT_FRIENDLY_NAME_Attribute, &mut name, &mut len)
+            .is_err()
+        {
             return "encoder".into();
         }
         let text = name.to_string().unwrap_or_default();
@@ -387,7 +421,9 @@ fn name(activate: &IMFActivate) -> String {
 fn header(kind: &IMFMediaType) -> Vec<u8> {
     // SAFETY: the buffer has the size the type says
     unsafe {
-        let Ok(size) = kind.GetBlobSize(&MF_MT_MPEG_SEQUENCE_HEADER) else { return Vec::new() };
+        let Ok(size) = kind.GetBlobSize(&MF_MT_MPEG_SEQUENCE_HEADER) else {
+            return Vec::new();
+        };
         let mut out = vec![0u8; size as usize];
         match kind.GetBlob(&MF_MT_MPEG_SEQUENCE_HEADER, &mut out, None) {
             Ok(()) => out,
@@ -396,14 +432,29 @@ fn header(kind: &IMFMediaType) -> Vec<u8> {
     }
 }
 
-type Opened = (IMFTransform, IMFMediaEventGenerator, ICodecAPI, bool, u32, Vec<u8>);
+type Opened = (
+    IMFTransform,
+    IMFMediaEventGenerator,
+    ICodecAPI,
+    bool,
+    u32,
+    Vec<u8>,
+);
 
 /// SAFETY: Media Foundation runs on this thread
-unsafe fn open(activate: &IMFActivate, width: u32, height: u32, fps: u32, bitrate: u32) -> windows::core::Result<Opened> {
+unsafe fn open(
+    activate: &IMFActivate,
+    width: u32,
+    height: u32,
+    fps: u32,
+    bitrate: u32,
+) -> windows::core::Result<Opened> {
     unsafe {
         let transform: IMFTransform = activate.ActivateObject()?;
         // hardware transforms work by events and say so first
-        transform.GetAttributes()?.SetUINT32(&MF_TRANSFORM_ASYNC_UNLOCK, 1)?;
+        transform
+            .GetAttributes()?
+            .SetUINT32(&MF_TRANSFORM_ASYNC_UNLOCK, 1)?;
         let codec: ICodecAPI = transform.cast()?;
         let video = |subtype: &GUID| -> windows::core::Result<IMFMediaType> {
             let kind = MFCreateMediaType()?;
@@ -422,7 +473,11 @@ unsafe fn open(activate: &IMFActivate, width: u32, height: u32, fps: u32, bitrat
         };
         // before the types, as some encoders read them only then; one that
         // does not know a setting works without it
-        let _ = set(&codec, &CODECAPI_AVEncCommonRateControlMode, eAVEncCommonRateControlMode_CBR.0 as u32);
+        let _ = set(
+            &codec,
+            &CODECAPI_AVEncCommonRateControlMode,
+            eAVEncCommonRateControlMode_CBR.0 as u32,
+        );
         let _ = set(&codec, &CODECAPI_AVEncCommonMeanBitRate, bitrate);
         let _ = set(&codec, &CODECAPI_AVEncCommonBufferSize, buffer(bitrate));
         let _ = set(&codec, &CODECAPI_AVEncMPVDefaultBPictureCount, 0);
@@ -433,12 +488,21 @@ unsafe fn open(activate: &IMFActivate, width: u32, height: u32, fps: u32, bitrat
         let output = video(&MFVideoFormat_H264)?;
         output.SetUINT32(&MF_MT_AVG_BITRATE, bitrate)?;
         // every browser and phone decodes this one
-        output.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_ConstrainedBase.0 as u32)?;
+        output.SetUINT32(
+            &MF_MT_MPEG2_PROFILE,
+            eAVEncH264VProfile_ConstrainedBase.0 as u32,
+        )?;
         transform.SetOutputType(0, &output, 0)?;
         transform.SetInputType(0, &video(&MFVideoFormat_NV12)?, 0)?;
         let info = transform.GetOutputStreamInfo(0)?;
-        let own = info.dwFlags & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES.0 | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES.0) as u32 != 0;
-        let header = transform.GetOutputCurrentType(0).map(|k| header(&k)).unwrap_or_default();
+        let own = info.dwFlags
+            & (MFT_OUTPUT_STREAM_PROVIDES_SAMPLES.0 | MFT_OUTPUT_STREAM_CAN_PROVIDE_SAMPLES.0)
+                as u32
+            != 0;
+        let header = transform
+            .GetOutputCurrentType(0)
+            .map(|k| header(&k))
+            .unwrap_or_default();
         let events: IMFMediaEventGenerator = transform.cast()?;
         transform.ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0)?;
         transform.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0)?;
@@ -457,7 +521,10 @@ mod tests {
         assert_eq!(kinds(&sps), (true, true));
         assert_eq!(kinds(&[0, 0, 0, 1, 0x65, 3, 4]), (true, false));
         // an access unit delimiter first, as NVIDIA writes it
-        assert_eq!(kinds(&[0, 0, 0, 1, 0x09, 0xf0, 0, 0, 1, 0x41, 9]), (false, false));
+        assert_eq!(
+            kinds(&[0, 0, 0, 1, 0x09, 0xf0, 0, 0, 1, 0x41, 9]),
+            (false, false)
+        );
         assert_eq!(kinds(&[]), (false, false));
         assert_eq!(kinds(&[0, 0, 1]), (false, false));
     }

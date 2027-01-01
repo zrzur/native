@@ -24,8 +24,9 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, PathPromptOptions, Render,
-    SharedString, StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, PathPromptOptions, Render, SharedString, StatefulInteractiveElement, Styled,
+    WeakEntity, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Icon,
@@ -33,9 +34,9 @@ use gpui_component::{
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
-use zrzur_core::routes_ui::Op; // (lane infra) the core picks the verb
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
+use zrzur_core::routes_ui::Op; // (lane infra) the core picks the verb
 use zrzur_i18n::t;
 
 use super::layout::{anchor, bits, error_text, have, page_stack};
@@ -54,15 +55,25 @@ pub fn service() -> Option<(String, String)> {
     if !cfg!(debug_assertions) {
         return None;
     }
-    let url = std::env::var("ZRZUR_ASSISTANT_URL").ok()?.trim().trim_end_matches('/').to_owned();
-    let id = std::env::var("ZRZUR_ASSISTANT_BOT_ID").ok()?.trim().to_owned();
+    let url = std::env::var("ZRZUR_ASSISTANT_URL")
+        .ok()?
+        .trim()
+        .trim_end_matches('/')
+        .to_owned();
+    let id = std::env::var("ZRZUR_ASSISTANT_BOT_ID")
+        .ok()?
+        .trim()
+        .to_owned();
     if url.is_empty() || id.is_empty() {
         return None;
     }
     // https, or http on this computer only
     let url = crate::ui::messages::media_picker::service_url(&url)?;
     // a ULID: 26 of Crockford's base32
-    let ok_id = id.len() == 26 && id.chars().all(|c| c.is_ascii_digit() || ("ABCDEFGHJKMNPQRSTVWXYZ").contains(c));
+    let ok_id = id.len() == 26
+        && id
+            .chars()
+            .all(|c| c.is_ascii_digit() || ("ABCDEFGHJKMNPQRSTVWXYZ").contains(c));
     ok_id.then_some((url, id))
 }
 
@@ -76,11 +87,19 @@ static SESSION: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
 /// `isConnected`
 fn is_connected() -> bool {
-    SESSION.lock().ok().and_then(|s| s.as_ref().map(|(_, until)| *until > Instant::now())).unwrap_or(false)
+    SESSION
+        .lock()
+        .ok()
+        .and_then(|s| s.as_ref().map(|(_, until)| *until > Instant::now()))
+        .unwrap_or(false)
 }
 
 fn session_token() -> Option<String> {
-    SESSION.lock().ok().and_then(|s| s.as_ref().filter(|(_, until)| *until > Instant::now()).map(|(t, _)| t.clone()))
+    SESSION.lock().ok().and_then(|s| {
+        s.as_ref()
+            .filter(|(_, until)| *until > Instant::now())
+            .map(|(t, _)| t.clone())
+    })
 }
 
 fn set_session(token: Option<(String, u64)>) {
@@ -93,8 +112,11 @@ fn set_session(token: Option<(String, u64)>) {
 /// the session. (lane infra) The client (origin-only redirects, timeouts,
 /// bearer token) lives in `zrzur_core::routes_ui::assistant_request`.
 async fn request(method: Op, path: String, body: Option<Value>) -> Result<Value, u16> {
-    let Some((base, _)) = service() else { return Err(0) };
-    let r = zrzur_core::routes_ui::assistant_request(&base, session_token(), method, &path, body).await;
+    let Some((base, _)) = service() else {
+        return Err(0);
+    };
+    let r =
+        zrzur_core::routes_ui::assistant_request(&base, session_token(), method, &path, body).await;
     if matches!(r, Err(401)) {
         set_session(None);
     }
@@ -111,7 +133,9 @@ fn call<V: 'static>(
     done: impl FnOnce(&mut V, Result<Value, u16>, &mut Context<V>) + 'static,
 ) {
     cx.spawn(async move |this, cx| {
-        let r = crate::runtime::run(request(method, path, body)).await.unwrap_or(Err(0));
+        let r = crate::runtime::run(request(method, path, body))
+            .await
+            .unwrap_or(Err(0));
         let _ = this.update(cx, |view, cx| done(view, r, cx));
     })
     .detach();
@@ -124,7 +148,9 @@ fn b64url(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::new();
     for chunk in bytes.chunks(3) {
-        let n = (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (chunk[0] as u32) << 16
+            | (*chunk.get(1).unwrap_or(&0) as u32) << 8
+            | *chunk.get(2).unwrap_or(&0) as u32;
         for i in 0..=chunk.len() {
             out.push(A[(n >> (18 - 6 * i) & 63) as usize] as char);
         }
@@ -137,7 +163,10 @@ fn b64url(bytes: &[u8]) -> String {
 fn random_bytes(n: usize) -> Vec<u8> {
     use std::hash::{BuildHasher, Hasher};
     let mut h = Sha256::new();
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     for i in 0..8u64 {
         let mut s = std::collections::hash_map::RandomState::new().build_hasher();
         s.write_u64(i);
@@ -157,8 +186,13 @@ fn make_pkce() -> (String, String) {
 /// `codeFrom`: the code in an authorize redirect, only when its state is ours.
 fn code_from(redirect: &str, state: &str) -> Option<String> {
     let url = url::Url::parse(redirect).ok()?;
-    let pairs: HashMap<String, String> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
-    (pairs.get("state").map(String::as_str) == Some(state)).then(|| pairs.get("code").cloned()).flatten()
+    let pairs: HashMap<String, String> = url
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    (pairs.get("state").map(String::as_str) == Some(state))
+        .then(|| pairs.get("code").cloned())
+        .flatten()
 }
 
 /// `tabsOf`: module pages show only the tabs that have something in them.
@@ -180,24 +214,54 @@ const TIERS: [&str; 4] = ["admin", "manager", "moderator", "support"];
 /// `useAssistantWords().modules`: (name, line).
 fn module_words(id: &str) -> Option<(String, String)> {
     let (n, l) = match id {
-        "moderation" => ("Moderation & Cases", "Warn, time out, kick and ban with numbered cases and appeals."),
-        "automod" => ("AutoMod Rules", "Arabic presets and a ladder of steps on Zrzur's own filters."),
-        "shield" => ("Shield", "Stops raids and mass deletions, and locks the server in one step."),
-        "verify" => ("Verification", "A button or a short sum gives new members their role."),
+        "moderation" => (
+            "Moderation & Cases",
+            "Warn, time out, kick and ban with numbered cases and appeals.",
+        ),
+        "automod" => (
+            "AutoMod Rules",
+            "Arabic presets and a ladder of steps on Zrzur's own filters.",
+        ),
+        "shield" => (
+            "Shield",
+            "Stops raids and mass deletions, and locks the server in one step.",
+        ),
+        "verify" => (
+            "Verification",
+            "A button or a short sum gives new members their role.",
+        ),
         "logs" => ("Logs", "What happens in the server, in one staff channel."),
-        "welcome" => ("Welcome & Goodbye", "A card with the Hijri date when someone joins or leaves."),
+        "welcome" => (
+            "Welcome & Goodbye",
+            "A card with the Hijri date when someone joins or leaves.",
+        ),
         "roles" => ("Roles", "Automatic roles and panels members pick from."),
         "inbox" => ("Support Inbox", "Tickets and direct messages in one queue."),
-        "embeds" => ("Messages & Embeds", "Write, schedule and edit messages for the bot to post."),
+        "embeds" => (
+            "Messages & Embeds",
+            "Write, schedule and edit messages for the bot to post.",
+        ),
         _ => return None,
     };
     Some((t(n).into_owned(), t(l).into_owned()))
 }
 
-const MODULE_IDS: [&str; 9] = ["moderation", "automod", "shield", "verify", "logs", "welcome", "roles", "inbox", "embeds"];
+const MODULE_IDS: [&str; 9] = [
+    "moderation",
+    "automod",
+    "shield",
+    "verify",
+    "logs",
+    "welcome",
+    "roles",
+    "inbox",
+    "embeds",
+];
 
 fn module_name(id: &str) -> String {
-    module_words(id).map(|w| w.0).unwrap_or_else(|| id.to_owned())
+    module_words(id)
+        .map(|w| w.0)
+        .unwrap_or_else(|| id.to_owned())
 }
 
 fn group_word(g: &str) -> String {
@@ -352,10 +416,23 @@ fn tier_word(tier: &str) -> String {
 #[derive(Clone)]
 enum Commit {
     Timezone,
-    Int { module: String, key: String },
-    Text { module: String, key: String },
-    Lines { module: String, key: String },
-    Message { module: String, key: String, lang: String },
+    Int {
+        module: String,
+        key: String,
+    },
+    Text {
+        module: String,
+        key: String,
+    },
+    Lines {
+        module: String,
+        key: String,
+    },
+    Message {
+        module: String,
+        key: String,
+        lang: String,
+    },
 }
 
 type Choice = (String, String);
@@ -377,7 +454,12 @@ pub struct AssistantPage {
 }
 
 impl AssistantPage {
-    pub fn new(state: Entity<AppState>, server: String, _window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        server: String,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let manage = have(state.read(cx), &server, bits::MANAGE_SERVER);
         let mut this = Self {
             state,
@@ -398,12 +480,22 @@ impl AssistantPage {
         } else if manage {
             // `alreadyAuthorized`: an earlier grant signs in without a click
             let bot = service().map(|s| s.1).unwrap_or_default();
-            api_call(&this.state, cx, |api| async move { api.oauth_authorized().await }, move |this: &mut Self, r, cx| {
-                let known = r.ok().and_then(|v| v.as_array().cloned()).unwrap_or_default().iter().any(|a| a["application"]["_id"].as_str() == Some(bot.as_str()));
-                if known && !this.ready {
-                    this.sign_in(cx);
-                }
-            });
+            api_call(
+                &this.state,
+                cx,
+                |api| async move { api.oauth_authorized().await },
+                move |this: &mut Self, r, cx| {
+                    let known = r
+                        .ok()
+                        .and_then(|v| v.as_array().cloned())
+                        .unwrap_or_default()
+                        .iter()
+                        .any(|a| a["application"]["_id"].as_str() == Some(bot.as_str()));
+                    if known && !this.ready {
+                        this.sign_in(cx);
+                    }
+                },
+            );
         }
         this
     }
@@ -432,27 +524,45 @@ impl AssistantPage {
             "code_challenge_method": "S256",
             "approve": true,
         });
-        api_call(&self.state, cx, move |api| async move { api.oauth_authorize(&body).await }, move |this: &mut Self, r, cx| {
-            let code = r.ok().and_then(|v| v["redirect"].as_str().and_then(|u| code_from(u, &st)));
-            let Some(code) = code else {
-                this.busy = false;
-                this.error = Some(Self::unreachable());
-                cx.notify();
-                return;
-            };
-            call(cx, Op::Create, "/api/session".into(), Some(json!({ "code": code, "verifier": verifier })), |this: &mut Self, r, cx| {
-                this.busy = false;
-                match r.ok().and_then(|v| Some((v["session"].as_str()?.to_owned(), v["expires_in"].as_u64().unwrap_or(0)))) {
-                    Some(session) => {
-                        set_session(Some(session));
-                        this.ready = true;
-                        this.load(cx);
-                    }
-                    None => this.error = Some(Self::unreachable()),
-                }
-                cx.notify();
-            });
-        });
+        api_call(
+            &self.state,
+            cx,
+            move |api| async move { api.oauth_authorize(&body).await },
+            move |this: &mut Self, r, cx| {
+                let code = r
+                    .ok()
+                    .and_then(|v| v["redirect"].as_str().and_then(|u| code_from(u, &st)));
+                let Some(code) = code else {
+                    this.busy = false;
+                    this.error = Some(Self::unreachable());
+                    cx.notify();
+                    return;
+                };
+                call(
+                    cx,
+                    Op::Create,
+                    "/api/session".into(),
+                    Some(json!({ "code": code, "verifier": verifier })),
+                    |this: &mut Self, r, cx| {
+                        this.busy = false;
+                        match r.ok().and_then(|v| {
+                            Some((
+                                v["session"].as_str()?.to_owned(),
+                                v["expires_in"].as_u64().unwrap_or(0),
+                            ))
+                        }) {
+                            Some(session) => {
+                                set_session(Some(session));
+                                this.ready = true;
+                                this.load(cx);
+                            }
+                            None => this.error = Some(Self::unreachable()),
+                        }
+                        cx.notify();
+                    },
+                );
+            },
+        );
         cx.notify();
     }
 
@@ -462,10 +572,16 @@ impl AssistantPage {
 
     fn load(&mut self, cx: &mut Context<Self>) {
         if self.meta.as_ref().is_none_or(|m| m.is_err()) {
-            call(cx, Op::Read, "/api/meta".into(), None, |this: &mut Self, r, cx| {
-                this.meta = Some(r);
-                cx.notify();
-            });
+            call(
+                cx,
+                Op::Read,
+                "/api/meta".into(),
+                None,
+                |this: &mut Self, r, cx| {
+                    this.meta = Some(r);
+                    cx.notify();
+                },
+            );
         }
         self.refetch(cx);
     }
@@ -493,7 +609,10 @@ impl AssistantPage {
                     }
                 }
                 Err(401) => this.ready = false,
-                Err(_) => this.error = Some(t("That change wasn't saved. Check it and try again.").into_owned()),
+                Err(_) => {
+                    this.error =
+                        Some(t("That change wasn't saved. Check it and try again.").into_owned())
+                }
             }
             cx.notify();
         });
@@ -527,18 +646,29 @@ impl AssistantPage {
                 }
             }
             Commit::Int { module, key } => {
-                let Ok(n) = value.trim().parse::<i64>() else { return };
+                let Ok(n) = value.trim().parse::<i64>() else {
+                    return;
+                };
                 if config["modules"][&module]["settings"][&key].as_i64() != Some(n) {
                     self.change_module(&module, json!({ "settings": { key: n } }), cx);
                 }
             }
             Commit::Text { module, key } => {
-                if config["modules"][&module]["settings"][&key].as_str().unwrap_or_default() != value {
+                if config["modules"][&module]["settings"][&key]
+                    .as_str()
+                    .unwrap_or_default()
+                    != value
+                {
                     self.change_module(&module, json!({ "settings": { key: value } }), cx);
                 }
             }
             Commit::Lines { module, key } => {
-                let lines: Vec<String> = value.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect();
+                let lines: Vec<String> = value
+                    .lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty())
+                    .map(str::to_owned)
+                    .collect();
                 if config["modules"][&module]["settings"][&key] != json!(lines) {
                     self.change_module(&module, json!({ "settings": { key: lines } }), cx);
                 }
@@ -550,35 +680,59 @@ impl AssistantPage {
                 }
                 let mut both = old.as_object().cloned().unwrap_or_else(Map::new);
                 both.insert(lang, json!(value));
-                self.change_module(&module, json!({ "messages": { key: Value::Object(both) } }), cx);
+                self.change_module(
+                    &module,
+                    json!({ "messages": { key: Value::Object(both) } }),
+                    cx,
+                );
             }
         }
     }
 
     /// A one-line box (made once per key).
-    fn input(&mut self, key: String, initial: String, c: Commit, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
+    fn input(
+        &mut self,
+        key: String,
+        initial: String,
+        c: Commit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
         if let Some(i) = self.inputs.get(&key) {
             return i.clone();
         }
         let input = cx.new(|cx| InputState::new(window, cx).default_value(initial));
-        cx.subscribe(&input, move |this: &mut Self, input, ev: &InputEvent, cx| {
-            if matches!(ev, InputEvent::Blur | InputEvent::PressEnter { .. }) {
-                let v = input.read(cx).value().to_string();
-                this.commit(c.clone(), v, cx);
-            }
-        })
+        cx.subscribe(
+            &input,
+            move |this: &mut Self, input, ev: &InputEvent, cx| {
+                if matches!(ev, InputEvent::Blur | InputEvent::PressEnter { .. }) {
+                    let v = input.read(cx).value().to_string();
+                    this.commit(c.clone(), v, cx);
+                }
+            },
+        )
         .detach();
         self.inputs.insert(key, input.clone());
         input
     }
 
     /// A three-line box (made once per key).
-    fn area(&mut self, key: String, initial: String, placeholder: String, c: Commit, window: &mut Window, cx: &mut Context<Self>) -> Entity<TextareaState> {
+    fn area(
+        &mut self,
+        key: String,
+        initial: String,
+        placeholder: String,
+        c: Commit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<TextareaState> {
         if let Some(a) = self.areas.get(&key) {
             return a.clone();
         }
         let area = cx.new(|cx| {
-            let mut s = TextareaState::new(window, cx).rows(3).placeholder(placeholder);
+            let mut s = TextareaState::new(window, cx)
+                .rows(3)
+                .placeholder(placeholder);
             s.set_value(initial, window, cx);
             s
         });
@@ -596,7 +750,9 @@ impl AssistantPage {
     /// `downloadJson`: asks where, then writes the answer of `path`.
     fn export(&mut self, path: String, name: String, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let r = crate::runtime::run(request(Op::Read, path, None)).await.unwrap_or(Err(0));
+            let r = crate::runtime::run(request(Op::Read, path, None))
+                .await
+                .unwrap_or(Err(0));
             let data = match r {
                 Ok(d) => d,
                 Err(status) => {
@@ -611,7 +767,11 @@ impl AssistantPage {
                     return;
                 }
             };
-            let Ok(rx) = this.update(cx, |_, cx| cx.prompt_for_new_path(&downloads(), Some(&name))) else { return };
+            let Ok(rx) = this.update(cx, |_, cx| {
+                cx.prompt_for_new_path(&downloads(), Some(&name))
+            }) else {
+                return;
+            };
             let Ok(Ok(Some(file))) = rx.await else { return };
             let text = serde_json::to_string_pretty(&data).unwrap_or_default();
             let _ = std::fs::write(file, text);
@@ -628,9 +788,15 @@ impl AssistantPage {
             prompt: Some(t("Load settings file").into_owned().into()),
         });
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
-            let parsed = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+            let Ok(Ok(Some(paths))) = rx.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let parsed = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|s| serde_json::from_str::<Value>(&s).ok());
             let _ = this.update(cx, |this, cx| match parsed {
                 Some(data) => {
                     this.file_problem = None;
@@ -647,7 +813,10 @@ impl AssistantPage {
     }
 
     fn roles(&self, cx: &App) -> Vec<Choice> {
-        super::channel::ordered_roles(self.state.read(cx), &self.server).into_iter().map(|(id, r)| (id, r.name)).collect()
+        super::channel::ordered_roles(self.state.read(cx), &self.server)
+            .into_iter()
+            .map(|(id, r)| (id, r.name))
+            .collect()
     }
 
     fn channels(&self, cx: &App) -> Vec<Choice> {
@@ -665,11 +834,24 @@ fn downloads() -> std::path::PathBuf {
 // ------------------------------------------------------------- parts
 
 fn note(p: &Palette, s: impl Into<SharedString>) -> AnyElement {
-    start(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted)).child(s.into()).into_any_element()
+    start(
+        div()
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .text_color(p.fg_muted),
+    )
+    .child(s.into())
+    .into_any_element()
 }
 
 fn label(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
-    start(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_secondary)).child(s.into())
+    start(
+        div()
+            .text_size(px(13.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(p.fg_secondary),
+    )
+    .child(s.into())
 }
 
 /// `TextField`'s look around a box.
@@ -685,64 +867,149 @@ fn boxed(p: &Palette, title: String, inner: AnyElement, _tall: bool) -> AnyEleme
 
 /// `Grid`: buttons in columns of at least 160.
 fn grid(items: Vec<AnyElement>) -> AnyElement {
-    hrow().w_full().flex_wrap().gap(px(8.)).children(items.into_iter().map(|e| div().flex_1().min_w(px(160.)).child(e))).into_any_element()
+    hrow()
+        .w_full()
+        .flex_wrap()
+        .gap(px(8.))
+        .children(
+            items
+                .into_iter()
+                .map(|e| div().flex_1().min_w(px(160.)).child(e)),
+        )
+        .into_any_element()
 }
 
 /// `FloatingSelect`: a label over a select.
-fn labelled_select(p: &Palette, id: String, title: String, value: String, items: Vec<(String, String)>, chosen: String, w: WeakEntity<AssistantPage>, pick: Rc<dyn Fn(&mut AssistantPage, String, &mut Context<AssistantPage>)>) -> AnyElement {
+fn labelled_select(
+    p: &Palette,
+    id: String,
+    title: String,
+    value: String,
+    items: Vec<(String, String)>,
+    chosen: String,
+    w: WeakEntity<AssistantPage>,
+    pick: Rc<dyn Fn(&mut AssistantPage, String, &mut Context<AssistantPage>)>,
+) -> AnyElement {
     v_flex()
         .w_full()
         .gap(px(6.))
         .child(label(p, title))
-        .child(parts::select(p, SharedString::from(id), value, 320., move |mut menu, _, _| {
-            for (v, name) in items.clone() {
-                let (w, pick) = (w.clone(), pick.clone());
-                menu = menu.item(SelectItem::new(name).checked(v == chosen).on_click(move |_, _, cx| {
-                    let _ = w.update(cx, |this, cx| pick(this, v.clone(), cx));
-                }));
-            }
-            menu
-        }))
+        .child(parts::select(
+            p,
+            SharedString::from(id),
+            value,
+            320.,
+            move |mut menu, _, _| {
+                for (v, name) in items.clone() {
+                    let (w, pick) = (w.clone(), pick.clone());
+                    menu = menu.item(SelectItem::new(name).checked(v == chosen).on_click(
+                        move |_, _, cx| {
+                            let _ = w.update(cx, |this, cx| pick(this, v.clone(), cx));
+                        },
+                    ));
+                }
+                menu
+            },
+        ))
         .into_any_element()
 }
 
 /// `PickOne`: one channel or role, or none.
-fn pick_one(p: &Palette, id: String, title: String, value: Option<String>, choices: Vec<Choice>, w: WeakEntity<AssistantPage>, on: Rc<dyn Fn(&mut AssistantPage, Value, &mut Context<AssistantPage>)>) -> AnyElement {
+fn pick_one(
+    p: &Palette,
+    id: String,
+    title: String,
+    value: Option<String>,
+    choices: Vec<Choice>,
+    w: WeakEntity<AssistantPage>,
+    on: Rc<dyn Fn(&mut AssistantPage, Value, &mut Context<AssistantPage>)>,
+) -> AnyElement {
     let none = t("None").into_owned();
-    let shown = value.as_ref().map(|v| choices.iter().find(|c| &c.0 == v).map(|c| c.1.clone()).unwrap_or_else(|| v.clone())).unwrap_or_else(|| none.clone());
+    let shown = value
+        .as_ref()
+        .map(|v| {
+            choices
+                .iter()
+                .find(|c| &c.0 == v)
+                .map(|c| c.1.clone())
+                .unwrap_or_else(|| v.clone())
+        })
+        .unwrap_or_else(|| none.clone());
     let mut items = vec![(String::new(), none)];
     items.extend(choices);
     let pick: Rc<dyn Fn(&mut AssistantPage, String, &mut Context<AssistantPage>)> =
         Rc::new(move |this, v, cx| on(this, if v.is_empty() { Value::Null } else { json!(v) }, cx));
-    labelled_select(p, id, title, shown, items, value.unwrap_or_default(), w, pick)
+    labelled_select(
+        p,
+        id,
+        title,
+        shown,
+        items,
+        value.unwrap_or_default(),
+        w,
+        pick,
+    )
 }
 
 /// `PickMany`: chips to remove, a menu to add.
-fn pick_many(p: &Palette, id: String, title: String, value: Vec<String>, choices: Vec<Choice>, w: WeakEntity<AssistantPage>, on: Rc<dyn Fn(&mut AssistantPage, Vec<String>, &mut Context<AssistantPage>)>) -> AnyElement {
-    let name_of = |v: &str| choices.iter().find(|c| c.0 == v).map(|c| c.1.clone()).unwrap_or_else(|| v.to_owned());
-    let left: Vec<(String, String)> = choices.iter().filter(|c| !value.contains(&c.0)).cloned().collect();
+fn pick_many(
+    p: &Palette,
+    id: String,
+    title: String,
+    value: Vec<String>,
+    choices: Vec<Choice>,
+    w: WeakEntity<AssistantPage>,
+    on: Rc<dyn Fn(&mut AssistantPage, Vec<String>, &mut Context<AssistantPage>)>,
+) -> AnyElement {
+    let name_of = |v: &str| {
+        choices
+            .iter()
+            .find(|c| c.0 == v)
+            .map(|c| c.1.clone())
+            .unwrap_or_else(|| v.to_owned())
+    };
+    let left: Vec<(String, String)> = choices
+        .iter()
+        .filter(|c| !value.contains(&c.0))
+        .cloned()
+        .collect();
     let add = {
         let (value, on) = (value.clone(), on.clone());
-        let pick: Rc<dyn Fn(&mut AssistantPage, String, &mut Context<AssistantPage>)> = Rc::new(move |this, v, cx| {
-            if !v.is_empty() {
-                let mut next = value.clone();
-                next.push(v);
-                on(this, next, cx);
-            }
-        });
-        labelled_select(p, format!("{id}-add"), title, t("Add…").into_owned(), left, String::new(), w.clone(), pick)
+        let pick: Rc<dyn Fn(&mut AssistantPage, String, &mut Context<AssistantPage>)> =
+            Rc::new(move |this, v, cx| {
+                if !v.is_empty() {
+                    let mut next = value.clone();
+                    next.push(v);
+                    on(this, next, cx);
+                }
+            });
+        labelled_select(
+            p,
+            format!("{id}-add"),
+            title,
+            t("Add…").into_owned(),
+            left,
+            String::new(),
+            w.clone(),
+            pick,
+        )
     };
     let chips: Vec<AnyElement> = value
         .iter()
         .enumerate()
         .map(|(i, v)| {
             let (w, on, value, v) = (w.clone(), on.clone(), value.clone(), v.clone());
-            parts::button(p, SharedString::from(format!("{id}-chip-{i}")), format!("{} ×", name_of(&v)), Variant::Tonal)
-                .on_click(move |_, _, cx| {
-                    let next: Vec<String> = value.iter().filter(|x| **x != v).cloned().collect();
-                    let _ = w.update(cx, |this, cx| on(this, next, cx));
-                })
-                .into_any_element()
+            parts::button(
+                p,
+                SharedString::from(format!("{id}-chip-{i}")),
+                format!("{} ×", name_of(&v)),
+                Variant::Tonal,
+            )
+            .on_click(move |_, _, cx| {
+                let next: Vec<String> = value.iter().filter(|x| **x != v).cloned().collect();
+                let _ = w.update(cx, |this, cx| on(this, next, cx));
+            })
+            .into_any_element()
         })
         .collect();
     v_flex()
@@ -750,12 +1017,20 @@ fn pick_many(p: &Palette, id: String, title: String, value: Vec<String>, choices
         .min_w_0()
         .gap(px(8.))
         .child(add)
-        .when(!chips.is_empty(), |d| d.child(hrow().w_full().flex_wrap().gap(px(8.)).children(chips)))
+        .when(!chips.is_empty(), |d| {
+            d.child(hrow().w_full().flex_wrap().gap(px(8.)).children(chips))
+        })
         .into_any_element()
 }
 
 fn strings(v: &Value) -> Vec<String> {
-    v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()).unwrap_or_default()
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn opt_str(v: &Value) -> Option<String> {
@@ -777,7 +1052,10 @@ impl Render for AssistantPage {
         let p = colors(cx);
         let manage = have(self.state.read(cx), &self.server, bits::MANAGE_SERVER);
         if !manage {
-            return page_stack().child(note(&p, t("Only people who manage the server can change this.").into_owned()));
+            return page_stack().child(note(
+                &p,
+                t("Only people who manage the server can change this.").into_owned(),
+            ));
         }
         if !self.ready {
             return page_stack().child(self.connect_section(&p, cx));
@@ -797,7 +1075,10 @@ impl Render for AssistantPage {
                     hrow()
                         .flex_wrap()
                         .gap(px(4.))
-                        .child(note(&p, t("Add Zrzur Assistant to this server first.").into_owned()))
+                        .child(note(
+                            &p,
+                            t("Add Zrzur Assistant to this server first.").into_owned(),
+                        ))
                         .child(
                             div()
                                 .id("assistant-add-it")
@@ -807,7 +1088,9 @@ impl Render for AssistantPage {
                                 .cursor_pointer()
                                 .hover(|d| d.underline())
                                 .child(t("Add it").into_owned())
-                                .on_click(move |_, window, cx| crate::ui::link_open::open_user_link(&href, &href, window, cx)),
+                                .on_click(move |_, window, cx| {
+                                    crate::ui::link_open::open_user_link(&href, &href, window, cx)
+                                }),
                         ),
                 )
             }
@@ -815,7 +1098,11 @@ impl Render for AssistantPage {
             _ => {
                 let config = self.config();
                 let module = self.open.clone().and_then(|id| {
-                    let m = self.meta.as_ref()?.as_ref().ok()?["modules"].as_array()?.iter().find(|m| m["id"].as_str() == Some(id.as_str()))?.clone();
+                    let m = self.meta.as_ref()?.as_ref().ok()?["modules"]
+                        .as_array()?
+                        .iter()
+                        .find(|m| m["id"].as_str() == Some(id.as_str()))?
+                        .clone();
                     Some(m)
                 });
                 match module {
@@ -830,11 +1117,16 @@ impl Render for AssistantPage {
 impl AssistantPage {
     fn connect_section(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let w = cx.entity().downgrade();
-        let button = parts::row_button(p, "assistant-connect", t("Connect").into_owned(), Variant::Filled)
-            .when(self.busy, |d| d.opacity(0.5))
-            .on_click(move |_, _, cx| {
-                let _ = w.update(cx, |this, cx| this.sign_in(cx));
-            });
+        let button = parts::row_button(
+            p,
+            "assistant-connect",
+            t("Connect").into_owned(),
+            Variant::Filled,
+        )
+        .when(self.busy, |d| d.opacity(0.5))
+        .on_click(move |_, _, cx| {
+            let _ = w.update(cx, |this, cx| this.sign_in(cx));
+        });
         let mut sec = parts::untitled().row(
             row("assistant-connect-row", t("Connect Zrzur Assistant").into_owned())
                 .icon(L::Bot)
@@ -842,12 +1134,23 @@ impl AssistantPage {
                 .control(button),
         );
         if let Some(e) = &self.error {
-            sec = sec.child(div().px(px(16.)).pb(px(12.)).child(error_text(p, e.clone())));
+            sec = sec.child(
+                div()
+                    .px(px(16.))
+                    .pb(px(12.))
+                    .child(error_text(p, e.clone())),
+            );
         }
         sec.render(p)
     }
 
-    fn overview(&mut self, p: &Palette, config: &Value, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+    fn overview(
+        &mut self,
+        p: &Palette,
+        config: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let w = cx.entity().downgrade();
         let data = match &self.data {
             Some(Ok(d)) => d.clone(),
@@ -873,7 +1176,11 @@ impl AssistantPage {
             p,
             "assistant-health",
             Some(t("Overview").into_owned().into()),
-            Some(t("What the Assistant needs, and what happened lately.").into_owned().into()),
+            Some(
+                t("What the Assistant needs, and what happened lately.")
+                    .into_owned()
+                    .into(),
+            ),
             None,
             self.health(p, &data, config, cx),
         ));
@@ -884,22 +1191,31 @@ impl AssistantPage {
             .enumerate()
             .map(|(i, preset)| {
                 let w = w.clone();
-                parts::button(p, SharedString::from(format!("assistant-preset-{i}")), preset_word(&preset), Variant::Tonal)
-                    .on_click(move |_, _, cx| {
-                        let preset = preset.clone();
-                        let _ = w.update(cx, |this, cx| {
-                            let path = format!("{}/wizard", this.base());
-                            this.apply(Op::Create, path, json!({ "preset": preset }), cx);
-                        });
-                    })
-                    .into_any_element()
+                parts::button(
+                    p,
+                    SharedString::from(format!("assistant-preset-{i}")),
+                    preset_word(&preset),
+                    Variant::Tonal,
+                )
+                .on_click(move |_, _, cx| {
+                    let preset = preset.clone();
+                    let _ = w.update(cx, |this, cx| {
+                        let path = format!("{}/wizard", this.base());
+                        this.apply(Op::Create, path, json!({ "preset": preset }), cx);
+                    });
+                })
+                .into_any_element()
             })
             .collect();
         stack = stack.child(anchor(
             p,
             "assistant-wizard",
             Some(t("Quick setup").into_owned().into()),
-            Some(t("Pick what your server is like; modules turn on to match.").into_owned().into()),
+            Some(
+                t("Pick what your server is like; modules turn on to match.")
+                    .into_owned()
+                    .into(),
+            ),
             None,
             grid(presets),
         ));
@@ -907,7 +1223,10 @@ impl AssistantPage {
         // the module groups
         for group in GROUPS {
             let mut sec = parts::untitled();
-            for m in modules.iter().filter(|m| m["group"].as_str() == Some(group)) {
+            for m in modules
+                .iter()
+                .filter(|m| m["group"].as_str() == Some(group))
+            {
                 let id = m["id"].as_str().unwrap_or_default().to_owned();
                 let (name, line) = module_words(&id).unwrap_or_else(|| (id.clone(), String::new()));
                 let on = config["modules"][&id]["enabled"].as_bool().unwrap_or(false);
@@ -915,24 +1234,47 @@ impl AssistantPage {
                 let controls = hrow()
                     .items_center()
                     .gap(px(12.))
-                    .child(parts::toggle(p, SharedString::from(format!("assistant-on-{id}")), on, move |enabled, _, cx| {
-                        let _ = w1.update(cx, |this, cx| this.change_module(&id1, json!({ "enabled": enabled }), cx));
-                    }))
-                    .child(parts::button(p, SharedString::from(format!("assistant-open-{id}")), t("Configure").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                        let _ = w2.update(cx, |this, cx| {
-                            this.open = Some(id2.clone());
-                            this.tab = "settings";
-                            this.error = None;
-                            cx.notify();
-                        });
-                    }));
-                let mut r = row(SharedString::from(format!("assistant-mod-{id}")), name).control(controls);
+                    .child(parts::toggle(
+                        p,
+                        SharedString::from(format!("assistant-on-{id}")),
+                        on,
+                        move |enabled, _, cx| {
+                            let _ = w1.update(cx, |this, cx| {
+                                this.change_module(&id1, json!({ "enabled": enabled }), cx)
+                            });
+                        },
+                    ))
+                    .child(
+                        parts::button(
+                            p,
+                            SharedString::from(format!("assistant-open-{id}")),
+                            t("Configure").into_owned(),
+                            Variant::Tonal,
+                        )
+                        .on_click(move |_, _, cx| {
+                            let _ = w2.update(cx, |this, cx| {
+                                this.open = Some(id2.clone());
+                                this.tab = "settings";
+                                this.error = None;
+                                cx.notify();
+                            });
+                        }),
+                    );
+                let mut r =
+                    row(SharedString::from(format!("assistant-mod-{id}")), name).control(controls);
                 if !line.is_empty() {
                     r = r.description(line);
                 }
                 sec = sec.row(r);
             }
-            stack = stack.child(anchor(p, format!("assistant-{group}"), Some(group_word(group).into()), None, None, sec.render(p)));
+            stack = stack.child(anchor(
+                p,
+                format!("assistant-{group}"),
+                Some(group_word(group).into()),
+                None,
+                None,
+                sec.render(p),
+            ));
         }
 
         // General
@@ -941,7 +1283,11 @@ impl AssistantPage {
             p,
             "assistant-global",
             Some(t("General").into_owned().into()),
-            Some(t("Language, time and who counts as staff.").into_owned().into()),
+            Some(
+                t("Language, time and who counts as staff.")
+                    .into_owned()
+                    .into(),
+            ),
             None,
             general,
         ));
@@ -950,27 +1296,61 @@ impl AssistantPage {
         let (w1, w2) = (w.clone(), w.clone());
         let base = self.base();
         let mut backup = v_flex().w_full().gap(px(16.)).child(grid(vec![
-            parts::button(p, "assistant-save-file", t("Save settings file").into_owned(), Variant::Tonal)
-                .on_click(move |_, _, cx| {
-                    let path = format!("{base}/export");
-                    let _ = w1.update(cx, |this, cx| this.export(path, "zrzur-assistant-settings.json".into(), cx));
-                })
-                .into_any_element(),
-            parts::button(p, "assistant-load-file", t("Load settings file").into_owned(), Variant::Tonal)
-                .on_click(move |_, _, cx| {
-                    let _ = w2.update(cx, |this, cx| this.import(cx));
-                })
-                .into_any_element(),
+            parts::button(
+                p,
+                "assistant-save-file",
+                t("Save settings file").into_owned(),
+                Variant::Tonal,
+            )
+            .on_click(move |_, _, cx| {
+                let path = format!("{base}/export");
+                let _ = w1.update(cx, |this, cx| {
+                    this.export(path, "zrzur-assistant-settings.json".into(), cx)
+                });
+            })
+            .into_any_element(),
+            parts::button(
+                p,
+                "assistant-load-file",
+                t("Load settings file").into_owned(),
+                Variant::Tonal,
+            )
+            .on_click(move |_, _, cx| {
+                let _ = w2.update(cx, |this, cx| this.import(cx));
+            })
+            .into_any_element(),
         ]));
         if let Some(problem) = &self.file_problem {
             backup = backup.child(error_text(p, problem.clone()));
         }
-        let changes = data["overview"]["changes"].as_array().cloned().unwrap_or_default();
+        let changes = data["overview"]["changes"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         if !changes.is_empty() {
-            let mut log = v_flex().w_full().gap(px(2.)).when(crate::ui::is_rtl(), |d| d.pr(px(16.))).when(!crate::ui::is_rtl(), |d| d.pl(px(16.)));
+            let mut log = v_flex()
+                .w_full()
+                .gap(px(2.))
+                .when(crate::ui::is_rtl(), |d| d.pr(px(16.)))
+                .when(!crate::ui::is_rtl(), |d| d.pl(px(16.)));
             for c in changes {
-                let at = kit::ms(&c["at"]).map(|ms| crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::ShortDateTime).trim().to_owned()).unwrap_or_default();
-                log = log.child(note(p, format!("{at} \u{2068}{}\u{2069}", c["what"].as_str().unwrap_or_default())));
+                let at = kit::ms(&c["at"])
+                    .map(|ms| {
+                        crate::ui::time::timestamp(
+                            ms / 1000,
+                            zrzur_markdown::TimestampStyle::ShortDateTime,
+                        )
+                        .trim()
+                        .to_owned()
+                    })
+                    .unwrap_or_default();
+                log = log.child(note(
+                    p,
+                    format!(
+                        "{at} \u{2068}{}\u{2069}",
+                        c["what"].as_str().unwrap_or_default()
+                    ),
+                ));
             }
             backup = backup.child(log);
         }
@@ -978,54 +1358,123 @@ impl AssistantPage {
             p,
             "assistant-backup",
             Some(t("Settings file").into_owned().into()),
-            Some(t("Save these settings as a file, or load them back.").into_owned().into()),
+            Some(
+                t("Save these settings as a file, or load them back.")
+                    .into_owned()
+                    .into(),
+            ),
             None,
             backup,
         ))
     }
 
-    fn health(&self, p: &Palette, data: &Value, config: &Value, cx: &mut Context<Self>) -> AnyElement {
+    fn health(
+        &self,
+        p: &Palette,
+        data: &Value,
+        config: &Value,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let missing = strings(&data["health"]["missing"]);
         let above = strings(&data["health"]["rolesAbove"]);
         let w = cx.entity().downgrade();
         let s = self.state.read(cx);
-        let user_name = |id: &str| crate::ui::people::username(s, id).unwrap_or_else(|| crate::ui::people::name(s, id, None));
+        let user_name = |id: &str| {
+            crate::ui::people::username(s, id)
+                .unwrap_or_else(|| crate::ui::people::name(s, id, None))
+        };
         let mut sec = parts::untitled();
-        let mut first = row("assistant-perms", if missing.is_empty() { t("All permissions are in place") } else { t("Some permissions are missing") }.into_owned())
-            .icon_el(Icon::new(if missing.is_empty() { L::CircleCheck } else { L::CircleAlert }).size(px(20.)).text_color(if missing.is_empty() { p.success } else { p.warning }))
-            .control(parts::button(p, "assistant-check", t("Check again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
+        let mut first = row(
+            "assistant-perms",
+            if missing.is_empty() {
+                t("All permissions are in place")
+            } else {
+                t("Some permissions are missing")
+            }
+            .into_owned(),
+        )
+        .icon_el(
+            Icon::new(if missing.is_empty() {
+                L::CircleCheck
+            } else {
+                L::CircleAlert
+            })
+            .size(px(20.))
+            .text_color(if missing.is_empty() {
+                p.success
+            } else {
+                p.warning
+            }),
+        )
+        .control(
+            parts::button(
+                p,
+                "assistant-check",
+                t("Check again").into_owned(),
+                Variant::Tonal,
+            )
+            .on_click(move |_, _, cx| {
                 let _ = w.update(cx, |this, cx| this.refetch(cx));
-            }));
+            }),
+        );
         if !missing.is_empty() {
             first = first.description(format!("\u{2068}{}\u{2069}", missing.join(", ")));
         }
         sec = sec.row(first);
         if !above.is_empty() {
             sec = sec.row(
-                row("assistant-above", t("These roles are above the Assistant").into_owned())
-                    .icon_el(Icon::new(L::CircleAlert).size(px(20.)).text_color(p.warning))
-                    .description(format!("\u{2068}{}\u{2069}", above.join(", "))),
+                row(
+                    "assistant-above",
+                    t("These roles are above the Assistant").into_owned(),
+                )
+                .icon_el(
+                    Icon::new(L::CircleAlert)
+                        .size(px(20.))
+                        .text_color(p.warning),
+                )
+                .description(format!("\u{2068}{}\u{2069}", above.join(", "))),
             );
         }
-        let active: Vec<String> = MODULE_IDS.iter().filter(|id| config["modules"][**id]["enabled"].as_bool() == Some(true)).map(|id| module_name(id)).collect();
+        let active: Vec<String> = MODULE_IDS
+            .iter()
+            .filter(|id| config["modules"][**id]["enabled"].as_bool() == Some(true))
+            .map(|id| module_name(id))
+            .collect();
         let cases: Vec<String> = data["overview"]["cases"]
             .as_array()
             .cloned()
             .unwrap_or_default()
             .iter()
-            .map(|c| format!("#{} {} · {}", c["number"], case_word(c["action"].as_str().unwrap_or_default()), user_name(c["target"].as_str().unwrap_or_default())))
+            .map(|c| {
+                format!(
+                    "#{} {} · {}",
+                    c["number"],
+                    case_word(c["action"].as_str().unwrap_or_default()),
+                    user_name(c["target"].as_str().unwrap_or_default())
+                )
+            })
             .collect();
         let tickets: Vec<String> = data["overview"]["tickets"]
             .as_array()
             .cloned()
             .unwrap_or_default()
             .iter()
-            .map(|c| format!("#{} · {}", c["number"], user_name(c["user"].as_str().unwrap_or_default())))
+            .map(|c| {
+                format!(
+                    "#{} · {}",
+                    c["number"],
+                    user_name(c["user"].as_str().unwrap_or_default())
+                )
+            })
             .collect();
         for (id, title, list) in [
             ("assistant-active", t("Active modules").into_owned(), active),
             ("assistant-cases", t("Recent cases").into_owned(), cases),
-            ("assistant-tickets", t("Recent tickets").into_owned(), tickets),
+            (
+                "assistant-tickets",
+                t("Recent tickets").into_owned(),
+                tickets,
+            ),
         ] {
             let mut r = row(id, title);
             if !list.is_empty() {
@@ -1036,32 +1485,74 @@ impl AssistantPage {
         sec.render(p)
     }
 
-    fn global(&mut self, p: &Palette, config: &Value, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn global(
+        &mut self,
+        p: &Palette,
+        config: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let w = cx.entity().downgrade();
         let g = &config["global"];
         let lang = g["language"].as_str().unwrap_or("ar").to_owned();
-        let lang_name = LANGUAGES.iter().find(|l| l.0 == lang).map(|l| l.1.to_owned()).unwrap_or_else(|| lang.clone());
+        let lang_name = LANGUAGES
+            .iter()
+            .find(|l| l.0 == lang)
+            .map(|l| l.1.to_owned())
+            .unwrap_or_else(|| lang.clone());
         let language = labelled_select(
             p,
             "assistant-language".into(),
             t("Language of the bot's messages").into_owned(),
             lang_name,
-            LANGUAGES.iter().map(|(id, name)| ((*id).to_owned(), (*name).to_owned())).collect(),
+            LANGUAGES
+                .iter()
+                .map(|(id, name)| ((*id).to_owned(), (*name).to_owned()))
+                .collect(),
             lang,
             w.clone(),
             Rc::new(|this, v, cx| this.change_global(json!({ "language": v }), cx)),
         );
-        let tz = self.input("g.timezone".into(), g["timezone"].as_str().unwrap_or_default().to_owned(), Commit::Timezone, window, cx);
-        let timezone = boxed(p, t("Time zone").into_owned(), crate::ui::kit::text_field::input_field(("field", (&tz).entity_id()), &tz, crate::ui::kit::text_field::FieldLook::default().height(40.), false, window, cx), false);
+        let tz = self.input(
+            "g.timezone".into(),
+            g["timezone"].as_str().unwrap_or_default().to_owned(),
+            Commit::Timezone,
+            window,
+            cx,
+        );
+        let timezone = boxed(
+            p,
+            t("Time zone").into_owned(),
+            crate::ui::kit::text_field::input_field(
+                ("field", (&tz).entity_id()),
+                &tz,
+                crate::ui::kit::text_field::FieldLook::default().height(40.),
+                false,
+                window,
+                cx,
+            ),
+            false,
+        );
         let hijri = g["hijri"].as_bool().unwrap_or(false);
         let w1 = w.clone();
         let hijri_row = parts::untitled()
-            .row(row("assistant-hijri", t("Use the Hijri calendar").into_owned()).control(parts::toggle(p, "assistant-hijri-toggle", hijri, move |on, _, cx| {
-                let _ = w1.update(cx, |this, cx| this.change_global(json!({ "hijri": on }), cx));
-            })))
+            .row(
+                row("assistant-hijri", t("Use the Hijri calendar").into_owned()).control(
+                    parts::toggle(p, "assistant-hijri-toggle", hijri, move |on, _, cx| {
+                        let _ = w1.update(cx, |this, cx| {
+                            this.change_global(json!({ "hijri": on }), cx)
+                        });
+                    }),
+                ),
+            )
             .render(p);
         let roles = self.roles(cx);
-        let mut col = v_flex().w_full().gap(px(16.)).child(language).child(timezone).child(hijri_row);
+        let mut col = v_flex()
+            .w_full()
+            .gap(px(16.))
+            .child(language)
+            .child(timezone)
+            .child(hijri_row);
         for tier in TIERS {
             col = col.child(pick_many(
                 p,
@@ -1076,7 +1567,14 @@ impl AssistantPage {
         col.into_any_element()
     }
 
-    fn module_page(&mut self, p: &Palette, meta: &Value, config: &Value, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+    fn module_page(
+        &mut self,
+        p: &Palette,
+        meta: &Value,
+        config: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let w = cx.entity().downgrade();
         let id = meta["id"].as_str().unwrap_or_default().to_owned();
         let state = config["modules"][&id].clone();
@@ -1086,17 +1584,33 @@ impl AssistantPage {
             .w_full()
             .items_center()
             .gap(px(12.))
-            .child(parts::button(p, "assistant-back", t("Back").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                let _ = w1.update(cx, |this, cx| {
-                    this.open = None;
-                    this.error = None;
-                    cx.notify();
-                });
-            }))
-            .child(start(div().flex_1().min_w_0()).child(text(name, 18., 24., FontWeight::SEMIBOLD, p.fg_primary)))
-            .child(parts::toggle(p, "assistant-module-on", state["enabled"].as_bool().unwrap_or(false), move |enabled, _, cx| {
-                let _ = w2.update(cx, |this, cx| this.change_module(&id1, json!({ "enabled": enabled }), cx));
-            }));
+            .child(
+                parts::button(p, "assistant-back", t("Back").into_owned(), Variant::Tonal)
+                    .on_click(move |_, _, cx| {
+                        let _ = w1.update(cx, |this, cx| {
+                            this.open = None;
+                            this.error = None;
+                            cx.notify();
+                        });
+                    }),
+            )
+            .child(start(div().flex_1().min_w_0()).child(text(
+                name,
+                18.,
+                24.,
+                FontWeight::SEMIBOLD,
+                p.fg_primary,
+            )))
+            .child(parts::toggle(
+                p,
+                "assistant-module-on",
+                state["enabled"].as_bool().unwrap_or(false),
+                move |enabled, _, cx| {
+                    let _ = w2.update(cx, |this, cx| {
+                        this.change_module(&id1, json!({ "enabled": enabled }), cx)
+                    });
+                },
+            ));
         let mut stack = page_stack().child(head);
         if !line.is_empty() {
             stack = stack.child(note(p, line));
@@ -1104,40 +1618,94 @@ impl AssistantPage {
         if let Some(e) = &self.error {
             stack = stack.child(error_text(p, e.clone()));
         }
-        let tabs: Vec<(&'static str, SharedString, Option<L>)> = tabs_of(meta).into_iter().map(|tab| (tab, tab_word(tab).into(), None)).collect();
+        let tabs: Vec<(&'static str, SharedString, Option<L>)> = tabs_of(meta)
+            .into_iter()
+            .map(|tab| (tab, tab_word(tab).into(), None))
+            .collect();
         if !tabs.iter().any(|tb| tb.0 == self.tab) {
             self.tab = "settings";
         }
         let w3 = w.clone();
-        stack = stack.child(parts::segmented(p, "assistant-tabs", &self.tab, tabs, move |tab, _, cx| {
-            let _ = w3.update(cx, |this, cx| {
-                this.tab = tab;
-                cx.notify();
-            });
-        }));
+        stack = stack.child(parts::segmented(
+            p,
+            "assistant-tabs",
+            &self.tab,
+            tabs,
+            move |tab, _, cx| {
+                let _ = w3.update(cx, |this, cx| {
+                    this.tab = tab;
+                    cx.notify();
+                });
+            },
+        ));
 
         let mut fields = v_flex().w_full().min_w_0().gap(px(16.));
         match self.tab {
             "settings" => {
                 let list = meta["fields"].as_array().cloned().unwrap_or_default();
                 if list.is_empty() {
-                    fields = fields.child(note(p, t("This module has no settings. Use its slash commands.").into_owned()));
+                    fields = fields.child(note(
+                        p,
+                        t("This module has no settings. Use its slash commands.").into_owned(),
+                    ));
                 }
                 for f in list {
-                    fields = fields.child(self.field_control(p, &id, &f, &state["settings"], window, cx));
+                    fields = fields.child(self.field_control(
+                        p,
+                        &id,
+                        &f,
+                        &state["settings"],
+                        window,
+                        cx,
+                    ));
                 }
             }
             "messages" => {
-                fields = fields.child(note(p, t("Leave a box empty to use the standard text.").into_owned()));
+                fields = fields.child(note(
+                    p,
+                    t("Leave a box empty to use the standard text.").into_owned(),
+                ));
                 for m in meta["messages"].as_array().cloned().unwrap_or_default() {
                     let key = m["key"].as_str().unwrap_or_default().to_owned();
-                    let mut group = v_flex().w_full().gap(px(16.)).child(start(text(message_word(&key), 15., 20., FontWeight::SEMIBOLD, p.fg_primary)));
+                    let mut group = v_flex().w_full().gap(px(16.)).child(start(text(
+                        message_word(&key),
+                        15.,
+                        20.,
+                        FontWeight::SEMIBOLD,
+                        p.fg_primary,
+                    )));
                     for (lang, language) in LANGUAGES {
-                        let initial = state["messages"][&key][lang].as_str().unwrap_or_default().to_owned();
-                        let commit = Commit::Message { module: id.clone(), key: key.clone(), lang: lang.to_owned() };
-                        let placeholder = m["defaults"][lang].as_str().unwrap_or_default().to_owned();
-                        let area = self.area(format!("m.{id}.{key}.{lang}"), initial, placeholder, commit, window, cx);
-                        group = group.child(boxed(p, language.to_owned(), crate::ui::kit::text_field::textarea_field(("area", (&area).entity_id()), &area, crate::ui::kit::text_field::FieldLook::default().height(80.), window, cx), true));
+                        let initial = state["messages"][&key][lang]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_owned();
+                        let commit = Commit::Message {
+                            module: id.clone(),
+                            key: key.clone(),
+                            lang: lang.to_owned(),
+                        };
+                        let placeholder =
+                            m["defaults"][lang].as_str().unwrap_or_default().to_owned();
+                        let area = self.area(
+                            format!("m.{id}.{key}.{lang}"),
+                            initial,
+                            placeholder,
+                            commit,
+                            window,
+                            cx,
+                        );
+                        group = group.child(boxed(
+                            p,
+                            language.to_owned(),
+                            crate::ui::kit::text_field::textarea_field(
+                                ("area", (&area).entity_id()),
+                                &area,
+                                crate::ui::kit::text_field::FieldLook::default().height(80.),
+                                window,
+                                cx,
+                            ),
+                            true,
+                        ));
                     }
                     fields = fields.child(group);
                 }
@@ -1146,7 +1714,10 @@ impl AssistantPage {
                 let (roles, channels) = (self.roles(cx), self.channels(cx));
                 let (ida, idb) = (id.clone(), id.clone());
                 fields = fields
-                    .child(note(p, t("Empty lists follow the staff levels and work everywhere.").into_owned()))
+                    .child(note(
+                        p,
+                        t("Empty lists follow the staff levels and work everywhere.").into_owned(),
+                    ))
                     .child(pick_many(
                         p,
                         "assistant-allow-roles".into(),
@@ -1154,7 +1725,9 @@ impl AssistantPage {
                         strings(&state["allowRoles"]),
                         roles,
                         w.clone(),
-                        Rc::new(move |this, v, cx| this.change_module(&ida, json!({ "allowRoles": v }), cx)),
+                        Rc::new(move |this, v, cx| {
+                            this.change_module(&ida, json!({ "allowRoles": v }), cx)
+                        }),
                     ))
                     .child(pick_many(
                         p,
@@ -1163,7 +1736,9 @@ impl AssistantPage {
                         strings(&state["allowChannels"]),
                         channels,
                         w.clone(),
-                        Rc::new(move |this, v, cx| this.change_module(&idb, json!({ "allowChannels": v }), cx)),
+                        Rc::new(move |this, v, cx| {
+                            this.change_module(&idb, json!({ "allowChannels": v }), cx)
+                        }),
                     ));
             }
             "log" => {
@@ -1175,7 +1750,9 @@ impl AssistantPage {
                     opt_str(&state["logChannel"]),
                     self.channels(cx),
                     w.clone(),
-                    Rc::new(move |this, v, cx| this.change_module(&ida, json!({ "logChannel": v }), cx)),
+                    Rc::new(move |this, v, cx| {
+                        this.change_module(&ida, json!({ "logChannel": v }), cx)
+                    }),
                 ));
             }
             _ => fields = fields.child(self.data_tab(p, &id, &state, cx)),
@@ -1184,93 +1761,244 @@ impl AssistantPage {
     }
 
     /// `DataTab`
-    fn data_tab(&self, p: &Palette, module: &str, state: &Value, cx: &mut Context<Self>) -> AnyElement {
+    fn data_tab(
+        &self,
+        p: &Palette,
+        module: &str,
+        state: &Value,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let w = cx.entity().downgrade();
         let mut col = v_flex().w_full().gap(px(16.)).child(note(
             p,
             t("Data of a module that stays off is deleted after 30 days. The server owner gets a copy first. No IP addresses are ever kept.").into_owned(),
         ));
         if let Some(at) = kit::ms(&state["disabledAt"]) {
-            col = col.child(note(p, tx("This module's data will be deleted on {0}.", &[&kit::long_date(at + 30 * 86_400_000)])));
+            col = col.child(note(
+                p,
+                tx(
+                    "This module's data will be deleted on {0}.",
+                    &[&kit::long_date(at + 30 * 86_400_000)],
+                ),
+            ));
         }
         let base = self.base();
         let (w1, m1) = (w.clone(), module.to_owned());
         let (state_e, server, m2) = (self.state.clone(), self.server.clone(), module.to_owned());
         col.child(grid(vec![
-            parts::button(p, "assistant-export", t("Export data").into_owned(), Variant::Tonal)
-                .on_click(move |_, _, cx| {
-                    let path = format!("{base}/modules/{}/export", zrzur_core::api::seg(&m1));
-                    let name = format!("zrzur-assistant-{m1}.json");
-                    let _ = w1.update(cx, |this, cx| this.export(path, name, cx));
-                })
-                .into_any_element(),
-            parts::button(p, "assistant-purge", t("Delete data now").into_owned(), Variant::Danger)
-                .on_click(move |_, window, cx| open_purge(&state_e, &server, &m2, window, cx))
-                .into_any_element(),
+            parts::button(
+                p,
+                "assistant-export",
+                t("Export data").into_owned(),
+                Variant::Tonal,
+            )
+            .on_click(move |_, _, cx| {
+                let path = format!("{base}/modules/{}/export", zrzur_core::api::seg(&m1));
+                let name = format!("zrzur-assistant-{m1}.json");
+                let _ = w1.update(cx, |this, cx| this.export(path, name, cx));
+            })
+            .into_any_element(),
+            parts::button(
+                p,
+                "assistant-purge",
+                t("Delete data now").into_owned(),
+                Variant::Danger,
+            )
+            .on_click(move |_, window, cx| open_purge(&state_e, &server, &m2, window, cx))
+            .into_any_element(),
         ]))
         .into_any_element()
     }
 
     /// `FieldControl`: one setting of a module, saved as soon as it changes.
-    fn field_control(&mut self, p: &Palette, module: &str, f: &Value, settings: &Value, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn field_control(
+        &mut self,
+        p: &Palette,
+        module: &str,
+        f: &Value,
+        settings: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let w = cx.entity().downgrade();
         let key = f["key"].as_str().unwrap_or_default().to_owned();
         let fid = format!("{module}.{key}");
         let title = field_word(&fid).unwrap_or_else(|| key.clone());
         let value = settings[&key].clone();
         let options: Option<Vec<Value>> = f["options"].as_array().cloned();
-        let choice_name = |o: &Value| option_word(&format!("{fid}.{}", value_text(o))).unwrap_or_else(|| value_text(o));
+        let choice_name = |o: &Value| {
+            option_word(&format!("{fid}.{}", value_text(o))).unwrap_or_else(|| value_text(o))
+        };
         let el_id = format!("assistant-f-{module}-{key}");
         let (m, k) = (module.to_owned(), key.clone());
         let set: Rc<dyn Fn(&mut AssistantPage, Value, &mut Context<AssistantPage>)> =
-            Rc::new(move |this, v, cx| this.change_module(&m, json!({ "settings": { (k.clone()): v } }), cx));
+            Rc::new(move |this, v, cx| {
+                this.change_module(&m, json!({ "settings": { (k.clone()): v } }), cx)
+            });
         match f["type"].as_str().unwrap_or_default() {
             "bool" => {
                 let on = value.as_bool().unwrap_or(false);
                 let (w1, set) = (w.clone(), set.clone());
                 parts::untitled()
-                    .row(row(SharedString::from(el_id.clone()), title).control(parts::toggle(p, SharedString::from(format!("{el_id}-t")), on, move |on, _, cx| {
-                        let set = set.clone();
-                        let _ = w1.update(cx, |this, cx| set(this, json!(on), cx));
-                    })))
+                    .row(
+                        row(SharedString::from(el_id.clone()), title).control(parts::toggle(
+                            p,
+                            SharedString::from(format!("{el_id}-t")),
+                            on,
+                            move |on, _, cx| {
+                                let set = set.clone();
+                                let _ = w1.update(cx, |this, cx| set(this, json!(on), cx));
+                            },
+                        )),
+                    )
                     .render(p)
             }
             "int" if options.is_some() => {
-                let items: Vec<(String, String)> = options.unwrap_or_default().iter().map(|o| (value_text(o), value_text(o))).collect();
-                let pick: Rc<dyn Fn(&mut AssistantPage, String, &mut Context<AssistantPage>)> = Rc::new(move |this, v, cx| {
-                    if let Ok(n) = v.parse::<i64>() {
-                        set(this, json!(n), cx);
-                    }
-                });
-                labelled_select(p, el_id, title, value_text(&value), items, value_text(&value), w, pick)
+                let items: Vec<(String, String)> = options
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|o| (value_text(o), value_text(o)))
+                    .collect();
+                let pick: Rc<dyn Fn(&mut AssistantPage, String, &mut Context<AssistantPage>)> =
+                    Rc::new(move |this, v, cx| {
+                        if let Ok(n) = v.parse::<i64>() {
+                            set(this, json!(n), cx);
+                        }
+                    });
+                labelled_select(
+                    p,
+                    el_id,
+                    title,
+                    value_text(&value),
+                    items,
+                    value_text(&value),
+                    w,
+                    pick,
+                )
             }
             "int" => {
-                let input = self.input(format!("f.{fid}"), value_text(&value), Commit::Int { module: module.to_owned(), key }, window, cx);
-                boxed(p, title, crate::ui::kit::text_field::input_field(("field", (&input).entity_id()), &input, crate::ui::kit::text_field::FieldLook::default().height(40.), false, window, cx), false)
+                let input = self.input(
+                    format!("f.{fid}"),
+                    value_text(&value),
+                    Commit::Int {
+                        module: module.to_owned(),
+                        key,
+                    },
+                    window,
+                    cx,
+                );
+                boxed(
+                    p,
+                    title,
+                    crate::ui::kit::text_field::input_field(
+                        ("field", (&input).entity_id()),
+                        &input,
+                        crate::ui::kit::text_field::FieldLook::default().height(40.),
+                        false,
+                        window,
+                        cx,
+                    ),
+                    false,
+                )
             }
             "enum" => {
-                let items: Vec<(String, String)> = options.unwrap_or_default().iter().map(|o| (value_text(o), choice_name(o))).collect();
-                let shown = items.iter().find(|i| i.0 == value_text(&value)).map(|i| i.1.clone()).unwrap_or_else(|| value_text(&value));
-                let pick: Rc<dyn Fn(&mut AssistantPage, String, &mut Context<AssistantPage>)> = Rc::new(move |this, v, cx| set(this, json!(v), cx));
+                let items: Vec<(String, String)> = options
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|o| (value_text(o), choice_name(o)))
+                    .collect();
+                let shown = items
+                    .iter()
+                    .find(|i| i.0 == value_text(&value))
+                    .map(|i| i.1.clone())
+                    .unwrap_or_else(|| value_text(&value));
+                let pick: Rc<dyn Fn(&mut AssistantPage, String, &mut Context<AssistantPage>)> =
+                    Rc::new(move |this, v, cx| set(this, json!(v), cx));
                 labelled_select(p, el_id, title, shown, items, value_text(&value), w, pick)
             }
             "channel" => pick_one(p, el_id, title, opt_str(&value), self.channels(cx), w, set),
             "role" => pick_one(p, el_id, title, opt_str(&value), self.roles(cx), w, set),
             kind @ ("channels" | "roles") => {
-                let choices = if kind == "channels" { self.channels(cx) } else { self.roles(cx) };
-                pick_many(p, el_id, title, strings(&value), choices, w, Rc::new(move |this, v, cx| set(this, json!(v), cx)))
+                let choices = if kind == "channels" {
+                    self.channels(cx)
+                } else {
+                    self.roles(cx)
+                };
+                pick_many(
+                    p,
+                    el_id,
+                    title,
+                    strings(&value),
+                    choices,
+                    w,
+                    Rc::new(move |this, v, cx| set(this, json!(v), cx)),
+                )
             }
             "list" if options.is_some() => {
-                let choices: Vec<Choice> = options.unwrap_or_default().iter().map(|o| (value_text(o), choice_name(o))).collect();
-                pick_many(p, el_id, title, strings(&value), choices, w, Rc::new(move |this, v, cx| set(this, json!(v), cx)))
+                let choices: Vec<Choice> = options
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|o| (value_text(o), choice_name(o)))
+                    .collect();
+                pick_many(
+                    p,
+                    el_id,
+                    title,
+                    strings(&value),
+                    choices,
+                    w,
+                    Rc::new(move |this, v, cx| set(this, json!(v), cx)),
+                )
             }
             "list" => {
-                let area = self.area(format!("f.{fid}"), strings(&value).join("\n"), String::new(), Commit::Lines { module: module.to_owned(), key }, window, cx);
-                boxed(p, title, crate::ui::kit::text_field::textarea_field(("area", (&area).entity_id()), &area, crate::ui::kit::text_field::FieldLook::default().height(80.), window, cx), true)
+                let area = self.area(
+                    format!("f.{fid}"),
+                    strings(&value).join("\n"),
+                    String::new(),
+                    Commit::Lines {
+                        module: module.to_owned(),
+                        key,
+                    },
+                    window,
+                    cx,
+                );
+                boxed(
+                    p,
+                    title,
+                    crate::ui::kit::text_field::textarea_field(
+                        ("area", (&area).entity_id()),
+                        &area,
+                        crate::ui::kit::text_field::FieldLook::default().height(80.),
+                        window,
+                        cx,
+                    ),
+                    true,
+                )
             }
             _ => {
-                let input = self.input(format!("f.{fid}"), value_text(&value), Commit::Text { module: module.to_owned(), key }, window, cx);
-                boxed(p, title, crate::ui::kit::text_field::input_field(("field", (&input).entity_id()), &input, crate::ui::kit::text_field::FieldLook::default().height(40.), false, window, cx), false)
+                let input = self.input(
+                    format!("f.{fid}"),
+                    value_text(&value),
+                    Commit::Text {
+                        module: module.to_owned(),
+                        key,
+                    },
+                    window,
+                    cx,
+                );
+                boxed(
+                    p,
+                    title,
+                    crate::ui::kit::text_field::input_field(
+                        ("field", (&input).entity_id()),
+                        &input,
+                        crate::ui::kit::text_field::FieldLook::default().height(40.),
+                        false,
+                        window,
+                        cx,
+                    ),
+                    false,
+                )
             }
         }
     }
@@ -1288,8 +2016,19 @@ struct PurgeDialog {
     error: Option<String>,
 }
 
-fn open_purge(_state: &Entity<AppState>, server: &str, module: &str, window: &mut Window, cx: &mut App) {
-    let view = cx.new(|_| PurgeDialog { server: server.to_owned(), module: module.to_owned(), busy: false, error: None });
+fn open_purge(
+    _state: &Entity<AppState>,
+    server: &str,
+    module: &str,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let view = cx.new(|_| PurgeDialog {
+        server: server.to_owned(),
+        module: module.to_owned(),
+        busy: false,
+        error: None,
+    });
     frame::open(window, cx, Size::Sm, false, view);
 }
 
@@ -1300,9 +2039,15 @@ impl PurgeDialog {
         }
         self.busy = true;
         self.error = None;
-        let path = format!("/api/servers/{}/modules/{}/purge", zrzur_core::api::seg(&self.server), zrzur_core::api::seg(&self.module));
+        let path = format!(
+            "/api/servers/{}/modules/{}/purge",
+            zrzur_core::api::seg(&self.server),
+            zrzur_core::api::seg(&self.module)
+        );
         cx.spawn_in(window, async move |this, cx| {
-            let r = crate::runtime::run(request(Op::Create, path, Some(json!({})))).await.unwrap_or(Err(0));
+            let r = crate::runtime::run(request(Op::Create, path, Some(json!({}))))
+                .await
+                .unwrap_or(Err(0));
             let _ = this.update_in(cx, |this, window, cx| {
                 this.busy = false;
                 match r {
@@ -1326,9 +2071,14 @@ impl Render for PurgeDialog {
             .disabled(self.busy)
             .error(self.error.clone())
             .action(Action::cancel().variant(ActionVariant::Text))
-            .action(Action::new(t("Delete data").into_owned()).variant(ActionVariant::Destructive).loading(self.busy).on_click(move |window, cx| {
-                let _ = w.update(cx, |this, cx| this.purge(window, cx));
-            }))
+            .action(
+                Action::new(t("Delete data").into_owned())
+                    .variant(ActionVariant::Destructive)
+                    .loading(self.busy)
+                    .on_click(move |window, cx| {
+                        let _ = w.update(cx, |this, cx| this.purge(window, cx));
+                    }),
+            )
             .child(note(&p, t("This can't be undone.").into_owned()))
     }
 }
@@ -1347,13 +2097,22 @@ mod tests {
 
     #[test]
     fn code_only_with_our_state() {
-        assert_eq!(code_from("https://a.example/cb?code=abc&state=s1", "s1").as_deref(), Some("abc"));
-        assert_eq!(code_from("https://a.example/cb?code=abc&state=s2", "s1"), None);
+        assert_eq!(
+            code_from("https://a.example/cb?code=abc&state=s1", "s1").as_deref(),
+            Some("abc")
+        );
+        assert_eq!(
+            code_from("https://a.example/cb?code=abc&state=s2", "s1"),
+            None
+        );
     }
 
     #[test]
     fn tabs_skip_empty_messages() {
-        assert_eq!(tabs_of(&json!({ "messages": [] })), vec!["settings", "permissions", "log", "data"]);
+        assert_eq!(
+            tabs_of(&json!({ "messages": [] })),
+            vec!["settings", "permissions", "log", "data"]
+        );
         assert_eq!(tabs_of(&json!({ "messages": [{}] })).len(), 5);
     }
 }

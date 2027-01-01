@@ -141,9 +141,7 @@ impl JoinRequests {
         api_call(
             &self.state,
             cx,
-            move |api| async move {
-                api.answer_join_request(&server, &who, approve).await
-            },
+            move |api| async move { api.answer_join_request(&server, &who, approve).await },
             |this: &mut Self, r, cx| {
                 this.busy = None;
                 if let Err(e) = r {

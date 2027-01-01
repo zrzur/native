@@ -375,7 +375,8 @@ fn after_leading_slash(text: &str, pos: usize) -> bool {
     if back.next() != Some('/') || !after.chars().next().is_some_and(char::is_alphanumeric) {
         return false;
     }
-    back.next().is_none_or(|c| c.is_whitespace() || matches!(c, '\u{2066}'..='\u{2069}'))
+    back.next()
+        .is_none_or(|c| c.is_whitespace() || matches!(c, '\u{2066}'..='\u{2069}'))
 }
 
 /// Byte offsets of the `/` that starts a slash command with a Latin name
@@ -384,9 +385,27 @@ fn after_leading_slash(text: &str, pos: usize) -> bool {
 /// letter or digit. Paths (`a/b`) and addresses (`https://`) are left alone.
 pub fn command_slashes(text: &str) -> impl Iterator<Item = usize> + '_ {
     text.match_indices('/').map(|(i, _)| i).filter(move |&i| {
-        let next_ok = text[i + 1..].chars().next().is_some_and(|c| c.is_ascii_alphanumeric());
+        let next_ok = text[i + 1..]
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric());
         let prev_ok = text[..i].chars().next_back().is_none_or(|c| {
-            c.is_whitespace() || matches!(c, '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '(' | '[' | '{' | '"' | '\'' | '«' | '“' | '‘')
+            c.is_whitespace()
+                || matches!(
+                    c,
+                    '\u{2066}'
+                        ..='\u{2069}'
+                            | '\u{200E}'
+                            | '\u{200F}'
+                            | '('
+                            | '['
+                            | '{'
+                            | '"'
+                            | '\''
+                            | '«'
+                            | '“'
+                            | '‘'
+                )
         });
         next_ok && prev_ok
     })
@@ -436,7 +455,13 @@ where
         .filter(|&(pos, _)| !after_leading_slash(text, pos))
         .collect();
 
-    let wraps = max_width.is_finite();
+    // A line that fits as a whole stays whole. Its words measured one by one
+    // add up to a little more than the line itself (kerning, rounding), so a
+    // box exactly as wide as its text lost the last word to a second line.
+    let wraps = max_width.is_finite() && {
+        let content = hard.start..trim_end(text, hard.clone());
+        content.is_empty() || measure(&text[content.clone()], content) > max_width + EPSILON
+    };
     let mut lines = Vec::new();
     let mut line_start = hard.start;
     let mut width = 0.0f32;
@@ -757,7 +782,10 @@ mod slash_tests {
         assert!(runs.contains(&("/play".to_string(), false)), "{runs:?}");
         // paths keep the plain analysis
         let plain = unicode_bidi::BidiInfo::new("ملف a/b", Some(Level::rtl()));
-        assert_eq!(super::command_bidi_info("ملف a/b", Some(Level::rtl())).levels, plain.levels);
+        assert_eq!(
+            super::command_bidi_info("ملف a/b", Some(Level::rtl())).levels,
+            plain.levels
+        );
         // offsets are the text's: the caret code reads the same bytes
         let info = super::command_bidi_info("اكتب /play", None);
         assert_eq!(info.levels.len(), "اكتب /play".len());
@@ -769,14 +797,22 @@ mod slash_tests {
         use super::{BaseDirection, LayoutOptions, layout_paragraph};
         use crate::Direction;
         for text in ["اكتب /play للتشغيل", "/play"] {
-            let options = LayoutOptions { base: BaseDirection::Fixed(Direction::Rtl), max_width: f32::INFINITY, atoms: &[] };
+            let options = LayoutOptions {
+                base: BaseDirection::Fixed(Direction::Rtl),
+                max_width: f32::INFINITY,
+                atoms: &[],
+            };
             let layout = layout_paragraph(text, &options, |s, _| s.chars().count() as f32);
             let line = &layout.lines[0];
             let slash = text.find('/').unwrap();
             // the run holding the slash is left to right and also holds "play"
             let run = line.runs.iter().find(|r| r.range.contains(&slash)).unwrap();
             assert!(!run.is_rtl, "{text:?}: {:?}", line.runs);
-            assert!(text[run.range.clone()].contains("/play"), "{text:?}: {:?}", line.runs);
+            assert!(
+                text[run.range.clone()].contains("/play"),
+                "{text:?}: {:?}",
+                line.runs
+            );
         }
     }
 }

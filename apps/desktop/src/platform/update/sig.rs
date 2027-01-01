@@ -91,17 +91,32 @@ impl Default for Prehash {
 /// Checks a signature (the `.minisig` text, or that text in base64 as the
 /// Tauri feed carries it) against the file's prehash, the given keys, the
 /// announced version and this system's platform ([`PLATFORM`]).
-pub fn verify(prehash: &[u8; 64], signature: Option<&str>, keys: &[&str], version: &str) -> Result<(), SigError> {
+pub fn verify(
+    prehash: &[u8; 64],
+    signature: Option<&str>,
+    keys: &[&str],
+    version: &str,
+) -> Result<(), SigError> {
     verify_for(prehash, signature, keys, version, PLATFORM)
 }
 
 /// [`verify`] for a given platform name.
-pub fn verify_for(prehash: &[u8; 64], signature: Option<&str>, keys: &[&str], version: &str, platform: &str) -> Result<(), SigError> {
-    let signature = signature.map(str::trim).filter(|s| !s.is_empty()).ok_or(SigError::Missing)?;
+pub fn verify_for(
+    prehash: &[u8; 64],
+    signature: Option<&str>,
+    keys: &[&str],
+    version: &str,
+    platform: &str,
+) -> Result<(), SigError> {
+    let signature = signature
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or(SigError::Missing)?;
     let text = if signature.contains('\n') {
         signature.to_owned()
     } else {
-        String::from_utf8(b64(signature).ok_or(SigError::Malformed)?).map_err(|_| SigError::Malformed)?
+        String::from_utf8(b64(signature).ok_or(SigError::Malformed)?)
+            .map_err(|_| SigError::Malformed)?
     };
     let sig = parse_signature(&text)?;
     let key = keys
@@ -166,7 +181,10 @@ fn parse_signature(text: &str) -> Result<Signature, SigError> {
 
 /// A minisign public key file: `(key id, Ed25519 key)`
 fn parse_public_key(text: &str) -> Option<([u8; 8], [u8; 32])> {
-    let line = text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with("untrusted comment:"))?;
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty() && !l.starts_with("untrusted comment:"))?;
     let raw = b64(line)?;
     if raw.len() != 42 || &raw[..2] != b"Ed" {
         return None;
@@ -257,7 +275,12 @@ impl Blake2b {
     fn new() -> Self {
         let mut h = IV;
         h[0] ^= 0x0101_0000 ^ 64;
-        Blake2b { h, t: 0, buf: [0; 128], len: 0 }
+        Blake2b {
+            h,
+            t: 0,
+            buf: [0; 128],
+            len: 0,
+        }
     }
 
     fn compress(&mut self, last: bool) {
@@ -344,18 +367,47 @@ mod tests {
     const WIN: &str = "windows-x86_64";
 
     /// The tests sign for Windows: checked as a Windows build would
-    fn verify(prehash: &[u8; 64], signature: Option<&str>, keys: &[&str], version: &str) -> Result<(), SigError> {
+    fn verify(
+        prehash: &[u8; 64],
+        signature: Option<&str>,
+        keys: &[&str],
+        version: &str,
+    ) -> Result<(), SigError> {
         verify_for(prehash, signature, keys, version, WIN)
     }
 
     #[test]
     fn platform_bound() {
-        assert_eq!(verify(&hash(DATA), Some(SIG_A_266_LINUX), &[KEY_A], "26.6.0"), Err(SigError::WrongPlatform));
-        assert_eq!(verify_for(&hash(DATA), Some(SIG_A_266_LINUX), &[KEY_A], "26.6.0", "linux-x86_64"), Ok(()));
-        assert_eq!(verify_for(&hash(DATA), Some(SIG_A_266), &[KEY_A], "26.6.0", "linux-x86_64"), Err(SigError::WrongPlatform));
+        assert_eq!(
+            verify(&hash(DATA), Some(SIG_A_266_LINUX), &[KEY_A], "26.6.0"),
+            Err(SigError::WrongPlatform)
+        );
+        assert_eq!(
+            verify_for(
+                &hash(DATA),
+                Some(SIG_A_266_LINUX),
+                &[KEY_A],
+                "26.6.0",
+                "linux-x86_64"
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            verify_for(
+                &hash(DATA),
+                Some(SIG_A_266),
+                &[KEY_A],
+                "26.6.0",
+                "linux-x86_64"
+            ),
+            Err(SigError::WrongPlatform)
+        );
         // the build's own check uses its own platform
         if cfg!(windows) {
-            assert_eq!(super::verify(&hash(DATA), Some(SIG_A_266), &[KEY_A], "26.6.0"), Ok(()));
+            assert_eq!(
+                super::verify(&hash(DATA), Some(SIG_A_266), &[KEY_A], "26.6.0"),
+                Ok(())
+            );
         }
     }
 
@@ -373,9 +425,15 @@ mod tests {
         const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let mut s = String::new();
         for c in data.chunks(3) {
-            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+            let n = (c[0] as u32) << 16
+                | (*c.get(1).unwrap_or(&0) as u32) << 8
+                | *c.get(2).unwrap_or(&0) as u32;
             for i in 0..4 {
-                s.push(if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+                s.push(if i <= c.len() {
+                    A[(n >> (18 - 6 * i) & 63) as usize] as char
+                } else {
+                    '='
+                });
             }
         }
         s
@@ -424,28 +482,60 @@ mod tests {
 
     #[test]
     fn good_signature() {
-        assert_eq!(verify(&hash(DATA), Some(SIG_A_266), &[KEY_A], "26.6.0"), Ok(()));
-        assert_eq!(verify(&hash(DATA), Some(SIG_A_266), &[KEY_A], "v26.6.0"), Ok(()));
+        assert_eq!(
+            verify(&hash(DATA), Some(SIG_A_266), &[KEY_A], "26.6.0"),
+            Ok(())
+        );
+        assert_eq!(
+            verify(&hash(DATA), Some(SIG_A_266), &[KEY_A], "v26.6.0"),
+            Ok(())
+        );
         // as the feed carries it: the signature file in base64
-        assert_eq!(verify(&hash(DATA), Some(&b64enc(SIG_A_266.as_bytes())), &[KEY_A], "26.6.0"), Ok(()));
+        assert_eq!(
+            verify(
+                &hash(DATA),
+                Some(&b64enc(SIG_A_266.as_bytes())),
+                &[KEY_A],
+                "26.6.0"
+            ),
+            Ok(())
+        );
         // key rotation: either trusted key
-        assert_eq!(verify(&hash(DATA), Some(SIG_B_266), &[KEY_A, KEY_B], "26.6.0"), Ok(()));
-        assert_eq!(verify(&hash(DATA), Some(SIG_A_266), &[KEY_B, KEY_A], "26.6.0"), Ok(()));
+        assert_eq!(
+            verify(&hash(DATA), Some(SIG_B_266), &[KEY_A, KEY_B], "26.6.0"),
+            Ok(())
+        );
+        assert_eq!(
+            verify(&hash(DATA), Some(SIG_A_266), &[KEY_B, KEY_A], "26.6.0"),
+            Ok(())
+        );
     }
 
     #[test]
     fn wrong_key() {
-        assert_eq!(verify(&hash(DATA), Some(SIG_B_266), &[KEY_A], "26.6.0"), Err(SigError::UnknownKey));
-        assert_eq!(verify(&hash(DATA), Some(SIG_A_266), &[], "26.6.0"), Err(SigError::UnknownKey));
+        assert_eq!(
+            verify(&hash(DATA), Some(SIG_B_266), &[KEY_A], "26.6.0"),
+            Err(SigError::UnknownKey)
+        );
+        assert_eq!(
+            verify(&hash(DATA), Some(SIG_A_266), &[], "26.6.0"),
+            Err(SigError::UnknownKey)
+        );
         // B's key under A's key id: the id matches, the key does not
         let (_, b) = parse_public_key(KEY_B).unwrap();
         let mut forged = b"Ed".to_vec();
         forged.extend_from_slice(&parse_public_key(KEY_A).unwrap().0);
         forged.extend_from_slice(&b);
         let forged = format!("untrusted comment: x\n{}\n", b64enc(&forged));
-        assert_eq!(verify(&hash(DATA), Some(SIG_A_266), &[&forged], "26.6.0"), Err(SigError::Bad));
+        assert_eq!(
+            verify(&hash(DATA), Some(SIG_A_266), &[&forged], "26.6.0"),
+            Err(SigError::Bad)
+        );
         // the shipped key does not accept the test signature
-        assert_eq!(verify(&hash(DATA), Some(SIG_A_266), TRUSTED_KEYS, "26.6.0"), Err(SigError::UnknownKey));
+        assert_eq!(
+            verify(&hash(DATA), Some(SIG_A_266), TRUSTED_KEYS, "26.6.0"),
+            Err(SigError::UnknownKey)
+        );
         assert!(TRUSTED_KEYS.iter().all(|k| parse_public_key(k).is_some()));
     }
 
@@ -453,27 +543,57 @@ mod tests {
     fn tampered() {
         let mut data = DATA.to_vec();
         data[0] ^= 1;
-        assert_eq!(verify(&hash(&data), Some(SIG_A_266), &[KEY_A], "26.6.0"), Err(SigError::Bad));
+        assert_eq!(
+            verify(&hash(&data), Some(SIG_A_266), &[KEY_A], "26.6.0"),
+            Err(SigError::Bad)
+        );
         let mut longer = DATA.to_vec();
         longer.push(0);
-        assert_eq!(verify(&hash(&longer), Some(SIG_A_266), &[KEY_A], "26.6.0"), Err(SigError::Bad));
+        assert_eq!(
+            verify(&hash(&longer), Some(SIG_A_266), &[KEY_A], "26.6.0"),
+            Err(SigError::Bad)
+        );
         // the trusted comment is signed too: changing it breaks the global signature
         let edited = SIG_A_265.replace("version=26.5.0", "version=26.6.0");
-        assert_eq!(verify(&hash(DATA), Some(&edited), &[KEY_A], "26.6.0"), Err(SigError::Bad));
+        assert_eq!(
+            verify(&hash(DATA), Some(&edited), &[KEY_A], "26.6.0"),
+            Err(SigError::Bad)
+        );
         // a good signature for an older version is not one for this version
-        assert_eq!(verify(&hash(DATA), Some(SIG_A_265), &[KEY_A], "26.6.0"), Err(SigError::WrongVersion));
-        assert_eq!(verify(&hash(DATA), Some(SIG_A_266), &[KEY_A], "26.6"), Err(SigError::WrongVersion));
+        assert_eq!(
+            verify(&hash(DATA), Some(SIG_A_265), &[KEY_A], "26.6.0"),
+            Err(SigError::WrongVersion)
+        );
+        assert_eq!(
+            verify(&hash(DATA), Some(SIG_A_266), &[KEY_A], "26.6"),
+            Err(SigError::WrongVersion)
+        );
     }
 
     #[test]
     fn missing_or_malformed() {
-        assert_eq!(verify(&hash(DATA), None, &[KEY_A], "26.6.0"), Err(SigError::Missing));
-        assert_eq!(verify(&hash(DATA), Some("  "), &[KEY_A], "26.6.0"), Err(SigError::Missing));
-        assert_eq!(verify(&hash(DATA), Some("not a signature"), &[KEY_A], "26.6.0"), Err(SigError::Malformed));
+        assert_eq!(
+            verify(&hash(DATA), None, &[KEY_A], "26.6.0"),
+            Err(SigError::Missing)
+        );
+        assert_eq!(
+            verify(&hash(DATA), Some("  "), &[KEY_A], "26.6.0"),
+            Err(SigError::Missing)
+        );
+        assert_eq!(
+            verify(&hash(DATA), Some("not a signature"), &[KEY_A], "26.6.0"),
+            Err(SigError::Malformed)
+        );
         // legacy (not prehashed) signatures are refused
         let legacy = SIG_A_266.replace("RUR2", "RWR2");
-        assert_eq!(verify(&hash(DATA), Some(&legacy), &[KEY_A], "26.6.0"), Err(SigError::Malformed));
+        assert_eq!(
+            verify(&hash(DATA), Some(&legacy), &[KEY_A], "26.6.0"),
+            Err(SigError::Malformed)
+        );
         let cut: String = SIG_A_266.lines().take(3).collect::<Vec<_>>().join("\n");
-        assert_eq!(verify(&hash(DATA), Some(&cut), &[KEY_A], "26.6.0"), Err(SigError::Malformed));
+        assert_eq!(
+            verify(&hash(DATA), Some(&cut), &[KEY_A], "26.6.0"),
+            Err(SigError::Malformed)
+        );
     }
 }

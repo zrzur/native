@@ -14,13 +14,12 @@
 use std::cell::{Cell, RefCell};
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     button::{Button, ButtonVariants as _},
-    h_flex,
-    v_flex,
+    h_flex, v_flex,
 };
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
@@ -68,7 +67,11 @@ fn prefs() -> Prefs {
                 .ok()
                 .and_then(|b| serde_json::from_slice::<Prefs>(&b).ok())
                 .filter(|p| p.height.is_finite() && p.activity.is_none_or(f32::is_finite))
-                .unwrap_or(Prefs { height: STAGE_DEFAULT, folded: false, activity: None })
+                .unwrap_or(Prefs {
+                    height: STAGE_DEFAULT,
+                    folded: false,
+                    activity: None,
+                })
         })
     })
 }
@@ -101,11 +104,18 @@ const ACTIVITY_SHARE: f32 = 0.6;
 
 /// How high the activity above a chat is in a window this tall (0072)
 pub fn activity_height(view_height: f32) -> f32 {
-    clamp_stage_height(prefs().activity.unwrap_or(view_height * ACTIVITY_SHARE), view_height)
+    clamp_stage_height(
+        prefs().activity.unwrap_or(view_height * ACTIVITY_SHARE),
+        view_height,
+    )
 }
 
 fn height_of(activity: bool, view_h: f32) -> f32 {
-    if activity { activity_height(view_h) } else { prefs().height }
+    if activity {
+        activity_height(view_h)
+    } else {
+        prefs().height
+    }
 }
 
 fn folded_now() -> bool {
@@ -132,7 +142,15 @@ pub fn divider(view_h: f32, activity: bool) -> AnyElement {
         .h(px(12.))
         .my(px(-6.))
         .cursor_row_resize()
-        .child(div().absolute().left_0().right_0().top(px(5.)).h(px(1.)).bg(tok::border_subtle()))
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .top(px(5.))
+                .h(px(1.))
+                .bg(tok::border_subtle()),
+        )
         .child(
             div()
                 .absolute()
@@ -146,7 +164,11 @@ pub fn divider(view_h: f32, activity: bool) -> AnyElement {
                         .w(px(40.))
                         .h(px(4.))
                         .rounded_full()
-                        .bg(if dragging { tok::fg_muted() } else { tok::border_strong() })
+                        .bg(if dragging {
+                            tok::fg_muted()
+                        } else {
+                            tok::border_strong()
+                        })
                         .group_hover("dm-divider", |d| d.bg(tok::fg_muted())),
                 ),
         )
@@ -168,7 +190,17 @@ pub fn divider(view_h: f32, activity: bool) -> AnyElement {
                         if let Some((y0, h0)) = DRAG.with(|d| d.get()) {
                             let h = clamp_stage_height(h0 + ev.position.y / px(1.) - y0, view_h);
                             if (h - height_of(activity, view_h)).abs() >= 1. {
-                                let next = if activity { Prefs { activity: Some(h), ..prefs() } } else { Prefs { height: h, ..prefs() } };
+                                let next = if activity {
+                                    Prefs {
+                                        activity: Some(h),
+                                        ..prefs()
+                                    }
+                                } else {
+                                    Prefs {
+                                        height: h,
+                                        ..prefs()
+                                    }
+                                };
                                 set_prefs(next, false);
                                 window.refresh();
                             }
@@ -191,7 +223,11 @@ pub fn divider(view_h: f32, activity: bool) -> AnyElement {
 /// "1:05", "1:02:03"
 pub fn call_duration(secs: u64) -> String {
     let (h, m, s) = (secs / 3600, (secs % 3600) / 60, secs % 60);
-    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
 }
 
 /// When the call in this conversation started (the first one in it), as
@@ -201,7 +237,10 @@ fn call_since(state: &AppState, channel: &str) -> Option<u64> {
     let now = chrono::Utc::now();
     list.iter()
         .filter_map(|v| serde_json::to_value(&v.joined_at).ok())
-        .filter_map(|j| j.as_str().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()))
+        .filter_map(|j| {
+            j.as_str()
+                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+        })
         .map(|d| (now - d.with_timezone(&chrono::Utc)).num_seconds().max(0) as u64)
         .max()
 }
@@ -210,27 +249,42 @@ fn conversation_name(state: &AppState, channel: &str) -> String {
     let me = state.store.me.clone().unwrap_or_default();
     match state.store.channels.get(channel) {
         Some(v0::Channel::Group { name, .. }) => name.clone(),
-        Some(v0::Channel::DirectMessage { recipients, .. }) => {
-            recipients.iter().find(|r| **r != me).map(|r| crate::ui::people::name_in(&state.store, r, None)).unwrap_or_default()
-        }
+        Some(v0::Channel::DirectMessage { recipients, .. }) => recipients
+            .iter()
+            .find(|r| **r != me)
+            .map(|r| crate::ui::people::name_in(&state.store, r, None))
+            .unwrap_or_default(),
         _ => String::new(),
     }
 }
 
 /// What the conversation shows of a call, above the messages (`DmCallGate`).
 /// `low`: an activity has the large place here, so the call is one line
-pub fn render(state: &Entity<AppState>, channel: &str, low: bool, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+pub fn render(
+    state: &Entity<AppState>,
+    channel: &str,
+    low: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
     let here = voice::get(cx).is_some_and(|v| v.read(cx).in_call(channel));
     if here {
         voice::mark_seen(cx);
-        return Some(if low || folded_now() { folded(state, channel, !low, cx) } else { stage(state, channel, window, cx) });
+        return Some(if low || folded_now() {
+            folded(state, channel, !low, cx)
+        } else {
+            stage(state, channel, window, cx)
+        });
     }
     others_in_call(state.read(cx), channel).then(|| join_bar(state, channel, cx))
 }
 
 fn others_in_call(s: &AppState, channel: &str) -> bool {
     let me = s.store.me.as_deref().unwrap_or_default();
-    s.store.voice.get(channel).is_some_and(|l| l.iter().any(|v| v.id != me))
+    s.store
+        .voice
+        .get(channel)
+        .is_some_and(|l| l.iter().any(|v| v.id != me))
 }
 
 /// Whether the conversation shows its Join strip while the call is `vs`
@@ -242,14 +296,28 @@ pub fn joinable(s: &AppState, channel: &str, vs: &voice::VoiceState) -> bool {
 fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
     let s = state.read(cx);
     let p = colors(cx);
-    let ids: Vec<String> = s.store.voice.get(channel).map(|l| l.iter().map(|v| v.id.clone()).collect()).unwrap_or_default();
-    let names = ids.iter().map(|id| crate::ui::people::name_in(&s.store, id, None)).collect::<Vec<_>>().join(&t(", "));
+    let ids: Vec<String> = s
+        .store
+        .voice
+        .get(channel)
+        .map(|l| l.iter().map(|v| v.id.clone()).collect())
+        .unwrap_or_default();
+    let names = ids
+        .iter()
+        .map(|id| crate::ui::people::name_in(&s.store, id, None))
+        .collect::<Vec<_>>()
+        .join(&t(", "));
     let since = call_since(s, channel).map(call_duration);
     let rtl = crate::ui::is_rtl();
     let mut faces = crate::ui::kit::hrow().flex_none();
     for (i, id) in ids.iter().take(4).enumerate() {
         // margin-inline-start: -8px
-        faces = faces.child(div().when(i > 0 && !rtl, |d| d.ml(px(-8.))).when(i > 0 && rtl, |d| d.mr(px(-8.))).child(avatar(user_avatar(s, id, None), 32., &p, None)));
+        faces = faces.child(
+            div()
+                .when(i > 0 && !rtl, |d| d.ml(px(-8.)))
+                .when(i > 0 && rtl, |d| d.mr(px(-8.)))
+                .child(avatar(user_avatar(s, id, None), 32., &p, None)),
+        );
     }
     let (st, ch) = (state.clone(), channel.to_owned());
     let (st2, ch2) = (state.clone(), channel.to_owned());
@@ -275,7 +343,13 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
             v_flex()
                 .flex_1()
                 .min_w_0()
-                .child(div().text_size(px(15.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(t("In a call").into_owned()))
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .line_height(px(20.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(t("In a call").into_owned()),
+                )
                 .child(
                     div()
                         .text_size(px(13.))
@@ -304,21 +378,33 @@ fn join_bar(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::nav_selected()))
                         .child(icon("call-camera", 20., tok::fg_primary()))
-                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Join with video").into_owned()))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(
+                            t("Join with video").into_owned(),
+                        ))
                         // joins, then the camera starts once the call is up
                         .on_click(move |_, _, cx| voice::join_with_video(&st, &ch, cx)),
                 )
                 .child(
                     Button::new("dm-join")
                         .primary()
-                        .child(crate::ui::kit::hrow().gap(px(6.)).child(icon("call-answer", 18., tok::on_accent())).child(t("Join").into_owned()))
+                        .child(
+                            crate::ui::kit::hrow()
+                                .gap(px(6.))
+                                .child(icon("call-answer", 18., tok::on_accent()))
+                                .child(t("Join").into_owned()),
+                        )
                         .on_click(move |_, _, cx| voice::join(&st2, &ch2, cx)),
                 ),
         )
         .into_any_element()
 }
 
-fn corner_button(id: &'static str, glyph: &'static str, label: String, on: impl Fn(&mut App) + 'static) -> AnyElement {
+fn corner_button(
+    id: &'static str,
+    glyph: &'static str,
+    label: String,
+    on: impl Fn(&mut App) + 'static,
+) -> AnyElement {
     let mut bg = tok::bg_raised();
     bg.a = 0.88;
     div()
@@ -343,10 +429,16 @@ fn corner_button(id: &'static str, glyph: &'static str, label: String, on: impl 
 /// The stage: tiles, and the corner buttons on hover
 fn stage(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut App) -> AnyElement {
     let p = colors(cx);
-    let Some(v) = voice::get(cx) else { return div().into_any_element() };
+    let Some(v) = voice::get(cx) else {
+        return div().into_any_element();
+    };
     let vs = v.read(cx);
     let list = super::room::tiles(state, vs, cx);
-    let screen_key = list.iter().find(|d| d.key.1 == VideoSource::Screen && !d.me).or(list.iter().find(|d| d.key.1 == VideoSource::Screen)).map(|d| d.key.clone());
+    let screen_key = list
+        .iter()
+        .find(|d| d.key.1 == VideoSource::Screen && !d.me)
+        .or(list.iter().find(|d| d.key.1 == VideoSource::Screen))
+        .map(|d| d.key.clone());
     if vs.screen_full.is_some() {
         return super::room::render(state, vs, &p, window, cx);
     }
@@ -354,14 +446,24 @@ fn stage(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut 
     let vh = window.viewport_size().height / px(1.);
     let height = clamp_stage_height(prefs().height, vh);
     let inner_h = height - 32.;
-    let focused = vs.focus.as_ref().and_then(|k| list.iter().find(|d| &d.key == k)).cloned();
-    let others_label = if vs.show_bar { t("Hide others") } else { t("Show others") }.into_owned();
+    let focused = vs
+        .focus
+        .as_ref()
+        .and_then(|k| list.iter().find(|d| &d.key == k))
+        .cloned();
+    let others_label = if vs.show_bar {
+        t("Hide others")
+    } else {
+        t("Show others")
+    }
+    .into_owned();
     let tiles: AnyElement = match focused {
         Some(big) => {
             // four in a row, the rest beneath, as in a voice room
             let others = list.iter().filter(|d| d.key != big.key).count();
             let row = super::room::others_rows(others, vw * 0.6, inner_h);
-            let strip = (vs.show_bar && others > 0).then(|| super::room::others_grid(&list, &big, row, &p));
+            let strip =
+                (vs.show_bar && others > 0).then(|| super::room::others_grid(&list, &big, row, &p));
             let fh = inner_h - if strip.is_some() { row.2 + 20. } else { 0. };
             v_flex()
                 .flex_1()
@@ -376,7 +478,14 @@ fn stage(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut 
             // as many tiles as fit side by side, 16:9, within the stage
             let n = list.len().max(1) as f32;
             let h = inner_h.min(((vw * 0.6) / n - 12.) * 9. / 16.).max(80.);
-            let mut row = h_flex().id("dm-tiles").flex_1().min_h_0().gap(px(12.)).justify_center().items_center().overflow_x_scroll(); // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
+            let mut row = h_flex() // ltr-ok: scroll row (GPUI cannot scroll a reversed row)
+                .id("dm-tiles")
+                .flex_1()
+                .min_h_0()
+                .gap(px(12.))
+                .justify_center()
+                .items_center()
+                .overflow_x_scroll();
             for d in &list {
                 row = row.child(tile::render(d, h * 16. / 9., h, &p));
             }
@@ -402,40 +511,75 @@ fn stage(state: &Entity<AppState>, channel: &str, window: &mut Window, cx: &mut 
                 .absolute()
                 .top(px(12.))
                 // inset-inline-end: 12px
-                .when(!crate::ui::is_rtl(), |d| d.right(px(12.))).when(crate::ui::is_rtl(), |d| d.left(px(12.)))
+                .when(!crate::ui::is_rtl(), |d| d.right(px(12.)))
+                .when(crate::ui::is_rtl(), |d| d.left(px(12.)))
                 .gap(px(4.))
                 .opacity(0.)
                 .group_hover("dm-stage", |s| s.opacity(1.))
-                .when(has_focus, |c| c.child(corner_button("dm-others", "users", others_label, |cx| voice::toggle_show_bar(cx))))
-                .when_some(screen_key, |c, key| {
-                    c.child(corner_button("dm-full", "arrows-out", t("Full screen").into_owned(), move |cx| voice::toggle_screen_full(Some(key.clone()), cx)))
+                .when(has_focus, |c| {
+                    c.child(corner_button("dm-others", "users", others_label, |cx| {
+                        voice::toggle_show_bar(cx)
+                    }))
                 })
-                .child(corner_button("dm-fold", "caret-up", t("Fold the call").into_owned(), |cx| {
-                    set_folded(true, cx);
-                })),
+                .when_some(screen_key, |c, key| {
+                    c.child(corner_button(
+                        "dm-full",
+                        "arrows-out",
+                        t("Full screen").into_owned(),
+                        move |cx| voice::toggle_screen_full(Some(key.clone()), cx),
+                    ))
+                })
+                .child(corner_button(
+                    "dm-fold",
+                    "caret-up",
+                    t("Fold the call").into_owned(),
+                    |cx| {
+                        set_folded(true, cx);
+                    },
+                )),
         )
         .into_any_element();
-    v_flex().flex_none().w_full().child(stage).child(divider(vh, false)).into_any_element()
+    v_flex()
+        .flex_none()
+        .w_full()
+        .child(stage)
+        .child(divider(vh, false))
+        .into_any_element()
 }
 
 /// The stage folded to one line
 fn folded(state: &Entity<AppState>, channel: &str, unfolds: bool, cx: &App) -> AnyElement {
     let p = colors(cx);
-    let Some(v) = voice::get(cx) else { return div().into_any_element() };
+    let Some(v) = voice::get(cx) else {
+        return div().into_any_element();
+    };
     let vs = v.read(cx);
     let s = state.read(cx);
     let status = match vs.phase {
         Phase::Connecting => t("Connecting…").into_owned(),
         Phase::Reconnecting => t("Reconnecting…").into_owned(),
         Phase::Disconnected => t("Disconnected").into_owned(),
-        _ if vs.outgoing.as_ref().is_some_and(|o| o.channel == channel && !o.ringing.is_empty()) => t("Ringing…").into_owned(),
-        _ => vs.joined_at.map(|at| call_duration(at.elapsed().as_secs())).unwrap_or_default(),
+        _ if vs
+            .outgoing
+            .as_ref()
+            .is_some_and(|o| o.channel == channel && !o.ringing.is_empty()) =>
+        {
+            t("Ringing…").into_owned()
+        }
+        _ => vs
+            .joined_at
+            .map(|at| call_duration(at.elapsed().as_secs()))
+            .unwrap_or_default(),
     };
     let mut faces = crate::ui::kit::hrow().flex_none().gap(px(8.));
     let me = vs.me.clone().unwrap_or_default();
     for id in std::iter::once(me).chain(vs.people.iter().map(|p| p.id.clone())) {
         let speaking = vs.is_speaking(&id);
-        let ring = if speaking { tok::presence_online() } else { gpui::transparent_black() };
+        let ring = if speaking {
+            tok::presence_online()
+        } else {
+            gpui::transparent_black()
+        };
         faces = faces.child(
             div()
                 .relative()
@@ -444,12 +588,23 @@ fn folded(state: &Entity<AppState>, channel: &str, unfolds: bool, cx: &App) -> A
                 .border_color(ring)
                 .child(avatar(user_avatar(s, &id, None), 28., &p, None))
                 // z-dmcall-speak (lane motion)
-                .when(speaking, |d| d.child(crate::ui::kit::presence::speak_ripple(SharedString::from(format!("dm-speak:{id}")), 32., tok::presence_online()))),
+                .when(speaking, |d| {
+                    d.child(crate::ui::kit::presence::speak_ripple(
+                        SharedString::from(format!("dm-speak:{id}")),
+                        32.,
+                        tok::presence_online(),
+                    ))
+                }),
         );
     }
     let unmuted = !(vs.muted() || vs.deafened()) && vs.can_speak;
     let st = state.clone();
-    let small = |id: &'static str, glyph: &'static str, label: String, fg: gpui::Hsla, bg: gpui::Hsla, on: Box<dyn Fn(&mut App)>| {
+    let small = |id: &'static str,
+                 glyph: &'static str,
+                 label: String,
+                 fg: gpui::Hsla,
+                 bg: gpui::Hsla,
+                 on: Box<dyn Fn(&mut App)>| {
         div()
             .id(id)
             .size(px(34.))
@@ -469,7 +624,8 @@ fn folded(state: &Entity<AppState>, channel: &str, unfolds: bool, cx: &App) -> A
         .flex_none()
         .h(px(56.))
         // padding-inline: 16px 8px
-        .when(!crate::ui::is_rtl(), |d| d.pl(px(16.)).pr(px(8.))).when(crate::ui::is_rtl(), |d| d.pr(px(16.)).pl(px(8.)))
+        .when(!crate::ui::is_rtl(), |d| d.pl(px(16.)).pr(px(8.)))
+        .when(crate::ui::is_rtl(), |d| d.pr(px(16.)).pl(px(8.)))
         .gap(px(12.))
         .bg(tok::bg_frame())
         .border_b_1()
@@ -481,7 +637,12 @@ fn folded(state: &Entity<AppState>, channel: &str, unfolds: bool, cx: &App) -> A
                 .flex_1()
                 .min_w_0()
                 .gap(px(8.))
-                .child(div().font_weight(FontWeight::BOLD).truncate().child(conversation_name(s, channel)))
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .truncate()
+                        .child(conversation_name(s, channel)),
+                )
                 .child(div().text_color(tok::fg_secondary()).child(status)),
         )
         .child(
@@ -492,21 +653,38 @@ fn folded(state: &Entity<AppState>, channel: &str, unfolds: bool, cx: &App) -> A
                     "dm-mic",
                     if unmuted { "call-mic" } else { "call-mic-off" },
                     if unmuted { t("Mute") } else { t("Unmute") }.into_owned(),
-                    if unmuted { tok::fg_primary() } else { tok::danger() },
-                    if unmuted { neutral } else { tok::danger_muted() },
+                    if unmuted {
+                        tok::fg_primary()
+                    } else {
+                        tok::danger()
+                    },
+                    if unmuted {
+                        neutral
+                    } else {
+                        tok::danger_muted()
+                    },
                     Box::new(move |cx| voice::toggle_mute(&st, cx)),
                 ))
-                .children(unfolds.then(|| small(
-                    "dm-unfold",
-                    "caret-down",
-                    t("Show the call").into_owned(),
-                    tok::fg_primary(),
-                    neutral,
-                    Box::new(|cx| {
-                        set_folded(false, cx);
-                    }),
-                )))
-                .child(small("dm-leave", "call-end", t("Disconnect").into_owned(), gpui::white(), tok::danger_strong(), Box::new(|cx| voice::leave(cx)))),
+                .children(unfolds.then(|| {
+                    small(
+                        "dm-unfold",
+                        "caret-down",
+                        t("Show the call").into_owned(),
+                        tok::fg_primary(),
+                        neutral,
+                        Box::new(|cx| {
+                            set_folded(false, cx);
+                        }),
+                    )
+                }))
+                .child(small(
+                    "dm-leave",
+                    "call-end",
+                    t("Disconnect").into_owned(),
+                    gpui::white(),
+                    tok::danger_strong(),
+                    Box::new(|cx| voice::leave(cx)),
+                )),
         )
         .into_any_element()
 }

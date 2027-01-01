@@ -6,8 +6,8 @@
 //! (`ZRZUR_API` defaults to the local stack; `ZRZUR_BOT=1` for a bot token).
 
 use gpui::{
-    App, AppContext, Bounds, ClickEvent, Context, SharedString, Task, Window, WindowBounds, WindowOptions, div,
-    prelude::*, px, rgb, size,
+    App, AppContext, Bounds, ClickEvent, Context, SharedString, Task, Window, WindowBounds,
+    WindowOptions, div, prelude::*, px, rgb, size,
 };
 use zrzur_core::prelude::*;
 
@@ -56,14 +56,21 @@ impl Main {
                     .await;
                     let mut events = match connected {
                         Ok(Ok(events)) => events,
-                        Ok(Err(e)) => return set_status(&view, cx, format!("Could not sign in: {e}")),
+                        Ok(Err(e)) => {
+                            return set_status(&view, cx, format!("Could not sign in: {e}"));
+                        }
                         Err(e) => return set_status(&view, cx, format!("Could not sign in: {e}")),
                     };
                     let _ = view.update(cx, |this, cx| this.load_channels(cx));
                     // tokio channels can be awaited on GPUI's executor
                     while let Some(event) = events.next().await {
-                        let Some(message) = event.message().cloned() else { continue };
-                        if view.update(cx, |this, cx| this.on_message(message, cx)).is_err() {
+                        let Some(message) = event.message().cloned() else {
+                            continue;
+                        };
+                        if view
+                            .update(cx, |this, cx| this.on_message(message, cx))
+                            .is_err()
+                        {
                             break; // the window is gone
                         }
                     }
@@ -80,12 +87,16 @@ impl Main {
             .servers()
             .iter()
             .flat_map(|server| {
-                client.channels_of(&server.id).into_iter().filter_map(move |c| match c {
-                    v0::Channel::TextChannel { id, name, .. } => {
-                        Some(ChannelRow { id, label: format!("{} / #{name}", server.name).into() })
-                    }
-                    _ => None,
-                })
+                client
+                    .channels_of(&server.id)
+                    .into_iter()
+                    .filter_map(move |c| match c {
+                        v0::Channel::TextChannel { id, name, .. } => Some(ChannelRow {
+                            id,
+                            label: format!("{} / #{name}", server.name).into(),
+                        }),
+                        _ => None,
+                    })
             })
             .collect();
         self.status = format!("{} channels", self.channels.len()).into();
@@ -97,7 +108,9 @@ impl Main {
     }
 
     fn open(&mut self, channel: String, cx: &mut Context<Self>) {
-        let Some(client) = self.client.clone() else { return };
+        let Some(client) = self.client.clone() else {
+            return;
+        };
         self.selected = Some(channel.clone());
         self.lines.clear();
         cx.notify();
@@ -135,7 +148,11 @@ impl Main {
 fn line_of(client: &Client, m: &v0::Message) -> Line {
     Line {
         author: client.display_name(&m.author, None).into(),
-        text: m.content.clone().unwrap_or_else(|| "(attachment)".into()).into(),
+        text: m
+            .content
+            .clone()
+            .unwrap_or_else(|| "(attachment)".into())
+            .into(),
     }
 }
 
@@ -166,7 +183,9 @@ impl Render for Main {
                     .when(active, |d| d.bg(rgb(0x404249)))
                     .hover(|s| s.bg(rgb(0x35373c)))
                     .child(row.label.clone())
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open(id.clone(), cx)))
+                    .on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| this.open(id.clone(), cx)),
+                    )
             }));
 
         let messages = div()
@@ -193,16 +212,33 @@ impl Render for Main {
             .bg(rgb(0x313338))
             .text_color(rgb(0xdbdee1))
             .text_size(px(14.))
-            .child(div().px_3().py_1().bg(rgb(0x1e1f22)).child(self.status.clone()))
-            .child(div().flex_1().flex().min_h_0().child(channels).child(messages))
+            .child(
+                div()
+                    .px_3()
+                    .py_1()
+                    .bg(rgb(0x1e1f22))
+                    .child(self.status.clone()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .min_h_0()
+                    .child(channels)
+                    .child(messages),
+            )
     }
 }
 
 fn main() {
     gpui_platform::application().run(|cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(960.), px(640.)), cx);
-        let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() };
-        cx.open_window(options, |_, cx| cx.new(Main::new)).detach_and_log_err(cx);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            ..Default::default()
+        };
+        cx.open_window(options, |_, cx| cx.new(Main::new))
+            .detach_and_log_err(cx);
         cx.activate(true);
     });
 }

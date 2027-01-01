@@ -10,8 +10,8 @@
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, ExternalPaths, InteractiveElement, IntoElement, ParentElement,
-    Styled, div, px,
+    Animation, AnimationExt as _, AnyElement, App, ExternalPaths, InteractiveElement, IntoElement,
+    ParentElement, Styled, div, px,
 };
 use gpui_component::{h_flex, v_flex};
 
@@ -43,26 +43,49 @@ impl gpui::Global for Icons {}
 /// be `relative`).
 pub fn overlay(cx: &App) -> AnyElement {
     let count = cx.try_global::<Dragged>().map(|d| d.0).unwrap_or(1).max(1);
-    let kinds: Vec<&'static str> = cx.try_global::<Icons>().map(|i| i.0.clone()).unwrap_or_default();
+    let kinds: Vec<&'static str> = cx
+        .try_global::<Icons>()
+        .map(|i| i.0.clone())
+        .unwrap_or_default();
     let n = kinds.len().max(1);
     // `PreviewStack`: the icons fanned out, 80 px across in all
-    let stack = h_flex().relative().h(px(64.)).w(px(64.)).children(kinds.iter().take(5).enumerate().map(|(i, k)| { // ltr-ok: absolutely placed fan, symmetric
-        let shift = i as f32 * (80. / n as f32) - (n as f32 - 1.) * (40. / n as f32);
-        div().absolute().left(px(shift)).top_0().child(icons::filled(k, 64., gpui::white()))
-    }));
+    let stack =
+        h_flex() // ltr-ok: absolutely placed fan, symmetric
+            .relative()
+            .h(px(64.))
+            .w(px(64.))
+            .children(kinds.iter().take(5).enumerate().map(|(i, k)| {
+                let shift = i as f32 * (80. / n as f32) - (n as f32 - 1.) * (40. / n as f32);
+                div()
+                    .absolute()
+                    .left(px(shift))
+                    .top_0()
+                    .child(icons::filled(k, 64., gpui::white()))
+            }));
     let stack = if kinds.is_empty() {
         crate::ui::kit::hrow().child(icons::filled("file", 64., gpui::white()))
     } else {
         stack
     };
-    let text = tf("{0, plural, one {Drop a file} other {Drop # files}}", &[(count as u64).into()]);
+    let text = tf(
+        "{0, plural, one {Drop a file} other {Drop # files}}",
+        &[(count as u64).into()],
+    );
     let reduced = crate::ui::kit::motion::reduced(cx);
-    let label = div().mt(px(48.)).whitespace_nowrap().text_color(gpui::white()).child(text);
+    let label = div()
+        .mt(px(48.))
+        .whitespace_nowrap()
+        .text_color(gpui::white())
+        .child(text);
     let label: AnyElement = if reduced {
         label.into_any_element()
     } else {
         label
-            .with_animation("drop-text", Animation::new(Duration::from_millis(200)), |d, t| d.opacity(t))
+            .with_animation(
+                "drop-text",
+                Animation::new(Duration::from_millis(200)),
+                |d, t| d.opacity(t),
+            )
             .into_any_element()
     };
     div()
@@ -70,7 +93,9 @@ pub fn overlay(cx: &App) -> AnyElement {
         .absolute()
         .inset_0()
         .opacity(0.)
-        .drag_over::<ExternalPaths>(|style, _, _, _| style.opacity(1.).bg(gpui::black().opacity(0.8)))
+        .drag_over::<ExternalPaths>(|style, _, _, _| {
+            style.opacity(1.).bg(gpui::black().opacity(0.8))
+        })
         .on_drag_move::<ExternalPaths>(|ev, _, cx| {
             let paths = ev.drag(cx).paths().to_vec();
             let kinds: Vec<&'static str> = paths.iter().map(|p| kind_icon(p)).collect();

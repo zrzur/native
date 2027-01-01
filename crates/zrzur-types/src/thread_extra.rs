@@ -30,18 +30,29 @@ pub struct ThreadExtra {
 static REGISTRY: LazyLock<Mutex<HashMap<String, ThreadExtra>>> = LazyLock::new(Default::default);
 
 fn minutes(v: Option<&Value>) -> Option<u32> {
-    v.and_then(Value::as_u64).and_then(|m| u32::try_from(m).ok())
+    v.and_then(Value::as_u64)
+        .and_then(|m| u32::try_from(m).ok())
 }
 
 /// Notes one channel. `whole`: all of it was sent, so what is missing is not
 /// set; else only what is there changed.
 fn note_channel(id: &str, c: &Value, whole: bool) {
     let Ok(mut r) = REGISTRY.lock() else { return };
-    let mut extra = if whole { ThreadExtra::default() } else { r.get(id).copied().unwrap_or_default() };
+    let mut extra = if whole {
+        ThreadExtra::default()
+    } else {
+        r.get(id).copied().unwrap_or_default()
+    };
     if let Some(thread) = c.get("thread").filter(|t| t.is_object()) {
-        extra.private = thread.get("private").and_then(Value::as_bool).unwrap_or(false);
+        extra.private = thread
+            .get("private")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         extra.quiet = minutes(thread.get("auto_archive_minutes"));
-        extra.pinned = thread.get("pinned").and_then(Value::as_bool).unwrap_or(false);
+        extra.pinned = thread
+            .get("pinned")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
     }
     if let Some(quiet) = minutes(c.get("default_auto_archive_minutes")) {
         extra.default_quiet = Some(quiet);
@@ -94,14 +105,20 @@ pub fn note_value(v: &Value) {
 
 /// Which events can say something about it
 pub fn frame_matters(kind: &str) -> bool {
-    matches!(kind, "Ready" | "ChannelCreate" | "ChannelUpdate" | "ChannelDelete" | "ServerCreate" | "Bulk")
+    matches!(
+        kind,
+        "Ready" | "ChannelCreate" | "ChannelUpdate" | "ChannelDelete" | "ServerCreate" | "Bulk"
+    )
 }
 
 /// A REST answer's bytes: looked through only when they hold a channel
 pub fn note_bytes(bytes: &[u8]) {
     let has = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
     if has(b"\"channel_type\"")
-        && (has(b"\"auto_archive_minutes\"") || has(b"\"default_auto_archive_minutes\"") || has(b"\"private\"") || has(b"\"pinned\""))
+        && (has(b"\"auto_archive_minutes\"")
+            || has(b"\"default_auto_archive_minutes\"")
+            || has(b"\"private\"")
+            || has(b"\"pinned\""))
         && let Ok(v) = serde_json::from_slice::<Value>(bytes)
     {
         note_value(&v);
@@ -109,7 +126,11 @@ pub fn note_bytes(bytes: &[u8]) {
 }
 
 pub fn of(channel: &str) -> ThreadExtra {
-    REGISTRY.lock().ok().and_then(|r| r.get(channel).copied()).unwrap_or_default()
+    REGISTRY
+        .lock()
+        .ok()
+        .and_then(|r| r.get(channel).copied())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -124,24 +145,45 @@ mod tests {
             { "channel_type": "TextChannel", "_id": "te-t", "thread": { "private": true, "auto_archive_minutes": 1440 } },
             { "channel_type": "TextChannel", "_id": "te-old", "thread": { "archived": false } },
         ] }));
-        assert_eq!(of("te-c"), ThreadExtra { default_quiet: Some(60), ..Default::default() });
-        assert_eq!(of("te-t"), ThreadExtra { private: true, quiet: Some(1440), ..Default::default() });
+        assert_eq!(
+            of("te-c"),
+            ThreadExtra {
+                default_quiet: Some(60),
+                ..Default::default()
+            }
+        );
+        assert_eq!(
+            of("te-t"),
+            ThreadExtra {
+                private: true,
+                quiet: Some(1440),
+                ..Default::default()
+            }
+        );
         assert_eq!(of("te-old"), ThreadExtra::default());
         // a change of something else keeps it
-        note_value(&json!({ "type": "ChannelUpdate", "id": "te-t", "data": { "name": "x" }, "clear": [] }));
+        note_value(
+            &json!({ "type": "ChannelUpdate", "id": "te-t", "data": { "name": "x" }, "clear": [] }),
+        );
         assert!(of("te-t").private);
-        note_value(&json!({ "type": "ChannelUpdate", "id": "te-t", "data": { "thread": { "private": true, "auto_archive_minutes": 60 } } }));
+        note_value(
+            &json!({ "type": "ChannelUpdate", "id": "te-t", "data": { "thread": { "private": true, "auto_archive_minutes": 60 } } }),
+        );
         assert_eq!(of("te-t").quiet, Some(60));
         note_value(&json!({ "type": "Bulk", "v": [{ "type": "ChannelDelete", "id": "te-t" }] }));
         assert_eq!(of("te-t"), ThreadExtra::default());
         note_bytes(br#"[{"channel_type":"TextChannel","_id":"te-r","thread":{"private":true}}]"#);
         assert!(of("te-r").private);
-        note_value(&json!({ "type": "ChannelUpdate", "id": "te-n", "data": { "announcement": true } }));
+        note_value(
+            &json!({ "type": "ChannelUpdate", "id": "te-n", "data": { "announcement": true } }),
+        );
         assert!(of("te-n").announcement);
         // the posts of a forum
         note_bytes(br#"{"posts":[{"channel_type":"TextChannel","_id":"te-p","thread":{"pinned":true}}],"first_messages":[]}"#);
         assert!(of("te-p").pinned);
-        note_value(&json!({ "type": "ChannelUpdate", "id": "te-p", "data": { "thread": { "archived": false } } }));
+        note_value(
+            &json!({ "type": "ChannelUpdate", "id": "te-p", "data": { "thread": { "archived": false } } }),
+        );
         assert!(!of("te-p").pinned);
     }
 }

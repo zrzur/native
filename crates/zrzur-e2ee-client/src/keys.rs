@@ -59,7 +59,10 @@ impl From<mls::E2eeError> for KeyError {
 #[derive(Debug)]
 pub enum Read {
     /// A chat message: `"<user>:<device>"` of the device that signed it
-    Text { sender: String, text: Zeroizing<String> },
+    Text {
+        sender: String,
+        text: Zeroizing<String>,
+    },
     /// A membership or key change, applied
     Changed,
     /// A change that removed this device: the group is gone here
@@ -75,7 +78,11 @@ pub struct Change {
 
 impl From<mls::Change> for Change {
     fn from(c: mls::Change) -> Self {
-        Change { commit: c.commit, welcome: c.welcome, group_info: c.group_info }
+        Change {
+            commit: c.commit,
+            welcome: c.welcome,
+            group_info: c.group_info,
+        }
     }
 }
 
@@ -94,7 +101,12 @@ pub struct Keys {
 impl Keys {
     /// `start`
     pub fn new(account: &str) -> Self {
-        Keys { account: account.to_owned(), vault: None, device: None, device_id: String::new() }
+        Keys {
+            account: account.to_owned(),
+            vault: None,
+            device: None,
+            device_id: String::new(),
+        }
     }
 
     fn vault(&self) -> Result<&BundleKey, KeyError> {
@@ -145,14 +157,29 @@ impl Keys {
     }
 
     /// `unlockPasskey` (also the local wrap that keeps a restart unlocked)
-    pub fn unlock_passkey(&mut self, credential_id: &[u8], prf: &[u8], wrap: &[u8]) -> Result<(), KeyError> {
-        self.vault = Some(bundle::unwrap_with_passkey(&self.account, credential_id, prf, wrap)?);
+    pub fn unlock_passkey(
+        &mut self,
+        credential_id: &[u8],
+        prf: &[u8],
+        wrap: &[u8],
+    ) -> Result<(), KeyError> {
+        self.vault = Some(bundle::unwrap_with_passkey(
+            &self.account,
+            credential_id,
+            prf,
+            wrap,
+        )?);
         Ok(())
     }
 
     /// `wrapPasskey`
     pub fn wrap_passkey(&self, credential_id: &[u8], prf: &[u8]) -> Result<Vec<u8>, KeyError> {
-        Ok(bundle::wrap_with_passkey(self.vault()?, &self.account, credential_id, prf))
+        Ok(bundle::wrap_with_passkey(
+            self.vault()?,
+            &self.account,
+            credential_id,
+            prf,
+        ))
     }
 
     /// `openDevice`: the device's state as the server kept it
@@ -175,13 +202,20 @@ impl Keys {
     /// `lockDevice`: the whole device, locked for the server
     pub fn lock_device(&self) -> Result<Vec<u8>, KeyError> {
         let state = self.device()?.export_state();
-        Ok(bundle::lock_state(self.vault()?, &self.account, &self.device_id, &state))
+        Ok(bundle::lock_state(
+            self.vault()?,
+            &self.account,
+            &self.device_id,
+            &state,
+        ))
     }
 
     /// `keyPackages`
     pub fn key_packages(&self, count: usize) -> Result<Vec<Vec<u8>>, KeyError> {
         let device = self.device()?;
-        (0..count).map(|_| device.key_package().map_err(KeyError::from)).collect()
+        (0..count)
+            .map(|_| device.key_package().map_err(KeyError::from))
+            .collect()
     }
 
     /// `lastResortKeyPackage`
@@ -199,7 +233,12 @@ impl Keys {
 
     /// The members' identities, `"<user>:<device>"`
     pub fn members(&self, group: &str) -> Result<Vec<String>, KeyError> {
-        Ok(self.device()?.members(b(group))?.into_iter().map(|m| String::from_utf8_lossy(&m).into_owned()).collect())
+        Ok(self
+            .device()?
+            .members(b(group))?
+            .into_iter()
+            .map(|m| String::from_utf8_lossy(&m).into_owned())
+            .collect())
     }
 
     pub fn create_group(&mut self, group: &str) -> Result<(), KeyError> {
@@ -207,9 +246,17 @@ impl Keys {
     }
 
     /// `change`: add devices by KeyPackage, remove members by identity
-    pub fn change(&mut self, group: &str, key_packages: &[Vec<u8>], remove: &[String]) -> Result<Change, KeyError> {
+    pub fn change(
+        &mut self,
+        group: &str,
+        key_packages: &[Vec<u8>],
+        remove: &[String],
+    ) -> Result<Change, KeyError> {
         let remove: Vec<Vec<u8>> = remove.iter().map(|r| r.as_bytes().to_vec()).collect();
-        Ok(self.device_mut()?.change(b(group), key_packages, &remove)?.into())
+        Ok(self
+            .device_mut()?
+            .change(b(group), key_packages, &remove)?
+            .into())
     }
 
     /// `refresh`: an empty commit renewing this device's keys
@@ -220,7 +267,10 @@ impl Keys {
     /// `callKey`: the chat's call key at its current epoch, and that epoch
     pub fn call_key(&self, group: &str) -> Result<(Zeroizing<Vec<u8>>, u64), KeyError> {
         let device = self.device()?;
-        Ok((Zeroizing::new(device.call_key(b(group))?), device.epoch(b(group))?))
+        Ok((
+            Zeroizing::new(device.call_key(b(group))?),
+            device.epoch(b(group))?,
+        ))
     }
 
     pub fn confirm(&mut self, group: &str) -> Result<(), KeyError> {
@@ -243,8 +293,14 @@ impl Keys {
 
     /// `joinExternal`: from the GroupInfo asked for `chat` → the chat's id and
     /// the commit
-    pub fn join_external(&mut self, chat: &str, group_info: &[u8]) -> Result<(String, Change), KeyError> {
-        let (group, change) = self.device_mut()?.join_external_as(Some(b(chat)), group_info)?;
+    pub fn join_external(
+        &mut self,
+        chat: &str,
+        group_info: &[u8],
+    ) -> Result<(String, Change), KeyError> {
+        let (group, change) = self
+            .device_mut()?
+            .join_external_as(Some(b(chat)), group_info)?;
         Ok((String::from_utf8_lossy(&group).into_owned(), change.into()))
     }
 
@@ -269,7 +325,12 @@ impl Keys {
 
     /// `archiveLock`
     pub fn archive_lock(&self, message: &str, text: &str) -> Result<Vec<u8>, KeyError> {
-        Ok(bundle::lock_archive(self.vault()?, &self.account, message, b(text)))
+        Ok(bundle::lock_archive(
+            self.vault()?,
+            &self.account,
+            message,
+            b(text),
+        ))
     }
 
     /// `archiveOpen`
@@ -287,7 +348,9 @@ pub fn key_package_identity(bytes: &[u8]) -> Option<String> {
     use openmls::prelude::{BasicCredential, KeyPackageIn, OpenMlsProvider, ProtocolVersion};
     let provider = openmls_rust_crypto::OpenMlsRustCrypto::default();
     let package = KeyPackageIn::tls_deserialize_exact(bytes).ok()?;
-    let package = package.validate(provider.crypto(), ProtocolVersion::Mls10).ok()?;
+    let package = package
+        .validate(provider.crypto(), ProtocolVersion::Mls10)
+        .ok()?;
     let basic = BasicCredential::try_from(package.leaf_node().credential().clone()).ok()?;
     String::from_utf8(basic.identity().to_vec()).ok()
 }

@@ -252,7 +252,10 @@ const DOT: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height=
 
 /// The web's Hugeicons name for a Lucide file stem, if the web has one.
 pub fn web_name(lucide: &str) -> Option<&'static str> {
-    LUCIDE_TO_WEB.iter().find(|(l, _)| *l == lucide).map(|(_, w)| *w)
+    LUCIDE_TO_WEB
+        .iter()
+        .find(|(l, _)| *l == lucide)
+        .map(|(_, w)| *w)
 }
 
 /// `icons/<lucide>.svg` as the web draws it: the Hugeicons drawing with the
@@ -261,8 +264,20 @@ pub fn load(path: &str) -> Option<Vec<u8>> {
     // Dialog.tsx `Spinner`: a 14px ring, a 2px border with its inline-end
     // quarter open (the right in LTR, the left in Arabic)
     match path {
-        "frame/spinner.svg" => return Some(SPINNER.replace("{d}", "M11.243 11.243A6 6 0 1 1 11.243 2.757").into_bytes()),
-        "frame/spinner-rtl.svg" => return Some(SPINNER.replace("{d}", "M2.757 11.243A6 6 0 1 0 2.757 2.757").into_bytes()),
+        "frame/spinner.svg" => {
+            return Some(
+                SPINNER
+                    .replace("{d}", "M11.243 11.243A6 6 0 1 1 11.243 2.757")
+                    .into_bytes(),
+            );
+        }
+        "frame/spinner-rtl.svg" => {
+            return Some(
+                SPINNER
+                    .replace("{d}", "M2.757 11.243A6 6 0 1 0 2.757 2.757")
+                    .into_bytes(),
+            );
+        }
         _ => {}
     }
     let stem = path.strip_prefix("icons/")?.strip_suffix(".svg")?;

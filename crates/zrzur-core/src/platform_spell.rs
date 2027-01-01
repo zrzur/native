@@ -51,20 +51,30 @@ pub enum Script {
 pub fn script_of(word: &str) -> Option<Script> {
     let c = word.chars().find(|c| c.is_alphabetic())?;
     match c as u32 {
-        0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF => Some(Script::Arabic),
+        0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF => {
+            Some(Script::Arabic)
+        }
         0x0400..=0x052F => Some(Script::Cyrillic),
-        _ if c.is_ascii_alphabetic() || (0x00C0..=0x024F).contains(&(c as u32)) => Some(Script::Latin),
+        _ if c.is_ascii_alphabetic() || (0x00C0..=0x024F).contains(&(c as u32)) => {
+            Some(Script::Latin)
+        }
         _ => None,
     }
 }
 
 /// "en_GB" and "en-gb" are the same tag.
 fn same(a: &str, b: &str) -> bool {
-    a.len() == b.len() && a.chars().zip(b.chars()).all(|(x, y)| x.eq_ignore_ascii_case(&y) || matches!((x, y), ('-', '_') | ('_', '-')))
+    a.len() == b.len()
+        && a.chars()
+            .zip(b.chars())
+            .all(|(x, y)| x.eq_ignore_ascii_case(&y) || matches!((x, y), ('-', '_') | ('_', '-')))
 }
 
 fn lang_of(tag: &str) -> String {
-    tag.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase()
+    tag.split(['-', '_'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
 }
 
 /// The installed tag for `lang`: one of `preferred` first, then any of that
@@ -90,8 +100,12 @@ fn tag_for(supported: &[String], lang: &str, preferred: &[&str]) -> Option<Strin
 pub fn pick_tags(supported: &[String], app_lang: &str, script: Script) -> Vec<String> {
     let app = lang_of(app_lang);
     match script {
-        Script::Arabic => tag_for(supported, "ar", &["ar-SA", "ar-EG", "ar-AE", "ar"]).into_iter().collect(),
-        Script::Cyrillic => tag_for(supported, "ru", &["ru-RU", "ru"]).into_iter().collect(),
+        Script::Arabic => tag_for(supported, "ar", &["ar-SA", "ar-EG", "ar-AE", "ar"])
+            .into_iter()
+            .collect(),
+        Script::Cyrillic => tag_for(supported, "ru", &["ru-RU", "ru"])
+            .into_iter()
+            .collect(),
         Script::Latin => {
             let mut out = Vec::new();
             let pref: &[&str] = match app.as_str() {
@@ -137,7 +151,10 @@ mod tests {
     #[test]
     fn picks_app_language_and_english() {
         let s = tags(&["en-US", "en-GB", "de-AT", "de-DE", "ar-SA"]);
-        assert_eq!(pick_tags(&s, "de", Script::Latin), vec!["de-DE", "en-GB", "en-US"]);
+        assert_eq!(
+            pick_tags(&s, "de", Script::Latin),
+            vec!["de-DE", "en-GB", "en-US"]
+        );
         assert_eq!(pick_tags(&s, "en", Script::Latin), vec!["en-GB", "en-US"]);
         assert_eq!(pick_tags(&s, "ar", Script::Arabic), vec!["ar-SA"]);
         assert!(pick_tags(&s, "ar", Script::Cyrillic).is_empty());

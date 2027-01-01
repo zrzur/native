@@ -5,7 +5,9 @@
 use std::cell::Cell;
 
 use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::UI::WindowsAndMessaging::{ClipCursor, GetClipCursor, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId};
+use windows::Win32::UI::WindowsAndMessaging::{
+    ClipCursor, GetClipCursor, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
+};
 
 /// Why the page loses it
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +45,9 @@ impl System for Windows {
 
     fn place(&self, window: isize) -> Option<RECT> {
         let mut r = RECT::default();
-        unsafe { GetWindowRect(HWND(window as _), &mut r) }.is_ok().then_some(r)
+        unsafe { GetWindowRect(HWND(window as _), &mut r) }
+            .is_ok()
+            .then_some(r)
     }
 
     fn ours_in_front(&self) -> bool {
@@ -82,11 +86,18 @@ pub fn page_is(page: isize, parent: isize) {
 
 /// Smaller on every side than the page: a screen's whole is no such thing
 fn within(c: &RECT, page: &RECT) -> bool {
-    c.left > page.left && c.top > page.top && c.right < page.right && c.bottom < page.bottom && c.right > c.left && c.bottom > c.top
+    c.left > page.left
+        && c.top > page.top
+        && c.right < page.right
+        && c.bottom < page.bottom
+        && c.right > c.left
+        && c.bottom > c.top
 }
 
 fn holds(sys: &dyn System, page: isize) -> bool {
-    sys.clip().zip(sys.place(page)).is_some_and(|(c, p)| within(&c, &p))
+    sys.clip()
+        .zip(sys.place(page))
+        .is_some_and(|(c, p)| within(&c, &p))
 }
 
 /// The page holds the pointer: the engine keeps it inside the page's place
@@ -98,7 +109,9 @@ pub fn locked(page: isize) -> bool {
 /// The page lets go of the pointer, whatever it does: without the keys it
 /// cannot hold it. True if it still held it.
 pub fn let_go(way: Way) -> bool {
-    let Some((page, parent)) = PAGE.get() else { return false };
+    let Some((page, parent)) = PAGE.get() else {
+        return false;
+    };
     let held = system(|s| {
         // the keys are gone already, and with them the front
         let ours = way == Way::Away || s.ours_in_front();
@@ -160,7 +173,12 @@ mod tests {
             STAND.with(|s| s.borrow().clip)
         }
         fn place(&self, _: isize) -> Option<RECT> {
-            Some(RECT { left: 100, top: 100, right: 900, bottom: 700 })
+            Some(RECT {
+                left: 100,
+                top: 100,
+                right: 900,
+                bottom: 700,
+            })
         }
         fn ours_in_front(&self) -> bool {
             STAND.with(|s| !s.borrow().other_in_front)
@@ -184,7 +202,16 @@ mod tests {
     /// The page holds the pointer; what was done to the system after `f`
     fn after(other_in_front: bool, f: impl FnOnce()) -> Vec<&'static str> {
         page_is(1, 2);
-        STAND.set(Stand { clip: Some(RECT { left: 499, top: 399, right: 501, bottom: 401 }), other_in_front, done: vec![] });
+        STAND.set(Stand {
+            clip: Some(RECT {
+                left: 499,
+                top: 399,
+                right: 501,
+                bottom: 401,
+            }),
+            other_in_front,
+            done: vec![],
+        });
         assert!(locked(1));
         f();
         STAND.take().done
@@ -192,25 +219,52 @@ mod tests {
 
     #[test]
     fn every_way_out_gives_the_mouse_back() {
-        assert_eq!(after(false, || drawn(true)), ["keys", "free"], "a box of ours");
-        assert_eq!(after(false, || drop(let_go(Way::Escape))), ["keys", "free"], "Escape, the page hangs");
-        assert_eq!(after(true, || super::super::host::note_focus(false)), ["free"], "Alt+Tab: the keys stay where they went");
+        assert_eq!(
+            after(false, || drawn(true)),
+            ["keys", "free"],
+            "a box of ours"
+        );
+        assert_eq!(
+            after(false, || drop(let_go(Way::Escape))),
+            ["keys", "free"],
+            "Escape, the page hangs"
+        );
+        assert_eq!(
+            after(true, || super::super::host::note_focus(false)),
+            ["free"],
+            "Alt+Tab: the keys stay where they went"
+        );
         for why in ["crash", "down", "memory", "flood"] {
             let (tell, mut heard) = futures::channel::mpsc::unbounded();
-            assert_eq!(after(false, || super::super::host::stopped(&tell, why)), ["keys", "free"], "{why}");
+            assert_eq!(
+                after(false, || super::super::host::stopped(&tell, why)),
+                ["keys", "free"],
+                "{why}"
+            );
             assert!(matches!(heard.try_recv(), Ok(super::super::host::Ev::Stopped(w)) if w == why));
         }
         // the call or the activity is over; the app closes
         for wait in [false, true] {
-            assert_eq!(after(false, || super::super::host::close(wait)), ["keys", "free"]);
+            assert_eq!(
+                after(false, || super::super::host::close(wait)),
+                ["keys", "free"]
+            );
         }
     }
 
     #[test]
     fn a_whole_screen_is_no_lock() {
-        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let r = |left, top, right, bottom| RECT {
+            left,
+            top,
+            right,
+            bottom,
+        };
         assert!(within(&r(105, 105, 895, 595), &r(100, 100, 900, 600)));
-        assert!(!within(&r(0, 0, 1920, 1080), &r(100, 100, 900, 600)) && !within(&r(0, 0, 1920, 1080), &r(0, 0, 1920, 1080)));
+        assert!(
+            !within(&r(0, 0, 1920, 1080), &r(100, 100, 900, 600))
+                && !within(&r(0, 0, 1920, 1080), &r(0, 0, 1920, 1080))
+        );
     }
 
     #[test]
@@ -221,13 +275,27 @@ mod tests {
         assert!(after(true, || super::super::host::close(false)).is_empty());
         // the whole screen: nobody holds it
         let done = after(false, || {
-            STAND.with(|s| s.borrow_mut().clip = Some(RECT { left: 0, top: 0, right: 1920, bottom: 1080 }));
+            STAND.with(|s| {
+                s.borrow_mut().clip = Some(RECT {
+                    left: 0,
+                    top: 0,
+                    right: 1920,
+                    bottom: 1080,
+                })
+            });
             drawn(true);
         });
         assert!(done.is_empty());
         // no page any more
         after(false, over);
-        STAND.with(|s| s.borrow_mut().clip = Some(RECT { left: 499, top: 399, right: 501, bottom: 401 }));
+        STAND.with(|s| {
+            s.borrow_mut().clip = Some(RECT {
+                left: 499,
+                top: 399,
+                right: 501,
+                bottom: 401,
+            })
+        });
         assert!(!let_go(Way::Box));
     }
 }

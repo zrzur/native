@@ -14,7 +14,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use zrzur_core::platform::{FileSource, IdleSource, Notification, Notifier, Paths, Platform, SecureStore};
+use zrzur_core::platform::{
+    FileSource, IdleSource, Notification, Notifier, Paths, Platform, SecureStore,
+};
 
 pub struct DesktopPaths;
 

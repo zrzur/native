@@ -9,8 +9,8 @@
 //! own row (`row(channel_id)`).
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, Global, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, div, prelude::FluentBuilder, px,
+    AnyElement, App, Entity, FontWeight, Global, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_core::models::{Channel, RelationshipStatus};
@@ -30,7 +30,9 @@ struct Open {
 impl Global for Open {}
 
 fn open_state(cx: &App) -> (bool, bool) {
-    cx.try_global::<Open>().map(|o| (o.requests, o.spam)).unwrap_or_default()
+    cx.try_global::<Open>()
+        .map(|o| (o.requests, o.spam))
+        .unwrap_or_default()
 }
 
 fn toggle(cx: &mut App, spam: bool) {
@@ -60,7 +62,13 @@ pub fn is_pending_request(s: &AppState, channel: &Channel) -> bool {
 
 /// Whether it is in the Spam folder (`isSpamConversation`).
 pub fn is_spam_conversation(s: &AppState, channel: &Channel) -> bool {
-    matches!(channel, Channel::DirectMessage { request_spam: true, .. }) && is_pending_request(s, channel)
+    matches!(
+        channel,
+        Channel::DirectMessage {
+            request_spam: true,
+            ..
+        }
+    ) && is_pending_request(s, channel)
 }
 
 /// The conversations in Message requests (not the spam ones), newest first
@@ -86,7 +94,11 @@ pub fn spam_conversations(s: &AppState) -> Vec<String> {
 
 /// `MessageRequestsGroup`: the toggle (shield, words, count, caret), and
 /// when open a line on what it is and the conversations.
-pub fn message_requests_group(state: &Entity<AppState>, cx: &App, row: impl Fn(&str) -> AnyElement) -> Option<AnyElement> {
+pub fn message_requests_group(
+    state: &Entity<AppState>,
+    cx: &App,
+    row: impl Fn(&str) -> AnyElement,
+) -> Option<AnyElement> {
     let list = message_requests(state.read(cx));
     if list.is_empty() {
         return None;
@@ -112,7 +124,11 @@ pub fn message_requests_group(state: &Entity<AppState>, cx: &App, row: impl Fn(&
         .on_click(|_, _, cx| toggle(cx, false))
         .child(icon("shield-check", 16., tok::fg_primary()))
         .child(kit::start(
-            div().flex_1().min_w_0().truncate().child(t("Message requests").into_owned()),
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(t("Message requests").into_owned()),
         ))
         .child(
             div()
@@ -127,7 +143,11 @@ pub fn message_requests_group(state: &Entity<AppState>, cx: &App, row: impl Fn(&
                 .text_color(gpui::white())
                 .child(list.len().to_string()),
         )
-        .child(icon(if open { "caret-up" } else { "caret-down" }, 16., tok::fg_primary()));
+        .child(icon(
+            if open { "caret-up" } else { "caret-down" },
+            16.,
+            tok::fg_primary(),
+        ));
     Some(
         v_flex()
             .gap(px(4.))
@@ -152,7 +172,11 @@ pub fn message_requests_group(state: &Entity<AppState>, cx: &App, row: impl Fn(&
 
 /// `SpamFolder`: under the conversations, closed until opened, no unread
 /// mark.
-pub fn spam_folder(state: &Entity<AppState>, cx: &App, row: impl Fn(&str) -> AnyElement) -> Option<AnyElement> {
+pub fn spam_folder(
+    state: &Entity<AppState>,
+    cx: &App,
+    row: impl Fn(&str) -> AnyElement,
+) -> Option<AnyElement> {
     let list = spam_conversations(state.read(cx));
     if list.is_empty() {
         return None;
@@ -188,7 +212,11 @@ pub fn spam_folder(state: &Entity<AppState>, cx: &App, row: impl Fn(&str) -> Any
                 .child(t("Spam requests").into_owned()),
         ))
         .child(div().flex_none().text_size(px(12.)).child(count))
-        .child(icon(if open { "caret-up" } else { "caret-down" }, 18., tok::fg_secondary()));
+        .child(icon(
+            if open { "caret-up" } else { "caret-down" },
+            18.,
+            tok::fg_secondary(),
+        ));
     Some(
         v_flex()
             .child(toggle_el)

@@ -22,22 +22,43 @@ pub struct StreamingPage {
 
 impl StreamingPage {
     pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
-        Self { state, keys: cx.new(|cx| SwitchKeys::new(&[Action::Hide], cx)), servers: false }
+        Self {
+            state,
+            keys: cx.new(|cx| SwitchKeys::new(&[Action::Hide], cx)),
+            servers: false,
+        }
     }
 }
 
 /// What the mode's switch does, by the choice below it
 pub fn title() -> std::borrow::Cow<'static, str> {
-    if privacy::choice().viewers == Viewers::Nothing && privacy::hides_all() { t("Hide Zrzur from viewers") } else { t("Hide what is private from viewers") }
+    if privacy::choice().viewers == Viewers::Nothing && privacy::hides_all() {
+        t("Hide Zrzur from viewers")
+    } else {
+        t("Hide what is private from viewers")
+    }
 }
 
 /// A switch for one of the choices
-fn switch(p: &crate::theme::Palette, id: &'static str, icon: L, title: &'static str, line: &'static str, on: bool, flip: fn(&mut Choice)) -> parts::Row {
+fn switch(
+    p: &crate::theme::Palette,
+    id: &'static str,
+    icon: L,
+    title: &'static str,
+    line: &'static str,
+    on: bool,
+    flip: fn(&mut Choice),
+) -> parts::Row {
     row(id, t(title))
         .icon(icon)
         .description(t(line))
         .on_click(move |_, cx| privacy::change(flip, cx))
-        .control(parts::toggle(p, gpui::SharedString::from(format!("{id}-t")), on, move |_, _, cx| privacy::change(flip, cx)))
+        .control(parts::toggle(
+            p,
+            gpui::SharedString::from(format!("{id}-t")),
+            on,
+            move |_, _, cx| privacy::change(flip, cx),
+        ))
 }
 
 impl Render for StreamingPage {
@@ -51,9 +72,15 @@ impl Render for StreamingPage {
             use zrzur_logic::keybinds::key_labels::{combo_keys, combo_label};
             use zrzur_logic::keybinds::keymap::{Platform, ShortcutId, mac_of};
             let mac = mac_of(Platform::current());
-            combo_label(&combo_keys(crate::logic::keys::keymap().combo(ShortcutId::ToggleStreamer)), mac).join(if mac { "" } else { "+" })
+            combo_label(
+                &combo_keys(crate::logic::keys::keymap().combo(ShortcutId::ToggleStreamer)),
+                mac,
+            )
+            .join(if mac { "" } else { "+" })
         };
-        let shortcut = zrzur_i18n::t_args("Shortcut: <0>{0}</0>", &[("0", crate::ui::arg(combo))]).replace("<0>", "\u{2066}").replace("</0>", "\u{2069}");
+        let shortcut = zrzur_i18n::t_args("Shortcut: <0>{0}</0>", &[("0", crate::ui::arg(combo))])
+            .replace("<0>", "\u{2066}")
+            .replace("</0>", "\u{2069}");
 
         let all = privacy::hides_all();
         let nothing = c.viewers == Viewers::Nothing && all;
@@ -116,29 +143,83 @@ impl Render for StreamingPage {
         // ---- what is private (nothing to choose when all of it is hidden)
         let private = (works && !nothing).then(|| {
             let s = self.state.read(cx);
-            let all: Vec<(String, String)> = s.store.ordered_servers().iter().map(|sv| (sv.id.clone(), sv.name.clone())).collect();
-            let names: Vec<&str> = all.iter().filter(|(id, _)| c.servers.contains(id)).map(|(_, n)| n.as_str()).collect();
-            let chosen = if names.is_empty() { t("None chosen").into_owned() } else { names.iter().map(|n| format!("\u{2068}{n}\u{2069}")).collect::<Vec<_>>().join(" · ") };
+            let all: Vec<(String, String)> = s
+                .store
+                .ordered_servers()
+                .iter()
+                .map(|sv| (sv.id.clone(), sv.name.clone()))
+                .collect();
+            let names: Vec<&str> = all
+                .iter()
+                .filter(|(id, _)| c.servers.contains(id))
+                .map(|(_, n)| n.as_str())
+                .collect();
+            let chosen = if names.is_empty() {
+                t("None chosen").into_owned()
+            } else {
+                names
+                    .iter()
+                    .map(|n| format!("\u{2068}{n}\u{2069}"))
+                    .collect::<Vec<_>>()
+                    .join(" · ")
+            };
             let me = cx.entity();
             let mut sec = section(t("What counts as private"))
                 .row(
                     row("st-talks", t("Private conversations and friends"))
                         .icon(L::MessageSquareText)
-                        .description(t("Messages, groups, calls, and every list that shows them."))
+                        .description(t(
+                            "Messages, groups, calls, and every list that shows them.",
+                        ))
                         .control(parts::status(&p, t("Always"), None)),
                 )
-                .row(switch(&p, "st-names", L::Users, "Unread people in the server bar, and tabs", "Hidden beside a server too, as long as they show who wrote to you.", c.names, |c| c.names = !c.names))
-                .row(switch(&p, "st-inbox", L::AtSign, "Mentions, saved messages and reminders", "While they are on the screen.", c.inbox, |c| c.inbox = !c.inbox))
-                .row(switch(&p, "st-details", L::UserCog, "Settings and account", "Your email, devices, invites, payments and notes about people.", c.details, |c| c.details = !c.details));
-            if !all.is_empty() {
-                sec = sec.row(row("st-servers", t("Servers")).icon(L::House).description(chosen).control(
-                    row_button(&p, "st-servers-b", if self.servers { t("Done") } else { t("Choose") }, Variant::Tonal).on_click(move |_, _, cx| {
-                        me.update(cx, |this, cx| {
-                            this.servers = !this.servers;
-                            cx.notify();
-                        })
-                    }),
+                .row(switch(
+                    &p,
+                    "st-names",
+                    L::Users,
+                    "Unread people in the server bar, and tabs",
+                    "Hidden beside a server too, as long as they show who wrote to you.",
+                    c.names,
+                    |c| c.names = !c.names,
+                ))
+                .row(switch(
+                    &p,
+                    "st-inbox",
+                    L::AtSign,
+                    "Mentions, saved messages and reminders",
+                    "While they are on the screen.",
+                    c.inbox,
+                    |c| c.inbox = !c.inbox,
+                ))
+                .row(switch(
+                    &p,
+                    "st-details",
+                    L::UserCog,
+                    "Settings and account",
+                    "Your email, devices, invites, payments and notes about people.",
+                    c.details,
+                    |c| c.details = !c.details,
                 ));
+            if !all.is_empty() {
+                sec = sec.row(
+                    row("st-servers", t("Servers"))
+                        .icon(L::House)
+                        .description(chosen)
+                        .control(
+                            row_button(
+                                &p,
+                                "st-servers-b",
+                                if self.servers { t("Done") } else { t("Choose") },
+                                Variant::Tonal,
+                            )
+                            .on_click(move |_, _, cx| {
+                                me.update(cx, |this, cx| {
+                                    this.servers = !this.servers;
+                                    cx.notify();
+                                })
+                            }),
+                        ),
+                );
             }
             if self.servers {
                 for (id, name) in all {
@@ -157,12 +238,16 @@ impl Render for StreamingPage {
                         )
                     };
                     let f2 = flip.clone();
-                    sec = sec.row(row(key.clone(), name).on_click(move |_, cx| flip(cx)).control(parts::toggle(
-                        &p,
-                        gpui::SharedString::from(format!("{key}-t")),
-                        picked,
-                        move |_, _, cx| f2(cx),
-                    )));
+                    sec = sec.row(
+                        row(key.clone(), name)
+                            .on_click(move |_, cx| flip(cx))
+                            .control(parts::toggle(
+                                &p,
+                                gpui::SharedString::from(format!("{key}-t")),
+                                picked,
+                                move |_, _, cx| f2(cx),
+                            )),
+                    );
                 }
             }
             sec
@@ -174,7 +259,12 @@ impl Render for StreamingPage {
                 row("st-share", t("While sharing your screen"))
                     .icon(L::MonitorUp)
                     .on_click(|_, cx| privacy::toggle_on_share(cx))
-                    .control(parts::toggle(&p, "st-share-t", privacy::on_share(), |_, _, cx| privacy::toggle_on_share(cx))),
+                    .control(parts::toggle(
+                        &p,
+                        "st-share-t",
+                        privacy::on_share(),
+                        |_, _, cx| privacy::toggle_on_share(cx),
+                    )),
             );
         if cfg!(windows) {
             when = when.row(switch(
@@ -189,7 +279,10 @@ impl Render for StreamingPage {
         }
 
         let notices = section(t("Notifications")).row(if nothing {
-            row("st-quiet", t("No notifications on the screen")).icon(L::Bell).description(t("Viewers would see them, so there are none meanwhile.")).control(parts::status(&p, t("Always"), None))
+            row("st-quiet", t("No notifications on the screen"))
+                .icon(L::Bell)
+                .description(t("Viewers would see them, so there are none meanwhile."))
+                .control(parts::status(&p, t("Always"), None))
         } else {
             switch(
                 &p,

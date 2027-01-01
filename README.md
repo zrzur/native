@@ -20,6 +20,10 @@
   <a href="https://github.com/zrzur">All projects</a>
 </p>
 
+<p align="center">
+  <img src="./docs/pictures/chat.png" alt="A server in Zrzur: channels, a poll in the chat and the member list" width="100%">
+</p>
+
 ## What is this
 
 This repository is the desktop app of [Zrzur](https://zrzur.com) (زرزور), the open-source group chat for friends and communities, and **Zrzur Core**, the Rust core it is built on. The app draws its own interface on the GPU with [GPUI](https://www.gpui.rs) instead of showing a web page in a window. Windows, Linux and macOS build from the same code.
@@ -36,6 +40,10 @@ It took the place of the earlier app in [desktop](https://github.com/zrzur/deskt
 - On Windows: keys that work in a game, a game overlay, and a streamer mode that hides Zrzur from recordings
 - Seven languages, with Arabic from right to left
 
+<p align="center">
+  <img src="./docs/pictures/call.png" alt="A voice call with the chat of the room beside it" width="100%">
+</p>
+
 ## Download
 
 Get it from [zrzur.com/download](https://zrzur.com/download) or from the [newest release](https://github.com/zrzur/native/releases/latest), which also has the checksums.
@@ -51,7 +59,7 @@ Get it from [zrzur.com/download](https://zrzur.com/download) or from the [newest
 ### Good to know before you start
 
 - The installers are not code-signed yet. On Windows choose **More info**, then **Run anyway**. On macOS open it once from **System Settings**, **Privacy & Security**, **Open Anyway**
-- The app does not update itself yet. Install a new version over the old one: your sign-in and settings stay
+- On Windows, versions after 27.1.0 say when a newer one is out: press the download mark in the title bar, then restart. 27.1.0 and older: install the new version over the old one, your sign-in and settings stay. On macOS and Linux the mark opens the download page
 - Voice, video and screen sharing were tested on Windows. The computer's sound in a share, game keys and the overlay are for Windows only for now
 
 ## What is where

@@ -3,7 +3,10 @@
 //! mark, the callout, the panel, the label/value list, the crumbs, the
 //! page head and the square pick box.
 
-use gpui::{AnyElement, App, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px};
+use gpui::{
+    AnyElement, App, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+};
 use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_i18n::t;
@@ -21,14 +24,20 @@ pub fn num(v: i64) -> String {
 /// `dateStyle: "medium"` (`useDate`)
 pub fn date(ms: Option<i64>) -> String {
     match ms {
-        Some(ms) if ms > 0 => crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::LongDate).trim().to_owned(),
+        Some(ms) if ms > 0 => {
+            crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::LongDate)
+                .trim()
+                .to_owned()
+        }
         _ => String::new(),
     }
 }
 
 /// `dateStyle: "medium", timeStyle: "short"`
 pub fn when(ms: i64) -> String {
-    crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::ShortDateTime).trim().to_owned()
+    crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::ShortDateTime)
+        .trim()
+        .to_owned()
 }
 
 pub fn ms(v: Option<&Value>) -> Option<i64> {
@@ -99,12 +108,20 @@ fn pending(item: &Value) -> Option<&Value> {
 
 /// `item.pending?.name ?? item.name`
 pub fn title(item: &Value) -> String {
-    pending(item).and_then(|p| p.get("name")).and_then(Value::as_str).unwrap_or(s(item, "name")).to_owned()
+    pending(item)
+        .and_then(|p| p.get("name"))
+        .and_then(Value::as_str)
+        .unwrap_or(s(item, "name"))
+        .to_owned()
 }
 
 /// `item.pending?.revision ?? item.revision`
 pub fn revision(item: &Value) -> i64 {
-    pending(item).and_then(|p| p.get("revision")).and_then(Value::as_i64).or_else(|| item.get("revision").and_then(Value::as_i64)).unwrap_or(1)
+    pending(item)
+        .and_then(|p| p.get("revision"))
+        .and_then(Value::as_i64)
+        .or_else(|| item.get("revision").and_then(Value::as_i64))
+        .unwrap_or(1)
 }
 
 pub fn popularity(item: &Value) -> i64 {
@@ -148,8 +165,15 @@ pub fn filters_of(item: &Value) -> Vec<&'static str> {
 
 /// `reviewNote`
 pub fn review_note(item: &Value) -> Option<String> {
-    let from_pending = (s(item, "status") == "Published").then(|| pending(item)).flatten().and_then(|p| p.get("review_note")).and_then(Value::as_str);
-    from_pending.or_else(|| item.get("review_note").and_then(Value::as_str)).filter(|n| !n.is_empty()).map(str::to_owned)
+    let from_pending = (s(item, "status") == "Published")
+        .then(|| pending(item))
+        .flatten()
+        .and_then(|p| p.get("review_note"))
+        .and_then(Value::as_str);
+    from_pending
+        .or_else(|| item.get("review_note").and_then(Value::as_str))
+        .filter(|n| !n.is_empty())
+        .map(str::to_owned)
 }
 
 /// `actionsOf`
@@ -165,7 +189,10 @@ pub struct Can {
 
 pub fn actions_of(item: &Value, read_only: bool) -> Can {
     if read_only {
-        return Can { download: true, ..Default::default() };
+        return Can {
+            download: true,
+            ..Default::default()
+        };
     }
     let status = s(item, "status");
     let shown = shown_status(item);
@@ -202,7 +229,10 @@ pub fn fold(text: &str) -> String {
     out.chars()
         .filter(|c| {
             let u = *c as u32;
-            !((0x300..=0x36F).contains(&u) || (0x64B..=0x65F).contains(&u) || u == 0x670 || u == 0x640)
+            !((0x300..=0x36F).contains(&u)
+                || (0x64B..=0x65F).contains(&u)
+                || u == 0x670
+                || u == 0x640)
         })
         .collect::<String>()
         .to_lowercase()
@@ -302,7 +332,12 @@ fn decompose(c: char) -> Option<&'static str> {
 }
 
 /// `studioList`
-pub fn studio_list<'a>(items: &'a [Value], filter: &str, kind: &str, query: &str) -> Vec<&'a Value> {
+pub fn studio_list<'a>(
+    items: &'a [Value],
+    filter: &str,
+    kind: &str,
+    query: &str,
+) -> Vec<&'a Value> {
     let q = fold(query);
     let words: Vec<&str> = q.split_whitespace().collect();
     items
@@ -322,7 +357,12 @@ pub fn studio_list<'a>(items: &'a [Value], filter: &str, kind: &str, query: &str
                 parts.push(s(p, "name").to_owned());
             }
             parts.push(s(item, "description").to_owned());
-            for tag in item.get("tags").and_then(Value::as_array).into_iter().flatten() {
+            for tag in item
+                .get("tags")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
                 parts.push(tag.as_str().unwrap_or("").to_owned());
             }
             let text = fold(&parts.join(" "));
@@ -365,7 +405,12 @@ pub enum Tone {
 }
 
 /// `Callout`: something that waits for the creator, or went wrong.
-pub fn callout(tone: Tone, title: Option<AnyElement>, body: Option<AnyElement>, action: Option<AnyElement>) -> AnyElement {
+pub fn callout(
+    tone: Tone,
+    title: Option<AnyElement>,
+    body: Option<AnyElement>,
+    action: Option<AnyElement>,
+) -> AnyElement {
     let (edge, icon_color, icon) = match tone {
         Tone::Warning => (tok::warning(), tok::warning(), "warning-circle"),
         Tone::Error => (tok::danger(), tok::danger(), "warning-circle"),
@@ -388,13 +433,30 @@ pub fn callout(tone: Tone, title: Option<AnyElement>, body: Option<AnyElement>, 
         .when(!rtl, |d| d.pl(px(22.)))
         .when(rtl, |d| d.pr(px(22.)))
         .bg(tok::box_bg())
-        .child(div().flex_none().mt(px(2.)).child(crate::ui::kit::icon(icon, 20., icon_color)))
+        .child(
+            div()
+                .flex_none()
+                .mt(px(2.))
+                .child(crate::ui::kit::icon(icon, 20., icon_color)),
+        )
         .child(
             v_flex()
                 .flex_1()
                 .min_w(px(240.))
-                .children(title.map(|t| div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(t)))
-                .children(body.map(|b| div().text_size(px(14.)).line_height(px(22.)).text_color(tok::fg_secondary()).child(b))),
+                .children(title.map(|t| {
+                    div()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(tok::fg_primary())
+                        .child(t)
+                }))
+                .children(body.map(|b| {
+                    div()
+                        .text_size(px(14.))
+                        .line_height(px(22.))
+                        .text_color(tok::fg_secondary())
+                        .child(b)
+                })),
         )
         .children(action)
         // the 3 px edge in its tone (GPUI draws one border colour: the
@@ -420,12 +482,24 @@ pub fn panel(title: impl Into<SharedString>) -> gpui::Div {
         .border_1()
         .border_color(crate::ui::modals::frame::box_border())
         .bg(tok::box_bg())
-        .child(kit::start(div()).text_size(px(15.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(title.into()))
+        .child(
+            kit::start(div())
+                .text_size(px(15.))
+                .line_height(px(24.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_primary())
+                .child(title.into()),
+        )
 }
 
 /// `Panel > p`: 13/20 secondary.
 pub fn panel_text(text: impl AsRef<str>) -> AnyElement {
-    div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(says(text)).into_any_element()
+    div()
+        .text_size(px(13.))
+        .line_height(px(20.))
+        .text_color(tok::fg_secondary())
+        .child(says(text))
+        .into_any_element()
 }
 
 /// `SpecList`: label on one side, value on the other, a hairline between.
@@ -433,37 +507,85 @@ pub fn spec_list(rows: Vec<(String, AnyElement, Option<Hsla>)>) -> AnyElement {
     let count = rows.len();
     v_flex()
         .w_full()
-        .children(rows.into_iter().enumerate().map(|(i, (label, value, color))| {
-            hrow()
-                .w_full()
-                .items_start()
-                .justify_between()
-                .gap(px(16.))
-                .when(i > 0, |d| d.pt(px(8.)).border_t_1().border_color(tok::border_subtle()))
-                .when(i + 1 < count, |d| d.pb(px(8.)))
-                .text_size(px(14.))
-                .line_height(px(22.))
-                .child(div().flex_none().text_color(tok::fg_secondary()).child(label))
-                .child(div().min_w_0().font_weight(FontWeight::MEDIUM).text_color(color.unwrap_or(tok::fg_primary())).when(!crate::ui::is_rtl(), |d| d.text_right()).child(value))
-        }))
+        .children(
+            rows.into_iter()
+                .enumerate()
+                .map(|(i, (label, value, color))| {
+                    hrow()
+                        .w_full()
+                        .items_start()
+                        .justify_between()
+                        .gap(px(16.))
+                        .when(i > 0, |d| {
+                            d.pt(px(8.)).border_t_1().border_color(tok::border_subtle())
+                        })
+                        .when(i + 1 < count, |d| d.pb(px(8.)))
+                        .text_size(px(14.))
+                        .line_height(px(22.))
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_color(tok::fg_secondary())
+                                .child(label),
+                        )
+                        .child(
+                            div()
+                                .min_w_0()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(color.unwrap_or(tok::fg_primary()))
+                                .when(!crate::ui::is_rtl(), |d| d.text_right())
+                                .child(value),
+                        )
+                }),
+        )
         .into_any_element()
 }
 
 /// `Crumbs`: links in secondary, `/` between, the place in bold.
-pub fn crumbs(links: Vec<(SharedString, String, Box<dyn Fn(&mut Window, &mut App)>)>, here: String) -> AnyElement {
-    let mut row = hrow().flex_wrap().items_center().gap(px(8.)).text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_muted());
+pub fn crumbs(
+    links: Vec<(SharedString, String, Box<dyn Fn(&mut Window, &mut App)>)>,
+    here: String,
+) -> AnyElement {
+    let mut row = hrow()
+        .flex_wrap()
+        .items_center()
+        .gap(px(8.))
+        .text_size(px(13.))
+        .line_height(px(20.))
+        .text_color(tok::fg_muted());
     for (id, label, go) in links {
         row = row
-            .child(div().id(id).cursor_pointer().text_color(tok::fg_secondary()).hover(|d| d.text_color(tok::fg_primary())).on_click(move |_, w, cx| go(w, cx)).child(label))
+            .child(
+                div()
+                    .id(id)
+                    .cursor_pointer()
+                    .text_color(tok::fg_secondary())
+                    .hover(|d| d.text_color(tok::fg_primary()))
+                    .on_click(move |_, w, cx| go(w, cx))
+                    .child(label),
+            )
             .child("/");
     }
-    row.child(div().max_w(px(13. * 12.)).overflow_hidden().text_ellipsis().whitespace_nowrap().font_weight(FontWeight::MEDIUM).text_color(tok::fg_secondary()).child(kit::rtl_line(&here)))
-        .into_any_element()
+    row.child(
+        div()
+            .max_w(px(13. * 12.))
+            .overflow_hidden()
+            .text_ellipsis()
+            .whitespace_nowrap()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(tok::fg_secondary())
+            .child(kit::rtl_line(&here)),
+    )
+    .into_any_element()
 }
 
 /// `PageHead`: the title (28/36 bold) and what is under it, the actions
 /// at the end, wrapping under on a narrow page.
-pub fn page_head(title: impl AsRef<str>, under: Option<AnyElement>, actions: Vec<AnyElement>) -> AnyElement {
+pub fn page_head(
+    title: impl AsRef<str>,
+    under: Option<AnyElement>,
+    actions: Vec<AnyElement>,
+) -> AnyElement {
     hrow()
         .w_full()
         .flex_wrap()
@@ -474,29 +596,61 @@ pub fn page_head(title: impl AsRef<str>, under: Option<AnyElement>, actions: Vec
             v_flex()
                 .flex_1()
                 .min_w(px(320.))
-                .child(div().text_size(px(28.)).line_height(px(36.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(says(title)))
+                .child(
+                    div()
+                        .text_size(px(28.))
+                        .line_height(px(36.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(tok::fg_primary())
+                        .child(says(title)),
+                )
                 .children(under),
         )
-        .child(hrow().flex_wrap().items_center().gap(px(8.)).children(actions))
+        .child(
+            hrow()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.))
+                .children(actions),
+        )
         .into_any_element()
 }
 
 /// `PickBox`: a square box with a check (or a dash for "some").
-pub fn pick_box(id: impl Into<gpui::ElementId>, checked: bool, some: bool, disabled: bool, label: Option<AnyElement>, on: impl Fn(bool, &mut Window, &mut App) + 'static) -> AnyElement {
+pub fn pick_box(
+    id: impl Into<gpui::ElementId>,
+    checked: bool,
+    some: bool,
+    disabled: bool,
+    label: Option<AnyElement>,
+    on: impl Fn(bool, &mut Window, &mut App) + 'static,
+) -> AnyElement {
     let lit = checked || some;
-    let border = if lit { tok::accent() } else { tok::rgba(0xff, 0xff, 0xff, 0.38) };
+    let border = if lit {
+        tok::accent()
+    } else {
+        tok::rgba(0xff, 0xff, 0xff, 0.38)
+    };
     let square = div()
         .flex_none()
         .size(px(20.))
         .rounded(px(6.))
         .border(px(1.5))
         .border_color(border)
-        .bg(if lit { tok::accent() } else { crate::ui::frame::tok::current().field_bg })
+        .bg(if lit {
+            tok::accent()
+        } else {
+            crate::ui::frame::tok::current().field_bg
+        })
         .flex()
         .items_center()
         .justify_center()
-        .when(checked, |d| d.child(crate::ui::kit::icon("check", 14., gpui::white())))
-        .when(!checked && some, |d| d.child(div().w(px(8.)).h(px(2.)).rounded(px(1.)).bg(gpui::white())));
+        .when(checked, |d| {
+            d.child(crate::ui::kit::icon("check", 14., gpui::white()))
+        })
+        .when(!checked && some, |d| {
+            d.child(div().w(px(8.)).h(px(2.)).rounded(px(1.)).bg(gpui::white()))
+        });
     hrow()
         .id(id)
         .flex_none()
@@ -504,7 +658,10 @@ pub fn pick_box(id: impl Into<gpui::ElementId>, checked: bool, some: bool, disab
         .gap(px(10.))
         .text_color(tok::fg_primary())
         .when(disabled, |d| d.opacity(0.45))
-        .when(!disabled, |d| d.cursor_pointer().on_click(move |_, w, cx| on(!checked, w, cx)))
+        .when(!disabled, |d| {
+            d.cursor_pointer()
+                .on_click(move |_, w, cx| on(!checked, w, cx))
+        })
         .child(square)
         .children(label)
         .into_any_element()

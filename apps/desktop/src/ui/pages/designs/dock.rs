@@ -14,9 +14,10 @@ use std::cell::Cell;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, Context, FontWeight, Hsla, InteractiveElement, IntoElement,
-    ObjectFit, ParentElement, Pixels, Point, SharedString, StatefulInteractiveElement, Styled, StyledImage,
-    anchored, canvas, deferred, div, img, linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, Context, FontWeight, Hsla,
+    InteractiveElement, IntoElement, ObjectFit, ParentElement, Pixels, Point, SharedString,
+    StatefulInteractiveElement, Styled, StyledImage, anchored, canvas, deferred, div, img,
+    linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -68,33 +69,63 @@ fn hex(v: &Value) -> Option<Hsla> {
 }
 
 fn colours(style: &Value, key: &str) -> Vec<Hsla> {
-    style.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(hex).collect()).unwrap_or_default()
+    style
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(hex).collect())
+        .unwrap_or_default()
 }
 
 /// `nameStyle`: the name's colour (the first of a gradient: GPUI paints
 /// text in one colour) and the font's weight.
 fn name_look(style: &Value) -> (Option<Hsla>, FontWeight) {
     let colour = colours(style, "name_colour").first().copied();
-    let font = style.get("name_font").and_then(Value::as_str).unwrap_or("default");
-    let weight = data::NAME_FONTS.iter().find(|f| f.0 == font).map(|f| FontWeight(f32::from(f.1))).unwrap_or(FontWeight::SEMIBOLD);
+    let font = style
+        .get("name_font")
+        .and_then(Value::as_str)
+        .unwrap_or("default");
+    let weight = data::NAME_FONTS
+        .iter()
+        .find(|f| f.0 == font)
+        .map(|f| FontWeight(f32::from(f.1)))
+        .unwrap_or(FontWeight::SEMIBOLD);
     (colour, weight)
 }
 
 impl Page {
     pub(super) fn style_file(&self, style: &Value, field: &str, cx: &App) -> Option<String> {
-        let worn = style.get(field).and_then(Value::as_str).is_some_and(|v| v.starts_with("c:"));
-        let file = style.get(format!("{field}_file")).and_then(Value::as_str).filter(|f| !f.is_empty() && worn)?;
+        let worn = style
+            .get(field)
+            .and_then(Value::as_str)
+            .is_some_and(|v| v.starts_with("c:"));
+        let file = style
+            .get(format!("{field}_file"))
+            .and_then(Value::as_str)
+            .filter(|f| !f.is_empty() && worn)?;
         let base = self.state.read(cx).config.as_ref()?.files_url()?;
         Some(format!("{}/decorations/{file}", base.trim_end_matches('/')))
     }
 
     /// `WornAvatar`: you in the style's decoration.
-    pub(super) fn worn_avatar(&self, style: &Value, size: f32, online: bool, cx: &App) -> AnyElement {
+    pub(super) fn worn_avatar(
+        &self,
+        style: &Value,
+        size: f32,
+        online: bool,
+        cx: &App,
+    ) -> AnyElement {
         self.worn_avatar_in(style, size, online, false, cx)
     }
 
     /// [`Self::worn_avatar`]; `moving`: the decoration plays.
-    pub(super) fn worn_avatar_in(&self, style: &Value, size: f32, online: bool, moving: bool, cx: &App) -> AnyElement {
+    pub(super) fn worn_avatar_in(
+        &self,
+        style: &Value,
+        size: f32,
+        online: bool,
+        moving: bool,
+        cx: &App,
+    ) -> AnyElement {
         let p = crate::ui::colors(cx);
         let (url, _) = self.wearer(cx);
         let decoration = self.style_file(style, "decoration", cx);
@@ -106,7 +137,17 @@ impl Page {
             // `AvatarDecoration`: the art 1.5x the avatar, centred on it
             .children(decoration.map(|u| {
                 let room = size * 0.25;
-                crate::ui::profile::worn::art(&u, size + room * 2., size + room * 2., ObjectFit::Contain, moving).absolute().top(px(-room)).left(px(-room)).size(px(size + room * 2.))
+                crate::ui::profile::worn::art(
+                    &u,
+                    size + room * 2.,
+                    size + room * 2.,
+                    ObjectFit::Contain,
+                    moving,
+                )
+                .absolute()
+                .top(px(-room))
+                .left(px(-room))
+                .size(px(size + room * 2.))
             }))
             .when(online, |d| {
                 d.child(
@@ -139,7 +180,8 @@ impl Page {
     /// `ProfilePreview`: your own card as people see it, wearing `style`;
     /// it takes no clicks (`inert`). Before you are known: the old drawing.
     fn mirror_profile(&self, style: &Value, cx: &App) -> AnyElement {
-        let worn: Option<zrzur_core::models::UserStyle> = serde_json::from_value(style.clone()).ok();
+        let worn: Option<zrzur_core::models::UserStyle> =
+            serde_json::from_value(style.clone()).ok();
         let (_, room_top, room_bottom) = crate::ui::profile::looks::frame_room(worn.as_ref(), 360.);
         match &self.card {
             Some(card) => div()
@@ -153,7 +195,13 @@ impl Page {
                 .pt(px(room_top))
                 .pb(px(room_bottom))
                 .child(card.clone())
-                .child(div().id("designs-card-inert").absolute().inset_0().occlude())
+                .child(
+                    div()
+                        .id("designs-card-inert")
+                        .absolute()
+                        .inset_0()
+                        .occlude(),
+                )
                 .into_any_element(),
             None => self.mirror_sample(style, cx),
         }
@@ -162,7 +210,9 @@ impl Page {
     /// Gives the preview card the style it shows (only when that changed:
     /// a new style draws the card again)
     pub(super) fn sync_card(&self, style: &Value, effect: bool, cx: &mut gpui::Context<Self>) {
-        let Some(card) = self.card.clone() else { return };
+        let Some(card) = self.card.clone() else {
+            return;
+        };
         {
             let last = self.card_style.borrow();
             if last.0 == *style && last.1 == effect {
@@ -196,14 +246,18 @@ impl Page {
     /// `useRest`: the pointer rested 200 ms on tile `index`: its effect plays
     /// and the mirror peeks at it
     pub(super) fn rest_on(&mut self, index: usize, wear: Value, cx: &mut gpui::Context<Self>) {
-        let wait = cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(Duration::from_millis(200)).await;
-            let _ = this.update(cx, |v, cx| {
-                v.peek = wear.is_object().then_some(wear);
-                v.start_play(index);
-                cx.notify();
-            });
-        });
+        let wait = cx.spawn(
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(200))
+                    .await;
+                let _ = this.update(cx, |v, cx| {
+                    v.peek = wear.is_object().then_some(wear);
+                    v.start_play(index);
+                    cx.notify();
+                });
+            },
+        );
         self.rest = Some((index, wait));
     }
 
@@ -234,10 +288,18 @@ impl Page {
         let handle = {
             let s = self.state.read(cx);
             let me = s.store.me.clone().unwrap_or_default();
-            s.store.users.get(&me).map(|u| u.username.clone()).unwrap_or_default()
+            s.store
+                .users
+                .get(&me)
+                .map(|u| u.username.clone())
+                .unwrap_or_default()
         };
         let banner = match theme.as_slice() {
-            [a, b, ..] => div().h(px(120.)).bg(linear_gradient(180., linear_color_stop(*a, 0.), linear_color_stop(*b, 1.))),
+            [a, b, ..] => div().h(px(120.)).bg(linear_gradient(
+                180.,
+                linear_color_stop(*a, 0.),
+                linear_color_stop(*b, 1.),
+            )),
             [a] => div().h(px(120.)).bg(*a),
             [] => div().h(px(120.)).bg(tok::bg_raised()),
         };
@@ -254,9 +316,28 @@ impl Page {
                     .px(px(16.))
                     .pb(px(16.))
                     .gap(px(4.))
-                    .child(hrow().child(div().mt(px(-44.)).p(px(4.)).rounded_full().bg(tok::box_bg()).w(px(88.)).child(self.worn_avatar(style, 80., true, cx))))
-                    .child(self.styled_name(style, 20., cx).line_height(px(26.)).mt(px(8.)))
-                    .child(div().text_size(px(14.)).text_color(tok::fg_secondary()).child(handle)),
+                    .child(
+                        hrow().child(
+                            div()
+                                .mt(px(-44.))
+                                .p(px(4.))
+                                .rounded_full()
+                                .bg(tok::box_bg())
+                                .w(px(88.))
+                                .child(self.worn_avatar(style, 80., true, cx)),
+                        ),
+                    )
+                    .child(
+                        self.styled_name(style, 20., cx)
+                            .line_height(px(26.))
+                            .mt(px(8.)),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .text_color(tok::fg_secondary())
+                            .child(handle),
+                    ),
             );
         // a community frame stands round the card (`frameRoomOf`: the
         // template is 400 x 510 with the card at 30, 70 .. 470, 340 wide)
@@ -270,7 +351,13 @@ impl Page {
                     .pt(px(70. * k))
                     .pb(px(40. * k))
                     .child(card)
-                    .child(img(fit_shown(&url, 360. + 60. * k, 510. * k)).absolute().inset_0().size_full().object_fit(ObjectFit::Fill))
+                    .child(
+                        img(fit_shown(&url, 360. + 60. * k, 510. * k))
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                            .object_fit(ObjectFit::Fill),
+                    )
                     .into_any_element()
             }
             None => card.into_any_element(),
@@ -306,7 +393,16 @@ impl Page {
 
     /// `Mirror`: the profile, in a chat, in the member list.
     pub(super) fn mirror(&self, style: &Value, cx: &App) -> AnyElement {
-        let caption = |text: String| kit::start(div()).mt(px(8.)).px(px(2.)).text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(text);
+        let caption = |text: String| {
+            kit::start(div())
+                .mt(px(8.))
+                .px(px(2.))
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_muted())
+                .child(text)
+        };
         // the two small scenes play as your card above them does
         let moving = crate::ui::profile::looks::motion(cx);
         // `ChatScene`: your own message
@@ -325,9 +421,20 @@ impl Page {
                             .gap(px(8.))
                             .items_center()
                             .child(self.styled_name(style, 15., cx))
-                            .child(div().text_size(px(12.)).text_color(tok::fg_muted()).child("20:14")),
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(tok::fg_muted())
+                                    .child("20:14"),
+                            ),
                     )
-                    .child(kit::start(div()).text_size(px(15.)).line_height(px(22.)).text_color(tok::fg_primary()).child(t("Count me in. Give me ten minutes.").into_owned())),
+                    .child(
+                        kit::start(div())
+                            .text_size(px(15.))
+                            .line_height(px(22.))
+                            .text_color(tok::fg_primary())
+                            .child(t("Count me in. Give me ten minutes.").into_owned()),
+                    ),
             );
         // `ListMember`: your row on the style's nameplate
         let plate = self.style_file(style, "nameplate", cx);
@@ -337,7 +444,12 @@ impl Page {
             .h(px(42.))
             .rounded(px(8.))
             .overflow_hidden()
-            .children(plate.clone().map(|u| crate::ui::profile::worn::art(&u, 448., 42., ObjectFit::Cover, moving).absolute().inset_0().size_full()))
+            .children(plate.clone().map(|u| {
+                crate::ui::profile::worn::art(&u, 448., 42., ObjectFit::Cover, moving)
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+            }))
             .child(
                 hrow()
                     .absolute()
@@ -346,7 +458,10 @@ impl Page {
                     .gap(px(12.))
                     .items_center()
                     .child(self.worn_avatar_in(style, 32., true, moving, cx))
-                    .child(self.styled_name(style, 15., cx).when(plate.is_some(), |d| d.text_color(gpui::white()))),
+                    .child(
+                        self.styled_name(style, 15., cx)
+                            .when(plate.is_some(), |d| d.text_color(gpui::white())),
+                    ),
             );
         v_flex()
             .w_full()
@@ -357,14 +472,26 @@ impl Page {
             .child(caption(t("In a chat").into_owned()))
             .child(Self::scene_panel("hash", t("general").into_owned(), chat))
             .child(caption(t("In the member list").into_owned()))
-            .child(Self::scene_panel("users-three", t("Online").into_owned(), div().py(px(8.)).child(row)))
+            .child(Self::scene_panel(
+                "users-three",
+                t("Online").into_owned(),
+                div().py(px(8.)).child(row),
+            ))
             .into_any_element()
     }
 
     /// `Status`: saved (with Undo), or why not.
     fn dock_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if let Some(e) = &self.try_on.error {
-            return Some(div().px(px(8.)).text_size(px(13.)).line_height(px(20.)).text_color(tok::danger()).child(e.clone()).into_any_element());
+            return Some(
+                div()
+                    .px(px(8.))
+                    .text_size(px(13.))
+                    .line_height(px(20.))
+                    .text_color(tok::danger())
+                    .child(e.clone())
+                    .into_any_element(),
+            );
         }
         if self.try_on.saved.is_some() && !self.try_on_changed() {
             let me = cx.entity().downgrade();
@@ -379,7 +506,11 @@ impl Page {
                     .text_color(tok::fg_primary())
                     // a 6 px dot says it went well (Maher: no circled checks as status)
                     .child(div().flex_none().size(px(6.)).rounded_full().bg(online))
-                    .child(div().flex_1().child(crate::ui::dir_text::says(t("Saved to your profile."))))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(crate::ui::dir_text::says(t("Saved to your profile."))),
+                    )
                     .child(
                         div()
                             .id("designs-undo")
@@ -412,10 +543,17 @@ impl Page {
     fn save_button(&self, id: &'static str, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let p = crate::ui::colors(cx);
         let me = cx.entity().downgrade();
-        let label = if self.try_on.saving { t("Saving…") } else { t("Save") }.into_owned();
-        parts::button(&p, id, label, Variant::Filled).when(self.try_on.saving, |d| d.opacity(0.6)).on_click(move |_, _, cx| {
-            let _ = me.update(cx, |v, cx| v.try_on_save(cx));
-        })
+        let label = if self.try_on.saving {
+            t("Saving…")
+        } else {
+            t("Save")
+        }
+        .into_owned();
+        parts::button(&p, id, label, Variant::Filled)
+            .when(self.try_on.saving, |d| d.opacity(0.6))
+            .on_click(move |_, _, cx| {
+                let _ = me.update(cx, |v, cx| v.try_on_save(cx));
+            })
     }
 
     /// The ring you stand in: where a flight lands.
@@ -428,7 +566,14 @@ impl Page {
             .items_center()
             .justify_center()
             .child(self.worn_avatar(style, 40., false, cx))
-            .child(canvas(|bounds, _, _| RING.with(|c| c.set(Some(bounds))), |_, _, _, _| {}).absolute().inset_0())
+            .child(
+                canvas(
+                    |bounds, _, _| RING.with(|c| c.set(Some(bounds))),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
             .into_any_element()
     }
 
@@ -449,8 +594,21 @@ impl Page {
                 v_flex()
                     .min_w_0()
                     .gap(px(2.))
-                    .child(div().text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(t("Your look").into_owned()))
-                    .child(kit::auto_dir(&self.hint()).truncate().text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_muted())),
+                    .child(
+                        div()
+                            .text_size(px(16.))
+                            .line_height(px(22.))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(tok::fg_primary())
+                            .child(t("Your look").into_owned()),
+                    )
+                    .child(
+                        kit::auto_dir(&self.hint())
+                            .truncate()
+                            .text_size(px(13.))
+                            .line_height(px(18.))
+                            .text_color(tok::fg_muted()),
+                    ),
             )
             .when(changed, |d| {
                 d.child(
@@ -473,7 +631,11 @@ impl Page {
                         .on_click(move |_, _, cx| {
                             let _ = me.update(cx, |v, cx| v.try_on_reset(cx));
                         })
-                        .child(crate::ui::menus::icons::icon("arrow-counter-clockwise", 14., tok::fg_secondary()))
+                        .child(crate::ui::menus::icons::icon(
+                            "arrow-counter-clockwise",
+                            14.,
+                            tok::fg_secondary(),
+                        ))
                         .child(t("Reset").into_owned()),
                 )
             });
@@ -486,7 +648,9 @@ impl Page {
                 .border_t_1()
                 .border_color(tok::border_subtle())
                 .children(status)
-                .when(changed, |d| d.child(self.save_button("designs-save", cx).w_full()))
+                .when(changed, |d| {
+                    d.child(self.save_button("designs-save", cx).w_full())
+                })
         });
         // `SidePanel`: no box round it; the head and foot stay, only the
         // preview between them scrolls (its place and height: the page's)
@@ -494,7 +658,15 @@ impl Page {
             .size_full()
             .min_h_0()
             .child(head)
-            .child(div().id("designs-look-body").flex_1().min_h_0().overflow_y_scroll().pb(px(16.)).child(self.mirror(&self.mirror_style(), cx)))
+            .child(
+                div()
+                    .id("designs-look-body")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .pb(px(16.))
+                    .child(self.mirror(&self.mirror_style(), cx)),
+            )
             .children(foot)
             .into_any_element()
     }
@@ -521,7 +693,14 @@ impl Page {
             .cursor_pointer()
             .hover(|d| d.bg(tok::bg_raised()))
             .tooltip(move |window, cx| {
-                crate::ui::kit::tooltip::tooltip(if open { t("Hide preview") } else { t("Show preview") }.into_owned())(window, cx)
+                crate::ui::kit::tooltip::tooltip(
+                    if open {
+                        t("Hide preview")
+                    } else {
+                        t("Show preview")
+                    }
+                    .into_owned(),
+                )(window, cx)
             })
             .on_click(move |_, _, cx| {
                 OPEN.with(|c| c.set(!c.get()));
@@ -533,9 +712,19 @@ impl Page {
                     .flex_1()
                     .min_w_0()
                     .child(self.styled_name(&style, 15., cx).line_height(px(20.)))
-                    .child(kit::auto_dir(&self.hint()).truncate().text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_muted())),
+                    .child(
+                        kit::auto_dir(&self.hint())
+                            .truncate()
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .text_color(tok::fg_muted()),
+                    ),
             )
-            .child(crate::ui::menus::icons::icon(if open { "caret-down" } else { "caret-up" }, 16., tok::fg_muted()));
+            .child(crate::ui::menus::icons::icon(
+                if open { "caret-down" } else { "caret-up" },
+                16.,
+                tok::fg_muted(),
+            ));
         let p = crate::ui::colors(cx);
         let sheet = open.then(|| {
             let reset_me = me.clone();
@@ -547,9 +736,17 @@ impl Page {
                 .gap(px(12.))
                 .child(self.mirror(&self.mirror_style(), cx))
                 .when(changed, |d| {
-                    d.child(parts::button(&p, "designs-sheet-reset", t("Reset").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                        let _ = reset_me.update(cx, |v, cx| v.try_on_reset(cx));
-                    }))
+                    d.child(
+                        parts::button(
+                            &p,
+                            "designs-sheet-reset",
+                            t("Reset").into_owned(),
+                            Variant::Tonal,
+                        )
+                        .on_click(move |_, _, cx| {
+                            let _ = reset_me.update(cx, |v, cx| v.try_on_reset(cx));
+                        }),
+                    )
                 })
         });
         let bar = v_flex()
@@ -566,8 +763,24 @@ impl Page {
             .shadow(crate::ui::frame::tok::current().popover_lift())
             .children(sheet)
             .children(status)
-            .child(hrow().gap(px(8.)).items_center().min_w_0().child(you).when(changed, |d| d.child(self.save_button("designs-save", cx))));
-        div().absolute().bottom(px(12.)).left_0().right_0().flex().justify_center().px(px(12.)).child(bar).into_any_element()
+            .child(
+                hrow()
+                    .gap(px(8.))
+                    .items_center()
+                    .min_w_0()
+                    .child(you)
+                    .when(changed, |d| d.child(self.save_button("designs-save", cx))),
+            );
+        div()
+            .absolute()
+            .bottom(px(12.))
+            .left_0()
+            .right_0()
+            .flex()
+            .justify_center()
+            .px(px(12.))
+            .child(bar)
+            .into_any_element()
     }
 
     /// The copy on its way to you (`flyToDock`), above everything.
@@ -580,7 +793,10 @@ impl Page {
         let ring = RING.with(Cell::get)?;
         let style = self.style();
         let size = 56.;
-        let end = point(ring.center().x - px(size / 2.), ring.center().y - px(size / 2.));
+        let end = point(
+            ring.center().x - px(size / 2.),
+            ring.center().y - px(size / 2.),
+        );
         let start = point(from.x - px(size / 2.), from.y - px(size / 2.));
         // a short arc up, then the dive
         let mid = point((start.x + end.x) / 2., start.y.min(end.y) - px(64.));
@@ -593,17 +809,30 @@ impl Page {
                         SharedString::from(format!("designs-fly-fade-{n}")),
                         Animation::new(Duration::from_millis(FLY_MS)),
                         // it gives way to you in the ring as it lands
-                        |el, d| el.opacity(if d > 0.85 { ((1. - d) / 0.15).max(0.) } else { 1. }),
+                        |el, d| {
+                            el.opacity(if d > 0.85 {
+                                ((1. - d) / 0.15).max(0.)
+                            } else {
+                                1.
+                            })
+                        },
                     ))
                     .with_animation(
-                    SharedString::from(format!("designs-fly-{n}")),
-                    Animation::new(Duration::from_millis(FLY_MS)).with_easing(crate::ui::kit::motion::cubic_bezier(0.2, 0., 0., 1.)),
-                    move |a, d| {
-                        let lerp = |a: Point<Pixels>, b: Point<Pixels>, k: f32| point(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
-                        let at = if d < 0.35 { lerp(start, mid, d / 0.35) } else { lerp(mid, end, (d - 0.35) / 0.65) };
-                        a.position(at)
-                    },
-                ),
+                        SharedString::from(format!("designs-fly-{n}")),
+                        Animation::new(Duration::from_millis(FLY_MS))
+                            .with_easing(crate::ui::kit::motion::cubic_bezier(0.2, 0., 0., 1.)),
+                        move |a, d| {
+                            let lerp = |a: Point<Pixels>, b: Point<Pixels>, k: f32| {
+                                point(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k)
+                            };
+                            let at = if d < 0.35 {
+                                lerp(start, mid, d / 0.35)
+                            } else {
+                                lerp(mid, end, (d - 0.35) / 0.65)
+                            };
+                            a.position(at)
+                        },
+                    ),
             )
             .with_priority(10)
             .into_any_element(),

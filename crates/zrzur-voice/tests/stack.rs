@@ -36,8 +36,16 @@ fn setup() -> Option<(Who, Who, String)> {
 /// A voice channel of the server (made if there is none)
 async fn voice_channel(api: &Api, server: &str) -> String {
     // as plain JSON: the typed server answer does not decode on this stack
-    let sv: serde_json::Value = api.get(&format!("/servers/{server}")).await.expect("server");
-    for id in sv["channels"].as_array().into_iter().flatten().filter_map(|c| c.as_str()) {
+    let sv: serde_json::Value = api
+        .get(&format!("/servers/{server}"))
+        .await
+        .expect("server");
+    for id in sv["channels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c.as_str())
+    {
         let c: serde_json::Value = api.get(&format!("/channels/{id}")).await.expect("channel");
         if c.get("voice").is_some_and(|v| !v.is_null()) {
             return id.to_owned();
@@ -47,11 +55,19 @@ async fn voice_channel(api: &Api, server: &str) -> String {
         "type": "Voice", "name": "voice-test"
     }))
     .expect("channel data");
-    api.create_channel(server, &data).await.expect("create voice channel").id().to_owned()
+    api.create_channel(server, &data)
+        .await
+        .expect("create voice channel")
+        .id()
+        .to_owned()
 }
 
 /// Waits for an event matching `f`, up to `secs`
-async fn wait_for(rx: &mut mpsc::UnboundedReceiver<CallEvent>, secs: u64, f: impl Fn(&CallEvent) -> bool) -> bool {
+async fn wait_for(
+    rx: &mut mpsc::UnboundedReceiver<CallEvent>,
+    secs: u64,
+    f: impl Fn(&CallEvent) -> bool,
+) -> bool {
     let until = tokio::time::Instant::now() + Duration::from_secs(secs);
     loop {
         match tokio::time::timeout_at(until, rx.recv()).await {
@@ -70,7 +86,13 @@ async fn two_people_hear_each_other() {
     };
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let channel = voice_channel(&a.api, &server).await;
-    let node = a.api.config().await.ok().and_then(|c| c.voice_nodes().into_iter().next()).map(|n| n.name);
+    let node = a
+        .api
+        .config()
+        .await
+        .ok()
+        .and_then(|c| c.voice_nodes().into_iter().next())
+        .map(|n| n.name);
     eprintln!("voice channel {channel}, node {node:?}");
 
     let va = Voice::new(Settings::default());
@@ -78,13 +100,31 @@ async fn two_people_hear_each_other() {
     let (ta, mut ra) = mpsc::unbounded_channel();
     let (tb, mut rb) = mpsc::unbounded_channel();
 
-    let call_a = va.joining(&channel, node.clone(), Default::default()).headless().connect(a.api.clone(), a.user.clone(), ta).await.expect("a joins");
-    let call_b = vb.joining(&channel, node.clone(), Default::default()).headless().connect(b.api.clone(), b.user.clone(), tb).await.expect("b joins");
+    let call_a = va
+        .joining(&channel, node.clone(), Default::default())
+        .headless()
+        .connect(a.api.clone(), a.user.clone(), ta)
+        .await
+        .expect("a joins");
+    let call_b = vb
+        .joining(&channel, node.clone(), Default::default())
+        .headless()
+        .connect(b.api.clone(), b.user.clone(), tb)
+        .await
+        .expect("b joins");
 
     // each one sees the other: a hears that b came, b found a already there
     let (au, bu) = (a.user.clone(), b.user.clone());
-    let b_seen_by_a = wait_for(&mut ra, 15, |e| matches!(e, CallEvent::Joined(p) if p.id == bu) || matches!(e, CallEvent::Connected(l) if l.iter().any(|p| p.id == bu))).await;
-    let a_seen_by_b = wait_for(&mut rb, 15, |e| matches!(e, CallEvent::Connected(l) if l.iter().any(|p| p.id == au)) || matches!(e, CallEvent::Joined(p) if p.id == au)).await;
+    let b_seen_by_a = wait_for(&mut ra, 15, |e| {
+        matches!(e, CallEvent::Joined(p) if p.id == bu)
+            || matches!(e, CallEvent::Connected(l) if l.iter().any(|p| p.id == bu))
+    })
+    .await;
+    let a_seen_by_b = wait_for(&mut rb, 15, |e| {
+        matches!(e, CallEvent::Connected(l) if l.iter().any(|p| p.id == au))
+            || matches!(e, CallEvent::Joined(p) if p.id == au)
+    })
+    .await;
     assert!(b_seen_by_a, "a did not see b join");
     assert!(a_seen_by_b, "b did not see a in the call");
 
@@ -125,7 +165,12 @@ async fn two_people_hear_each_other() {
 
     call_a.leave().await;
     // b sees a leave
-    let a_left = wait_for(&mut rb, 15, |e| matches!(e, CallEvent::Left(id) if *id == au)).await;
+    let a_left = wait_for(
+        &mut rb,
+        15,
+        |e| matches!(e, CallEvent::Left(id) if *id == au),
+    )
+    .await;
     assert!(a_left, "b did not see a leave");
     call_b.leave().await;
 }

@@ -110,7 +110,10 @@ pub fn relying_party(app: &str) -> Option<(String, String)> {
     if scheme == "http" && host != "localhost" && !host.ends_with(".localhost") {
         return None;
     }
-    Some((host.to_ascii_lowercase(), format!("{scheme}://{}", authority.to_ascii_lowercase())))
+    Some((
+        host.to_ascii_lowercase(),
+        format!("{scheme}://{}", authority.to_ascii_lowercase()),
+    ))
 }
 
 /// The relying party a server's challenge names belongs to this instance:
@@ -123,15 +126,21 @@ pub fn rp_matches(rp_id: &str, app: &str, api: &str) -> bool {
         return false;
     }
     let under = |host: &str| host == rp || host.ends_with(&format!(".{rp}"));
-    let Some((app_host, _)) = relying_party(app) else { return false };
-    let api_host = reqwest::Url::parse(api.trim())
-        .ok()
-        .and_then(|u| u.host_str().map(|h| h.trim_end_matches('.').to_ascii_lowercase()));
+    let Some((app_host, _)) = relying_party(app) else {
+        return false;
+    };
+    let api_host = reqwest::Url::parse(api.trim()).ok().and_then(|u| {
+        u.host_str()
+            .map(|h| h.trim_end_matches('.').to_ascii_lowercase())
+    });
     under(&app_host) && api_host.is_some_and(|h| under(&h))
 }
 
 fn with_ticket(ticket: &str) -> Extra {
-    Extra { mfa_ticket: Some(ticket.into()), ..Default::default() }
+    Extra {
+        mfa_ticket: Some(ticket.into()),
+        ..Default::default()
+    }
 }
 
 impl Api {
@@ -143,7 +152,13 @@ impl Api {
     /// `POST /auth/passkey/register/challenge`: a challenge for a new passkey
     /// (needs an MFA ticket).
     pub async fn passkey_register_challenge(&self, ticket: &str) -> Result<PasskeyChallenge> {
-        self.request(reqwest::Method::POST, "/auth/passkey/register/challenge", None, &with_ticket(ticket)).await
+        self.request(
+            reqwest::Method::POST,
+            "/auth/passkey/register/challenge",
+            None,
+            &with_ticket(ticket),
+        )
+        .await
     }
 
     /// `POST /auth/passkey/register`: the device's answer to that challenge.
@@ -159,14 +174,23 @@ impl Api {
     /// `PATCH /auth/passkey/:id`: a new name (the web has no control for it
     /// yet; kept for parity with the server).
     pub async fn rename_passkey(&self, id: &str, name: &str) -> Result<PasskeyInfo> {
-        self.patch(&format!("/auth/passkey/{}", seg(id)), &json!({ "name": name })).await
+        self.patch(
+            &format!("/auth/passkey/{}", seg(id)),
+            &json!({ "name": name }),
+        )
+        .await
     }
 
     /// `DELETE /auth/passkey/:id` (needs an MFA ticket).
     pub async fn remove_passkey(&self, id: &str, ticket: &str) -> Result<()> {
-        self.send_raw(reqwest::Method::DELETE, &format!("/auth/passkey/{}", seg(id)), None, &with_ticket(ticket))
-            .await
-            .map(|_| ())
+        self.send_raw(
+            reqwest::Method::DELETE,
+            &format!("/auth/passkey/{}", seg(id)),
+            None,
+            &with_ticket(ticket),
+        )
+        .await
+        .map(|_| ())
     }
 }
 
@@ -176,20 +200,64 @@ mod tests {
 
     #[test]
     fn rp_id_must_be_this_instance() {
-        assert!(rp_matches("zrzur.com", "https://zrzur.com", "https://api.zrzur.com"));
-        assert!(rp_matches("zrzur.com", "https://app.zrzur.com", "https://api.zrzur.com"));
-        assert!(rp_matches("app.zrzur.com", "https://app.zrzur.com", "https://app.zrzur.com/api"));
-        assert!(rp_matches("localhost", "http://localhost:5267", "http://localhost:14702"));
+        assert!(rp_matches(
+            "zrzur.com",
+            "https://zrzur.com",
+            "https://api.zrzur.com"
+        ));
+        assert!(rp_matches(
+            "zrzur.com",
+            "https://app.zrzur.com",
+            "https://api.zrzur.com"
+        ));
+        assert!(rp_matches(
+            "app.zrzur.com",
+            "https://app.zrzur.com",
+            "https://app.zrzur.com/api"
+        ));
+        assert!(rp_matches(
+            "localhost",
+            "http://localhost:5267",
+            "http://localhost:14702"
+        ));
         // another site's passkeys
-        assert!(!rp_matches("evil.example", "https://zrzur.com", "https://api.zrzur.com"));
-        assert!(!rp_matches("bank.com", "https://zrzur.com", "https://api.zrzur.com"));
+        assert!(!rp_matches(
+            "evil.example",
+            "https://zrzur.com",
+            "https://api.zrzur.com"
+        ));
+        assert!(!rp_matches(
+            "bank.com",
+            "https://zrzur.com",
+            "https://api.zrzur.com"
+        ));
         // the API elsewhere
-        assert!(!rp_matches("zrzur.com", "https://zrzur.com", "https://api.evil.example"));
+        assert!(!rp_matches(
+            "zrzur.com",
+            "https://zrzur.com",
+            "https://api.evil.example"
+        ));
         // a subdomain the app is not on, a bare suffix, look-alikes
-        assert!(!rp_matches("app.zrzur.com", "https://zrzur.com", "https://api.zrzur.com"));
-        assert!(!rp_matches("com", "https://zrzur.com", "https://api.zrzur.com"));
-        assert!(!rp_matches("rzur.com", "https://zrzur.com", "https://api.zrzur.com"));
-        assert!(!rp_matches("", "https://zrzur.com", "https://api.zrzur.com"));
+        assert!(!rp_matches(
+            "app.zrzur.com",
+            "https://zrzur.com",
+            "https://api.zrzur.com"
+        ));
+        assert!(!rp_matches(
+            "com",
+            "https://zrzur.com",
+            "https://api.zrzur.com"
+        ));
+        assert!(!rp_matches(
+            "rzur.com",
+            "https://zrzur.com",
+            "https://api.zrzur.com"
+        ));
+        assert!(!rp_matches(
+            "",
+            "https://zrzur.com",
+            "https://api.zrzur.com"
+        ));
     }
 
     #[test]
@@ -222,7 +290,8 @@ mod tests {
         assert_eq!(passkey_login_body(&a, true)["keep_account"], true);
         assert!(!format!("{a:?}").contains("CQk"));
         let c: PasskeyChallenge =
-            serde_json::from_value(json!({"challenge": "SECRETCHALLENGE", "rp_id": "localhost"})).unwrap();
+            serde_json::from_value(json!({"challenge": "SECRETCHALLENGE", "rp_id": "localhost"}))
+                .unwrap();
         assert!(!format!("{c:?}").contains("SECRET"));
         assert!(c.exclude.is_empty() && c.user.is_none());
     }

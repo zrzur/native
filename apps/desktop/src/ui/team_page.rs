@@ -10,8 +10,9 @@
 
 use crate::ui::side::Side as _;
 use gpui::{
-    AnyElement, AppContext, Context, Entity, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, px,
+    AnyElement, AppContext, Context, Entity, Focusable, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Task, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState, TextareaState},
@@ -92,21 +93,35 @@ pub(crate) fn textarea_field(
                         .text_size(px(13.))
                         .line_height(px(18.))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(if focused { p.fg_primary } else { p.fg_secondary })
+                        .text_color(if focused {
+                            p.fg_primary
+                        } else {
+                            p.fg_secondary
+                        })
                         .child(label),
                 )
                 .child(
                     div()
                         .text_size(px(12.))
-                        .text_color(if len * 10 >= max * 9 { p.warning } else { p.fg_muted })
+                        .text_color(if len * 10 >= max * 9 {
+                            p.warning
+                        } else {
+                            p.fg_muted
+                        })
                         .child(format!("{len}/{max}")),
                 ),
         )
-        .child(
-            crate::ui::kit::text_field::textarea_field(id, state, crate::ui::kit::text_field::FieldLook::default().invalid(invalid), window, cx),
-        )
+        .child(crate::ui::kit::text_field::textarea_field(
+            id,
+            state,
+            crate::ui::kit::text_field::FieldLook::default().invalid(invalid),
+            window,
+            cx,
+        ))
         .when_some(problem, |d, h| {
-            d.child(kit::start(div().text_size(px(12.)).text_color(tok::danger()).child(h)))
+            d.child(kit::start(
+                div().text_size(px(12.)).text_color(tok::danger()).child(h),
+            ))
         })
         .into_any_element()
 }
@@ -123,7 +138,11 @@ pub(crate) fn note(text: impl Into<SharedString>) -> gpui::Div {
 }
 
 /// `Chip`: outlined, 22 high, 12/600; `tone` "open" or "wings" lights its icon.
-pub(crate) fn chip(icon_name: Option<&'static str>, text: impl Into<SharedString>, tone: Option<&str>) -> gpui::Div {
+pub(crate) fn chip(
+    icon_name: Option<&'static str>,
+    text: impl Into<SharedString>,
+    tone: Option<&str>,
+) -> gpui::Div {
     let lit = tone.is_some();
     hrow()
         .flex_none()
@@ -142,16 +161,29 @@ pub(crate) fn chip(icon_name: Option<&'static str>, text: impl Into<SharedString
         .line_height(px(16.))
         .font_weight(FontWeight::SEMIBOLD)
         .whitespace_nowrap()
-        .text_color(if lit { tok::fg_primary() } else { tok::fg_secondary() })
+        .text_color(if lit {
+            tok::fg_primary()
+        } else {
+            tok::fg_secondary()
+        })
         .when_some(icon_name, |d, n| {
-            d.child(icon(n, 14., if lit { tok::accent() } else { tok::fg_muted() }))
+            d.child(icon(
+                n,
+                14.,
+                if lit { tok::accent() } else { tok::fg_muted() },
+            ))
         })
         .child(text.into())
 }
 
 /// `Facts`: what, then its value, in columns of at least 140.
 pub(crate) fn facts(items: Vec<(String, AnyElement)>) -> AnyElement {
-    let mut grid = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap_x(px(16.)).gap_y(px(12.));
+    let mut grid = div()
+        .flex()
+        .flex_wrap()
+        .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+        .gap_x(px(16.))
+        .gap_y(px(12.));
     for (label, value) in items {
         grid = grid.child(
             v_flex()
@@ -165,7 +197,12 @@ pub(crate) fn facts(items: Vec<(String, AnyElement)>) -> AnyElement {
                         .text_color(tok::fg_muted())
                         .child(label),
                 ))
-                .child(div().text_size(px(14.)).text_color(tok::fg_primary()).child(value)),
+                .child(
+                    div()
+                        .text_size(px(14.))
+                        .text_color(tok::fg_primary())
+                        .child(value),
+                ),
         );
     }
     grid.into_any_element()
@@ -203,7 +240,12 @@ pub(crate) fn empty_line(text: impl Into<SharedString>) -> AnyElement {
 }
 
 /// `PersonRow`: picture, name and what they are, then the actions.
-pub(crate) fn person_row(picture: AnyElement, name: &str, subs: Vec<AnyElement>, actions: Option<AnyElement>) -> gpui::Div {
+pub(crate) fn person_row(
+    picture: AnyElement,
+    name: &str,
+    subs: Vec<AnyElement>,
+    actions: Option<AnyElement>,
+) -> gpui::Div {
     hrow()
         .gap(px(12.))
         .items_center()
@@ -243,7 +285,16 @@ pub(crate) fn person_row_of(
         .gap(px(12.))
         .items_center()
         .min_w_0()
-        .child(super::people::opens_profile(SharedString::from(format!("team-person-{user}")), state, user, None, person).flex_1())
+        .child(
+            super::people::opens_profile(
+                SharedString::from(format!("team-person-{user}")),
+                state,
+                user,
+                None,
+                person,
+            )
+            .flex_1(),
+        )
         .children(actions)
 }
 
@@ -262,7 +313,12 @@ pub(crate) fn name_of(s: &AppState, user: &str) -> String {
 }
 
 /// The person's picture (32).
-pub(crate) fn person_picture(p: &crate::theme::Palette, s: &AppState, user: &str, size: f32) -> AnyElement {
+pub(crate) fn person_picture(
+    p: &crate::theme::Palette,
+    s: &AppState,
+    user: &str,
+    size: f32,
+) -> AnyElement {
     super::avatar::avatar(super::avatar::user_avatar(s, user, None), size, p, None)
 }
 
@@ -276,7 +332,10 @@ pub(crate) fn level_lock(state: &Entity<AppState>, team: Option<&Value>, wings: 
         .line_height(px(20.))
         .text_color(tok::fg_secondary())
         .child(icon("lock-simple", 14., tok::fg_secondary()))
-        .child(crate::ui::dir_text::says(super::tf("{0, plural, one {Needs # Wing} other {Needs # Wings}}", &[kit::n(wings)])));
+        .child(crate::ui::dir_text::says(super::tf(
+            "{0, plural, one {Needs # Wing} other {Needs # Wings}}",
+            &[kit::n(wings)],
+        )));
     if let Some(team) = team {
         let id = kit::js(team, "_id").unwrap_or_default().to_owned();
         let st = state.clone();
@@ -297,7 +356,13 @@ pub(crate) fn level_lock(state: &Entity<AppState>, team: Option<&Value>, wings: 
 /// `supercharge_team`: the Wings window for a team. Not native yet (the
 /// dialog lane owns it); logged until it is.
 pub fn give_wings(state: &Entity<AppState>, team: &str, window: &mut Window, cx: &mut gpui::App) {
-    crate::ui::modals::plus_wings::open_supercharge_team(window, cx, state, team, serde_json::Value::Null);
+    crate::ui::modals::plus_wings::open_supercharge_team(
+        window,
+        cx,
+        state,
+        team,
+        serde_json::Value::Null,
+    );
 }
 
 /// A `ConfirmButton`: the first press arms it ("Press again to confirm"),
@@ -320,7 +385,11 @@ pub(crate) fn confirm_button(
         p,
         gpui::ElementId::Name(id.into()),
         text,
-        if armed || danger { Variant::Danger } else { Variant::Tonal },
+        if armed || danger {
+            Variant::Danger
+        } else {
+            Variant::Tonal
+        },
     )
     .when(disabled, |d| d.opacity(0.5))
 }
@@ -329,11 +398,18 @@ pub(crate) fn confirm_button(
 pub(crate) fn date_label(v: Option<&Value>) -> Option<String> {
     let v = v?;
     let secs = match v {
-        Value::Number(n) => n.as_i64().map(|ms| if ms > 10_000_000_000 { ms / 1000 } else { ms })?,
-        Value::String(s) if !s.is_empty() => chrono::DateTime::parse_from_rfc3339(s).ok()?.timestamp(),
+        Value::Number(n) => n
+            .as_i64()
+            .map(|ms| if ms > 10_000_000_000 { ms / 1000 } else { ms })?,
+        Value::String(s) if !s.is_empty() => {
+            chrono::DateTime::parse_from_rfc3339(s).ok()?.timestamp()
+        }
         _ => return None,
     };
-    Some(super::time::timestamp(secs, zrzur_markdown::TimestampStyle::LongDate))
+    Some(super::time::timestamp(
+        secs,
+        zrzur_markdown::TimestampStyle::LongDate,
+    ))
 }
 
 /// `labels.number`
@@ -376,7 +452,11 @@ pub(crate) fn sort_members(members: &[Value]) -> Vec<Value> {
     out.sort_by(|a, b| {
         rank(kit::js(a, "role").unwrap_or("Member"))
             .cmp(&rank(kit::js(b, "role").unwrap_or("Member")))
-            .then(at(a).partial_cmp(&at(b)).unwrap_or(std::cmp::Ordering::Equal))
+            .then(
+                at(a)
+                    .partial_cmp(&at(b))
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
     });
     out
 }
@@ -387,7 +467,12 @@ pub(crate) fn can_recruit(role: Option<&str>) -> bool {
 }
 
 /// The pages' header: back, the people icon and the title (`Title`).
-pub(crate) fn header(state: &Entity<AppState>, back: TeamsPage, label: String, title: String) -> gpui::Div {
+pub(crate) fn header(
+    state: &Entity<AppState>,
+    back: TeamsPage,
+    label: String,
+    title: String,
+) -> gpui::Div {
     let st = state.clone();
     let rtl = super::is_rtl();
     hrow()
@@ -410,11 +495,15 @@ pub(crate) fn header(state: &Entity<AppState>, back: TeamsPage, label: String, t
                 .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
                 .on_click(move |_, _, cx| open_team(&st, cx, back.clone()))
                 // the arrow points back along the line: the other way in Arabic
-                .child(div().when(rtl, |d| d.flex().flex_row_reverse()).child(if rtl {
-                    icon("caret-right", 20., tok::fg_secondary())
-                } else {
-                    icon("arrow-left", 20., tok::fg_secondary())
-                })),
+                .child(
+                    div()
+                        .when(rtl, |d| d.flex().flex_row_reverse())
+                        .child(if rtl {
+                            icon("caret-right", 20., tok::fg_secondary())
+                        } else {
+                            icon("arrow-left", 20., tok::fg_secondary())
+                        }),
+                ),
         )
         .child(icon("users-three", 20., tok::fg_secondary()))
         .child(
@@ -469,33 +558,47 @@ pub struct TeamPageView {
 }
 
 impl TeamPageView {
-    pub fn new(state: Entity<AppState>, id: String, tab: Tab, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        id: String,
+        tab: Tab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let subs = vec![
             cx.observe(&state, |this: &mut Self, _, cx| this.ensure_loaded(cx)),
-            cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &StateEvent, window, cx| {
-                match ev {
-                    StateEvent::Dev(d) => match d.name.as_str() {
-                        "team-apply" => this.start_apply(window, cx),
-                        "team-reload" => this.load(cx),
-                        _ => {}
-                    },
-                    // `onTeamEvent`: this team changed (its looks, its people,
-                    // a request to it) — read it again; it ended — back to the list
-                    StateEvent::Gateway(e) => match super::teams::team_event(e) {
-                        Some(super::teams::TeamEvent::Deleted(id)) if id == this.id => {
-                            super::teams::open_team(&this.state, cx, super::teams::TeamsPage::List)
-                        }
-                        Some(ev) if ev.team() == this.id && this.loaded => {
-                            this.load(cx);
-                            if let Some(m) = &this.manage {
-                                m.update(cx, |m, cx| m.load_requests(cx));
+            cx.subscribe_in(
+                &state,
+                window,
+                |this: &mut Self, _, ev: &StateEvent, window, cx| {
+                    match ev {
+                        StateEvent::Dev(d) => match d.name.as_str() {
+                            "team-apply" => this.start_apply(window, cx),
+                            "team-reload" => this.load(cx),
+                            _ => {}
+                        },
+                        // `onTeamEvent`: this team changed (its looks, its people,
+                        // a request to it) — read it again; it ended — back to the list
+                        StateEvent::Gateway(e) => match super::teams::team_event(e) {
+                            Some(super::teams::TeamEvent::Deleted(id)) if id == this.id => {
+                                super::teams::open_team(
+                                    &this.state,
+                                    cx,
+                                    super::teams::TeamsPage::List,
+                                )
                             }
-                        }
+                            Some(ev) if ev.team() == this.id && this.loaded => {
+                                this.load(cx);
+                                if let Some(m) = &this.manage {
+                                    m.update(cx, |m, cx| m.load_requests(cx));
+                                }
+                            }
+                            _ => {}
+                        },
                         _ => {}
-                    },
-                    _ => {}
-                }
-            }),
+                    }
+                },
+            ),
         ];
         let mut this = Self {
             state,
@@ -556,7 +659,12 @@ impl TeamPageView {
                     api.teams_my_requests(),
                     api.team_perks(&id)
                 );
-                Ok::<_, zrzur_core::ApiError>((team?, members?, mine.unwrap_or(Value::Null), perks.ok()))
+                Ok::<_, zrzur_core::ApiError>((
+                    team?,
+                    members?,
+                    mine.unwrap_or(Value::Null),
+                    perks.ok(),
+                ))
             },
             move |this: &mut Self, r, cx| {
                 if ask != this.latest {
@@ -569,13 +677,20 @@ impl TeamPageView {
                             kit::keep_users(s, &members);
                             kit::keep_users(s, &mine);
                         });
-                        let team = team.get("team").filter(|t| t.is_object()).cloned().unwrap_or(team);
+                        let team = team
+                            .get("team")
+                            .filter(|t| t.is_object())
+                            .cloned()
+                            .unwrap_or(team);
                         this.members = list_of(&members, &["members"]);
                         let id = this.id.clone();
                         this.mine = list_of(&mine, &["requests"])
                             .into_iter()
                             .filter(|r| {
-                                let team = r.get("team").map(|t| kit::js(t, "_id").or(t.as_str())).unwrap_or_default();
+                                let team = r
+                                    .get("team")
+                                    .map(|t| kit::js(t, "_id").or(t.as_str()))
+                                    .unwrap_or_default();
                                 team == Some(id.as_str()) && kit::js(r, "status") == Some("Pending")
                             })
                             .collect();
@@ -584,9 +699,16 @@ impl TeamPageView {
                         this.failed = None;
                         this.fetch_unknown(cx);
                         if let Some(m) = &this.manage {
-                            let (team, members) = (this.team.clone().unwrap_or_default(), this.members.clone());
-                            let (role, lim, lock) = (this.my_role(cx).unwrap_or_default(), this.limits(), this.lock_wings());
-                            m.update(cx, |m, cx| m.update_team(team, members, role, lim, lock, cx));
+                            let (team, members) =
+                                (this.team.clone().unwrap_or_default(), this.members.clone());
+                            let (role, lim, lock) = (
+                                this.my_role(cx).unwrap_or_default(),
+                                this.limits(),
+                                this.lock_wings(),
+                            );
+                            m.update(cx, |m, cx| {
+                                m.update_team(team, members, role, lim, lock, cx)
+                            });
                         }
                     }
                     Err(e) => this.failed = Some(e),
@@ -640,7 +762,11 @@ impl TeamPageView {
     }
 
     fn my_role_in(&self, me: &str) -> Option<String> {
-        self.members.iter().map(member_of).find(|(u, _, _)| u == me).map(|(_, r, _)| r)
+        self.members
+            .iter()
+            .map(member_of)
+            .find(|(u, _, _)| u == me)
+            .map(|(_, r, _)| r)
     }
 
     fn my_role(&self, cx: &gpui::App) -> Option<String> {
@@ -669,7 +795,10 @@ impl TeamPageView {
 
     /// `unlockLevel`: the Wings of the first level (2 unless the server says).
     pub(crate) fn lock_wings(&self) -> i64 {
-        perk_levels(self.perks.as_ref()).first().map(|l| l.1).unwrap_or(2)
+        perk_levels(self.perks.as_ref())
+            .first()
+            .map(|l| l.1)
+            .unwrap_or(2)
     }
 
     pub(crate) fn limits(&self) -> crest::Limits {
@@ -680,8 +809,14 @@ impl TeamPageView {
 
     fn run(&mut self, action: &'static str, cx: &mut Context<Self>) {
         let request = match action {
-            "accept" | "decline" => self.mine.iter().find(|r| kit::js(r, "kind") == Some("Invite")),
-            "withdraw" => self.mine.iter().find(|r| kit::js(r, "kind") == Some("Application")),
+            "accept" | "decline" => self
+                .mine
+                .iter()
+                .find(|r| kit::js(r, "kind") == Some("Invite")),
+            "withdraw" => self
+                .mine
+                .iter()
+                .find(|r| kit::js(r, "kind") == Some("Application")),
             _ => None,
         }
         .and_then(|r| kit::js(r, "_id"))
@@ -720,14 +855,26 @@ impl TeamPageView {
         }
         let questions = questions_of(team);
         let message = cx.new(|cx| {
-            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(2, 6)
                 .placeholder(t("Say who you are and what you play.").into_owned())
         });
-        let answers: Vec<Entity<InputState>> = questions.iter().map(|_| cx.new(|cx| InputState::new(window, cx))).collect();
-        let mut subs = vec![cx.subscribe_in(&message, window, |_: &mut Self, _, _: &InputEvent, _, cx| cx.notify())];
+        let answers: Vec<Entity<InputState>> = questions
+            .iter()
+            .map(|_| cx.new(|cx| InputState::new(window, cx)))
+            .collect();
+        let mut subs = vec![cx.subscribe_in(
+            &message,
+            window,
+            |_: &mut Self, _, _: &InputEvent, _, cx| cx.notify(),
+        )];
         for a in &answers {
-            subs.push(cx.subscribe_in(a, window, |_: &mut Self, _, _: &InputEvent, _, cx| cx.notify()));
+            subs.push(
+                cx.subscribe_in(a, window, |_: &mut Self, _, _: &InputEvent, _, cx| {
+                    cx.notify()
+                }),
+            );
         }
         self.apply = Some(Apply {
             message,
@@ -741,11 +888,25 @@ impl TeamPageView {
 
     fn send_apply(&mut self, cx: &mut Context<Self>) {
         let Some(a) = &mut self.apply else { return };
-        let message = a.message.read(cx).value().trim().chars().take(limits::MESSAGE).collect::<String>();
+        let message = a
+            .message
+            .read(cx)
+            .value()
+            .trim()
+            .chars()
+            .take(limits::MESSAGE)
+            .collect::<String>();
         let answers: Vec<String> = a
             .answers
             .iter()
-            .map(|x| x.read(cx).value().trim().chars().take(limits::ANSWER).collect())
+            .map(|x| {
+                x.read(cx)
+                    .value()
+                    .trim()
+                    .chars()
+                    .take(limits::ANSWER)
+                    .collect()
+            })
             .collect();
         let mut body = json!({ "answers": answers });
         if !message.is_empty() {
@@ -779,13 +940,17 @@ impl TeamPageView {
 
     fn arm_leave(&mut self, cx: &mut Context<Self>) {
         self.leave_armed = true;
-        self.disarm = Some(cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(std::time::Duration::from_secs(5)).await;
-            let _ = this.update(cx, |this, cx| {
-                this.leave_armed = false;
-                cx.notify();
-            });
-        }));
+        self.disarm = Some(cx.spawn(
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(5))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    this.leave_armed = false;
+                    cx.notify();
+                });
+            },
+        ));
         cx.notify();
     }
 }
@@ -813,7 +978,9 @@ fn strings(v: Option<&Value>) -> Vec<String> {
 pub(crate) fn read_perks(raw: &Value) -> (i64, i64, Value) {
     let num = |v: Option<&Value>| v.and_then(|x| x.as_i64());
     let sc = raw.get("supercharge");
-    let level = num(raw.get("level")).or_else(|| num(sc.and_then(|s| s.get("level")))).unwrap_or(0);
+    let level = num(raw.get("level"))
+        .or_else(|| num(sc.and_then(|s| s.get("level"))))
+        .unwrap_or(0);
     let wings = num(raw.get("wings"))
         .or_else(|| num(raw.get("count")))
         .or_else(|| num(raw.get("supercharges")))
@@ -856,7 +1023,13 @@ pub(crate) fn perk_levels(raw: Option<&Value>) -> Vec<(i64, i64, crest::Limits)>
                 .find_map(|k| e.get(*k).and_then(|x| x.as_i64()))
                 .unwrap_or(0);
             let src = e.get("limits").or_else(|| e.get("perks")).unwrap_or(e);
-            (level > 0).then(|| (level, wings, crest::read_limits(Some(src), crest::level_limits(0))))
+            (level > 0).then(|| {
+                (
+                    level,
+                    wings,
+                    crest::read_limits(Some(src), crest::level_limits(0)),
+                )
+            })
         })
         .collect();
     levels.sort_by_key(|l| l.0);
@@ -874,8 +1047,18 @@ impl Render for TeamPageView {
             .and_then(|t| kit::js(t, "name"))
             .map(str::to_owned)
             .unwrap_or_else(|| t("Team").into_owned());
-        let head = header(&self.state, TeamsPage::List, t("My teams").into_owned(), title);
-        let mut body = v_flex().w_full().max_w(px(1008.)).mx_auto().p(px(24.)).gap(px(20.));
+        let head = header(
+            &self.state,
+            TeamsPage::List,
+            t("My teams").into_owned(),
+            title,
+        );
+        let mut body = v_flex()
+            .w_full()
+            .max_w(px(1008.))
+            .mx_auto()
+            .p(px(24.))
+            .gap(px(20.));
         if let Some(e) = &self.failed {
             body = body.child(problem(e));
         } else if self.team.is_none() {
@@ -899,11 +1082,22 @@ impl Render for TeamPageView {
                 Tab::Wings => body = body.child(self.render_wings(cx)),
                 Tab::Manage => {
                     if self.manage.is_none() {
-                        let (st, team, members) = (self.state.clone(), self.team.clone().unwrap_or_default(), self.members.clone());
-                        let (role, lim, lock) = (role.clone().unwrap_or_default(), self.limits(), self.lock_wings());
+                        let (st, team, members) = (
+                            self.state.clone(),
+                            self.team.clone().unwrap_or_default(),
+                            self.members.clone(),
+                        );
+                        let (role, lim, lock) = (
+                            role.clone().unwrap_or_default(),
+                            self.limits(),
+                            self.lock_wings(),
+                        );
                         let page = cx.entity().downgrade();
-                        self.manage =
-                            Some(cx.new(|cx| super::team_manage::TeamManage::new(st, team, members, role, lim, lock, page, window, cx)));
+                        self.manage = Some(cx.new(|cx| {
+                            super::team_manage::TeamManage::new(
+                                st, team, members, role, lim, lock, page, window, cx,
+                            )
+                        }));
                     }
                     if let Some(m) = &self.manage {
                         body = body.child(m.clone());
@@ -917,7 +1111,14 @@ impl Render for TeamPageView {
             .bg(tok::bg_page())
             .text_color(tok::fg_primary())
             .child(head)
-            .child(div().id("team-page-scroll").flex_1().min_h_0().overflow_y_scroll().child(body))
+            .child(
+                div()
+                    .id("team-page-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(body),
+            )
     }
 }
 
@@ -927,13 +1128,18 @@ impl TeamPageView {
         let p = super::colors(cx);
         let view = cx.entity();
         let s = self.state.read(cx);
-        let Some(team) = &self.team else { return div().into_any_element() };
+        let Some(team) = &self.team else {
+            return div().into_any_element();
+        };
         let me = s.store.me.clone().unwrap_or_default();
         let role = self.my_role_in(&me);
         let captain = role.as_deref() == Some("Captain");
         let limits = self.limits();
         let name = kit::js(team, "name").unwrap_or_default().to_owned();
-        let banner = limits.banner.then(|| crest::team_file(s, team, "banner", "banners")).flatten();
+        let banner = limits
+            .banner
+            .then(|| crest::team_file(s, team, "banner", "banners"))
+            .flatten();
         let level = self
             .perks
             .as_ref()
@@ -945,9 +1151,11 @@ impl TeamPageView {
             .or_else(|| team.get("home").and_then(|h| kit::js(h, "_id")))
             .map(str::to_owned);
         let joined = home_id.as_ref().and_then(|id| s.store.servers.get(id));
-        let home_name = joined
-            .map(|h| h.name.clone())
-            .or_else(|| team.get("home").and_then(|h| kit::js(h, "name")).map(str::to_owned));
+        let home_name = joined.map(|h| h.name.clone()).or_else(|| {
+            team.get("home")
+                .and_then(|h| kit::js(h, "name"))
+                .map(str::to_owned)
+        });
         let home_icon = match joined {
             Some(h) => h.icon.as_ref().and_then(|f| super::avatar::file_url(s, f)),
             None => team
@@ -963,16 +1171,33 @@ impl TeamPageView {
             .and_then(|r| r.get("open"))
             .and_then(|o| o.as_bool())
             .unwrap_or(false);
-        let invite = self.mine.iter().any(|r| kit::js(r, "kind") == Some("Invite"));
-        let application = self.mine.iter().any(|r| kit::js(r, "kind") == Some("Application"));
-        let chat = kit::js(team, "chat").filter(|c| !c.is_empty()).map(str::to_owned);
+        let invite = self
+            .mine
+            .iter()
+            .any(|r| kit::js(r, "kind") == Some("Invite"));
+        let application = self
+            .mine
+            .iter()
+            .any(|r| kit::js(r, "kind") == Some("Application"));
+        let chat = kit::js(team, "chat")
+            .filter(|c| !c.is_empty())
+            .map(str::to_owned);
         let busy = self.busy;
         let rtl = super::is_rtl();
 
         // the facts under the name
-        let mut meta = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(6.)).items_center();
+        let mut meta = div()
+            .flex()
+            .flex_wrap()
+            .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+            .gap(px(6.))
+            .items_center();
         if let Some(r) = &role {
-            meta = meta.child(chip(if r == "Captain" { Some("crown") } else { None }, role_label(r), None));
+            meta = meta.child(chip(
+                if r == "Captain" { Some("crown") } else { None },
+                role_label(r),
+                None,
+            ));
         }
         if level > 0 {
             meta = meta.child(chip(
@@ -1005,7 +1230,9 @@ impl TeamPageView {
                     .when(is_joined, |d| {
                         d.cursor_pointer()
                             .hover(|d| d.text_color(tok::fg_primary()))
-                            .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_server(&hid, cx)))
+                            .on_click(move |_, _, cx| {
+                                st.update(cx, |s, cx| s.open_server(&hid, cx))
+                            })
                     })
                     .child(match home_icon {
                         Some(u) => super::frame::square_avatar(Some(u), &hn, 14.),
@@ -1021,16 +1248,28 @@ impl TeamPageView {
             Some("users"),
             super::tf(
                 "{0} of {1, plural, one {# member} other {# members}}",
-                &[kit::s(number(self.members.len() as i64)), kit::n(limits.members)],
+                &[
+                    kit::s(number(self.members.len() as i64)),
+                    kit::n(limits.members),
+                ],
             ),
             None,
         ));
         if recruiting {
-            meta = meta.child(chip(Some("megaphone"), t("Recruiting").into_owned(), Some("open")));
+            meta = meta.child(chip(
+                Some("megaphone"),
+                t("Recruiting").into_owned(),
+                Some("open"),
+            ));
         }
 
         // the actions
-        let mut actions = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.)).items_center();
+        let mut actions = div()
+            .flex()
+            .flex_wrap()
+            .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+            .gap(px(8.))
+            .items_center();
         let act = |id: &'static str, label: String, variant: Variant, what: &'static str| {
             let v = view.clone();
             parts::button(&p, id, label, variant)
@@ -1045,19 +1284,45 @@ impl TeamPageView {
         };
         if invite {
             actions = actions
-                .child(act("team-join", t("Join").into_owned(), Variant::Filled, "accept"))
-                .child(act("team-decline", t("Decline").into_owned(), Variant::Tonal, "decline"));
+                .child(act(
+                    "team-join",
+                    t("Join").into_owned(),
+                    Variant::Filled,
+                    "accept",
+                ))
+                .child(act(
+                    "team-decline",
+                    t("Decline").into_owned(),
+                    Variant::Tonal,
+                    "decline",
+                ));
         } else if application {
             actions = actions
-                .child(chip(Some("clock"), t("Application sent").into_owned(), None))
-                .child(act("team-withdraw", t("Withdraw").into_owned(), Variant::Tonal, "withdraw"));
+                .child(chip(
+                    Some("clock"),
+                    t("Application sent").into_owned(),
+                    None,
+                ))
+                .child(act(
+                    "team-withdraw",
+                    t("Withdraw").into_owned(),
+                    Variant::Tonal,
+                    "withdraw",
+                ));
         } else if role.is_none() && recruiting {
             let v = view.clone();
             let applying = self.apply.is_some();
             actions = actions.child(
-                parts::button(&p, "team-apply", t("Apply to join").into_owned(), Variant::Filled)
-                    .when(busy || applying, |d| d.opacity(0.5))
-                    .on_click(move |_, window, cx| v.update(cx, |this, cx| this.start_apply(window, cx))),
+                parts::button(
+                    &p,
+                    "team-apply",
+                    t("Apply to join").into_owned(),
+                    Variant::Filled,
+                )
+                .when(busy || applying, |d| d.opacity(0.5))
+                .on_click(move |_, window, cx| {
+                    v.update(cx, |this, cx| this.start_apply(window, cx))
+                }),
             );
         }
         if captain {
@@ -1067,7 +1332,9 @@ impl TeamPageView {
                 parts::button(&p, "team-edit", t("Edit team").into_owned(), Variant::Tonal)
                     .child(icon("pencil-simple", 16., tok::fg_primary()))
                     .flex_row_reverse()
-                    .on_click(move |_, window, cx| super::team_form::open(window, cx, &st, Some(id.clone()))),
+                    .on_click(move |_, window, cx| {
+                        super::team_form::open(window, cx, &st, Some(id.clone()))
+                    }),
             );
         }
         if role.is_some()
@@ -1078,14 +1345,24 @@ impl TeamPageView {
                 parts::button(&p, "team-chat", t("Team chat").into_owned(), Variant::Tonal)
                     .child(icon("chat-circle", 16., tok::fg_primary()))
                     .flex_row_reverse()
-                    .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(Route::Conversation(chat.clone()), cx))),
+                    .on_click(move |_, _, cx| {
+                        st.update(cx, |s, cx| {
+                            s.navigate(Route::Conversation(chat.clone()), cx)
+                        })
+                    }),
             );
         }
         if role.is_none() {
             let st = self.state.clone();
             let (id, label) = (self.id.clone(), name.clone());
             actions = actions.child(
-                parts::button(&p, "team-report", t("Report team").into_owned(), Variant::Text).on_click(move |_, window, cx| {
+                parts::button(
+                    &p,
+                    "team-report",
+                    t("Report team").into_owned(),
+                    Variant::Text,
+                )
+                .on_click(move |_, window, cx| {
                     super::menus::hooks::open(
                         super::menus::hooks::Dialog::ReportContent {
                             kind: "Team",
@@ -1103,62 +1380,81 @@ impl TeamPageView {
         if role.is_some() && !captain {
             let v = view.clone();
             actions = actions.child(
-                confirm_button(&p, "team-leave", t("Leave team").into_owned(), None, self.leave_armed, false, busy).on_click(
-                    move |_, _, cx| {
-                        v.update(cx, |this, cx| {
-                            if this.busy {
-                                return;
-                            }
-                            if this.leave_armed {
-                                this.leave_armed = false;
-                                this.disarm = None;
-                                this.run("leave", cx);
-                            } else {
-                                this.arm_leave(cx);
-                            }
-                        })
-                    },
-                ),
+                confirm_button(
+                    &p,
+                    "team-leave",
+                    t("Leave team").into_owned(),
+                    None,
+                    self.leave_armed,
+                    false,
+                    busy,
+                )
+                .on_click(move |_, _, cx| {
+                    v.update(cx, |this, cx| {
+                        if this.busy {
+                            return;
+                        }
+                        if this.leave_armed {
+                            this.leave_armed = false;
+                            this.disarm = None;
+                            this.run("leave", cx);
+                        } else {
+                            this.arm_leave(cx);
+                        }
+                    })
+                }),
             );
         }
 
         // `LogoRing`: a logo in a rounded frame; a crest bare, at its full size
-        let logo = crest::team_logo_over_banner(s, team, 80., 20., tok::box_bg(), None, Some(limits.tag_colour));
+        let logo = crest::team_logo_over_banner(
+            s,
+            team,
+            80.,
+            20.,
+            tok::box_bg(),
+            None,
+            Some(limits.tag_colour),
+        );
         let mut head = boxed()
             .p_0()
             .relative()
             .overflow_hidden()
+            .child(div().relative().h(px(160.)).w_full().child(crest::team_art(
+                team,
+                banner,
+                Some(limits.tag_colour),
+            )))
             .child(
-                div()
-                    .relative()
-                    .h(px(160.))
-                    .w_full()
-                    .child(crest::team_art(team, banner, Some(limits.tag_colour))),
-            )
-            .child(
-                hrow().gap(px(16.)).items_end().px(px(16.)).mt(px(-44.)).child(logo).child(
-                    v_flex()
-                        .flex_1()
-                        .min_w_0()
-                        .gap(px(6.))
-                        .pb(px(2.))
-                        .child(
-                            hrow()
-                                .gap(px(8.))
-                                .items_center()
-                                .min_w_0()
-                                .child(
-                                    kit::auto_dir(&name)
-                                        .min_w_0()
-                                        .truncate()
-                                        .text_size(px(22.))
-                                        .line_height(px(30.))
-                                        .font_weight(FontWeight::BOLD),
-                                )
-                                .children(teams::short_tag(Some(team))),
-                        )
-                        .child(meta),
-                ),
+                hrow()
+                    .gap(px(16.))
+                    .items_end()
+                    .px(px(16.))
+                    .mt(px(-44.))
+                    .child(logo)
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(6.))
+                            .pb(px(2.))
+                            .child(
+                                hrow()
+                                    .gap(px(8.))
+                                    .items_center()
+                                    .min_w_0()
+                                    .child(
+                                        kit::auto_dir(&name)
+                                            .min_w_0()
+                                            .truncate()
+                                            .text_size(px(22.))
+                                            .line_height(px(30.))
+                                            .font_weight(FontWeight::BOLD),
+                                    )
+                                    .children(teams::short_tag(Some(team))),
+                            )
+                            .child(meta),
+                    ),
             )
             .child(div().px(px(16.)).child(actions));
         if let Some(e) = &self.error {
@@ -1200,7 +1496,12 @@ impl TeamPageView {
         let _ = rtl;
         head.child(div().h(px(4.)))
             // the box's corners stay round over the banner (GPUI clips square)
-            .child(crest::corner_mask(crate::ui::kit::shape::card(), tok::bg_page(), tok::card_border(), None))
+            .child(crest::corner_mask(
+                crate::ui::kit::shape::card(),
+                tok::bg_page(),
+                tok::card_border(),
+                None,
+            ))
             .into_any_element()
     }
 
@@ -1227,9 +1528,15 @@ impl TeamPageView {
                     .cursor_pointer()
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if selected { tok::fg_primary() } else { tok::fg_secondary() })
+                    .text_color(if selected {
+                        tok::fg_primary()
+                    } else {
+                        tok::fg_secondary()
+                    })
                     .when(selected, |d| d.bg(tok::slate1()))
-                    .when(!selected, |d| d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+                    .when(!selected, |d| {
+                        d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
+                    })
                     .on_click(move |_, _, cx| {
                         let page = match value {
                             Tab::Overview => TeamsPage::Team(team.clone()),
@@ -1249,8 +1556,13 @@ impl TeamPageView {
     fn render_overview(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = super::colors(cx);
         let s = self.state.read(cx);
-        let Some(team) = &self.team else { return div().into_any_element() };
-        let description = kit::js(team, "description").unwrap_or_default().trim().to_owned();
+        let Some(team) = &self.team else {
+            return div().into_any_element();
+        };
+        let description = kit::js(team, "description")
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
         let games = strings(team.get("games"));
         let languages = strings(team.get("languages"));
         let mut items: Vec<(String, AnyElement)> = vec![];
@@ -1267,14 +1579,20 @@ impl TeamPageView {
             ));
         }
         if !languages.is_empty() {
-            let names: Vec<String> = languages.iter().map(|c| super::language_names::language_name(c)).collect();
+            let names: Vec<String> = languages
+                .iter()
+                .map(|c| super::language_names::language_name(c))
+                .collect();
             items.push((
                 t_ctx("team fact", "Languages").into_owned(),
                 div().child(names.join(" · ")).into_any_element(),
             ));
         }
         if let Some(d) = date_label(team.get("created_at")) {
-            items.push((t_ctx("team fact", "Founded").into_owned(), div().child(d).into_any_element()));
+            items.push((
+                t_ctx("team fact", "Founded").into_owned(),
+                div().child(d).into_any_element(),
+            ));
         }
         let note_text = team
             .get("recruiting")
@@ -1306,7 +1624,11 @@ impl TeamPageView {
             });
 
         let rec = team.get("record");
-        let num = |k: &str| rec.and_then(|r| r.get(k)).and_then(|v| v.as_i64()).unwrap_or(0);
+        let num = |k: &str| {
+            rec.and_then(|r| r.get(k))
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0)
+        };
         let record_facts = facts(vec![
             (
                 t("Tournaments").into_owned(),
@@ -1325,7 +1647,11 @@ impl TeamPageView {
                 div().child(number(num("matches_lost"))).into_any_element(),
             ),
         ]);
-        let trophies = team.get("trophies").and_then(|x| x.as_array()).cloned().unwrap_or_default();
+        let trophies = team
+            .get("trophies")
+            .and_then(|x| x.as_array())
+            .cloned()
+            .unwrap_or_default();
         let mut record = boxed()
             .child(box_title(t_ctx("team record", "Record").into_owned()))
             .child(record_facts);
@@ -1364,7 +1690,12 @@ impl TeamPageView {
                     .items_center()
                     .justify_center()
                     .child(icon("medal", 20., colour));
-                list = list.child(person_row(mark.into_any_element(), &name, vec![sub_line(&sub)], None));
+                list = list.child(person_row(
+                    mark.into_any_element(),
+                    &name,
+                    vec![sub_line(&sub)],
+                    None,
+                ));
             }
             record = record.child(list);
         }
@@ -1384,24 +1715,43 @@ impl TeamPageView {
                     person_picture(&p, s, &user, 32.),
                     &name,
                     vec![],
-                    Some(chip(if role == "Captain" { Some("crown") } else { None }, role_label(&role), None).into_any_element()),
+                    Some(
+                        chip(
+                            if role == "Captain" {
+                                Some("crown")
+                            } else {
+                                None
+                            },
+                            role_label(&role),
+                            None,
+                        )
+                        .into_any_element(),
+                    ),
                 )
                 .id(SharedString::from(format!("team-member-{user}")))
                 .when(known, |d| {
-                    d.cursor_pointer()
-                        .on_click(move |_, window, cx| super::profile::open(window, cx, &st, &uid, None))
+                    d.cursor_pointer().on_click(move |_, window, cx| {
+                        super::profile::open(window, cx, &st, &uid, None)
+                    })
                 });
                 list = list.child(row);
             }
             people = people.child(list);
         }
-        v_flex().gap(px(20.)).child(about).child(record).child(people).into_any_element()
+        v_flex()
+            .gap(px(20.))
+            .child(about)
+            .child(record)
+            .child(people)
+            .into_any_element()
     }
 
     /// `ApplyForm`
     fn render_apply(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = super::colors(cx);
-        let Some(a) = &self.apply else { return div().into_any_element() };
+        let Some(a) = &self.apply else {
+            return div().into_any_element();
+        };
         let team = self.team.clone().unwrap_or_default();
         let name = kit::js(&team, "name").unwrap_or_default().to_owned();
         let questions = questions_of(&team);
@@ -1424,7 +1774,10 @@ impl TeamPageView {
                     .render(window, cx),
             );
         }
-        let incomplete = a.answers.iter().any(|x| x.read(cx).value().trim().is_empty());
+        let incomplete = a
+            .answers
+            .iter()
+            .any(|x| x.read(cx).value().trim().is_empty());
         if let Some(e) = &a.error {
             b = b.child(problem(e));
         }
@@ -1434,22 +1787,35 @@ impl TeamPageView {
             hrow()
                 .gap(px(8.))
                 .child(
-                    parts::button(&p, "team-apply-send", t("Send application").into_owned(), Variant::Filled)
-                        .when(busy || incomplete, |d| d.opacity(0.5))
-                        .on_click(move |_, _, cx| {
-                            v1.update(cx, |this, cx| {
-                                let ready = this
-                                    .apply
-                                    .as_ref()
-                                    .is_some_and(|a| !a.busy && a.answers.iter().all(|x| !x.read(cx).value().trim().is_empty()));
-                                if ready {
-                                    this.send_apply(cx)
-                                }
-                            })
-                        }),
+                    parts::button(
+                        &p,
+                        "team-apply-send",
+                        t("Send application").into_owned(),
+                        Variant::Filled,
+                    )
+                    .when(busy || incomplete, |d| d.opacity(0.5))
+                    .on_click(move |_, _, cx| {
+                        v1.update(cx, |this, cx| {
+                            let ready = this.apply.as_ref().is_some_and(|a| {
+                                !a.busy
+                                    && a.answers
+                                        .iter()
+                                        .all(|x| !x.read(cx).value().trim().is_empty())
+                            });
+                            if ready {
+                                this.send_apply(cx)
+                            }
+                        })
+                    }),
                 )
                 .child(
-                    parts::button(&p, "team-apply-cancel", t("Cancel").into_owned(), Variant::Text).on_click(move |_, _, cx| {
+                    parts::button(
+                        &p,
+                        "team-apply-cancel",
+                        t("Cancel").into_owned(),
+                        Variant::Text,
+                    )
+                    .on_click(move |_, _, cx| {
                         v2.update(cx, |this, cx| {
                             this.apply = None;
                             cx.notify();
@@ -1464,7 +1830,9 @@ impl TeamPageView {
     fn render_wings(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = super::colors(cx);
         let s = self.state.read(cx);
-        let Some(team) = &self.team else { return div().into_any_element() };
+        let Some(team) = &self.team else {
+            return div().into_any_element();
+        };
         let (level, wings) = match &self.perks {
             Some(pk) => {
                 let (l, w, _) = read_perks(pk);
@@ -1477,7 +1845,10 @@ impl TeamPageView {
         };
         let levels = perk_levels(self.perks.as_ref());
         let single = levels.len() < 2;
-        let next = self.perks.as_ref().and_then(|_| levels.iter().find(|l| l.1 > wings).cloned());
+        let next = self
+            .perks
+            .as_ref()
+            .and_then(|_| levels.iter().find(|l| l.1 > wings).cloned());
         let server_level = self
             .perks
             .as_ref()
@@ -1485,17 +1856,29 @@ impl TeamPageView {
             .and_then(|x| x.as_i64())
             .unwrap_or(0);
         let home = (level > 0 && server_level >= level)
-            .then(|| team.get("home").and_then(|h| kit::js(h, "name")).map(str::to_owned))
+            .then(|| {
+                team.get("home")
+                    .and_then(|h| kit::js(h, "name"))
+                    .map(str::to_owned)
+            })
             .flatten();
         let on = level > 0;
         let status_title = if single {
-            if on { t("Team features on") } else { t("Team features off") }.into_owned()
+            if on {
+                t("Team features on")
+            } else {
+                t("Team features off")
+            }
+            .into_owned()
         } else if on {
             super::tf("Level {0}", &[kit::n(level)])
         } else {
             t("No level yet").into_owned()
         };
-        let mut line = super::tf("{0, plural, one {# Wing} other {# Wings}}", &[kit::n(wings)]);
+        let mut line = super::tf(
+            "{0, plural, one {# Wing} other {# Wings}}",
+            &[kit::n(wings)],
+        );
         match &next {
             None => {
                 line = format!(
@@ -1515,7 +1898,10 @@ impl TeamPageView {
                         &[kit::n(more)],
                     )
                 } else {
-                    super::tf("{0} more to level {1}", &[kit::s(number(more)), kit::s(number(n.0))])
+                    super::tf(
+                        "{0} more to level {1}",
+                        &[kit::s(number(more)), kit::s(number(n.0))],
+                    )
                 };
                 line = format!("{line} · {rest}");
             }
@@ -1573,7 +1959,11 @@ impl TeamPageView {
             )));
         let mut out = v_flex().gap(px(20.)).child(status);
         if self.perks.is_some() {
-            let mut grid = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(12.));
+            let mut grid = div()
+                .flex()
+                .flex_wrap()
+                .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+                .gap(px(12.));
             for (lvl, need, lim) in &levels {
                 let unlocked = level >= *lvl;
                 let mut perks = v_flex().gap(px(8.));
@@ -1583,9 +1973,26 @@ impl TeamPageView {
                             .gap(px(8.))
                             .items_center()
                             .when(off, |d| d.opacity(0.5))
-                            .child(icon(ic, 16., if unlocked && !off { tok::accent() } else { tok::fg_muted() }))
-                            .child(kit::auto_dir(&value).text_size(px(14.)).font_weight(FontWeight::SEMIBOLD))
-                            .child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(label)),
+                            .child(icon(
+                                ic,
+                                16.,
+                                if unlocked && !off {
+                                    tok::accent()
+                                } else {
+                                    tok::fg_muted()
+                                },
+                            ))
+                            .child(
+                                kit::auto_dir(&value)
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(tok::fg_muted())
+                                    .child(label),
+                            ),
                     );
                 }
                 grid = grid.child(
@@ -1602,11 +2009,16 @@ impl TeamPageView {
                                 } else {
                                     super::tf("Level {0}", &[kit::n(*lvl)])
                                 }))
-                                .child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(if unlocked {
-                                    t("Unlocked").into_owned()
-                                } else {
-                                    super::tf("{0, plural, one {From # Wing} other {From # Wings}}", &[kit::n(*need)])
-                                })),
+                                .child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(
+                                    if unlocked {
+                                        t("Unlocked").into_owned()
+                                    } else {
+                                        super::tf(
+                                            "{0, plural, one {From # Wing} other {From # Wings}}",
+                                            &[kit::n(*need)],
+                                        )
+                                    },
+                                )),
                         )
                         .child(perks),
                 );
@@ -1634,7 +2046,12 @@ fn perk_lines(l: &crest::Limits) -> Vec<(&'static str, String, String, bool)> {
             !l.animated_logo,
         ),
         ("users", number(l.members), t("Members").into_owned(), false),
-        ("crown", number(l.cocaptains), t("Co-captains").into_owned(), false),
+        (
+            "crown",
+            number(l.cocaptains),
+            t("Co-captains").into_owned(),
+            false,
+        ),
         (
             "megaphone",
             t("Featured on Discover").into_owned(),

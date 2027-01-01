@@ -31,8 +31,11 @@ pub struct FirstKey {
 }
 
 /// Where a join gets the first key once the server says the call is encrypted
-pub type KeySource =
-    Box<dyn FnOnce() -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<FirstKey, String>> + Send>> + Send>;
+pub type KeySource = Box<
+    dyn FnOnce() -> std::pin::Pin<
+            Box<dyn std::future::Future<Output = Result<FirstKey, String>> + Send>,
+        > + Send,
+>;
 
 /// The call's keys (the web's `CallKeyProvider`)
 pub struct CallKeys {
@@ -55,13 +58,19 @@ impl CallKeys {
         if index != 0 {
             provider.set_shared_key(first.key, index);
         }
-        Arc::new(CallKeys { provider, epoch: AtomicI64::new(first.epoch as i64) })
+        Arc::new(CallKeys {
+            provider,
+            epoch: AtomicI64::new(first.epoch as i64),
+        })
     }
 
     /// The room's encryption options (`e2ee`, not `encryption`: that one
     /// also encrypts data packets, which the web's LiveKit does not)
     pub fn options(&self) -> E2eeOptions {
-        E2eeOptions { encryption_type: EncryptionType::Gcm, key_provider: self.provider.clone() }
+        E2eeOptions {
+            encryption_type: EncryptionType::Gcm,
+            key_provider: self.provider.clone(),
+        }
     }
 
     pub fn epoch(&self) -> u64 {

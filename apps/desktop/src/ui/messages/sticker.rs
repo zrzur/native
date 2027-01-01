@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, div, img, px,
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, StyledImage, div, img, px,
 };
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
@@ -25,8 +25,16 @@ use crate::ui::{arg, is_rtl, tf};
 /// with `?size=small`.
 pub fn sticker_url(state: &AppState, id: &str, still: bool) -> Option<String> {
     let base = state.config.as_ref().and_then(|c| c.files_url())?;
-    let base = format!("{}/stickers/{}", base.trim_end_matches('/'), zrzur_core::api::seg(id));
-    Some(if still { format!("{base}?size=small") } else { base })
+    let base = format!(
+        "{}/stickers/{}",
+        base.trim_end_matches('/'),
+        zrzur_core::api::seg(id)
+    );
+    Some(if still {
+        format!("{base}?size=small")
+    } else {
+        base
+    })
 }
 
 #[derive(Clone, PartialEq)]
@@ -52,7 +60,9 @@ fn ui(cx: &mut App) -> &mut Ui {
 }
 
 fn saving(cx: &App, message: &str) -> Saving {
-    cx.try_global::<Ui>().and_then(|u| u.saving.get(message).cloned()).unwrap_or(Saving::Idle)
+    cx.try_global::<Ui>()
+        .and_then(|u| u.saving.get(message).cloned())
+        .unwrap_or(Saving::Idle)
 }
 
 fn set_saving(cx: &mut App, message: &str, s: Saving) {
@@ -88,7 +98,9 @@ fn save(state: &Entity<AppState>, message: &str, cx: &mut App) {
             set_saving(cx, &id, next);
             let id2 = id.clone();
             cx.spawn(async move |cx| {
-                cx.background_executor().timer(Duration::from_millis(2500)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(2500))
+                    .await;
                 cx.update(|cx| set_saving(cx, &id2, Saving::Idle));
             })
             .detach();
@@ -97,11 +109,19 @@ fn save(state: &Entity<AppState>, message: &str, cx: &mut App) {
 }
 
 /// The sticker of message `message`, or nothing when it has none.
-pub fn view(state: &Entity<AppState>, message: &str, sticker: Option<&v0::MessageSticker>, p: &Palette, cx: &App) -> Option<AnyElement> {
+pub fn view(
+    state: &Entity<AppState>,
+    message: &str,
+    sticker: Option<&v0::MessageSticker>,
+    p: &Palette,
+    cx: &App,
+) -> Option<AnyElement> {
     let sticker = sticker?;
     let s = state.read(cx);
     let reduce = crate::ui::kit::motion::reduced(cx);
-    let played = cx.try_global::<Ui>().is_some_and(|u| u.played.contains(message));
+    let played = cx
+        .try_global::<Ui>()
+        .is_some_and(|u| u.played.contains(message));
     let still = sticker.animated && reduce && !played;
     let url = sticker_url(s, &sticker.id, still)?;
     let name = sticker.name.clone();
@@ -110,26 +130,28 @@ pub fn view(state: &Entity<AppState>, message: &str, sticker: Option<&v0::Messag
     let removed_bg = p.boxed;
     let removed_fg = p.fg_muted;
     let fallback_label = label.clone();
-    let picture = img(SharedString::from(crate::image_cache::fit_shown(&url, 160., 160.)))
-        .size(px(160.))
-        .object_fit(ObjectFit::Contain)
-        .with_fallback(move || {
-            // `Removed`: the name in a small grey box
-            div()
-                .w(px(160.))
-                .child(
-                    div()
-                        .px(px(10.))
-                        .py(px(6.))
-                        .rounded(px(8.))
-                        .bg(removed_bg)
-                        .text_color(removed_fg)
-                        .text_size(px(13.))
-                        .italic()
-                        .child(fallback_label.clone()),
-                )
-                .into_any_element()
-        });
+    let picture = img(SharedString::from(crate::image_cache::fit_shown(
+        &url, 160., 160.,
+    )))
+    .size(px(160.))
+    .object_fit(ObjectFit::Contain)
+    .with_fallback(move || {
+        // `Removed`: the name in a small grey box
+        div()
+            .w(px(160.))
+            .child(
+                div()
+                    .px(px(10.))
+                    .py(px(6.))
+                    .rounded(px(8.))
+                    .bg(removed_bg)
+                    .text_color(removed_fg)
+                    .text_size(px(13.))
+                    .italic()
+                    .child(fallback_label.clone()),
+            )
+            .into_any_element()
+    });
     let state_now = saving(cx, message);
     let (icon, word) = match state_now {
         Saving::Saved => ("check", t("Saved").into_owned()),
@@ -168,8 +190,12 @@ pub fn view(state: &Entity<AppState>, message: &str, sticker: Option<&v0::Messag
         .font_weight(FontWeight::SEMIBOLD)
         .whitespace_nowrap()
         .cursor_pointer()
-        .when(!pinned, |d| d.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.)))
-        .when(!pinned, |d| d.hover(move |s| s.bg(accent).border_color(accent).text_color(gpui::white())))
+        .when(!pinned, |d| {
+            d.opacity(0.).group_hover(group.clone(), |s| s.opacity(1.))
+        })
+        .when(!pinned, |d| {
+            d.hover(move |s| s.bg(accent).border_color(accent).text_color(gpui::white()))
+        })
         .child(icons::icon(icon, 16., fg))
         .child(word)
         .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))

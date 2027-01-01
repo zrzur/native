@@ -2,7 +2,10 @@
 //! each may know, and taking it back. Nothing is drawn while there are none.
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{Context, Entity, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Window, div, px};
+use gpui::{
+    Context, Entity, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Window,
+    div, px,
+};
 use gpui_component::v_flex;
 use zrzur_core::room_app::RoomAppAllowed;
 use zrzur_i18n::t;
@@ -24,7 +27,13 @@ pub struct AllowedActivities {
 
 impl AllowedActivities {
     pub fn new(state: Entity<AppState>) -> Self {
-        Self { state, list: None, asked: false, busy: None, error: None }
+        Self {
+            state,
+            list: None,
+            asked: false,
+            busy: None,
+            error: None,
+        }
     }
 
     fn load(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -34,13 +43,19 @@ impl AllowedActivities {
             self.list = Some(super::dev::allowed());
             return;
         }
-        call(&self.state.clone(), window, cx, |api| async move { api.allowed_room_apps().await }, |this: &mut Self, r, _, cx| {
-            match r {
-                Ok(l) => this.list = Some(RoomAppAllowed::by_app(l)),
-                Err((e, _)) => this.error = Some(e),
-            }
-            cx.notify();
-        });
+        call(
+            &self.state.clone(),
+            window,
+            cx,
+            |api| async move { api.allowed_room_apps().await },
+            |this: &mut Self, r, _, cx| {
+                match r {
+                    Ok(l) => this.list = Some(RoomAppAllowed::by_app(l)),
+                    Err((e, _)) => this.error = Some(e),
+                }
+                cx.notify();
+            },
+        );
     }
 
     fn take_back(&mut self, app: String, window: &Window, cx: &mut Context<Self>) {
@@ -55,23 +70,31 @@ impl AllowedActivities {
         }
         self.busy = Some(app.clone());
         let id = app.clone();
-        call(&self.state.clone(), window, cx, move |api| async move { api.take_back_room_app(&id).await }, move |this: &mut Self, r, _, cx| {
-            this.busy = None;
-            match r {
-                Ok(()) => {
-                    if let Some(account) = this.state.read(cx).open_account_key() {
-                        crate::ui::activity::cache::forget_app(&account, &app);
+        call(
+            &self.state.clone(),
+            window,
+            cx,
+            move |api| async move { api.take_back_room_app(&id).await },
+            move |this: &mut Self, r, _, cx| {
+                this.busy = None;
+                match r {
+                    Ok(()) => {
+                        if let Some(account) = this.state.read(cx).open_account_key() {
+                            crate::ui::activity::cache::forget_app(&account, &app);
+                        }
+                        this.gone(&app)
                     }
-                    this.gone(&app)
+                    Err((e, _)) => this.error = Some(e),
                 }
-                Err((e, _)) => this.error = Some(e),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     fn gone(&mut self, app: &str) {
-        self.list.iter_mut().for_each(|l| l.retain(|a| a.app_id != app));
+        self.list
+            .iter_mut()
+            .for_each(|l| l.retain(|a| a.app_id != app));
     }
 }
 
@@ -109,22 +132,42 @@ impl Render for AllowedActivities {
         for a in self.list.iter().flatten() {
             let (me, id) = (cx.entity().downgrade(), a.app_id.clone());
             let busy = self.busy.is_some();
-            let button = parts::button(&p, SharedString::from(format!("room-apps-back-{id}")), t("Take back"), Variant::Outlined)
-                .when(busy, |b| b.opacity(0.5));
-            let button = gpui::StatefulInteractiveElement::on_click(button, move |_, window, cx| {
-                let _ = me.update(cx, |this, cx| this.take_back(id.clone(), window, cx));
-            });
-            let name = if a.name.is_empty() { t("Unknown").into_owned() } else { a.name.clone() };
+            let button = parts::button(
+                &p,
+                SharedString::from(format!("room-apps-back-{id}")),
+                t("Take back"),
+                Variant::Outlined,
+            )
+            .when(busy, |b| b.opacity(0.5));
+            let button =
+                gpui::StatefulInteractiveElement::on_click(button, move |_, window, cx| {
+                    let _ = me.update(cx, |this, cx| this.take_back(id.clone(), window, cx));
+                });
+            let name = if a.name.is_empty() {
+                t("Unknown").into_owned()
+            } else {
+                a.name.clone()
+            };
             sec = sec.row(
-                row(SharedString::from(format!("room-apps-allowed-{}", a.app_id)), name)
-                    .icon_el(avatar::avatar(avatar::user_avatar(s, &a.app_id, None), 36., &p, None))
-                    .description_el(
-                        v_flex()
-                            .gap(px(4.))
-                            .when(!a.developer.is_empty(), |d| d.child(div().child(dir_text::says_line(made_by(&a.developer)))))
-                            .child(div().child(dir_text::says(knows(a)))),
-                    )
-                    .control(button),
+                row(
+                    SharedString::from(format!("room-apps-allowed-{}", a.app_id)),
+                    name,
+                )
+                .icon_el(avatar::avatar(
+                    avatar::user_avatar(s, &a.app_id, None),
+                    36.,
+                    &p,
+                    None,
+                ))
+                .description_el(
+                    v_flex()
+                        .gap(px(4.))
+                        .when(!a.developer.is_empty(), |d| {
+                            d.child(div().child(dir_text::says_line(made_by(&a.developer))))
+                        })
+                        .child(div().child(dir_text::says(knows(a)))),
+                )
+                .control(button),
             );
         }
         page.child(sec.render(&p))

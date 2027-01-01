@@ -58,12 +58,17 @@ fn normal(name: &str) -> String {
 
 fn known(name: &str) -> Option<(&'static str, f32)> {
     let key = normal(name);
-    KNOWN.iter().find(|(k, _, _)| *k == key).map(|(_, s, h)| (*s, *h))
+    KNOWN
+        .iter()
+        .find(|(k, _, _)| *k == key)
+        .map(|(_, s, h)| (*s, *h))
 }
 
 /// `gameHue`: the game's own hue when well known, else the curated one
 pub fn hue(name: &str) -> f32 {
-    known(name).map(|(_, h)| h).unwrap_or_else(|| crate::ui::pages::tournaments::data::game_hue(name))
+    known(name)
+        .map(|(_, h)| h)
+        .unwrap_or_else(|| crate::ui::pages::tournaments::data::game_hue(name))
 }
 
 /// `gameInitials`: the known short name, else up to two letters
@@ -81,7 +86,14 @@ fn hsl(h: f32, s: f32, l: f32, a: f32) -> Hsla {
 pub fn initials_mark(name: &str, size: f32, radius: f32) -> AnyElement {
     let h = hue(name);
     let letters = initials(name);
-    let font = (size * if letters.chars().count() > 2 { 0.28 } else { 0.36 }).round().max(9.);
+    let font = (size
+        * if letters.chars().count() > 2 {
+            0.28
+        } else {
+            0.36
+        })
+    .round()
+    .max(9.);
     div()
         .flex_none()
         .size(px(size))
@@ -119,15 +131,27 @@ pub fn checklist(rows: &[(String, bool)]) -> gpui::Div {
                 .w_full()
                 .items_center()
                 .gap(px(10.))
-                .child(div().flex_none().size(px(8.)).rounded_full().bg(if *ok { tok::success() } else { tok::danger() }))
-                .child(crate::ui::home_kit::auto_dir(label).text_size(px(14.)).line_height(px(20.)).text_color(tok::fg_primary()))
+                .child(div().flex_none().size(px(8.)).rounded_full().bg(if *ok {
+                    tok::success()
+                } else {
+                    tok::danger()
+                }))
+                .child(
+                    crate::ui::home_kit::auto_dir(label)
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .text_color(tok::fg_primary()),
+                )
                 .child(div().flex_1())
                 .child(
                     div()
                         .text_size(px(13.))
                         .line_height(px(18.))
                         .text_color(if *ok { tok::fg_muted() } else { tok::danger() })
-                        .child(zrzur_i18n::t_ctx(ctx, if *ok { "Added" } else { "Missing" }).into_owned()),
+                        .child(
+                            zrzur_i18n::t_ctx(ctx, if *ok { "Added" } else { "Missing" })
+                                .into_owned(),
+                        ),
                 ),
         );
     }

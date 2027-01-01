@@ -5,8 +5,8 @@
 //! makes it the server of the sign-in page. Links never come by here.
 
 use gpui::{
-    App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement, Render, Styled, Subscription, WeakEntity,
-    Window, div, prelude::FluentBuilder as _, px,
+    App, AppContext as _, Context, Entity, FontWeight, IntoElement, ParentElement, Render, Styled,
+    Subscription, WeakEntity, Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_component::{
     WindowExt as _,
@@ -23,10 +23,18 @@ use crate::ui::modals::frame::{self, Action, ActionVariant, Frame, Size};
 use crate::ui::modals::kit;
 use crate::ui::{colors, dir_text, is_rtl};
 
-pub(super) fn open(state: Entity<AppState>, login: WeakEntity<LoginView>, window: &mut Window, cx: &mut App) {
+pub(super) fn open(
+    state: Entity<AppState>,
+    login: WeakEntity<LoginView>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let view = cx.new(|cx| ServerDialog::new(state, login, window, cx));
     frame::open(window, cx, Size::Md, false, view.clone());
-    view.read(cx).address.clone().update(cx, |s, cx| s.focus(window, cx));
+    view.read(cx)
+        .address
+        .clone()
+        .update(cx, |s, cx| s.focus(window, cx));
     crate::ui::modals::dev_view(cx, &view, ServerDialog::dev);
 }
 
@@ -46,15 +54,24 @@ fn host_arg(host: &str) -> Arg<'static> {
 }
 
 pub(super) fn unreachable_text(host: &str) -> String {
-    t_args("{host} can't be reached. Check the address and your connection.", &[("host", host_arg(host))])
+    t_args(
+        "{host} can't be reached. Check the address and your connection.",
+        &[("host", host_arg(host))],
+    )
 }
 
 fn address_text(e: AddressError) -> String {
     match e {
         AddressError::Empty => t("Please fill in this field."),
-        AddressError::Invalid => t("This is not a server address. One looks like chat.example.org."),
-        AddressError::Credentials => t("Leave out everything before the @ sign: no name and no password."),
-        AddressError::NotEncrypted => t("This address starts with http://, which is not encrypted. Try it with https://."),
+        AddressError::Invalid => {
+            t("This is not a server address. One looks like chat.example.org.")
+        }
+        AddressError::Credentials => {
+            t("Leave out everything before the @ sign: no name and no password.")
+        }
+        AddressError::NotEncrypted => {
+            t("This address starts with http://, which is not encrypted. Try it with https://.")
+        }
     }
     .into_owned()
 }
@@ -62,7 +79,10 @@ fn address_text(e: AddressError) -> String {
 fn check_text(e: &CheckError, host: &str) -> String {
     match e {
         CheckError::Unreachable => unreachable_text(host),
-        CheckError::NotZrzur => t_args("There is no Zrzur server at {host}.", &[("host", host_arg(host))]),
+        CheckError::NotZrzur => t_args(
+            "There is no Zrzur server at {host}.",
+            &[("host", host_arg(host))],
+        ),
         CheckError::Certificate => t_args(
             "The security certificate of {host} is not valid. The people who run this server have to renew it first.",
             &[("host", host_arg(host))],
@@ -71,36 +91,67 @@ fn check_text(e: &CheckError, host: &str) -> String {
             let (year, release) = own_server::OLDEST;
             t_args(
                 "{host} runs Zrzur {version}. This app needs {oldest} or newer.",
-                &[("host", host_arg(host)), ("version", Arg::from(version.as_str())), ("oldest", Arg::from(format!("{year}.{release}")))],
+                &[
+                    ("host", host_arg(host)),
+                    ("version", Arg::from(version.as_str())),
+                    ("oldest", Arg::from(format!("{year}.{release}"))),
+                ],
             )
         }
-        CheckError::Moved { to } => {
-            t_args("This address leads on to {host}. Enter that one if it is the server you mean.", &[("host", host_arg(to))])
-        }
+        CheckError::Moved { to } => t_args(
+            "This address leads on to {host}. Enter that one if it is the server you mean.",
+            &[("host", host_arg(to))],
+        ),
     }
 }
 
 impl ServerDialog {
-    fn new(state: Entity<AppState>, login: WeakEntity<LoginView>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        state: Entity<AppState>,
+        login: WeakEntity<LoginView>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         // another server than Zrzur's in use: its address stands there
         let api = state.read(cx).api_base.clone();
-        let now = if zrzur_core::accounts::is_default_server(&api) { String::new() } else { own_server::shown_host(&api) };
-        let address = cx.new(|cx| InputState::new(window, cx).default_value(now).placeholder("chat.example.org"));
-        let subs = vec![cx.subscribe_in(&address, window, |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
-            InputEvent::Change => {
-                this.error = None;
-                cx.notify();
-            }
-            InputEvent::PressEnter { .. } => this.connect(window, cx),
-            _ => {}
-        })];
-        Self { login, address, checking: false, error: None, found: None, _subs: subs }
+        let now = if zrzur_core::accounts::is_default_server(&api) {
+            String::new()
+        } else {
+            own_server::shown_host(&api)
+        };
+        let address = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(now)
+                .placeholder("chat.example.org")
+        });
+        let subs = vec![cx.subscribe_in(
+            &address,
+            window,
+            |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
+                InputEvent::Change => {
+                    this.error = None;
+                    cx.notify();
+                }
+                InputEvent::PressEnter { .. } => this.connect(window, cx),
+                _ => {}
+            },
+        )];
+        Self {
+            login,
+            address,
+            checking: false,
+            error: None,
+            found: None,
+            _subs: subs,
+        }
     }
 
     /// Development commands: `type <address>`, `ok`, `back`.
     fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         match cmd {
-            "type" => self.address.update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
+            "type" => self
+                .address
+                .update(cx, |s, cx| s.set_value(arg.to_owned(), window, cx)),
             "ok" if self.found.is_some() => self.accept(window, cx),
             "ok" => self.connect(window, cx),
             "back" => self.back(window, cx),
@@ -130,7 +181,9 @@ impl ServerDialog {
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let host = address.host.clone();
-            let result = run(async move { own_server::check(&address).await }).await.unwrap_or(Err(CheckError::Unreachable));
+            let result = run(async move { own_server::check(&address).await })
+                .await
+                .unwrap_or(Err(CheckError::Unreachable));
             let _ = this.update(cx, |this, cx| {
                 this.checking = false;
                 match result {
@@ -158,12 +211,17 @@ impl ServerDialog {
 
     fn use_server(&mut self, api: &str, window: &mut Window, cx: &mut Context<Self>) {
         window.close_dialog(cx);
-        let _ = self.login.update(cx, |login, cx| login.change_server(api, window, cx));
+        let _ = self
+            .login
+            .update(cx, |login, cx| login.change_server(api, window, cx));
     }
 }
 
 /// A button's work on the dialog.
-fn on(view: &WeakEntity<ServerDialog>, f: fn(&mut ServerDialog, &mut Window, &mut Context<ServerDialog>)) -> impl Fn(&mut Window, &mut App) + 'static {
+fn on(
+    view: &WeakEntity<ServerDialog>,
+    f: fn(&mut ServerDialog, &mut Window, &mut Context<ServerDialog>),
+) -> impl Fn(&mut Window, &mut App) + 'static {
     let view = view.clone();
     move |window, cx| {
         let _ = view.update(cx, |this, cx| f(this, window, cx));
@@ -223,14 +281,22 @@ impl Render for ServerDialog {
         }
         Frame::new("own-server")
             .title(t("Choose your server").into_owned())
-            .description(t("Does your community run its own Zrzur server? Enter its address.").into_owned())
+            .description(
+                t("Does your community run its own Zrzur server? Enter its address.").into_owned(),
+            )
             .disabled(self.checking)
             .action(
                 Action::new(t("Use zrzur.com").into_owned())
                     .variant(ActionVariant::Secondary)
-                    .on_click(on(&weak, |this, window, cx| this.use_server(crate::DEFAULT_API, window, cx))),
+                    .on_click(on(&weak, |this, window, cx| {
+                        this.use_server(crate::DEFAULT_API, window, cx)
+                    })),
             )
-            .action(Action::new(t("Connect").into_owned()).loading(self.checking).on_click(on(&weak, Self::connect)))
+            .action(
+                Action::new(t("Connect").into_owned())
+                    .loading(self.checking)
+                    .on_click(on(&weak, Self::connect)),
+            )
             .child(field.render(window, cx))
     }
 }

@@ -9,8 +9,9 @@ use crate::ui::side::Side as _;
 use std::collections::HashSet;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
+    div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Disableable as _, Sizable as _, WindowExt as _,
@@ -21,7 +22,7 @@ use gpui_component::{
 use zrzur_core::models::{Presence, RelationshipStatus, User};
 use zrzur_i18n::t;
 
-use super::avatar::{Ring, avatar_on, presence_of, user_avatar};
+use super::avatar::{Ring, presence_of, user_avatar};
 use super::home_kit::{self as kit, Art, hrow, icon, tok};
 use super::settings::parts::{self, Variant};
 use crate::state::{AppState, Phase, Relation, StateEvent};
@@ -65,42 +66,48 @@ pub struct FriendsView {
 impl FriendsView {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let query = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search").into_owned()));
-        let subs = vec![cx.subscribe_in(&query, window, |_, _, ev: &InputEvent, _, cx| {
-            if let InputEvent::Change = ev {
-                cx.notify();
-            }
-        })];
+        let subs = vec![
+            cx.subscribe_in(&query, window, |_, _, ev: &InputEvent, _, cx| {
+                if let InputEvent::Change = ev {
+                    cx.notify();
+                }
+            }),
+        ];
         cx.observe(&state, |this: &mut Self, _, cx| {
             this.load_spam(cx);
             cx.notify();
         })
         .detach();
-        cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &StateEvent, window, cx| {
-            if let StateEvent::Dev(d) = ev {
-                match d.name.as_str() {
-                    "tab" => {
-                        this.page = match d.arg.as_str() {
-                            "all" => Page::All,
-                            "pending" => Page::Pending,
-                            "blocked" => Page::Blocked,
-                            _ => Page::Online,
-                        };
-                        cx.notify();
+        cx.subscribe_in(
+            &state,
+            window,
+            |this: &mut Self, _, ev: &StateEvent, window, cx| {
+                if let StateEvent::Dev(d) = ev {
+                    match d.name.as_str() {
+                        "tab" => {
+                            this.page = match d.arg.as_str() {
+                                "all" => Page::All,
+                                "pending" => Page::Pending,
+                                "blocked" => Page::Blocked,
+                                _ => Page::Online,
+                            };
+                            cx.notify();
+                        }
+                        "friends-search" => {
+                            let q = d.arg.clone();
+                            this.query.update(cx, |s, cx| s.set_value(q, window, cx));
+                            cx.notify();
+                        }
+                        "friends-spam" => {
+                            this.show_spam = d.arg != "off";
+                            cx.notify();
+                        }
+                        "add-friend" => open_add_friend(window, cx, &this.state),
+                        _ => {}
                     }
-                    "friends-search" => {
-                        let q = d.arg.clone();
-                        this.query.update(cx, |s, cx| s.set_value(q, window, cx));
-                        cx.notify();
-                    }
-                    "friends-spam" => {
-                        this.show_spam = d.arg != "off";
-                        cx.notify();
-                    }
-                    "add-friend" => open_add_friend(window, cx, &this.state),
-                    _ => {}
                 }
-            }
-        })
+            },
+        )
         .detach();
         let mut this = Self {
             state,
@@ -166,10 +173,13 @@ pub fn fold(text: &str) -> String {
 impl Render for FriendsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // (lane buttons) SearchField: 200 -> 300 while focused or holding words
-        let search_focused = gpui::Focusable::focus_handle(self.query.read(cx), cx).is_focused(window);
+        let search_focused =
+            gpui::Focusable::focus_handle(self.query.read(cx), cx).is_focused(window);
         let search_active = search_focused || !self.query.read(cx).value().is_empty();
-        let grow_t = crate::ui::kit::search_grow::progress("friends-search-t", search_active, window, cx);
-        let grow_w = crate::ui::kit::search_grow::width("friends-search-w", search_active, window, cx);
+        let grow_t =
+            crate::ui::kit::search_grow::progress("friends-search-t", search_active, window, cx);
+        let grow_w =
+            crate::ui::kit::search_grow::width("friends-search-w", search_active, window, cx);
         let s = self.state.read(cx);
         let p = super::colors(cx);
         let q = self.query.read(cx).value().trim().to_owned();
@@ -195,7 +205,13 @@ impl Render for FriendsView {
             list.retain(|u| matches(store, u, &q));
             list.sort_by_cached_key(|u| fold(&store.display_name(&u.id, None)));
         };
-        for list in [&mut friends, &mut incoming, &mut spam, &mut outgoing, &mut blocked] {
+        for list in [
+            &mut friends,
+            &mut incoming,
+            &mut spam,
+            &mut outgoing,
+            &mut blocked,
+        ] {
             sort(list);
         }
         let online: Vec<&User> = friends.iter().copied().filter(|u| u.online).collect();
@@ -209,7 +225,11 @@ impl Render for FriendsView {
         // filters and the search on their own rows; the words of "Add
         // friend" from 900.
         let measured = self.width.get();
-        let width = if measured > 0. { measured } else { f32::from(window.viewport_size().width) - 332. };
+        let width = if measured > 0. {
+            measured
+        } else {
+            f32::from(window.viewport_size().width) - 332.
+        };
         let rows = !crate::ui::screens::desktop() || width < 520.;
         let narrow = width < 720.;
         let show_field = !narrow || self.search_open || !q.is_empty();
@@ -236,9 +256,15 @@ impl Render for FriendsView {
                     .cursor_pointer()
                     .text_size(px(14.))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(if selected { tok::fg_primary() } else { tok::fg_secondary() })
+                    .text_color(if selected {
+                        tok::fg_primary()
+                    } else {
+                        tok::fg_secondary()
+                    })
                     .when(selected, |d| d.bg(tok::slate1()))
-                    .when(!selected, |d| d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+                    .when(!selected, |d| {
+                        d.hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
+                    })
                     .on_click(move |_, _, cx| {
                         v.update(cx, |this, cx| {
                             this.page = page;
@@ -288,17 +314,25 @@ impl Render for FriendsView {
             .cursor_pointer()
             .text_size(px(15.))
             .font_weight(FontWeight::SEMIBOLD)
-            .tooltip(crate::ui::kit::tooltip::tooltip(t("Add friend").into_owned()))
+            .tooltip(crate::ui::kit::tooltip::tooltip(
+                t("Add friend").into_owned(),
+            ))
             .on_click(move |_, window, cx| open_add_friend(window, cx, &st))
-            .child(crate::ui::kit::button::on_fill_icon("user-plus", 16., crate::ui::frame::tok::current().on_accent))
+            .child(crate::ui::kit::button::on_fill_icon(
+                "user-plus",
+                16.,
+                crate::ui::frame::tok::current().on_accent,
+            ))
             // the words come with room (the main area is 900 wide or more)
             .when(width >= 900., |d| d.child(t("Add friend").into_owned()));
         let search_box = || {
             crate::ui::kit::search_grow::field("friends-search", grow_t).child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(Input::new(&self.query).appearance(false).small().cleanable(true)),
+                div().flex_1().min_w_0().child(
+                    Input::new(&self.query)
+                        .appearance(false)
+                        .small()
+                        .cleanable(true),
+                ),
             )
         };
         let v = view.clone();
@@ -321,7 +355,14 @@ impl Render for FriendsView {
                 })
             })
             .child(icon("magnifying-glass", 18., tok::fg_secondary()));
-        let divider = || div().flex_none().w(px(1.)).h(px(20.)).mx(px(4.)).bg(tok::slate2());
+        let divider = || {
+            div()
+                .flex_none()
+                .w(px(1.))
+                .h(px(20.))
+                .mx(px(4.))
+                .bg(tok::slate2())
+        };
         let title_text = t("Friends").into_owned();
         // the title keeps its word; the filters scroll instead (ListTabs)
         let title = kit::header_title(title_text, 16.);
@@ -342,7 +383,9 @@ impl Render for FriendsView {
                     .child(search_box().w_full().h(px(44.))),
             );
         } else if narrow && show_field {
-            header = header.child(divider()).child(search_box().flex_1().min_w_0());
+            header = header
+                .child(divider())
+                .child(search_box().flex_1().min_w_0());
         } else {
             header = header.child(divider()).child(tab_row).child(div().flex_1());
             header = if show_field {
@@ -356,7 +399,11 @@ impl Render for FriendsView {
         // drawing past it (lane rtlfix)
         let header = header.overflow_hidden().child(add_button);
         // an empty search closes again when it loses the keyboard (`onBlur`)
-        if q.is_empty() && self.search_open && (!narrow || !gpui::Focusable::focus_handle(self.query.read(cx), cx).is_focused(window)) {
+        if q.is_empty()
+            && self.search_open
+            && (!narrow
+                || !gpui::Focusable::focus_handle(self.query.read(cx), cx).is_focused(window))
+        {
             self.search_open = false;
         }
         let probe_w = self.width.clone();
@@ -391,8 +438,13 @@ impl Render for FriendsView {
                         kit::empty_state(
                             Art::Online,
                             t("No friends online right now").into_owned(),
-                            Some(t("When your friends come online, they show up here.").into_owned()),
-                            Some(add_action(t("Add a friend").into_owned(), self.state.clone())),
+                            Some(
+                                t("When your friends come online, they show up here.").into_owned(),
+                            ),
+                            Some(add_action(
+                                t("Add a friend").into_owned(),
+                                self.state.clone(),
+                            )),
                         )
                     }))
                 } else {
@@ -407,12 +459,20 @@ impl Render for FriendsView {
                         kit::empty_state(
                             Art::Friends,
                             t("Your friends list is empty").into_owned(),
-                            Some(t("Add people by their username to chat, call and play together.").into_owned()),
+                            Some(
+                                t("Add people by their username to chat, call and play together.")
+                                    .into_owned(),
+                            ),
                             Some(add_action(t("Add friend").into_owned(), self.state.clone())),
                         )
                     }))
                 } else {
-                    results.child(self.group(t("All friends").into_owned(), &friends, Kind::Friend, cx))
+                    results.child(self.group(
+                        t("All friends").into_owned(),
+                        &friends,
+                        Kind::Friend,
+                        cx,
+                    ))
                 };
             }
             Page::Pending => {
@@ -447,7 +507,10 @@ impl Render for FriendsView {
                         })
                         .into_any_element()
                 };
-                if incoming.is_empty() && outgoing.is_empty() && !(self.show_spam && !spam.is_empty()) {
+                if incoming.is_empty()
+                    && outgoing.is_empty()
+                    && !(self.show_spam && !spam.is_empty())
+                {
                     results = results.child(kit::centered(kit::empty_state(
                         Art::Pending,
                         t("No pending requests").into_owned(),
@@ -456,15 +519,30 @@ impl Render for FriendsView {
                     )));
                 } else {
                     if !incoming.is_empty() {
-                        results = results.child(self.group(t("Incoming").into_owned(), &incoming, Kind::Incoming, cx));
+                        results = results.child(self.group(
+                            t("Incoming").into_owned(),
+                            &incoming,
+                            Kind::Incoming,
+                            cx,
+                        ));
                     }
                     if !outgoing.is_empty() {
-                        results = results.child(self.group(t("Outgoing").into_owned(), &outgoing, Kind::Outgoing, cx));
+                        results = results.child(self.group(
+                            t("Outgoing").into_owned(),
+                            &outgoing,
+                            Kind::Outgoing,
+                            cx,
+                        ));
                     }
                     if !spam.is_empty() {
                         results = results.child(spam_toggle(self.show_spam));
                         if self.show_spam {
-                            results = results.child(self.group(t("Spam requests").into_owned(), &spam, Kind::Incoming, cx));
+                            results = results.child(self.group(
+                                t("Spam requests").into_owned(),
+                                &spam,
+                                Kind::Incoming,
+                                cx,
+                            ));
                         }
                     }
                 }
@@ -478,7 +556,12 @@ impl Render for FriendsView {
                         None,
                     )))
                 } else {
-                    results.child(self.group(t("Blocked").into_owned(), &blocked, Kind::Blocked, cx))
+                    results.child(self.group(
+                        t("Blocked").into_owned(),
+                        &blocked,
+                        Kind::Blocked,
+                        cx,
+                    ))
                 };
             }
         }
@@ -498,7 +581,15 @@ impl Render for FriendsView {
                     .min_h_0()
                     .overflow_y_scroll()
                     .px(px(12.))
-                    .child(v_flex().w_full().min_h_full().pt(px(16.)).px(px(24.)).pb(px(32.)).child(results)),
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .min_h_full()
+                            .pt(px(16.))
+                            .px(px(24.))
+                            .pb(px(32.))
+                            .child(results),
+                    ),
             )
     }
 }
@@ -537,7 +628,14 @@ impl FriendsView {
     }
 
     /// `Person`: one row with what can be done with that person.
-    fn person(&self, user: &User, kind: Kind, hairline: bool, last: bool, cx: &Context<Self>) -> AnyElement {
+    fn person(
+        &self,
+        user: &User,
+        kind: Kind,
+        hairline: bool,
+        last: bool,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let s = self.state.read(cx);
         let p = super::colors(cx);
         let name = crate::ui::people::name_in(&s.store, &user.id, None);
@@ -569,7 +667,11 @@ impl FriendsView {
         let st = self.state.clone();
 
         let mut actions = hrow().flex_none().gap(px(8.)).items_center();
-        let act = |key: &str, ic: &'static str, tip: String, hover: gpui::Hsla, action: Option<Relation>| {
+        let act = |key: &str,
+                   ic: &'static str,
+                   tip: String,
+                   hover: gpui::Hsla,
+                   action: Option<Relation>| {
             let (st, uid) = (self.state.clone(), uid.clone());
             kit::round_action(SharedString::from(format!("friend-{key}-{uid}")), ic, hover)
                 .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
@@ -582,7 +684,13 @@ impl FriendsView {
                 })
         };
         actions = match kind {
-            Kind::Friend => actions.child(act("message", "chat-circle", t("Message").into_owned(), tok::accent_text(), None)),
+            Kind::Friend => actions.child(act(
+                "message",
+                "chat-circle",
+                t("Message").into_owned(),
+                tok::accent_text(),
+                None,
+            )),
             Kind::Incoming => actions
                 .child(act(
                     "accept",
@@ -591,7 +699,13 @@ impl FriendsView {
                     tok::success(),
                     Some(Relation::Accept),
                 ))
-                .child(act("ignore", "x", t("Ignore").into_owned(), tok::danger(), Some(Relation::Remove))),
+                .child(act(
+                    "ignore",
+                    "x",
+                    t("Ignore").into_owned(),
+                    tok::danger(),
+                    Some(Relation::Remove),
+                )),
             Kind::Outgoing => actions.child(act(
                 "cancel",
                 "x",
@@ -621,7 +735,8 @@ impl FriendsView {
 
         let presence = (kind == Kind::Friend).then(|| presence_of(&p, Some(user)));
         let name_look = crate::ui::profile::name_style::NameLook::of(user.style.as_ref(), true);
-        let styled = name_look.font.is_some() || name_look.has_own_colour() || name_look.effect.is_some();
+        let styled =
+            name_look.font.is_some() || name_look.has_own_colour() || name_look.effect.is_some();
         hrow()
             .id(SharedString::from(format!("friend-{uid}")))
             .group(group.clone())
@@ -632,8 +747,12 @@ impl FriendsView {
             .items_center()
             .cursor_pointer()
             // (lane detailA) the card's corners on the first / last row's hover fill
-            .when(!hairline, |d| d.rounded_t(px(crate::ui::kit::shape::card() - 1.)))
-            .when(last, |d| d.rounded_b(px(crate::ui::kit::shape::card() - 1.)))
+            .when(!hairline, |d| {
+                d.rounded_t(px(crate::ui::kit::shape::card() - 1.))
+            })
+            .when(last, |d| {
+                d.rounded_b(px(crate::ui::kit::shape::card() - 1.))
+            })
             .hover(|d| d.bg(tok::card_bg_hover()))
             .on_click({
                 let uid = uid.clone();
@@ -651,19 +770,15 @@ impl FriendsView {
                 )
             })
             // (lane worn) `AvatarDecoration size 36` round the picture
-            .child(crate::ui::profile::worn::decorated(
+            .child(crate::ui::profile::worn::person(
                 s,
                 user.style.as_ref(),
                 36.,
                 &format!("friend:{uid}"),
-                avatar_on(
-                    user_avatar(s, &uid, None),
-                    36.,
-                    &p,
-                    presence,
-                    // the card under the row, and the row's hover fill over it
-                    Ring::on(tok::box_bg()).hover(group.clone(), tok::card_bg_hover()),
-                ),
+                user_avatar(s, &uid, None),
+                presence,
+                Ring::on(tok::box_bg()).hover(group.clone(), tok::card_bg_hover()),
+                &p,
                 cx,
             ))
             .child(
@@ -682,7 +797,14 @@ impl FriendsView {
                                     .flex_shrink_1()
                                     .min_w_0()
                                     .overflow_hidden()
-                                    .child(crate::ui::profile::name_style::styled_name(name.clone(), name_look, 16., 20., FontWeight::SEMIBOLD, tok::fg_primary()))
+                                    .child(crate::ui::profile::name_style::styled_name(
+                                        name.clone(),
+                                        name_look,
+                                        16.,
+                                        20.,
+                                        FontWeight::SEMIBOLD,
+                                        tok::fg_primary(),
+                                    ))
                             } else {
                                 kit::auto_dir(&name)
                                     .flex_shrink_1()
@@ -704,11 +826,18 @@ impl FriendsView {
                             ),
                     )
                     .child(
-                        kit::auto_dir(&status)
+                        div()
+                            .min_w_0()
                             .truncate()
                             .text_size(px(14.))
                             .line_height(px(18.))
-                            .text_color(tok::fg_muted()),
+                            .text_color(tok::fg_muted())
+                            .child(super::sidebar::status_words(
+                                s,
+                                (kind == Kind::Friend).then_some(user),
+                                &status,
+                                16.,
+                            )),
                     ),
             )
             .child(actions)
@@ -735,7 +864,10 @@ fn more_button(state: &Entity<AppState>, user: &User, _kind: Kind) -> impl IntoE
             cx.stop_propagation();
             crate::ui::menus::open_user_menu(
                 &st,
-                crate::ui::menus::UserMenuTarget { user: uid.clone(), ..Default::default() },
+                crate::ui::menus::UserMenuTarget {
+                    user: uid.clone(),
+                    ..Default::default()
+                },
                 ev.position(),
                 window,
                 cx,
@@ -756,8 +888,17 @@ pub fn open_add_friend(window: &mut Window, cx: &mut App, state: &Entity<AppStat
 #[allow(dead_code)]
 fn open_add_friend_local(window: &mut Window, cx: &mut App, state: &Entity<AppState>) {
     let view = cx.new(|cx| AddFriend::new(state.clone(), window, cx));
-    super::modals::show(window, cx, Some(t("Add a new friend").into_owned()), 420., view.clone());
-    view.read(cx).name.clone().update(cx, |s, cx| s.focus(window, cx));
+    super::modals::show(
+        window,
+        cx,
+        Some(t("Add a new friend").into_owned()),
+        420.,
+        view.clone(),
+    );
+    view.read(cx)
+        .name
+        .clone()
+        .update(cx, |s, cx| s.focus(window, cx));
 }
 
 pub struct AddFriend {
@@ -771,13 +912,15 @@ pub struct AddFriend {
 impl AddFriend {
     fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx).placeholder(t("username").into_owned()));
-        let subs = vec![
-            cx.subscribe_in(&name, window, |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
+        let subs = vec![cx.subscribe_in(
+            &name,
+            window,
+            |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::PressEnter { .. } => this.submit(window, cx),
                 InputEvent::Change => cx.notify(),
                 _ => {}
-            }),
-        ];
+            },
+        )];
         Self {
             state,
             name,
@@ -792,34 +935,43 @@ impl AddFriend {
         if username.is_empty() || self.pending {
             return;
         }
-        let Some(api) = self.state.read(cx).api.clone() else { return };
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
         self.pending = true;
         self.error = None;
         cx.notify();
         let handle = window.window_handle();
-        cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let result = crate::runtime::run(async move { api.send_friend_request(&username).await }).await;
-            let _ = handle.update(cx, |_, window, cx| {
-                let _ = this.update(cx, |this, cx| {
-                    this.pending = false;
-                    match result {
-                        Ok(Ok(user)) => {
-                            this.state.update(cx, |s, cx| {
-                                s.store.upsert_user(user);
-                                cx.notify();
-                            });
-                            window.close_dialog(cx);
+        cx.spawn(
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                let result =
+                    crate::runtime::run(async move { api.send_friend_request(&username).await })
+                        .await;
+                let _ = handle.update(cx, |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| {
+                        this.pending = false;
+                        match result {
+                            Ok(Ok(user)) => {
+                                this.state.update(cx, |s, cx| {
+                                    s.store.upsert_user(user);
+                                    cx.notify();
+                                });
+                                window.close_dialog(cx);
+                            }
+                            Ok(Err(e)) if e.kind().as_deref() == Some("OfficialAccount") => {
+                                this.error = Some(
+                                    t("This is an official Zrzur account. It can't be added.")
+                                        .into_owned(),
+                                );
+                            }
+                            Ok(Err(e)) => this.error = Some(super::modals::error_message(&e)),
+                            Err(e) => this.error = Some(e.to_string()),
                         }
-                        Ok(Err(e)) if e.kind().as_deref() == Some("OfficialAccount") => {
-                            this.error = Some(t("This is an official Zrzur account. It can't be added.").into_owned());
-                        }
-                        Ok(Err(e)) => this.error = Some(super::modals::error_message(&e)),
-                        Err(e) => this.error = Some(e.to_string()),
-                    }
-                    cx.notify();
+                        cx.notify();
+                    });
                 });
-            });
-        })
+            },
+        )
         .detach();
     }
 }
@@ -840,10 +992,15 @@ impl Render for AddFriend {
                             .text_color(p.fg_secondary)
                             .child(t("Username").into_owned()),
                     ))
-                    .child(crate::ui::kit::TextField::new("add-friend-name", &self.name).disabled(self.pending)),
+                    .child(
+                        crate::ui::kit::TextField::new("add-friend-name", &self.name)
+                            .disabled(self.pending),
+                    ),
             )
             .when_some(self.error.clone(), |d, e| {
-                d.child(kit::start(div().text_size(px(13.)).text_color(tok::danger()).child(e)))
+                d.child(kit::start(
+                    div().text_size(px(13.)).text_color(tok::danger()).child(e),
+                ))
             })
             .child(
                 hrow()

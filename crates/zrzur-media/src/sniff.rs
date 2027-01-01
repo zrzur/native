@@ -50,7 +50,9 @@ impl Container {
 }
 
 /// Picture brands of the ISO format (HEIF/AVIF stills), not media.
-const IMAGE_BRANDS: [&[u8; 4]; 8] = [b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis"];
+const IMAGE_BRANDS: [&[u8; 4]; 8] = [
+    b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1", b"avif", b"avis",
+];
 
 /// The container of a file from its first bytes ([`HEAD`] is enough).
 pub fn container(head: &[u8]) -> Option<Container> {
@@ -66,7 +68,10 @@ pub fn container(head: &[u8]) -> Option<Container> {
         return Some(Container::Mp4);
     }
     // QuickTime files without `ftyp`: a movie atom first
-    if [b"moov", b"mdat", b"wide", b"free", b"skip"].iter().any(|a| at(4, a.as_slice())) {
+    if [b"moov", b"mdat", b"wide", b"free", b"skip"]
+        .iter()
+        .any(|a| at(4, a.as_slice()))
+    {
         return Some(Container::Mp4);
     }
     if at(0, b"OggS") {
@@ -94,9 +99,11 @@ pub fn container(head: &[u8]) -> Option<Container> {
 /// Video codecs decoded, as the FOURCC of the media subtype
 /// (`MFVideoFormat_*` is `{fourcc}-0000-0010-8000-00AA00389B71`).
 pub fn video_codec_allowed(fourcc: u32) -> bool {
-    [b"H264", b"h264", b"AVC1", b"avc1", b"HEVC", b"hevc", b"VP80", b"VP90", b"AV01"]
-        .iter()
-        .any(|c| u32::from_le_bytes(**c) == fourcc)
+    [
+        b"H264", b"h264", b"AVC1", b"avc1", b"HEVC", b"hevc", b"VP80", b"VP90", b"AV01",
+    ]
+    .iter()
+    .any(|c| u32::from_le_bytes(**c) == fourcc)
 }
 
 /// Audio codecs decoded, as the wave format tag of the media subtype
@@ -127,24 +134,58 @@ mod tests {
 
     #[test]
     fn containers() {
-        assert_eq!(container(&with(b"\0\0\0\x20ftypisom\0\0\x02\0")), Some(Container::Mp4));
-        assert_eq!(container(&with(b"\0\0\0\x14ftypqt  ")), Some(Container::Mp4));
-        assert_eq!(container(&with(b"\0\0\0\x08wide\0\0\0\0mdat")), Some(Container::Mp4));
-        assert_eq!(container(&with(&[0x1A, 0x45, 0xDF, 0xA3, 0x9F])), Some(Container::Matroska));
+        assert_eq!(
+            container(&with(b"\0\0\0\x20ftypisom\0\0\x02\0")),
+            Some(Container::Mp4)
+        );
+        assert_eq!(
+            container(&with(b"\0\0\0\x14ftypqt  ")),
+            Some(Container::Mp4)
+        );
+        assert_eq!(
+            container(&with(b"\0\0\0\x08wide\0\0\0\0mdat")),
+            Some(Container::Mp4)
+        );
+        assert_eq!(
+            container(&with(&[0x1A, 0x45, 0xDF, 0xA3, 0x9F])),
+            Some(Container::Matroska)
+        );
         assert_eq!(container(&with(b"OggS\0\x02")), Some(Container::Ogg));
         assert_eq!(container(&with(b"fLaC\0\0\0\x22")), Some(Container::Flac));
-        assert_eq!(container(&with(b"RIFF\x24\0\0\0WAVEfmt ")), Some(Container::Wav));
+        assert_eq!(
+            container(&with(b"RIFF\x24\0\0\0WAVEfmt ")),
+            Some(Container::Wav)
+        );
         assert_eq!(container(&with(b"ID3\x04\0")), Some(Container::Mp3));
-        assert_eq!(container(&with(&[0xFF, 0xFB, 0x90, 0x64])), Some(Container::Mp3));
+        assert_eq!(
+            container(&with(&[0xFF, 0xFB, 0x90, 0x64])),
+            Some(Container::Mp3)
+        );
         // not media, or not on the list
-        assert_eq!(container(&with(b"\0\0\0\x1cftypheic")), None, "a HEIF picture");
-        assert_eq!(container(&with(b"\0\0\0\x1cftypavif")), None, "an AVIF picture");
+        assert_eq!(
+            container(&with(b"\0\0\0\x1cftypheic")),
+            None,
+            "a HEIF picture"
+        );
+        assert_eq!(
+            container(&with(b"\0\0\0\x1cftypavif")),
+            None,
+            "an AVIF picture"
+        );
         assert_eq!(container(&with(b"RIFF\x24\0\0\0AVI LIST")), None, "AVI");
-        assert_eq!(container(&with(&[0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11])), None, "ASF/WMV");
+        assert_eq!(
+            container(&with(&[0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11])),
+            None,
+            "ASF/WMV"
+        );
         assert_eq!(container(&with(b"MZ\x90\0")), None);
         assert_eq!(container(&with(b"<html>")), None);
         assert_eq!(container(&[]), None);
-        assert_eq!(container(b"\0\0\0\x20ftyp"), None, "too short to read a brand");
+        assert_eq!(
+            container(b"\0\0\0\x20ftyp"),
+            None,
+            "too short to read a brand"
+        );
     }
 
     #[test]
@@ -159,7 +200,11 @@ mod tests {
         for ok in [0x1610, 0x704F, 0x0055, 0xF1AC, 0x0001, 0x0003] {
             assert!(audio_codec_allowed(ok));
         }
-        for no in [0x0161 /* WMA */, 0x2000 /* AC-3 */, 0x0050 /* MPEG-1 L2 */] {
+        for no in [
+            0x0161, /* WMA */
+            0x2000, /* AC-3 */
+            0x0050, /* MPEG-1 L2 */
+        ] {
             assert!(!audio_codec_allowed(no));
         }
         assert!(size_allowed((3840, 2160)) && size_allowed((7680, 4320)));

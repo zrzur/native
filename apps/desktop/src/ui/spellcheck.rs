@@ -76,7 +76,13 @@ impl SpellChecker for SystemSpelling {
         if words.is_empty() {
             return Vec::new();
         }
-        engine::with(|e| words.into_iter().filter(|r| e.is_misspelled(&text[r.clone()])).collect()).unwrap_or_default()
+        engine::with(|e| {
+            words
+                .into_iter()
+                .filter(|r| e.is_misspelled(&text[r.clone()]))
+                .collect()
+        })
+        .unwrap_or_default()
     }
 
     fn guesses(&self, word: &str, _: &App) -> Vec<SharedString> {
@@ -98,17 +104,23 @@ fn words(text: &str) -> Vec<Range<usize>> {
     use unicode_segmentation::UnicodeSegmentation as _;
     let mut out = Vec::new();
     let mut in_code = false;
-    for (start, token) in text.split_word_bound_indices().fold(Vec::<(usize, &str)>::new(), |mut acc, (i, w)| {
-        // whole whitespace-separated tokens, to skip links and mentions
-        if w.chars().all(char::is_whitespace) {
-            acc.push((i, w));
-        } else if let Some(last) = acc.last_mut().filter(|(_, l)| !l.chars().all(char::is_whitespace)) {
-            last.1 = &text[last.0..i + w.len()];
-        } else {
-            acc.push((i, w));
-        }
-        acc
-    }) {
+    for (start, token) in
+        text.split_word_bound_indices()
+            .fold(Vec::<(usize, &str)>::new(), |mut acc, (i, w)| {
+                // whole whitespace-separated tokens, to skip links and mentions
+                if w.chars().all(char::is_whitespace) {
+                    acc.push((i, w));
+                } else if let Some(last) = acc
+                    .last_mut()
+                    .filter(|(_, l)| !l.chars().all(char::is_whitespace))
+                {
+                    last.1 = &text[last.0..i + w.len()];
+                } else {
+                    acc.push((i, w));
+                }
+                acc
+            })
+    {
         if token.chars().all(char::is_whitespace) {
             continue;
         }
@@ -130,7 +142,8 @@ fn words(text: &str) -> Vec<Range<usize>> {
             continue;
         }
         for (i, w) in token.unicode_word_indices() {
-            if w.chars().count() < 2 || w.chars().any(|c| c.is_numeric()) || script_of(w).is_none() {
+            if w.chars().count() < 2 || w.chars().any(|c| c.is_numeric()) || script_of(w).is_none()
+            {
                 continue;
             }
             out.push(start + i..start + i + w.len());
@@ -181,7 +194,11 @@ mod engine {
             let engine = slot.get_or_insert_with(|| {
                 let system = crate::platform::spell::system();
                 let supported = system.languages();
-                (!supported.is_empty()).then(|| Engine { system, supported, cache: HashMap::new() })
+                (!supported.is_empty()).then(|| Engine {
+                    system,
+                    supported,
+                    cache: HashMap::new(),
+                })
             });
             engine.as_mut().map(f)
         })
@@ -259,7 +276,10 @@ mod tests {
 
     #[test]
     fn arabic_and_mixed_words() {
-        assert_eq!(picked("مرحبا بالعالم, hello!"), vec!["مرحبا", "بالعالم", "hello"]);
+        assert_eq!(
+            picked("مرحبا بالعالم, hello!"),
+            vec!["مرحبا", "بالعالم", "hello"]
+        );
         assert_eq!(picked("你好 hello"), vec!["hello"]);
     }
 }

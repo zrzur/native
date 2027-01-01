@@ -68,7 +68,11 @@ pub fn tone_of_pixels(rgba: &[[u8; 4]]) -> Option<Rgb> {
         if px[3] < 200 {
             continue;
         }
-        let (pr, pg, pb) = (px[0] as f64 / 255., px[1] as f64 / 255., px[2] as f64 / 255.);
+        let (pr, pg, pb) = (
+            px[0] as f64 / 255.,
+            px[1] as f64 / 255.,
+            px[2] as f64 / 255.,
+        );
         let max = pr.max(pg).max(pb);
         let min = pr.min(pg).min(pb);
         let light = (max + min) / 2.;
@@ -76,7 +80,11 @@ pub fn tone_of_pixels(rgba: &[[u8; 4]]) -> Option<Rgb> {
             continue;
         }
         let chroma = max - min;
-        let saturation = if chroma == 0. { 0. } else { chroma / (1. - (2. * light - 1.).abs()) };
+        let saturation = if chroma == 0. {
+            0.
+        } else {
+            chroma / (1. - (2. * light - 1.).abs())
+        };
         let weight = saturation * (1. - (light - 0.5).abs()) + 0.05;
         r += px[0] as f64 * weight;
         g += px[1] as f64 * weight;
@@ -98,9 +106,19 @@ pub fn grid_of_bgra(bgra: &[u8], width: usize, height: usize) -> Vec<[u8; 4]> {
         return out;
     }
     for gy in 0..GRID {
-        let (y0, y1) = (gy * height / GRID, ((gy + 1) * height / GRID).max(gy * height / GRID + 1).min(height));
+        let (y0, y1) = (
+            gy * height / GRID,
+            ((gy + 1) * height / GRID)
+                .max(gy * height / GRID + 1)
+                .min(height),
+        );
         for gx in 0..GRID {
-            let (x0, x1) = (gx * width / GRID, ((gx + 1) * width / GRID).max(gx * width / GRID + 1).min(width));
+            let (x0, x1) = (
+                gx * width / GRID,
+                ((gx + 1) * width / GRID)
+                    .max(gx * width / GRID + 1)
+                    .min(width),
+            );
             let mut sum = [0u32; 4];
             let mut n = 0u32;
             for y in y0..y1 {
@@ -115,7 +133,12 @@ pub fn grid_of_bgra(bgra: &[u8], width: usize, height: usize) -> Vec<[u8; 4]> {
                 }
             }
             let n = n.max(1);
-            out.push([(sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8, (sum[3] / n) as u8]);
+            out.push([
+                (sum[0] / n) as u8,
+                (sum[1] / n) as u8,
+                (sum[2] / n) as u8,
+                (sum[3] / n) as u8,
+            ]);
         }
     }
     out
@@ -152,10 +175,17 @@ fn parse(s: &str) -> Option<Rgb> {
 /// The picture a profile draws, and the key its colour is kept under: the
 /// file's id, or the default picture's name. `None` for a picture from
 /// elsewhere (a masquerade) or none.
-pub fn picture_of(s: &AppState, user: &str, server: Option<&str>) -> Option<(SharedString, String)> {
-    let member_file = server.and_then(|sv| s.store.member(sv, user)).and_then(|m| m.avatar.as_ref());
+pub fn picture_of(
+    s: &AppState,
+    user: &str,
+    server: Option<&str>,
+) -> Option<(SharedString, String)> {
+    let member_file = server
+        .and_then(|sv| s.store.member(sv, user))
+        .and_then(|m| m.avatar.as_ref());
     let file = member_file.or_else(|| s.store.user(user).and_then(|u| u.avatar.as_ref()));
-    let url = crate::ui::avatar::user_avatar(s, user, server).map(crate::ui::avatar::with_default_avatar)?;
+    let url = crate::ui::avatar::user_avatar(s, user, server)
+        .map(crate::ui::avatar::with_default_avatar)?;
     let key = match file {
         Some(f) => f.id.clone(),
         None => url.rsplit('/').next()?.trim_end_matches(".webp").to_owned(),
@@ -165,7 +195,13 @@ pub fn picture_of(s: &AppState, user: &str, server: Option<&str>) -> Option<(Sha
 
 /// The colour of the picture at `url` (kept under `key`), once it is on
 /// screen. `None` while it loads or when nothing in it counts.
-pub fn tone(state: &Entity<AppState>, key: &SharedString, url: &str, window: &mut Window, cx: &mut App) -> Option<Rgb> {
+pub fn tone(
+    state: &Entity<AppState>,
+    key: &SharedString,
+    url: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Rgb> {
     // a default picture: its known colour
     if let Some((_, c)) = DEFAULTS.iter().find(|(id, _)| url.contains(id)) {
         return Some(*c);
@@ -182,19 +218,28 @@ pub fn tone(state: &Entity<AppState>, key: &SharedString, url: &str, window: &mu
     // the avatar the profile draws: the card and the profile dialog sit
     // outside the window's `image_cache(...)`, so their `img` keeps it in
     // GPUI's asset store; the same entry is read here (never a second load)
-    let resource = if url.starts_with("http") { Resource::Uri(url.to_owned().into()) } else { Resource::Embedded(SharedString::from(url.to_owned())) };
-    let image: Arc<gpui::RenderImage> = match window.use_asset::<gpui::ImgResourceLoader>(&resource, cx) {
-        Some(Ok(image)) => image,
-        Some(Err(_)) => {
-            remember(key, None);
-            return None;
-        }
-        None => return None,
+    let resource = if url.starts_with("http") {
+        Resource::Uri(url.to_owned().into())
+    } else {
+        Resource::Embedded(SharedString::from(url.to_owned()))
     };
+    let image: Arc<gpui::RenderImage> =
+        match window.use_asset::<gpui::ImgResourceLoader>(&resource, cx) {
+            Some(Ok(image)) => image,
+            Some(Err(_)) => {
+                remember(key, None);
+                return None;
+            }
+            None => return None,
+        };
     let size = image.size(0);
-    let tone = image
-        .as_bytes(0)
-        .and_then(|bytes| tone_of_pixels(&grid_of_bgra(bytes, size.width.0.max(0) as usize, size.height.0.max(0) as usize)));
+    let tone = image.as_bytes(0).and_then(|bytes| {
+        tone_of_pixels(&grid_of_bgra(
+            bytes,
+            size.width.0.max(0) as usize,
+            size.height.0.max(0) as usize,
+        ))
+    });
     remember(key, tone);
     let (state, value) = (state.clone(), tone.map(hex).unwrap_or_default());
     cx.defer(move |cx| {
@@ -206,7 +251,13 @@ pub fn tone(state: &Entity<AppState>, key: &SharedString, url: &str, window: &mu
 }
 
 fn to_hsla(c: [f32; 3]) -> Hsla {
-    Rgba { r: c[0], g: c[1], b: c[2], a: 1. }.into()
+    Rgba {
+        r: c[0],
+        g: c[1],
+        b: c[2],
+        a: 1.,
+    }
+    .into()
 }
 
 fn rgb(c: Rgb) -> [f32; 3] {
@@ -223,7 +274,13 @@ fn mix(a: [f32; 3], b: [f32; 3], share: f32) -> [f32; 3] {
 }
 
 fn luminance(c: [f32; 3]) -> f32 {
-    let lin = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    let lin = |v: f32| {
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
     0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
 }
 
@@ -236,7 +293,10 @@ fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
 /// color-mix(tone 62%, --z-bg-raised))` as its two stops.
 pub fn banner(tone: Rgb) -> (Hsla, Hsla) {
     let t = rgb(tone);
-    (to_hsla(mix(t, [1., 1., 1.], 0.88)), to_hsla(mix(t, of(crate::ui::frame::tok::bg_raised()), 0.62)))
+    (
+        to_hsla(mix(t, [1., 1., 1.], 0.88)),
+        to_hsla(mix(t, of(crate::ui::frame::tok::bg_raised()), 0.62)),
+    )
 }
 
 /// (native, Maher 2026-12-15) The card's surface with the picture's colour
@@ -272,19 +332,31 @@ mod tests {
 
     #[test]
     fn takes_the_vivid_colour_and_skips_black_white_and_clear() {
-        let px = [[0, 0, 0, 255], [255, 255, 255, 255], [40, 160, 220, 255], [40, 160, 220, 255], [255, 0, 0, 10]];
+        let px = [
+            [0, 0, 0, 255],
+            [255, 255, 255, 255],
+            [40, 160, 220, 255],
+            [40, 160, 220, 255],
+            [255, 0, 0, 10],
+        ];
         assert_eq!(tone_of_pixels(&px), Some([0x28, 0xA0, 0xDC]));
     }
 
     #[test]
     fn nothing_when_no_colour_counts() {
-        assert_eq!(tone_of_pixels(&[[0, 0, 0, 255], [255, 255, 255, 255]]), None);
+        assert_eq!(
+            tone_of_pixels(&[[0, 0, 0, 255], [255, 255, 255, 255]]),
+            None
+        );
     }
 
     #[test]
     fn grid_averages_cells() {
         // 48 × 48 of one BGRA colour: every cell is that colour, as RGBA
-        let bgra: Vec<u8> = std::iter::repeat([220u8, 160, 40, 255]).take(48 * 48).flatten().collect();
+        let bgra: Vec<u8> = std::iter::repeat([220u8, 160, 40, 255])
+            .take(48 * 48)
+            .flatten()
+            .collect();
         let grid = grid_of_bgra(&bgra, 48, 48);
         assert_eq!(grid.len(), 24 * 24);
         assert!(grid.iter().all(|c| *c == [40, 160, 220, 255]));

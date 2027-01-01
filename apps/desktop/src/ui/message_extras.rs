@@ -25,7 +25,7 @@ use gpui::{
     ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder, px,
 };
-use gpui_component::{v_flex};
+use gpui_component::v_flex;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
@@ -629,7 +629,8 @@ pub fn message_request_banner(
     cx: &App,
 ) -> Option<AnyElement> {
     let s = state.read(cx);
-    let Some(dm @ v0::Channel::DirectMessage { recipients, .. }) = s.store.channels.get(channel) else {
+    let Some(dm @ v0::Channel::DirectMessage { recipients, .. }) = s.store.channels.get(channel)
+    else {
         return None;
     };
     // only for a real request (web `isPendingRequest`): sent to me by someone
@@ -696,8 +697,11 @@ pub fn message_request_banner(
                 let result = panels::call(async move { api.accept_request(&c).await }).await;
                 let _ = cx.update(|cx| match result {
                     Ok(()) => st.update(cx, |s, cx| {
-                        if let Some(v0::Channel::DirectMessage { request_for, request_spam, .. }) =
-                            s.store.channels.get_mut(&ch)
+                        if let Some(v0::Channel::DirectMessage {
+                            request_for,
+                            request_spam,
+                            ..
+                        }) = s.store.channels.get_mut(&ch)
                         {
                             *request_for = None;
                             *request_spam = false;
@@ -771,7 +775,14 @@ pub fn message_request_banner(
                     .gap(px(12.))
                     // `Mark`: the bare shield in the accent, no tile (web
                     // MessageRequestBanner.tsx; Maher 2026-12-15: no icon tiles)
-                    .child(div().flex_none().flex().items_center().justify_center().child(icon("shield-check", 24., z::accent())))
+                    .child(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icon("shield-check", 24., z::accent())),
+                    )
                     .child(
                         v_flex()
                             .flex_1()
@@ -872,7 +883,9 @@ pub fn forwarded_frame(
                 // (lane routes) to the original message, with the highlight (ui/jump.rs)
                 .on_click({
                     let ch = match &route {
-                        Route::Channel { channel, .. } | Route::Conversation(channel) => channel.clone(),
+                        Route::Channel { channel, .. } | Route::Conversation(channel) => {
+                            channel.clone()
+                        }
                         _ => String::new(),
                     };
                     let id = origin.message.clone();
@@ -1041,7 +1054,10 @@ pub fn game_invite_card(
                             .items_center()
                             .justify_center()
                             .child(match art {
-                                Some(url) => gpui::img(url).size_full().rounded(px(10.)).into_any_element(),
+                                Some(url) => gpui::img(url)
+                                    .size_full()
+                                    .rounded(px(10.))
+                                    .into_any_element(),
                                 None => div()
                                     .text_size(px(22.))
                                     .font_weight(FontWeight::BOLD)
@@ -1145,8 +1161,7 @@ fn join_invite(state: &Entity<AppState>, id: &str, voice: Option<String>, cx: &m
     let (st, id) = (state.clone(), id.to_owned());
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         let invite = id.clone();
-        let result = panels::call(async move { api.join_game_invite(&invite).await })
-        .await;
+        let result = panels::call(async move { api.join_game_invite(&invite).await }).await;
         let _ = cx.update(|cx| {
             let next = match result {
                 Ok(join) => {

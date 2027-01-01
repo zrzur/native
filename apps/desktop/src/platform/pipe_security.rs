@@ -11,7 +11,9 @@
 use std::ffi::c_void;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
-use windows_sys::Win32::Security::{GetTokenInformation, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser};
+use windows_sys::Win32::Security::{
+    GetTokenInformation, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
+};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
 #[link(name = "advapi32")]
@@ -36,7 +38,13 @@ pub fn user_sid() -> Option<String> {
         let mut len = 0u32;
         GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut len);
         let mut buf = vec![0u64; (len as usize).div_ceil(8).max(1)];
-        let ok = GetTokenInformation(token, TokenUser, buf.as_mut_ptr() as *mut c_void, len, &mut len) != 0;
+        let ok = GetTokenInformation(
+            token,
+            TokenUser,
+            buf.as_mut_ptr() as *mut c_void,
+            len,
+            &mut len,
+        ) != 0;
         CloseHandle(token);
         if !ok {
             return None;
@@ -50,7 +58,9 @@ pub fn user_sid() -> Option<String> {
         let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
         LocalFree(text as _);
         // only what a SID is made of: safe in a pipe name
-        sid.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-').then_some(sid)
+        sid.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            .then_some(sid)
     })
     .clone()
 }
@@ -68,10 +78,18 @@ impl OwnerOnly {
     pub fn new() -> Option<OwnerOnly> {
         let sid = user_sid()?;
         // protected DACL: one entry, generic all, for this user
-        let sddl: Vec<u16> = format!("D:P(A;;GA;;;{sid})").encode_utf16().chain(std::iter::once(0)).collect();
+        let sddl: Vec<u16> = format!("D:P(A;;GA;;;{sid})")
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
         let mut descriptor: *mut c_void = std::ptr::null_mut();
         let ok = unsafe {
-            ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), 1, &mut descriptor, std::ptr::null_mut())
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.as_ptr(),
+                1,
+                &mut descriptor,
+                std::ptr::null_mut(),
+            )
         } != 0;
         if !ok || descriptor.is_null() {
             return None;
@@ -100,6 +118,8 @@ impl Drop for OwnerOnly {
 /// claims in its messages is not trusted).
 pub fn client_pid(pipe: HANDLE) -> Option<u32> {
     let mut pid = 0u32;
-    let ok = unsafe { windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId(pipe, &mut pid) } != 0;
+    let ok =
+        unsafe { windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId(pipe, &mut pid) }
+            != 0;
     (ok && pid != 0).then_some(pid)
 }

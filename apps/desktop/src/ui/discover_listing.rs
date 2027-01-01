@@ -94,7 +94,11 @@ pub fn listing_requirements(
                         .into_owned(),
                     13.,
                     18.,
-                    if ok { FontWeight::NORMAL } else { FontWeight::SEMIBOLD },
+                    if ok {
+                        FontWeight::NORMAL
+                    } else {
+                        FontWeight::SEMIBOLD
+                    },
                     if ok { p.fg_muted } else { p.danger },
                 )),
         );
@@ -111,8 +115,11 @@ pub fn listing_requirements(
         .child(list)
         .when(approved && !have.iter().all(|h| *h), |d| {
             d.child(start(text(
-                zrzur_i18n::t_ctx(LISTING_CTX, "Not shown on Discover until all three are added.")
-                    .into_owned(),
+                zrzur_i18n::t_ctx(
+                    LISTING_CTX,
+                    "Not shown on Discover until all three are added.",
+                )
+                .into_owned(),
                 13.,
                 18.,
                 FontWeight::NORMAL,
@@ -124,8 +131,11 @@ pub fn listing_requirements(
 /// The reason under a submit button held back by K34
 pub fn listing_submit_reason(p: &crate::theme::Palette) -> gpui::Div {
     start(text(
-        zrzur_i18n::t_ctx(LISTING_CTX, "Add a picture, a banner and a description to submit.")
-            .into_owned(),
+        zrzur_i18n::t_ctx(
+            LISTING_CTX,
+            "Add a picture, a banner and a description to submit.",
+        )
+        .into_owned(),
         13.,
         18.,
         FontWeight::NORMAL,
@@ -195,7 +205,9 @@ mod test {
     #[test]
     fn leaves_other_errors_alone() {
         assert!(!refusal_body(&json!({ "type": "Banned" })));
-        assert!(!refusal_body(&json!({ "type": "FailedValidation", "fields": [] })));
+        assert!(!refusal_body(
+            &json!({ "type": "FailedValidation", "fields": [] })
+        ));
         assert!(!refusal_body(&json!({
             "type": "FailedValidation",
             "fields": [{ "field": "tags", "rule": "count", "max": 5 }]

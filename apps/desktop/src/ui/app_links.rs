@@ -17,7 +17,9 @@ use crate::ui::own_links::OwnLink;
 /// `RE_BOT_ID` (also the ULID shape of every id)
 fn is_id(s: &str) -> bool {
     s.len() == 26
-        && s.chars().all(|c| c.is_ascii_digit() || (c.is_ascii_uppercase() && !matches!(c, 'I' | 'L' | 'O' | 'U')))
+        && s.chars().all(|c| {
+            c.is_ascii_digit() || (c.is_ascii_uppercase() && !matches!(c, 'I' | 'L' | 'O' | 'U'))
+        })
 }
 
 fn plain_host(host: &str) -> String {
@@ -58,7 +60,8 @@ pub fn bot_link(url: &Url, segments: &[&str]) -> Option<(String, Option<i64>)> {
     });
     let is_short = short.is_some_and(|(a, b)| a == host || b == host);
     let ok = segments.len() == 2
-        && ((is_short && segments[0] == "b") || (app_hosts().contains(&host) && matches!(segments[0], "bot" | "b")));
+        && ((is_short && segments[0] == "b")
+            || (app_hosts().contains(&host) && matches!(segments[0], "bot" | "b")));
     if !ok || !is_id(segments[1]) {
         return None;
     }
@@ -89,9 +92,17 @@ pub fn open_channel(channel: &str, state: &Entity<AppState>, cx: &mut App) {
     }
     let route = {
         let s = state.read(cx);
-        let server = s.store.servers.iter().find(|(_, sv)| sv.channels.iter().any(|c| c == channel)).map(|(id, _)| id.clone());
+        let server = s
+            .store
+            .servers
+            .iter()
+            .find(|(_, sv)| sv.channels.iter().any(|c| c == channel))
+            .map(|(id, _)| id.clone());
         match server {
-            Some(server) => Route::Channel { server, channel: channel.to_owned() },
+            Some(server) => Route::Channel {
+                server,
+                channel: channel.to_owned(),
+            },
             None => Route::Conversation(channel.to_owned()),
         }
     };
@@ -100,10 +111,17 @@ pub fn open_channel(channel: &str, state: &Entity<AppState>, cx: &mut App) {
 
 /// Opens `href` in the app when it is one of our own links; false when the
 /// caller should open it as an outside link.
-pub fn open_in_app(href: &str, state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> bool {
+pub fn open_in_app(
+    href: &str,
+    state: &Entity<AppState>,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
     // (fixP) one reader for all our links (own_links.rs): zrzur.cc, the
     // app's hosts, old zrzur.com links and `zrzur://`
-    let Some(link) = crate::ui::own_links::parse(href) else { return false };
+    let Some(link) = crate::ui::own_links::parse(href) else {
+        return false;
+    };
     let route = match link {
         OwnLink::Invite(code) => {
             crate::ui::modals::invite_preview(window, cx, state, &code);
@@ -127,9 +145,15 @@ pub fn open_in_app(href: &str, state: &Entity<AppState>, window: &mut Window, cx
             crate::ui::jump::jump_to(state, &channel, &message, cx);
             return true;
         }
-        OwnLink::Channel { server: Some(server), channel } => Route::Channel { server, channel },
+        OwnLink::Channel {
+            server: Some(server),
+            channel,
+        } => Route::Channel { server, channel },
         // a server channel opened by its bare address, else the conversation
-        OwnLink::Channel { server: None, channel } => {
+        OwnLink::Channel {
+            server: None,
+            channel,
+        } => {
             open_channel(&channel, state, cx);
             return true;
         }

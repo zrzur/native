@@ -13,8 +13,17 @@ impl Api {
     }
 
     /// `POST /support/tickets`: a new ticket (`category`, `subject`, `body`).
-    pub async fn support_ticket_create(&self, category: &str, subject: &str, body: &str) -> Result<Value> {
-        self.post("/support/tickets", &json!({ "category": category, "subject": subject, "body": body })).await
+    pub async fn support_ticket_create(
+        &self,
+        category: &str,
+        subject: &str,
+        body: &str,
+    ) -> Result<Value> {
+        self.post(
+            "/support/tickets",
+            &json!({ "category": category, "subject": subject, "body": body }),
+        )
+        .await
     }
 
     /// `GET /support/tickets/:id`: one ticket with its talk.
@@ -24,12 +33,17 @@ impl Api {
 
     /// `POST /support/tickets/:id/messages`: a reply.
     pub async fn support_ticket_reply(&self, id: &str, body: &str) -> Result<Value> {
-        self.post(&format!("/support/tickets/{}/messages", seg(id)), &json!({ "body": body })).await
+        self.post(
+            &format!("/support/tickets/{}/messages", seg(id)),
+            &json!({ "body": body }),
+        )
+        .await
     }
 
     /// `POST /support/tickets/:id/close` or `/reopen`.
     pub async fn support_ticket_state(&self, id: &str, reopen: bool) -> Result<Value> {
         let what = if reopen { "reopen" } else { "close" };
-        self.post(&format!("/support/tickets/{}/{what}", seg(id)), &json!({})).await
+        self.post(&format!("/support/tickets/{}/{what}", seg(id)), &json!({}))
+            .await
     }
 }

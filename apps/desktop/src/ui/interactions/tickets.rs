@@ -31,7 +31,13 @@ pub fn is_ticket_action(custom_id: &str) -> bool {
 /// The action a click means: `zt:actions` takes it from the picked value
 pub fn action_of(custom_id: &str, values: Option<&[String]>) -> String {
     if custom_id == "zt:actions" {
-        format!("zt:{}", values.and_then(|v| v.first()).map(String::as_str).unwrap_or_default())
+        format!(
+            "zt:{}",
+            values
+                .and_then(|v| v.first())
+                .map(String::as_str)
+                .unwrap_or_default()
+        )
     } else {
         custom_id.to_owned()
     }
@@ -40,15 +46,28 @@ pub fn action_of(custom_id: &str, values: Option<&[String]>) -> String {
 /// The kind a `zt:open` asks for: the menu's value or the button's suffix
 pub fn kind_of(action: &str, values: Option<&[String]>) -> Option<String> {
     if action == "zt:open" {
-        values.and_then(|v| v.first()).cloned().filter(|k| !k.is_empty())
+        values
+            .and_then(|v| v.first())
+            .cloned()
+            .filter(|k| !k.is_empty())
     } else {
-        action.strip_prefix("zt:open:").map(str::to_owned).filter(|k| !k.is_empty())
+        action
+            .strip_prefix("zt:open:")
+            .map(str::to_owned)
+            .filter(|k| !k.is_empty())
     }
 }
 
 /// `runTicketAction`. True when `custom_id` was a ticket action (handled
 /// here, whatever came of it).
-pub fn run(state: &Entity<AppState>, channel: &str, custom_id: &str, values: Option<&[String]>, window: &mut Window, cx: &mut App) -> bool {
+pub fn run(
+    state: &Entity<AppState>,
+    channel: &str,
+    custom_id: &str,
+    values: Option<&[String]>,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
     if !is_ticket_action(custom_id) {
         return false;
     }
@@ -61,11 +80,19 @@ pub fn run(state: &Entity<AppState>, channel: &str, custom_id: &str, values: Opt
         open(state, &server, kind_of(&action, values), window, cx);
         return true;
     }
-    let Some(tk) = ticket_of(state.read(cx), channel) else { return true };
-    let Some(api) = state.read(cx).api.clone() else { return true };
+    let Some(tk) = ticket_of(state.read(cx), channel) else {
+        return true;
+    };
+    let Some(api) = state.read(cx).api.clone() else {
+        return true;
+    };
     let me = state.read(cx).store.me.clone().unwrap_or_default();
     let (server, ch) = (tk.server.clone(), channel.to_owned());
-    let call = |label: &'static str, cx: &mut App, f: std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, zrzur_core::ApiError>> + Send>>| {
+    let call = |label: &'static str,
+                cx: &mut App,
+                f: std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Value, zrzur_core::ApiError>> + Send>,
+    >| {
         let st = state.downgrade();
         cx.spawn(async move |cx: &mut gpui::AsyncApp| {
             if let Ok(Err(e)) = crate::runtime::run(f).await {
@@ -81,11 +108,23 @@ pub fn run(state: &Entity<AppState>, channel: &str, custom_id: &str, values: Opt
         }
         "zt:claim" => {
             let claim = tk.claimed_by.as_deref() != Some(me.as_str());
-            call("claim", cx, Box::pin(async move { api.claim_ticket(&server, &ch, claim).await }));
+            call(
+                "claim",
+                cx,
+                Box::pin(async move { api.claim_ticket(&server, &ch, claim).await }),
+            );
         }
         "zt:transcript" => crate::ui::pages::tickets::save_transcript(state, channel, cx),
-        "zt:remind" => call("remind", cx, Box::pin(async move { api.remind_ticket(&server, &ch).await })),
-        "zt:reopen" if tk.closed => call("reopen", cx, Box::pin(async move { api.reopen_ticket(&server, &ch).await })),
+        "zt:remind" => call(
+            "remind",
+            cx,
+            Box::pin(async move { api.remind_ticket(&server, &ch).await }),
+        ),
+        "zt:reopen" if tk.closed => call(
+            "reopen",
+            cx,
+            Box::pin(async move { api.reopen_ticket(&server, &ch).await }),
+        ),
         "zt:delete" => {
             crate::ui::modals::channel::open_delete_channel(window, cx, state, channel);
         }
@@ -96,13 +135,23 @@ pub fn run(state: &Entity<AppState>, channel: &str, custom_id: &str, values: Opt
 
 /// The server's ticket settings as sent (kinds, forms, `max_open`)
 fn tickets_json(s: &AppState, server: &str) -> Option<Value> {
-    serde_json::to_value(s.store.servers.get(server)?).ok()?.get("tickets").cloned().filter(|t| t.is_object())
+    serde_json::to_value(s.store.servers.get(server)?)
+        .ok()?
+        .get("tickets")
+        .cloned()
+        .filter(|t| t.is_object())
 }
 
 /// A form to fill first: the kind's, else the server's
 fn has_form(tickets: &Value, kind: Option<&str>) -> bool {
     let form = kind
-        .and_then(|k| tickets["types"].as_array()?.iter().find(|t| t["id"] == k).map(|t| t["form"].clone()))
+        .and_then(|k| {
+            tickets["types"]
+                .as_array()?
+                .iter()
+                .find(|t| t["id"] == k)
+                .map(|t| t["form"].clone())
+        })
         .filter(|f| f.is_object())
         .unwrap_or_else(|| tickets["form"].clone());
     form["components"].as_array().is_some_and(|c| !c.is_empty())
@@ -115,21 +164,45 @@ fn existing(s: &AppState, server: &str, max_open: u64) -> Option<String> {
         return None;
     }
     let me = s.store.me.clone()?;
-    s.store.servers.get(server)?.channels.iter().find(|id| ticket_of(s, id).is_some_and(|t| !t.closed && t.opener == me)).cloned()
+    s.store
+        .servers
+        .get(server)?
+        .channels
+        .iter()
+        .find(|id| ticket_of(s, id).is_some_and(|t| !t.closed && t.opener == me))
+        .cloned()
 }
 
-fn open(state: &Entity<AppState>, server: &str, kind: Option<String>, window: &mut Window, cx: &mut App) {
+fn open(
+    state: &Entity<AppState>,
+    server: &str,
+    kind: Option<String>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let s = state.read(cx);
     let tickets = tickets_json(s, server).unwrap_or(Value::Null);
-    let kinds: Vec<String> = tickets["types"].as_array().map(|a| a.iter().filter_map(|t| t["id"].as_str().map(str::to_owned)).collect()).unwrap_or_default();
-    let already = t("You already have an open ticket: here it is. Close it to open a new one.").into_owned();
+    let kinds: Vec<String> = tickets["types"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|t| t["id"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let already =
+        t("You already have an open ticket: here it is. Close it to open a new one.").into_owned();
     if let Some(channel) = existing(s, server, tickets["max_open"].as_u64().unwrap_or(0)) {
         let server = server.to_owned();
-        state.update(cx, |s, cx| s.navigate(Route::Channel { server, channel }, cx));
+        state.update(cx, |s, cx| {
+            s.navigate(Route::Channel { server, channel }, cx)
+        });
         crate::ui::kit::snackbar::notify(already, cx);
         return;
     }
-    let chosen = kind.clone().or_else(|| (kinds.len() == 1).then(|| kinds[0].clone()));
+    let chosen = kind
+        .clone()
+        .or_else(|| (kinds.len() == 1).then(|| kinds[0].clone()));
     // a kind to choose, or a form to fill: the dialog
     if (chosen.is_none() && !kinds.is_empty()) || has_form(&tickets, chosen.as_deref()) {
         crate::ui::modals::community::open_open_ticket(window, cx, state, server, chosen);
@@ -159,7 +232,13 @@ fn open(state: &Entity<AppState>, server: &str, kind: Option<String>, window: &m
                 if let Ok(ch) = serde_json::from_value::<v0::Channel>(channel) {
                     s.upsert_channel(ch, cx);
                 }
-                s.navigate(Route::Channel { server, channel: id }, cx);
+                s.navigate(
+                    Route::Channel {
+                        server,
+                        channel: id,
+                    },
+                    cx,
+                );
                 if old {
                     crate::ui::kit::snackbar::notify(already, cx);
                 }

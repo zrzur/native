@@ -10,8 +10,8 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, Style,
-    Window, point, px, relative, size,
+    AnyElement, App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId,
+    InspectorElementId, IntoElement, LayoutId, Pixels, Style, Window, point, px, relative, size,
 };
 
 use super::grid::{self, Rect};
@@ -47,7 +47,11 @@ impl Move {
             return (self.to, false);
         }
         let (a, b, c, d) = EASE;
-        (self.from.toward(&self.to, motion::cubic_bezier(a, b, c, d)(t.clamp(0., 1.))), true)
+        (
+            self.from
+                .toward(&self.to, motion::cubic_bezier(a, b, c, d)(t.clamp(0., 1.))),
+            true,
+        )
     }
 }
 
@@ -69,13 +73,25 @@ pub fn area() -> Rect {
 
 /// A part let go at `at` (board coordinates) goes home from there
 pub fn from(id: &str, at: Rect) {
-    MOVES.with(|m| m.borrow_mut().insert(id.to_owned(), Move { from: at, to: at, at: Instant::now() }));
+    MOVES.with(|m| {
+        m.borrow_mut().insert(
+            id.to_owned(),
+            Move {
+                from: at,
+                to: at,
+                at: Instant::now(),
+            },
+        )
+    });
     arm();
 }
 
 /// Parts that are gone are forgotten
 pub fn keep(parts: &[Part]) {
-    MOVES.with(|m| m.borrow_mut().retain(|id, _| parts.iter().any(|p| &p.id == id)));
+    MOVES.with(|m| {
+        m.borrow_mut()
+            .retain(|id, _| parts.iter().any(|p| &p.id == id))
+    });
 }
 
 /// Nothing is drawn as parts any more
@@ -91,25 +107,53 @@ fn moved(id: &str, target: Rect, armed: bool) -> (Rect, bool) {
             None => {
                 // new: it grows into its place out of its middle
                 let (dx, dy) = (target.w * 0.06, target.h * 0.06);
-                let small = Rect { x: target.x + dx, y: target.y + dy, w: target.w - 2. * dx, h: target.h - 2. * dy };
+                let small = Rect {
+                    x: target.x + dx,
+                    y: target.y + dy,
+                    w: target.w - 2. * dx,
+                    h: target.h - 2. * dy,
+                };
                 let from = if armed && !still { small } else { target };
-                m.insert(id.to_owned(), Move { from, to: target, at: Instant::now() });
+                m.insert(
+                    id.to_owned(),
+                    Move {
+                        from,
+                        to: target,
+                        at: Instant::now(),
+                    },
+                );
                 (from, armed && !still)
             }
             Some(run) => {
                 if run.to != target {
                     let (here, moving) = run.now();
                     *run = if still {
-                        Move { from: target, to: target, at: run.at }
+                        Move {
+                            from: target,
+                            to: target,
+                            at: run.at,
+                        }
                     } else if armed {
-                        Move { from: here, to: target, at: Instant::now() }
+                        Move {
+                            from: here,
+                            to: target,
+                            at: Instant::now(),
+                        }
                     } else if moving {
                         Move { to: target, ..*run }
                     } else {
-                        Move { from: target, to: target, at: run.at }
+                        Move {
+                            from: target,
+                            to: target,
+                            at: run.at,
+                        }
                     };
                 }
-                if run.from == run.to { (run.to, false) } else { run.now() }
+                if run.from == run.to {
+                    (run.to, false)
+                } else {
+                    run.now()
+                }
             }
         }
     })
@@ -124,7 +168,12 @@ pub struct Board {
 }
 
 pub fn board(parts: Vec<Part>, rtl: bool) -> Board {
-    Board { parts, rtl, children: vec![], carried: None }
+    Board {
+        parts,
+        rtl,
+        children: vec![],
+        carried: None,
+    }
 }
 
 impl Board {
@@ -149,7 +198,13 @@ impl Element for Board {
         None
     }
 
-    fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
         let mut style = Style::default();
         style.size.width = relative(1.).into();
         style.size.height = relative(1.).into();
@@ -180,7 +235,10 @@ impl Element for Board {
         let armed = ARMED.with(|a| a.replace(false));
         // the carried part is the last: over the others, and first for the hand
         if let Some((id, _)) = &self.carried
-            && let Some(i) = self.children.iter().position(|(s, _)| matches!(s, Slot::Part(p) if p == id))
+            && let Some(i) = self
+                .children
+                .iter()
+                .position(|(s, _)| matches!(s, Slot::Part(p) if p == id))
         {
             let last = self.children.remove(i);
             self.children.push(last);
@@ -198,13 +256,24 @@ impl Element for Board {
                 },
                 Slot::Open(id) => places.of(id),
                 Slot::Row(n) => places.rows.iter().find(|(i, _)| i == n).map(|(_, r)| *r),
-                Slot::Cell(r, c) => places.cells.iter().find(|(a, b, _)| a == r && b == c).map(|(_, _, r)| *r),
+                Slot::Cell(r, c) => places
+                    .cells
+                    .iter()
+                    .find(|(a, b, _)| a == r && b == c)
+                    .map(|(_, _, r)| *r),
             };
             let Some(r) = rect else { continue };
             // whole pixels: hairlines stay sharp
             let (x, y) = (r.x.round(), r.y.round());
             let (w, h) = ((r.x + r.w).round() - x, (r.y + r.h).round() - y);
-            child.layout_as_root(size(AvailableSpace::Definite(px(w.max(0.))), AvailableSpace::Definite(px(h.max(0.)))), window, cx);
+            child.layout_as_root(
+                size(
+                    AvailableSpace::Definite(px(w.max(0.))),
+                    AvailableSpace::Definite(px(h.max(0.))),
+                ),
+                window,
+                cx,
+            );
             child.prepaint_at(bounds.origin + point(px(x), px(y)), window, cx);
         }
         // a slot without a place is not drawn

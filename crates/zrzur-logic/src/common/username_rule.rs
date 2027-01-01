@@ -105,7 +105,15 @@ mod tests {
 
     #[test]
     fn accepts_latin() {
-        for name in ["layla", "Omar_99", "nour.alhuda", "x2", "_a", ".dot", "a.b.c"] {
+        for name in [
+            "layla",
+            "Omar_99",
+            "nour.alhuda",
+            "x2",
+            "_a",
+            ".dot",
+            "a.b.c",
+        ] {
             assert_eq!(username_ok(name), Ok(()), "{name}");
         }
         assert_eq!(username_ok(&"a".repeat(32)), Ok(()));
@@ -113,15 +121,31 @@ mod tests {
 
     #[test]
     fn refuses_arabic_and_mixed() {
-        for name in ["ليلى", "أحمد", "Reemريم", "ahmed١", "Ꭺdmin", "ömer", "ｌａｙｌａ"] {
-            assert_eq!(username_ok(name), Err(UsernameProblem::Characters), "{name}");
+        for name in [
+            "ليلى",
+            "أحمد",
+            "Reemريم",
+            "ahmed١",
+            "Ꭺdmin",
+            "ömer",
+            "ｌａｙｌａ",
+        ] {
+            assert_eq!(
+                username_ok(name),
+                Err(UsernameProblem::Characters),
+                "{name}"
+            );
         }
     }
 
     #[test]
     fn refuses_spaces_and_signs() {
         for name in ["a b", " ab", "khaled-1", "a@b", "a#1234", "tab\tx"] {
-            assert_eq!(username_ok(name), Err(UsernameProblem::Characters), "{name}");
+            assert_eq!(
+                username_ok(name),
+                Err(UsernameProblem::Characters),
+                "{name}"
+            );
         }
     }
 
@@ -137,8 +161,21 @@ mod tests {
     #[test]
     fn refuses_reserved_names() {
         for name in [
-            "admin", "ADMIN", "revolt", "Stoat", "zrzur", "zrzur_team", "the.zrzur", "ZRZUR",
-            "zzrrzzuurr", "2rzur", "zrzvr", "zarzour", "zarzoor_fan", "discord.gg", "my.stoat.chat",
+            "admin",
+            "ADMIN",
+            "revolt",
+            "Stoat",
+            "zrzur",
+            "zrzur_team",
+            "the.zrzur",
+            "ZRZUR",
+            "zzrrzzuurr",
+            "2rzur",
+            "zrzvr",
+            "zarzour",
+            "zarzoor_fan",
+            "discord.gg",
+            "my.stoat.chat",
         ] {
             assert_eq!(username_ok(name), Err(UsernameProblem::Reserved), "{name}");
         }

@@ -51,14 +51,28 @@ mod sys {
     const WM_DPICHANGED: u32 = 0x02E0;
     const SPI_SETWORKAREA: usize = 0x002F;
 
-    type WinEventProc = unsafe extern "system" fn(*mut c_void, u32, *mut c_void, i32, i32, u32, u32);
+    type WinEventProc =
+        unsafe extern "system" fn(*mut c_void, u32, *mut c_void, i32, i32, u32, u32);
     #[link(name = "user32")]
     unsafe extern "system" {
-        fn SetWinEventHook(min: u32, max: u32, module: *mut c_void, f: WinEventProc, pid: u32, tid: u32, flags: u32) -> *mut c_void;
+        fn SetWinEventHook(
+            min: u32,
+            max: u32,
+            module: *mut c_void,
+            f: WinEventProc,
+            pid: u32,
+            tid: u32,
+            flags: u32,
+        ) -> *mut c_void;
     }
     #[link(name = "comctl32")]
     unsafe extern "system" {
-        fn SetWindowSubclass(h: *mut c_void, proc_: unsafe extern "system" fn(*mut c_void, u32, usize, isize, usize, usize) -> isize, id: usize, data: usize) -> i32;
+        fn SetWindowSubclass(
+            h: *mut c_void,
+            proc_: unsafe extern "system" fn(*mut c_void, u32, usize, isize, usize, usize) -> isize,
+            id: usize,
+            data: usize,
+        ) -> i32;
         fn DefSubclassProc(h: *mut c_void, msg: u32, wp: usize, lp: isize) -> isize;
     }
 
@@ -67,7 +81,15 @@ mod sys {
         static SUBCLASSED: Cell<isize> = const { Cell::new(0) };
     }
 
-    unsafe extern "system" fn on_event(_hook: *mut c_void, _event: u32, _hwnd: *mut c_void, _obj: i32, _child: i32, _thread: u32, _time: u32) {
+    unsafe extern "system" fn on_event(
+        _hook: *mut c_void,
+        _event: u32,
+        _hwnd: *mut c_void,
+        _obj: i32,
+        _child: i32,
+        _thread: u32,
+        _time: u32,
+    ) {
         super::ring(&super::FOREGROUND);
     }
 
@@ -77,14 +99,40 @@ mod sys {
         }
         // the front window, and a window restored from the taskbar
         unsafe {
-            SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, std::ptr::null_mut(), on_event, 0, 0, WINEVENT_OUTOFCONTEXT);
-            SetWinEventHook(EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZEEND, std::ptr::null_mut(), on_event, 0, 0, WINEVENT_OUTOFCONTEXT);
+            SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                std::ptr::null_mut(),
+                on_event,
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            );
+            SetWinEventHook(
+                EVENT_SYSTEM_MINIMIZEEND,
+                EVENT_SYSTEM_MINIMIZEEND,
+                std::ptr::null_mut(),
+                on_event,
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            );
         }
     }
 
-    unsafe extern "system" fn on_message(h: *mut c_void, msg: u32, wp: usize, lp: isize, _id: usize, _data: usize) -> isize {
+    unsafe extern "system" fn on_message(
+        h: *mut c_void,
+        msg: u32,
+        wp: usize,
+        lp: isize,
+        _id: usize,
+        _data: usize,
+    ) -> isize {
         let r = unsafe { DefSubclassProc(h, msg, wp, lp) };
-        if msg == WM_DISPLAYCHANGE || msg == WM_DPICHANGED || (msg == WM_SETTINGCHANGE && wp == SPI_SETWORKAREA) {
+        if msg == WM_DISPLAYCHANGE
+            || msg == WM_DPICHANGED
+            || (msg == WM_SETTINGCHANGE && wp == SPI_SETWORKAREA)
+        {
             super::ring(&super::SCREENS);
         }
         r

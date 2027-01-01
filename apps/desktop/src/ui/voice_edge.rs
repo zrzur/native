@@ -58,7 +58,10 @@ pub struct Edge {
 
 impl Default for Edge {
     fn default() -> Self {
-        Self { side: Side::Right, at: 0.5 }
+        Self {
+            side: Side::Right,
+            at: 0.5,
+        }
     }
 }
 
@@ -102,7 +105,9 @@ type Rect = (i32, i32, i32, i32);
 fn corner(edge: Edge, (l, t, r, b): Rect, w: i32, h: i32) -> (i32, i32) {
     let along = |from: i32, to: i32, size: i32| {
         let middle = from as f32 + (to - from) as f32 * edge.at.clamp(0., 1.);
-        ((middle - size as f32 / 2.).round() as i32).min(to - size).max(from)
+        ((middle - size as f32 / 2.).round() as i32)
+            .min(to - size)
+            .max(from)
     };
     match edge.side {
         Side::Right => (r - w, along(t, b, h)),
@@ -114,10 +119,26 @@ fn corner(edge: Edge, (l, t, r, b): Rect, w: i32, h: i32) -> (i32, i32) {
 
 /// The edge of `area` nearest to a point
 fn nearest((x, y): (i32, i32), (l, t, r, b): Rect) -> Edge {
-    let part = |v: i32, from: i32, to: i32| ((v - from) as f32 / (to - from).max(1) as f32).clamp(0., 1.);
-    let sides = [(Side::Right, r - x), (Side::Left, x - l), (Side::Top, y - t), (Side::Bottom, b - y)];
-    let side = sides.into_iter().min_by_key(|(_, d)| *d).map_or(Side::Right, |(s, _)| s);
-    Edge { side, at: if side.upright() { part(y, t, b) } else { part(x, l, r) } }
+    let part =
+        |v: i32, from: i32, to: i32| ((v - from) as f32 / (to - from).max(1) as f32).clamp(0., 1.);
+    let sides = [
+        (Side::Right, r - x),
+        (Side::Left, x - l),
+        (Side::Top, y - t),
+        (Side::Bottom, b - y),
+    ];
+    let side = sides
+        .into_iter()
+        .min_by_key(|(_, d)| *d)
+        .map_or(Side::Right, |(s, _)| s);
+    Edge {
+        side,
+        at: if side.upright() {
+            part(y, t, b)
+        } else {
+            part(x, l, r)
+        },
+    }
 }
 
 /// The window's inside, in logical pixels, for each state
@@ -135,11 +156,16 @@ fn size_of(shown: Shown, side: Side) -> (f32, f32) {
 fn place(window: &Window) {
     use super::screens::monitors;
     let hwnd = win::hwnd_of(window);
-    let Some(area) = monitors::work_area(hwnd) else { return };
+    let Some(area) = monitors::work_area(hwnd) else {
+        return;
+    };
     let k = window.scale_factor();
     let edge = edge();
     let (w, h) = size_of(shown(), edge.side);
-    let (w, h) = ((w * k).round() as i32, ((h * k).round() as i32).min(area.3 - area.1));
+    let (w, h) = (
+        (w * k).round() as i32,
+        ((h * k).round() as i32).min(area.3 - area.1),
+    );
     let (x, y) = corner(edge, area, w, h);
     monitors::place_inside_on_top(hwnd, x, y, w, h);
 }
@@ -155,7 +181,11 @@ fn look(window: &mut Window, cx: &mut App) {
             cx.notify();
         });
     }
-    window.set_background_appearance(if tab { gpui::WindowBackgroundAppearance::Transparent } else { gpui::WindowBackgroundAppearance::Opaque });
+    window.set_background_appearance(if tab {
+        gpui::WindowBackgroundAppearance::Transparent
+    } else {
+        gpui::WindowBackgroundAppearance::Opaque
+    });
     win::own_shape(win::hwnd_of(window), tab);
 }
 
@@ -245,15 +275,38 @@ pub fn hide_arrow() -> &'static str {
 /// rings.
 pub fn tab(rings: bool, cx: &App) -> AnyElement {
     let side = edge().side;
-    let call = voice::get(cx).filter(|v| v.read(cx).channel.is_some()).map(|v| {
-        let vs = v.read(cx);
-        (vs.muted() || vs.deafened() || !vs.can_speak, !vs.session.speaking.is_empty())
-    });
-    let color = if call.is_some_and(|(_, speaking)| speaking) { tok::presence_online() } else { tok::fg_primary() };
+    let call = voice::get(cx)
+        .filter(|v| v.read(cx).channel.is_some())
+        .map(|v| {
+            let vs = v.read(cx);
+            (
+                vs.muted() || vs.deafened() || !vs.can_speak,
+                !vs.session.speaking.is_empty(),
+            )
+        });
+    let color = if call.is_some_and(|(_, speaking)| speaking) {
+        tok::presence_online()
+    } else {
+        tok::fg_primary()
+    };
     let mark = if rings {
         Some(icon("phone", 12., tok::presence_online()))
     } else {
-        call.map(|(muted, _)| icon(if muted { "microphone-slash" } else { "microphone" }, 12., if muted { tok::danger_muted() } else { tok::fg_secondary() }))
+        call.map(|(muted, _)| {
+            icon(
+                if muted {
+                    "microphone-slash"
+                } else {
+                    "microphone"
+                },
+                12.,
+                if muted {
+                    tok::danger_muted()
+                } else {
+                    tok::fg_secondary()
+                },
+            )
+        })
     };
     div()
         .id("voice-edge-tab")
@@ -275,9 +328,13 @@ pub fn tab(rings: bool, cx: &App) -> AnyElement {
         .cursor_pointer()
         .child(icon(arrow(side, false), 12., color))
         .children(mark)
-        .on_mouse_down(MouseButton::Left, |_, _, _| HELD.set(Some((win::pointer().unwrap_or_default(), false))))
+        .on_mouse_down(MouseButton::Left, |_, _, _| {
+            HELD.set(Some((win::pointer().unwrap_or_default(), false)))
+        })
         .on_mouse_move(|ev, window, _| {
-            let (Some((from, moved)), Some(now)) = (HELD.get(), win::pointer()) else { return };
+            let (Some((from, moved)), Some(now)) = (HELD.get(), win::pointer()) else {
+                return;
+            };
             if ev.pressed_button != Some(MouseButton::Left) {
                 return HELD.set(None);
             }
@@ -287,7 +344,13 @@ pub fn tab(rings: bool, cx: &App) -> AnyElement {
             HELD.set(Some((from, true)));
             let hwnd = win::hwnd_of(window);
             if let Some(inside) = win::inside_of(hwnd) {
-                super::screens::monitors::place_inside_on_top(hwnd, now.0 - inside.w / 2, now.1 - inside.h / 2, inside.w, inside.h);
+                super::screens::monitors::place_inside_on_top(
+                    hwnd,
+                    now.0 - inside.w / 2,
+                    now.1 - inside.h / 2,
+                    inside.w,
+                    inside.h,
+                );
             }
         })
         .on_mouse_up(MouseButton::Left, |_, window, cx| release(window, cx))
@@ -299,7 +362,9 @@ pub fn tab(rings: bool, cx: &App) -> AnyElement {
 fn release(window: &mut Window, cx: &mut App) {
     match HELD.take() {
         Some((_, true)) => {
-            let to = win::pointer().and_then(|at| super::screens::monitors::work_area_at(at.0, at.1).map(|area| nearest(at, area)));
+            let to = win::pointer().and_then(|at| {
+                super::screens::monitors::work_area_at(at.0, at.1).map(|area| nearest(at, area))
+            });
             if let Some(to) = to {
                 keep(to);
             }
@@ -321,15 +386,38 @@ pub fn with_handle(content: AnyElement, state: &Entity<AppState>) -> AnyElement 
         .flex()
         .items_center()
         .justify_center()
-        .map(|d| if side.upright() { d.w(px(HANDLE)).h_full() } else { d.h(px(HANDLE)).w_full() })
+        .map(|d| {
+            if side.upright() {
+                d.w(px(HANDLE)).h_full()
+            } else {
+                d.h(px(HANDLE)).w_full()
+            }
+        })
         .bg(super::frame::tok::bg_frame())
         .cursor_pointer()
         .hover(|d| d.bg(tok::bg_input()))
         .child(icon(arrow(side, true), 12., tok::fg_primary()))
-        .tooltip(super::kit::tooltip::tooltip(super::voice_switch::hint(t("Hide to the side of the screen").into_owned(), super::voice_switch::Action::Show)))
+        .tooltip(super::kit::tooltip::tooltip(super::voice_switch::hint(
+            t("Hide to the side of the screen").into_owned(),
+            super::voice_switch::Action::Show,
+        )))
         .on_click(move |_, window, cx| tuck(&st, window, cx));
-    let content = div().flex_1().min_w_0().min_h_0().map(|d| if side.upright() { d.h_full() } else { d.w_full() }).child(content);
-    let whole = div().size_full().flex().when(!side.upright(), |d| d.flex_col());
+    let content = div()
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .map(|d| {
+            if side.upright() {
+                d.h_full()
+            } else {
+                d.w_full()
+            }
+        })
+        .child(content);
+    let whole = div()
+        .size_full()
+        .flex()
+        .when(!side.upright(), |d| d.flex_col());
     match side {
         Side::Right | Side::Bottom => whole.child(handle).child(content),
         Side::Left | Side::Top => whole.child(content).child(handle),
@@ -355,15 +443,42 @@ mod tests {
         // the window near a corner is moved in, not cut
         assert_eq!(corner(at(Side::Right, 0.95), SCREEN, 404, 660), (1516, 372));
         // a second screen on the left has negative places
-        assert_eq!(corner(at(Side::Left, 0.5), (-1920, 0, 0, 1080), 26, 84), (-1920, 498));
+        assert_eq!(
+            corner(at(Side::Left, 0.5), (-1920, 0, 0, 1080), 26, 84),
+            (-1920, 498)
+        );
     }
 
     #[test]
     fn a_drag_ends_at_the_nearest_side() {
-        assert_eq!(nearest((1900, 258), SCREEN), Edge { side: Side::Right, at: 0.25 });
-        assert_eq!(nearest((30, 516), SCREEN), Edge { side: Side::Left, at: 0.5 });
-        assert_eq!(nearest((960, 12), SCREEN), Edge { side: Side::Top, at: 0.5 });
-        assert_eq!(nearest((480, 1030), SCREEN), Edge { side: Side::Bottom, at: 0.25 });
+        assert_eq!(
+            nearest((1900, 258), SCREEN),
+            Edge {
+                side: Side::Right,
+                at: 0.25
+            }
+        );
+        assert_eq!(
+            nearest((30, 516), SCREEN),
+            Edge {
+                side: Side::Left,
+                at: 0.5
+            }
+        );
+        assert_eq!(
+            nearest((960, 12), SCREEN),
+            Edge {
+                side: Side::Top,
+                at: 0.5
+            }
+        );
+        assert_eq!(
+            nearest((480, 1030), SCREEN),
+            Edge {
+                side: Side::Bottom,
+                at: 0.25
+            }
+        );
     }
 
     #[test]
@@ -383,7 +498,11 @@ mod tests {
 
     #[test]
     fn the_side_is_kept() {
-        let kept = serde_json::to_string(&Edge { side: Side::Top, at: 0.25 }).unwrap();
+        let kept = serde_json::to_string(&Edge {
+            side: Side::Top,
+            at: 0.25,
+        })
+        .unwrap();
         assert_eq!(kept, r#"{"side":"top","at":0.25}"#);
         let old: crate::desktop::DesktopConfig = serde_json::from_str("{}").unwrap();
         assert_eq!(old.voice_edge, Edge::default());

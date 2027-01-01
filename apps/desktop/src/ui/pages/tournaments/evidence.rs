@@ -56,10 +56,25 @@ impl Detail {
         if self.mv.evidence.len() + self.mv.uploading >= MAX_EVIDENCE {
             return;
         }
-        let Ok(bytes) = std::fs::read(&path) else { return };
-        let Some(kind) = picture_type(&bytes) else { return };
-        let Some(base) = self.state.read(cx).config.as_ref().and_then(|c| c.files_url()) else { return };
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "screenshot".into());
+        let Ok(bytes) = std::fs::read(&path) else {
+            return;
+        };
+        let Some(kind) = picture_type(&bytes) else {
+            return;
+        };
+        let Some(base) = self
+            .state
+            .read(cx)
+            .config
+            .as_ref()
+            .and_then(|c| c.files_url())
+        else {
+            return;
+        };
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "screenshot".into());
         self.mv.uploading += 1;
         self.mv.error = None;
         cx.notify();
@@ -67,7 +82,11 @@ impl Detail {
         data::fetch(
             &self.state,
             cx,
-            move |api| async move { api.upload(&base, "attachments", &name, &bytes, kind).await.map(Value::String) },
+            move |api| async move {
+                api.upload(&base, "attachments", &name, &bytes, kind)
+                    .await
+                    .map(Value::String)
+            },
             move |v: &mut Self, r, cx| {
                 v.mv.uploading = v.mv.uploading.saturating_sub(1);
                 match r {
@@ -82,7 +101,13 @@ impl Detail {
 
     /// The ids sent with the report
     pub(super) fn evidence_ids(&self) -> Value {
-        json!(self.mv.evidence.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>())
+        json!(
+            self.mv
+                .evidence
+                .iter()
+                .map(|(id, _)| id.clone())
+                .collect::<Vec<_>>()
+        )
     }
 
     /// `Field` "Screenshots (optional)": the button, the note, the files picked.
@@ -99,7 +124,17 @@ impl Detail {
                     .items_center()
                     .gap(px(6.))
                     .child(kit::icon("image", 14., tok::icon_neutral()))
-                    .child(kit::start(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap()).child(crate::ui::dir_text::auto_one(name.clone())))
+                    .child(
+                        kit::start(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap(),
+                        )
+                        .child(crate::ui::dir_text::auto_one(name.clone())),
+                    )
                     .child(
                         div()
                             .id(SharedString::from(format!("evidence-remove-{id}")))
@@ -122,10 +157,21 @@ impl Detail {
                     ),
             );
         }
-        let label = if uploading { t("Uploading…") } else { t("Add screenshots") }.into_owned();
+        let label = if uploading {
+            t("Uploading…")
+        } else {
+            t("Add screenshots")
+        }
+        .into_owned();
         v_flex()
             .gap(px(8.))
-            .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_secondary()).child(t("Screenshots (optional)").into_owned()))
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(tok::fg_secondary())
+                    .child(t("Screenshots (optional)").into_owned()),
+            )
             .child(
                 v_flex()
                     // `align-items: flex-start`: the start side, the right one in Arabic
@@ -142,10 +188,12 @@ impl Detail {
                                 let _ = this.update(cx, |v, cx| v.pick_evidence(window, cx));
                             }),
                     )
-                    .child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(kit::plain(&zrzur_i18n::t_args(
-                        "Up to {MAX_EVIDENCE}. They help a referee if the reports differ.",
-                        &[("MAX_EVIDENCE", (MAX_EVIDENCE as i64).into())],
-                    ))))),
+                    .child(div().text_size(px(12.)).text_color(tok::fg_muted()).child(
+                        crate::ui::dir_text::says(kit::plain(&zrzur_i18n::t_args(
+                            "Up to {MAX_EVIDENCE}. They help a referee if the reports differ.",
+                            &[("MAX_EVIDENCE", (MAX_EVIDENCE as i64).into())],
+                        ))),
+                    )),
             )
             .when(!self.mv.evidence.is_empty(), |d| d.child(files))
             .into_any_element()
@@ -154,10 +202,20 @@ impl Detail {
 
 /// `Shots`: a report's pictures, 96 × 64, each opens full size in the browser.
 pub fn shots(state: &crate::state::AppState, report: &Value) -> Option<AnyElement> {
-    let list = report.get("evidence").and_then(Value::as_array).filter(|l| !l.is_empty())?;
-    let mut row = div().w_full().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
+    let list = report
+        .get("evidence")
+        .and_then(Value::as_array)
+        .filter(|l| !l.is_empty())?;
+    let mut row = div()
+        .w_full()
+        .flex()
+        .flex_wrap()
+        .when(crate::ui::is_rtl(), |d| d.flex_row_reverse())
+        .gap(px(8.));
     for (i, file) in list.iter().enumerate() {
-        let Some(url) = kit::file_url_of(state, file, "attachments") else { continue };
+        let Some(url) = kit::file_url_of(state, file, "attachments") else {
+            continue;
+        };
         let open = url.clone();
         row = row.child(
             div()

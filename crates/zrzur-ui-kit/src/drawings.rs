@@ -80,7 +80,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "arrows-out",
         include_str!("../../../apps/desktop/assets/hugeicons/arrows-out.svg"),
     ),
-    ("at", include_str!("../../../apps/desktop/assets/hugeicons/at.svg")),
+    (
+        "at",
+        include_str!("../../../apps/desktop/assets/hugeicons/at.svg"),
+    ),
     (
         "bell-ringing",
         include_str!("../../../apps/desktop/assets/hugeicons/bell-ringing.svg"),
@@ -89,7 +92,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "bell-slash",
         include_str!("../../../apps/desktop/assets/hugeicons/bell-slash.svg"),
     ),
-    ("bell", include_str!("../../../apps/desktop/assets/hugeicons/bell.svg")),
+    (
+        "bell",
+        include_str!("../../../apps/desktop/assets/hugeicons/bell.svg"),
+    ),
     (
         "book-check",
         include_str!("../../../apps/desktop/assets/hugeicons/book-check.svg"),
@@ -98,7 +104,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "bookmark-simple",
         include_str!("../../../apps/desktop/assets/hugeicons/bookmark-simple.svg"),
     ),
-    ("books", include_str!("../../../apps/desktop/assets/hugeicons/books.svg")),
+    (
+        "books",
+        include_str!("../../../apps/desktop/assets/hugeicons/books.svg"),
+    ),
     (
         "bracket",
         include_str!("../../../apps/desktop/assets/hugeicons/bracket.svg"),
@@ -107,8 +116,14 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "briefcase",
         include_str!("../../../apps/desktop/assets/hugeicons/briefcase.svg"),
     ),
-    ("bug", include_str!("../../../apps/desktop/assets/hugeicons/bug.svg")),
-    ("cake", include_str!("../../../apps/desktop/assets/hugeicons/cake.svg")),
+    (
+        "bug",
+        include_str!("../../../apps/desktop/assets/hugeicons/bug.svg"),
+    ),
+    (
+        "cake",
+        include_str!("../../../apps/desktop/assets/hugeicons/cake.svg"),
+    ),
     (
         "calendar",
         include_str!("../../../apps/desktop/assets/hugeicons/calendar.svg"),
@@ -165,7 +180,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "check-square",
         include_str!("../../../apps/desktop/assets/hugeicons/check-square.svg"),
     ),
-    ("check", include_str!("../../../apps/desktop/assets/hugeicons/check.svg")),
+    (
+        "check",
+        include_str!("../../../apps/desktop/assets/hugeicons/check.svg"),
+    ),
     (
         "circle-half",
         include_str!("../../../apps/desktop/assets/hugeicons/circle-half.svg"),
@@ -182,14 +200,26 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "clock-counter-clockwise",
         include_str!("../../../apps/desktop/assets/hugeicons/clock-counter-clockwise.svg"),
     ),
-    ("clock", include_str!("../../../apps/desktop/assets/hugeicons/clock.svg")),
+    (
+        "clock",
+        include_str!("../../../apps/desktop/assets/hugeicons/clock.svg"),
+    ),
     (
         "cloud-arrow-down",
         include_str!("../../../apps/desktop/assets/hugeicons/cloud-arrow-down.svg"),
     ),
-    ("cloud", include_str!("../../../apps/desktop/assets/hugeicons/cloud.svg")),
-    ("code", include_str!("../../../apps/desktop/assets/hugeicons/code.svg")),
-    ("coin", include_str!("../../../apps/desktop/assets/hugeicons/coin.svg")),
+    (
+        "cloud",
+        include_str!("../../../apps/desktop/assets/hugeicons/cloud.svg"),
+    ),
+    (
+        "code",
+        include_str!("../../../apps/desktop/assets/hugeicons/code.svg"),
+    ),
+    (
+        "coin",
+        include_str!("../../../apps/desktop/assets/hugeicons/coin.svg"),
+    ),
     (
         "compass",
         include_str!("../../../apps/desktop/assets/hugeicons/compass.svg"),
@@ -198,9 +228,18 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "confetti",
         include_str!("../../../apps/desktop/assets/hugeicons/confetti.svg"),
     ),
-    ("copy", include_str!("../../../apps/desktop/assets/hugeicons/copy.svg")),
-    ("cpu", include_str!("../../../apps/desktop/assets/hugeicons/cpu.svg")),
-    ("crown", include_str!("../../../apps/desktop/assets/hugeicons/crown.svg")),
+    (
+        "copy",
+        include_str!("../../../apps/desktop/assets/hugeicons/copy.svg"),
+    ),
+    (
+        "cpu",
+        include_str!("../../../apps/desktop/assets/hugeicons/cpu.svg"),
+    ),
+    (
+        "crown",
+        include_str!("../../../apps/desktop/assets/hugeicons/crown.svg"),
+    ),
     (
         "currency-circle-dollar",
         include_str!("../../../apps/desktop/assets/hugeicons/currency-circle-dollar.svg"),
@@ -241,7 +280,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "eye-slash",
         include_str!("../../../apps/desktop/assets/hugeicons/eye-slash.svg"),
     ),
-    ("eye", include_str!("../../../apps/desktop/assets/hugeicons/eye.svg")),
+    (
+        "eye",
+        include_str!("../../../apps/desktop/assets/hugeicons/eye.svg"),
+    ),
     (
         "feather",
         include_str!("../../../apps/desktop/assets/hugeicons/feather.svg"),
@@ -262,9 +304,18 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "file-user",
         include_str!("../../../apps/desktop/assets/hugeicons/file-user.svg"),
     ),
-    ("file", include_str!("../../../apps/desktop/assets/hugeicons/file.svg")),
-    ("flag", include_str!("../../../apps/desktop/assets/hugeicons/flag.svg")),
-    ("flask", include_str!("../../../apps/desktop/assets/hugeicons/flask.svg")),
+    (
+        "file",
+        include_str!("../../../apps/desktop/assets/hugeicons/file.svg"),
+    ),
+    (
+        "flag",
+        include_str!("../../../apps/desktop/assets/hugeicons/flag.svg"),
+    ),
+    (
+        "flask",
+        include_str!("../../../apps/desktop/assets/hugeicons/flask.svg"),
+    ),
     (
         "floppy-disk",
         include_str!("../../../apps/desktop/assets/hugeicons/floppy-disk.svg"),
@@ -297,14 +348,26 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "game-controller",
         include_str!("../../../apps/desktop/assets/hugeicons/game-controller.svg"),
     ),
-    ("gavel", include_str!("../../../apps/desktop/assets/hugeicons/gavel.svg")),
+    (
+        "gavel",
+        include_str!("../../../apps/desktop/assets/hugeicons/gavel.svg"),
+    ),
     (
         "gear-six",
         include_str!("../../../apps/desktop/assets/hugeicons/gear-six.svg"),
     ),
-    ("gif", include_str!("../../../apps/desktop/assets/hugeicons/gif.svg")),
-    ("gift", include_str!("../../../apps/desktop/assets/hugeicons/gift.svg")),
-    ("globe", include_str!("../../../apps/desktop/assets/hugeicons/globe.svg")),
+    (
+        "gif",
+        include_str!("../../../apps/desktop/assets/hugeicons/gif.svg"),
+    ),
+    (
+        "gift",
+        include_str!("../../../apps/desktop/assets/hugeicons/gift.svg"),
+    ),
+    (
+        "globe",
+        include_str!("../../../apps/desktop/assets/hugeicons/globe.svg"),
+    ),
     (
         "graduation-cap",
         include_str!("../../../apps/desktop/assets/hugeicons/graduation-cap.svg"),
@@ -317,7 +380,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "hand-waving",
         include_str!("../../../apps/desktop/assets/hugeicons/hand-waving.svg"),
     ),
-    ("hash", include_str!("../../../apps/desktop/assets/hugeicons/hash.svg")),
+    (
+        "hash",
+        include_str!("../../../apps/desktop/assets/hugeicons/hash.svg"),
+    ),
     (
         "headphones-slash",
         include_str!("../../../apps/desktop/assets/hugeicons/headphones-slash.svg"),
@@ -330,24 +396,74 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "headset",
         include_str!("../../../apps/desktop/assets/hugeicons/headset.svg"),
     ),
-    ("heart", include_str!("../../../apps/desktop/assets/hugeicons/heart.svg")),
+    (
+        "heart",
+        include_str!("../../../apps/desktop/assets/hugeicons/heart.svg"),
+    ),
     (
         "hourglass",
         include_str!("../../../apps/desktop/assets/hugeicons/hourglass.svg"),
     ),
-    ("call-answer", include_str!("../../../apps/desktop/assets/hugeicons/call-answer.svg")),
-    ("call-camera", include_str!("../../../apps/desktop/assets/hugeicons/call-camera.svg")),
-    ("call-camera-off", include_str!("../../../apps/desktop/assets/hugeicons/call-camera-off.svg")),
-    ("call-end", include_str!("../../../apps/desktop/assets/hugeicons/call-end.svg")),
-    ("call-headphones", include_str!("../../../apps/desktop/assets/hugeicons/call-headphones.svg")),
-    ("call-headphones-off", include_str!("../../../apps/desktop/assets/hugeicons/call-headphones-off.svg")),
-    ("call-lock", include_str!("../../../apps/desktop/assets/hugeicons/call-lock.svg")),
-    ("call-lock-open", include_str!("../../../apps/desktop/assets/hugeicons/call-lock-open.svg")),
-    ("call-mic", include_str!("../../../apps/desktop/assets/hugeicons/call-mic.svg")),
-    ("call-mic-off", include_str!("../../../apps/desktop/assets/hugeicons/call-mic-off.svg")),
-    ("call-react", include_str!("../../../apps/desktop/assets/hugeicons/call-react.svg")),
-    ("call-share", include_str!("../../../apps/desktop/assets/hugeicons/call-share.svg")),
-    ("house", include_str!("../../../apps/desktop/assets/hugeicons/house.svg")),
+    (
+        "call-answer",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-answer.svg"),
+    ),
+    (
+        "call-camera",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-camera.svg"),
+    ),
+    (
+        "call-camera-off",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-camera-off.svg"),
+    ),
+    (
+        "call-end",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-end.svg"),
+    ),
+    (
+        "call-headphones",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-headphones.svg"),
+    ),
+    (
+        "call-headphones-off",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-headphones-off.svg"),
+    ),
+    (
+        "call-lock",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-lock.svg"),
+    ),
+    (
+        "call-lock-open",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-lock-open.svg"),
+    ),
+    (
+        "call-mic",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-mic.svg"),
+    ),
+    (
+        "call-mic-off",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-mic-off.svg"),
+    ),
+    (
+        "call-activities",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-activities.svg"),
+    ),
+    (
+        "call-sound",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-sound.svg"),
+    ),
+    (
+        "call-react",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-react.svg"),
+    ),
+    (
+        "call-share",
+        include_str!("../../../apps/desktop/assets/hugeicons/call-share.svg"),
+    ),
+    (
+        "house",
+        include_str!("../../../apps/desktop/assets/hugeicons/house.svg"),
+    ),
     (
         "identification-badge",
         include_str!("../../../apps/desktop/assets/hugeicons/identification-badge.svg"),
@@ -356,23 +472,38 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "identification-card",
         include_str!("../../../apps/desktop/assets/hugeicons/identification-card.svg"),
     ),
-    ("image", include_str!("../../../apps/desktop/assets/hugeicons/image.svg")),
+    (
+        "image",
+        include_str!("../../../apps/desktop/assets/hugeicons/image.svg"),
+    ),
     (
         "inbox-check",
         include_str!("../../../apps/desktop/assets/hugeicons/inbox-check.svg"),
     ),
-    ("info", include_str!("../../../apps/desktop/assets/hugeicons/info.svg")),
-    ("key", include_str!("../../../apps/desktop/assets/hugeicons/key.svg")),
+    (
+        "info",
+        include_str!("../../../apps/desktop/assets/hugeicons/info.svg"),
+    ),
+    (
+        "key",
+        include_str!("../../../apps/desktop/assets/hugeicons/key.svg"),
+    ),
     (
         "keyboard",
         include_str!("../../../apps/desktop/assets/hugeicons/keyboard.svg"),
     ),
-    ("leaf", include_str!("../../../apps/desktop/assets/hugeicons/leaf.svg")),
+    (
+        "leaf",
+        include_str!("../../../apps/desktop/assets/hugeicons/leaf.svg"),
+    ),
     (
         "lightning",
         include_str!("../../../apps/desktop/assets/hugeicons/lightning.svg"),
     ),
-    ("link", include_str!("../../../apps/desktop/assets/hugeicons/link.svg")),
+    (
+        "link",
+        include_str!("../../../apps/desktop/assets/hugeicons/link.svg"),
+    ),
     (
         "list-bullets",
         include_str!("../../../apps/desktop/assets/hugeicons/list-bullets.svg"),
@@ -385,7 +516,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "list-numbers",
         include_str!("../../../apps/desktop/assets/hugeicons/list-numbers.svg"),
     ),
-    ("list", include_str!("../../../apps/desktop/assets/hugeicons/list.svg")),
+    (
+        "list",
+        include_str!("../../../apps/desktop/assets/hugeicons/list.svg"),
+    ),
     (
         "lock-simple-open",
         include_str!("../../../apps/desktop/assets/hugeicons/lock-simple-open.svg"),
@@ -406,7 +540,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "magnifying-glass",
         include_str!("../../../apps/desktop/assets/hugeicons/magnifying-glass.svg"),
     ),
-    ("medal", include_str!("../../../apps/desktop/assets/hugeicons/medal.svg")),
+    (
+        "medal",
+        include_str!("../../../apps/desktop/assets/hugeicons/medal.svg"),
+    ),
     (
         "megaphone",
         include_str!("../../../apps/desktop/assets/hugeicons/megaphone.svg"),
@@ -423,7 +560,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "minus-circle",
         include_str!("../../../apps/desktop/assets/hugeicons/minus-circle.svg"),
     ),
-    ("minus", include_str!("../../../apps/desktop/assets/hugeicons/minus.svg")),
+    (
+        "minus",
+        include_str!("../../../apps/desktop/assets/hugeicons/minus.svg"),
+    ),
     (
         "monitor-arrow-up",
         include_str!("../../../apps/desktop/assets/hugeicons/monitor-arrow-up.svg"),
@@ -432,7 +572,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "monitor",
         include_str!("../../../apps/desktop/assets/hugeicons/monitor.svg"),
     ),
-    ("moon", include_str!("../../../apps/desktop/assets/hugeicons/moon.svg")),
+    (
+        "moon",
+        include_str!("../../../apps/desktop/assets/hugeicons/moon.svg"),
+    ),
     (
         "music-note",
         include_str!("../../../apps/desktop/assets/hugeicons/music-note.svg"),
@@ -465,7 +608,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "password",
         include_str!("../../../apps/desktop/assets/hugeicons/password.svg"),
     ),
-    ("pause", include_str!("../../../apps/desktop/assets/hugeicons/pause.svg")),
+    (
+        "pause",
+        include_str!("../../../apps/desktop/assets/hugeicons/pause.svg"),
+    ),
     (
         "pencil-simple",
         include_str!("../../../apps/desktop/assets/hugeicons/pencil-simple.svg"),
@@ -478,8 +624,14 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "phone-disconnect",
         include_str!("../../../apps/desktop/assets/hugeicons/phone-disconnect.svg"),
     ),
-    ("phone", include_str!("../../../apps/desktop/assets/hugeicons/phone.svg")),
-    ("play", include_str!("../../../apps/desktop/assets/hugeicons/play.svg")),
+    (
+        "phone",
+        include_str!("../../../apps/desktop/assets/hugeicons/phone.svg"),
+    ),
+    (
+        "play",
+        include_str!("../../../apps/desktop/assets/hugeicons/play.svg"),
+    ),
     (
         "plus-circle",
         include_str!("../../../apps/desktop/assets/hugeicons/plus-circle.svg"),
@@ -488,15 +640,30 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "plus-square",
         include_str!("../../../apps/desktop/assets/hugeicons/plus-square.svg"),
     ),
-    ("plus", include_str!("../../../apps/desktop/assets/hugeicons/plus.svg")),
-    ("chart-bar", include_str!("../../../apps/desktop/assets/hugeicons/chart-bar.svg")),
-    ("poll", include_str!("../../../apps/desktop/assets/hugeicons/poll.svg")),
-    ("power", include_str!("../../../apps/desktop/assets/hugeicons/power.svg")),
+    (
+        "plus",
+        include_str!("../../../apps/desktop/assets/hugeicons/plus.svg"),
+    ),
+    (
+        "chart-bar",
+        include_str!("../../../apps/desktop/assets/hugeicons/chart-bar.svg"),
+    ),
+    (
+        "poll",
+        include_str!("../../../apps/desktop/assets/hugeicons/poll.svg"),
+    ),
+    (
+        "power",
+        include_str!("../../../apps/desktop/assets/hugeicons/power.svg"),
+    ),
     (
         "prohibit",
         include_str!("../../../apps/desktop/assets/hugeicons/prohibit.svg"),
     ),
-    ("pulse", include_str!("../../../apps/desktop/assets/hugeicons/pulse.svg")),
+    (
+        "pulse",
+        include_str!("../../../apps/desktop/assets/hugeicons/pulse.svg"),
+    ),
     (
         "push-pin",
         include_str!("../../../apps/desktop/assets/hugeicons/push-pin.svg"),
@@ -513,7 +680,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "radio-button",
         include_str!("../../../apps/desktop/assets/hugeicons/radio-button.svg"),
     ),
-    ("robot", include_str!("../../../apps/desktop/assets/hugeicons/robot.svg")),
+    (
+        "robot",
+        include_str!("../../../apps/desktop/assets/hugeicons/robot.svg"),
+    ),
     (
         "rocket-launch",
         include_str!("../../../apps/desktop/assets/hugeicons/rocket-launch.svg"),
@@ -526,7 +696,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "seal-check",
         include_str!("../../../apps/desktop/assets/hugeicons/seal-check.svg"),
     ),
-    ("seal", include_str!("../../../apps/desktop/assets/hugeicons/seal.svg")),
+    (
+        "seal",
+        include_str!("../../../apps/desktop/assets/hugeicons/seal.svg"),
+    ),
     (
         "shapes",
         include_str!("../../../apps/desktop/assets/hugeicons/shapes.svg"),
@@ -603,17 +776,26 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "squares-four",
         include_str!("../../../apps/desktop/assets/hugeicons/squares-four.svg"),
     ),
-    ("star", include_str!("../../../apps/desktop/assets/hugeicons/star.svg")),
+    (
+        "star",
+        include_str!("../../../apps/desktop/assets/hugeicons/star.svg"),
+    ),
     (
         "sticker",
         include_str!("../../../apps/desktop/assets/hugeicons/sticker.svg"),
     ),
-    ("stop", include_str!("../../../apps/desktop/assets/hugeicons/stop.svg")),
+    (
+        "stop",
+        include_str!("../../../apps/desktop/assets/hugeicons/stop.svg"),
+    ),
     (
         "storefront",
         include_str!("../../../apps/desktop/assets/hugeicons/storefront.svg"),
     ),
-    ("sun", include_str!("../../../apps/desktop/assets/hugeicons/sun.svg")),
+    (
+        "sun",
+        include_str!("../../../apps/desktop/assets/hugeicons/sun.svg"),
+    ),
     (
         "terminal",
         include_str!("../../../apps/desktop/assets/hugeicons/terminal.svg"),
@@ -646,13 +828,22 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "ticket",
         include_str!("../../../apps/desktop/assets/hugeicons/ticket.svg"),
     ),
-    ("timer", include_str!("../../../apps/desktop/assets/hugeicons/timer.svg")),
+    (
+        "timer",
+        include_str!("../../../apps/desktop/assets/hugeicons/timer.svg"),
+    ),
     (
         "translate",
         include_str!("../../../apps/desktop/assets/hugeicons/translate.svg"),
     ),
-    ("trash", include_str!("../../../apps/desktop/assets/hugeicons/trash.svg")),
-    ("tray", include_str!("../../../apps/desktop/assets/hugeicons/tray.svg")),
+    (
+        "trash",
+        include_str!("../../../apps/desktop/assets/hugeicons/trash.svg"),
+    ),
+    (
+        "tray",
+        include_str!("../../../apps/desktop/assets/hugeicons/tray.svg"),
+    ),
     (
         "trophy",
         include_str!("../../../apps/desktop/assets/hugeicons/trophy.svg"),
@@ -685,12 +876,18 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "user-plus",
         include_str!("../../../apps/desktop/assets/hugeicons/user-plus.svg"),
     ),
-    ("user", include_str!("../../../apps/desktop/assets/hugeicons/user.svg")),
+    (
+        "user",
+        include_str!("../../../apps/desktop/assets/hugeicons/user.svg"),
+    ),
     (
         "users-three",
         include_str!("../../../apps/desktop/assets/hugeicons/users-three.svg"),
     ),
-    ("users", include_str!("../../../apps/desktop/assets/hugeicons/users.svg")),
+    (
+        "users",
+        include_str!("../../../apps/desktop/assets/hugeicons/users.svg"),
+    ),
     (
         "video-camera-slash",
         include_str!("../../../apps/desktop/assets/hugeicons/video-camera-slash.svg"),
@@ -739,5 +936,8 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "x-circle",
         include_str!("../../../apps/desktop/assets/hugeicons/x-circle.svg"),
     ),
-    ("x", include_str!("../../../apps/desktop/assets/hugeicons/x.svg")),
+    (
+        "x",
+        include_str!("../../../apps/desktop/assets/hugeicons/x.svg"),
+    ),
 ];

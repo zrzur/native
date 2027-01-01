@@ -56,15 +56,20 @@ fn ready_fills_everything() {
 #[test]
 fn messages_mentions_and_acks() {
     let mut s = ready();
-    s.apply(ev(message("01D", "C2", "BOB", "hi <@ME>").as_object().map(|o| {
-        let mut o = o.clone();
-        o.insert("mentions".into(), json!(["ME"]));
-        serde_json::Value::Object(o)
-    }).unwrap()));
+    s.apply(ev(message("01D", "C2", "BOB", "hi <@ME>")
+        .as_object()
+        .map(|o| {
+            let mut o = o.clone();
+            o.insert("mentions".into(), json!(["ME"]));
+            serde_json::Value::Object(o)
+        })
+        .unwrap()));
     assert_eq!(s.messages["C2"].len(), 1);
     assert_eq!(s.mention_count("C2"), 1);
     assert!(s.is_unread("C2"));
-    s.apply(ev(json!({"type": "ChannelAck", "id": "C2", "user": "ME", "message_id": "01D"})));
+    s.apply(ev(
+        json!({"type": "ChannelAck", "id": "C2", "user": "ME", "message_id": "01D"}),
+    ));
     assert_eq!(s.mention_count("C2"), 0);
     assert!(!s.is_unread("C2"));
 }
@@ -74,12 +79,17 @@ fn edits_reactions_and_deletes() {
     let mut s = ready();
     s.apply(ev(message("01D", "C2", "BOB", "first")));
     s.apply(ev(json!({"type": "MessageUpdate", "id": "01D", "channel": "C2", "data": {"content": "edited"}, "clear": []})));
-    assert_eq!(s.messages["C2"].by_id["01D"].content.as_deref(), Some("edited"));
+    assert_eq!(
+        s.messages["C2"].by_id["01D"].content.as_deref(),
+        Some("edited")
+    );
     s.apply(ev(json!({"type": "MessageReact", "id": "01D", "channel_id": "C2", "user_id": "ME", "emoji_id": "👍"})));
     assert_eq!(s.messages["C2"].by_id["01D"].reactions["👍"].len(), 1);
     s.apply(ev(json!({"type": "MessageUnreact", "id": "01D", "channel_id": "C2", "user_id": "ME", "emoji_id": "👍"})));
     assert!(s.messages["C2"].by_id["01D"].reactions.is_empty());
-    s.apply(ev(json!({"type": "MessageDelete", "id": "01D", "channel": "C2"})));
+    s.apply(ev(
+        json!({"type": "MessageDelete", "id": "01D", "channel": "C2"}),
+    ));
     assert!(s.messages["C2"].is_empty());
 }
 
@@ -92,17 +102,25 @@ fn a_deleted_message_takes_its_mention_with_it() {
         s.apply(ev(m));
     }
     assert_eq!(s.mention_count("C2"), 3);
-    s.apply(ev(json!({"type": "MessageDelete", "id": "01D", "channel": "C2"})));
+    s.apply(ev(
+        json!({"type": "MessageDelete", "id": "01D", "channel": "C2"}),
+    ));
     assert_eq!(s.mention_count("C2"), 2);
-    s.apply(ev(json!({"type": "BulkMessageDelete", "ids": ["01E", "01F"], "channel": "C2"})));
+    s.apply(ev(
+        json!({"type": "BulkMessageDelete", "ids": ["01E", "01F"], "channel": "C2"}),
+    ));
     assert_eq!(s.mention_count("C2"), 0);
 }
 
 #[test]
 fn typing_ignores_me_and_stops_on_message() {
     let mut s = ready();
-    s.apply(ev(json!({"type": "ChannelStartTyping", "id": "C2", "user": "BOB"})));
-    s.apply(ev(json!({"type": "ChannelStartTyping", "id": "C2", "user": "ME"})));
+    s.apply(ev(
+        json!({"type": "ChannelStartTyping", "id": "C2", "user": "BOB"}),
+    ));
+    s.apply(ev(
+        json!({"type": "ChannelStartTyping", "id": "C2", "user": "ME"}),
+    ));
     assert_eq!(s.typing_in("C2"), vec!["BOB"]);
     s.apply(ev(message("01E", "C2", "BOB", "done")));
     assert!(s.typing_in("C2").is_empty());
@@ -111,9 +129,13 @@ fn typing_ignores_me_and_stops_on_message() {
 #[test]
 fn user_and_server_updates_clear_fields() {
     let mut s = ready();
-    s.apply(ev(json!({"type": "UserUpdate", "id": "BOB", "data": {"display_name": "Bobby"}, "clear": []})));
+    s.apply(ev(
+        json!({"type": "UserUpdate", "id": "BOB", "data": {"display_name": "Bobby"}, "clear": []}),
+    ));
     assert_eq!(s.display_name("BOB", None), "Bobby");
-    s.apply(ev(json!({"type": "UserUpdate", "id": "BOB", "data": {}, "clear": ["DisplayName"]})));
+    s.apply(ev(
+        json!({"type": "UserUpdate", "id": "BOB", "data": {}, "clear": ["DisplayName"]}),
+    ));
     assert_eq!(s.display_name("BOB", None), "bob");
     s.apply(ev(json!({"type": "ServerUpdate", "id": "S", "data": {"name": "Zrzur!"}, "clear": ["Categories"]})));
     assert_eq!(s.servers["S"].name, "Zrzur!");
@@ -127,7 +149,9 @@ fn channels_come_and_go_with_the_server() {
     assert!(s.servers["S"].channels.contains(&"C4".to_string()));
     s.apply(ev(json!({"type": "ChannelDelete", "id": "C4"})));
     assert!(!s.servers["S"].channels.contains(&"C4".to_string()));
-    s.apply(ev(json!({"type": "ServerMemberLeave", "id": "S", "user": "ME", "reason": "Leave"})));
+    s.apply(ev(
+        json!({"type": "ServerMemberLeave", "id": "S", "user": "ME", "reason": "Leave"}),
+    ));
     assert!(s.servers.is_empty());
     assert!(!s.channels.contains_key("C1"));
 }
@@ -136,12 +160,16 @@ fn channels_come_and_go_with_the_server() {
 fn voice_join_move_leave() {
     let mut s = ready();
     let state = json!({"id": "BOB", "joined_at": "2026-01-01T00:00:00Z", "is_receiving": true, "is_publishing": true, "screensharing": false, "camera": false});
-    s.apply(ev(json!({"type": "VoiceChannelJoin", "id": "C2", "state": state})));
+    s.apply(ev(
+        json!({"type": "VoiceChannelJoin", "id": "C2", "state": state}),
+    ));
     assert_eq!(s.voice["C2"].len(), 1);
     s.apply(ev(json!({"type": "VoiceChannelMove", "user": "BOB", "from": "C2", "to": "C3", "state": state})));
     assert!(s.voice["C2"].is_empty());
     assert_eq!(s.voice["C3"].len(), 1);
-    s.apply(ev(json!({"type": "VoiceChannelLeave", "id": "C3", "user": "BOB"})));
+    s.apply(ev(
+        json!({"type": "VoiceChannelLeave", "id": "C3", "user": "BOB"}),
+    ));
     assert!(s.voice["C3"].is_empty());
 }
 
@@ -150,16 +178,26 @@ fn a_rooms_status_goes_with_its_last_person() {
     let mut s = ready();
     let state = |id: &str| json!({"id": id, "joined_at": "2026-01-01T00:00:00Z", "is_receiving": true, "is_publishing": true, "screensharing": false, "camera": false});
     for who in ["BOB", "ME"] {
-        s.apply(ev(json!({"type": "VoiceChannelJoin", "id": "C2", "state": state(who)})));
+        s.apply(ev(
+            json!({"type": "VoiceChannelJoin", "id": "C2", "state": state(who)}),
+        ));
     }
-    s.apply(ev(json!({"type": "VoiceStatusUpdate", "id": "C2", "status": "Ranked", "user": "BOB"})));
-    s.apply(ev(json!({"type": "VoiceChannelLeave", "id": "C2", "user": "BOB"})));
+    s.apply(ev(
+        json!({"type": "VoiceStatusUpdate", "id": "C2", "status": "Ranked", "user": "BOB"}),
+    ));
+    s.apply(ev(
+        json!({"type": "VoiceChannelLeave", "id": "C2", "user": "BOB"}),
+    ));
     assert_eq!(s.voice_status["C2"], "Ranked");
     s.apply(ev(json!({"type": "VoiceChannelMove", "user": "ME", "from": "C2", "to": "C3", "state": state("ME")})));
     assert!(s.voice_status.is_empty());
     // cleared by hand
-    s.apply(ev(json!({"type": "VoiceStatusUpdate", "id": "C3", "status": "Film", "user": "ME"})));
-    s.apply(ev(json!({"type": "VoiceStatusUpdate", "id": "C3", "user": "ME"})));
+    s.apply(ev(
+        json!({"type": "VoiceStatusUpdate", "id": "C3", "status": "Film", "user": "ME"}),
+    ));
+    s.apply(ev(
+        json!({"type": "VoiceStatusUpdate", "id": "C3", "user": "ME"}),
+    ));
     assert!(s.voice_status.is_empty());
 }
 
@@ -187,9 +225,18 @@ fn encrypted_messages_ignore_server_text() {
     // the chat is now known to be encrypted: no plain send or call there
     assert!(zrzur_core::known_encrypted::has("D"));
     // this device decrypted it
-    s.messages.get_mut("D").unwrap().by_id.get_mut("01E").unwrap().content = Some("decrypted".into());
+    s.messages
+        .get_mut("D")
+        .unwrap()
+        .by_id
+        .get_mut("01E")
+        .unwrap()
+        .content = Some("decrypted".into());
     s.apply(ev(json!({"type": "MessageUpdate", "id": "01E", "channel": "D", "data": {"content": "server edit"}, "clear": []})));
-    assert_eq!(s.messages["D"].by_id["01E"].content.as_deref(), Some("decrypted"));
+    assert_eq!(
+        s.messages["D"].by_id["01E"].content.as_deref(),
+        Some("decrypted")
+    );
 }
 
 /// A forum has no messages of its own: its posts carry them
@@ -213,7 +260,10 @@ fn a_forum_is_unread_when_one_of_its_posts_is() {
     assert!(!s.is_unread("F"), "nothing in it");
     s.apply(post("P1", "ME", None, false));
     s.apply(post("P2", "BOB", Some("Q2"), true));
-    assert!(!s.is_unread("F"), "one's own new post and an archived one say nothing");
+    assert!(
+        !s.is_unread("F"),
+        "one's own new post and an archived one say nothing"
+    );
     s.apply(post("P3", "BOB", Some("Q3"), false));
     assert!(s.is_unread("F"));
     assert_eq!(s.unread_posts("F"), ["P3"]);
@@ -231,6 +281,9 @@ fn a_forum_is_unread_when_one_of_its_posts_is() {
     let mut call = message("Q4", "P2", "BOB", "<@ME>");
     call["mentions"] = json!(["ME"]);
     s.apply(ev(call));
-    assert_eq!((s.is_unread("F"), s.mentions_in("F"), s.mention_count("F")), (true, 1, 0));
+    assert_eq!(
+        (s.is_unread("F"), s.mentions_in("F"), s.mention_count("F")),
+        (true, 1, 0)
+    );
     assert_eq!(s.mentions_in("C1"), s.mention_count("C1"));
 }

@@ -20,26 +20,31 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div,
-    prelude::FluentBuilder, px, relative,
+    AnyElement, App, Bounds, BoxShadow, ElementId, FontWeight, Hsla, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Pixels, SharedString, StatefulInteractiveElement,
+    Styled, Window, canvas, div, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
     Icon,
     button::{Button, ButtonVariants as _},
-    h_flex,
-    v_flex,
+    h_flex, v_flex,
 };
 use gpui_kit_assets::IconName as L;
 
 use zrzur_design::Palette;
-pub use zrzur_ui_kit::select::{SelectItem, SelectMenu};
 use zrzur_ui_kit::is_rtl;
+pub use zrzur_ui_kit::select::{SelectItem, SelectMenu};
 
 // ------------------------------------------------------------- tokens
 
 pub fn rgba(r: u8, g: u8, b: u8, a: f32) -> Hsla {
-    gpui::Rgba { r: r as f32 / 255., g: g as f32 / 255., b: b as f32 / 255., a }.into()
+    gpui::Rgba {
+        r: r as f32 / 255.,
+        g: g as f32 / 255.,
+        b: b as f32 / 255.,
+        a,
+    }
+    .into()
 }
 // (lane kit, review items 5/30) the tokens below come from the theme in
 // effect (`ui::frame::tok::current()`), no longer the dark values written
@@ -90,7 +95,13 @@ pub fn card_lift() -> Vec<BoxShadow> {
 }
 
 /// A text run with the web's size, line height, weight and colour.
-pub fn text(s: impl Into<SharedString>, size: f32, line: f32, weight: FontWeight, color: Hsla) -> gpui::Div {
+pub fn text(
+    s: impl Into<SharedString>,
+    size: f32,
+    line: f32,
+    weight: FontWeight,
+    color: Hsla,
+) -> gpui::Div {
     // (lane setx) an Arabic sentence keeps its full stop at its end
     let s: SharedString = s.into();
     // (lane verify) a sentence already marked by `rtl_sentence` (RLMs at both
@@ -103,20 +114,33 @@ pub fn text(s: impl Into<SharedString>, size: f32, line: f32, weight: FontWeight
         .filter(|x| !x.contains('\u{200F}'))
         .map(|x| SharedString::from(x.to_owned()))
         .unwrap_or(s);
-    div().text_size(px(size)).line_height(px(line)).font_weight(weight).text_color(color).child(zrzur_ui_kit::dir_text::says(s))
+    div()
+        .text_size(px(size))
+        .line_height(px(line))
+        .font_weight(weight)
+        .text_color(color)
+        .child(zrzur_ui_kit::dir_text::says(s))
 }
 
 /// (lane setx) [`text`] for one line that may be cut: Arabic ends in "…"
 /// on the left, like the web (`dir_text::says_one`). Add `.truncate()` for
 /// the other scripts.
-pub fn text_one(s: impl AsRef<str>, size: f32, line: f32, weight: FontWeight, color: Hsla) -> gpui::Div {
+pub fn text_one(
+    s: impl AsRef<str>,
+    size: f32,
+    line: f32,
+    weight: FontWeight,
+    color: Hsla,
+) -> gpui::Div {
     let s = s.as_ref();
     // the cut line sits at the start side of the box
     let arabic = zrzur_bidi::has_letter_of(s, zrzur_bidi::Direction::Rtl);
     div()
         .min_w_0()
         .overflow_hidden()
-        .when(arabic, |d| d.flex().when(zrzur_ui_kit::is_rtl(), |d| d.justify_end()))
+        .when(arabic, |d| {
+            d.flex().when(zrzur_ui_kit::is_rtl(), |d| d.justify_end())
+        })
         .text_size(px(size))
         .line_height(px(line))
         .font_weight(weight)
@@ -169,12 +193,24 @@ pub fn panel_corners<E: gpui::Styled>(e: E, first: bool, last: bool) -> E {
 
 pub fn section(title: impl Into<SharedString>) -> Section {
     let title: SharedString = title.into();
-    Section { title: (!title.is_empty()).then_some(title), description: None, aside: None, bare: false, body: vec![] }
+    Section {
+        title: (!title.is_empty()).then_some(title),
+        description: None,
+        aside: None,
+        bare: false,
+        body: vec![],
+    }
 }
 
 /// A section without a title (a lone panel).
 pub fn untitled() -> Section {
-    Section { title: None, description: None, aside: None, bare: false, body: vec![] }
+    Section {
+        title: None,
+        description: None,
+        aside: None,
+        bare: false,
+        body: vec![],
+    }
 }
 
 /// (lane setx) A sentence read right to left in Arabic: GPUI lays every
@@ -231,12 +267,23 @@ impl Section {
                     .gap(px(12.))
                     .justify_between()
                     .items_end()
-                    .child(start(text(self.title.unwrap_or_default(), 13., 20., FontWeight::SEMIBOLD, p.fg_secondary)).min_w_0())
+                    .child(
+                        start(text(
+                            self.title.unwrap_or_default(),
+                            13.,
+                            20.,
+                            FontWeight::SEMIBOLD,
+                            p.fg_secondary,
+                        ))
+                        .min_w_0(),
+                    )
                     .children(self.aside.map(|a| div().flex_none().child(a))),
             );
         }
         if let Some(d) = self.description {
-            col = col.child(start(text(d, 13., 20., FontWeight::NORMAL, p.fg_secondary).mx(px(2.))));
+            col = col.child(start(
+                text(d, 13., 20., FontWeight::NORMAL, p.fg_secondary).mx(px(2.)),
+            ));
         }
         if self.bare {
             col.children(self.body.into_iter().map(|part| match part {
@@ -258,7 +305,13 @@ impl Section {
                     Part::El(e) => e,
                     Part::Styled(e) => panel_corners(e, i == 0, i == last).into_any_element(),
                 };
-                panel = panel.child(div().relative().w_full().child(e).when(i > 0, |d| d.child(hairline())));
+                panel = panel.child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .child(e)
+                        .when(i > 0, |d| d.child(hairline())),
+                );
             }
             col.child(panel).into_any_element()
         }
@@ -267,18 +320,40 @@ impl Section {
 
 /// The inset hairline between rows (16px from both ends).
 pub fn hairline() -> gpui::Div {
-    div().absolute().top_0().left(px(16.)).right(px(16.)).h(px(1.)).bg(border_subtle())
+    div()
+        .absolute()
+        .top_0()
+        .left(px(16.))
+        .right(px(16.))
+        .h(px(1.))
+        .bg(border_subtle())
 }
 
 /// `Panel`: the one box surface (`--z-box-*`): radius 16, 1px card border,
 /// `--z-card-bg`, `--z-card-lift`.
 pub fn panel(p: &Palette) -> gpui::Div {
-    v_flex().w_full().overflow_hidden().rounded(px(zrzur_ui_kit::shape::card())).border_1().border_color(card_border()).bg(tk().card_bg).shadow(card_lift())
+    v_flex()
+        .w_full()
+        .overflow_hidden()
+        .rounded(px(zrzur_ui_kit::shape::card()))
+        .border_1()
+        .border_color(card_border())
+        .bg(tk().card_bg)
+        .shadow(card_lift())
 }
 
 /// `SettingsNote` / a section description on its own.
 pub fn note(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
-    start(text(rtl_sentence(s.into()), 13., 20., FontWeight::NORMAL, p.fg_muted).mx(px(2.)))
+    start(
+        text(
+            rtl_sentence(s.into()),
+            13.,
+            20.,
+            FontWeight::NORMAL,
+            p.fg_muted,
+        )
+        .mx(px(2.)),
+    )
 }
 
 // ------------------------------------------------------------- row
@@ -339,7 +414,13 @@ impl Row {
     pub fn description(mut self, d: impl Into<SharedString>) -> Self {
         let d: SharedString = d.into();
         if !d.is_empty() {
-            self.description = Some(div().child(zrzur_ui_kit::dir_text::says(zrzur_ui_kit::dir_text::unmarked(&d))).into_any_element());
+            self.description = Some(
+                div()
+                    .child(zrzur_ui_kit::dir_text::says(
+                        zrzur_ui_kit::dir_text::unmarked(&d),
+                    ))
+                    .into_any_element(),
+            );
         }
         self
     }
@@ -408,24 +489,42 @@ impl gpui::RenderOnce for RowEl {
         // (lane motion) the controls' touch: the hover colour eases in 140 ms
         // (zrzur-controls.css, micro EASE)
         let touch = clickable.then(|| {
-            zrzur_ui_kit::presence::hover((r.id.clone(), "row-touch"), 140, zrzur_ui_kit::presence::Curve::Micro, window, cx)
+            zrzur_ui_kit::presence::hover(
+                (r.id.clone(), "row-touch"),
+                140,
+                zrzur_ui_kit::presence::Curve::Micro,
+                window,
+                cx,
+            )
         });
         let hover = p.hover;
         let pressed = p.selected;
-        let icon_color = if r.danger { danger(&p) } else { icon_neutral(&p) };
+        let icon_color = if r.danger {
+            danger(&p)
+        } else {
+            icon_neutral(&p)
+        };
         // (lane fixQ) the settings gear turns on hover, as every gear does
-        let gear_key = (r.gear && clickable).then(|| SharedString::from(format!("parts-row-gear-{:?}", r.id)));
+        let gear_key =
+            (r.gear && clickable).then(|| SharedString::from(format!("parts-row-gear-{:?}", r.id)));
         let icon = match &gear_key {
             Some(k) => Some(
                 zrzur_ui_kit::alive::layer(k.clone(), zrzur_ui_kit::alive::GEAR, |pose| {
-                    Icon::new(L::Settings).size(px(20.)).transform(pose.transformation()).into_any_element()
+                    Icon::new(L::Settings)
+                        .size(px(20.))
+                        .transform(pose.transformation())
+                        .into_any_element()
                 })
                 .into_any_element(),
             ),
             None => r.icon,
         };
         let title_color = if r.danger { danger(&p) } else { p.fg_primary };
-        let chevron = if is_rtl() { L::ChevronLeft } else { L::ChevronRight };
+        let chevron = if is_rtl() {
+            L::ChevronLeft
+        } else {
+            L::ChevronRight
+        };
         let on_click = r.on_click.clone();
         // a narrow window: a control that has no room beside the text goes
         // under it, at the row's end (the text was squeezed to one letter a
@@ -435,7 +534,15 @@ impl gpui::RenderOnce for RowEl {
             .id(r.id)
             .relative()
             .w_full()
-            .when(narrow, |d| d.flex_wrap().map(|d| if is_rtl() { d.justify_start() } else { d.justify_end() }))
+            .when(narrow, |d| {
+                d.flex_wrap().map(|d| {
+                    if is_rtl() {
+                        d.justify_start()
+                    } else {
+                        d.justify_end()
+                    }
+                })
+            })
             .min_h(px(52.))
             .py(px(12.))
             .px(px(16.))
@@ -444,18 +551,40 @@ impl gpui::RenderOnce for RowEl {
             .when(r.disabled, |d| d.opacity(0.5))
             // the panel's corners on its first and last row, so the hover and
             // pressed fills stay inside the panel's rounded edge
-            .when(r.corners.0, |d| d.rounded_t(px(zrzur_ui_kit::shape::card() - 1.)))
-            .when(r.corners.1, |d| d.rounded_b(px(zrzur_ui_kit::shape::card() - 1.)))
-            .when_some(touch.as_ref().map(|(t, _)| *t), |d, t| d.bg(zrzur_ui_kit::presence::lerp_color(gpui::transparent_black(), hover, t)))
+            .when(r.corners.0, |d| {
+                d.rounded_t(px(zrzur_ui_kit::shape::card() - 1.))
+            })
+            .when(r.corners.1, |d| {
+                d.rounded_b(px(zrzur_ui_kit::shape::card() - 1.))
+            })
+            .when_some(touch.as_ref().map(|(t, _)| *t), |d, t| {
+                d.bg(zrzur_ui_kit::presence::lerp_color(
+                    gpui::transparent_black(),
+                    hover,
+                    t,
+                ))
+            })
             .when(clickable, |d| {
-                d.cursor_pointer().active(move |d| d.bg(pressed)).on_click(move |_, window, cx| {
-                    if let Some(f) = &on_click {
-                        f(window, cx)
-                    }
-                })
+                d.cursor_pointer()
+                    .active(move |d| d.bg(pressed))
+                    .on_click(move |_, window, cx| {
+                        if let Some(f) = &on_click {
+                            f(window, cx)
+                        }
+                    })
             })
             .when_some(icon, |d, icon| {
-                d.child(div().flex_none().min_w(px(20.)).size(px(24.)).flex().items_center().justify_center().text_color(icon_color).child(icon))
+                d.child(
+                    div()
+                        .flex_none()
+                        .min_w(px(20.))
+                        .size(px(24.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(icon_color)
+                        .child(icon),
+                )
             })
             .child(
                 v_flex()
@@ -471,18 +600,41 @@ impl gpui::RenderOnce for RowEl {
                             .min_w_0()
                             .gap(px(8.))
                             // a narrow window: the pill goes under a long title
-                            .when(narrow && r.title_extra.is_some(), |d| d.flex_wrap().gap_y(px(4.)))
+                            .when(narrow && r.title_extra.is_some(), |d| {
+                                d.flex_wrap().gap_y(px(4.))
+                            })
                             // a long title goes on to a second line, it was cut
                             // no title (an invite's row): no gap before what stands for it
-                            .when(!r.title.is_empty(), |d| d.child(start(text(r.title, 14., 20., FontWeight::MEDIUM, title_color)).min_w_0()))
+                            .when(!r.title.is_empty(), |d| {
+                                d.child(
+                                    start(text(r.title, 14., 20., FontWeight::MEDIUM, title_color))
+                                        .min_w_0(),
+                                )
+                            })
                             .children(r.title_extra),
                     )
                     .when_some(r.description, |d, desc| {
-                        d.child(start(div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(desc)))
+                        d.child(start(
+                            div()
+                                .text_size(px(13.))
+                                .line_height(px(18.))
+                                .text_color(p.fg_muted)
+                                .child(desc),
+                        ))
                     }),
             )
-            .when(r.text_basis.is_some() && !narrow, |d| d.child(div().flex_1()))
-            .when_some(r.secondary, |d, s| d.child(zrzur_ui_kit::hrow().flex_none().items_center().gap(px(4.)).child(s)))
+            .when(r.text_basis.is_some() && !narrow, |d| {
+                d.child(div().flex_1())
+            })
+            .when_some(r.secondary, |d, s| {
+                d.child(
+                    zrzur_ui_kit::hrow()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(s),
+                )
+            })
             .map(|d| match r.control {
                 Some(c) if r.person => d.child(
                     hrow()
@@ -495,9 +647,14 @@ impl gpui::RenderOnce for RowEl {
                         .child(c),
                 ),
                 Some(c) => d.child(hrow().flex_none().items_center().gap(px(8.)).child(c)),
-                None if r.navigational => {
-                    d.child(div().flex_none().flex().items_center().justify_center().child(Icon::new(chevron).size(px(16.)).text_color(icon_muted())))
-                }
+                None if r.navigational => d.child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(Icon::new(chevron).size(px(16.)).text_color(icon_muted())),
+                ),
                 None => d,
             })
             .children(touch.map(|(_, sensor)| sensor))
@@ -547,7 +704,12 @@ pub enum Variant {
 /// `Button` (cva): 15/20 semibold, radius 10, 1px border, gap 8;
 /// `sm` = 32 high and 12 padding, `md` = 36 and 16. In a settings row the
 /// control is at least 96 wide and 36 high ([`row_button`]).
-pub fn button(p: &Palette, id: impl Into<ElementId>, label: impl Into<SharedString>, variant: Variant) -> gpui::Stateful<gpui::Div> {
+pub fn button(
+    p: &Palette,
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    variant: Variant,
+) -> gpui::Stateful<gpui::Div> {
     // (lane kit, review item 7) the colours, radius and focus ring of the
     // kit's Button (`kit::button::look_of`), from the theme in effect, so
     // the 400 settings buttons follow light mode, accents and the corner
@@ -564,7 +726,8 @@ pub fn button(p: &Palette, id: impl Into<ElementId>, label: impl Into<SharedStri
         },
         &tk,
     );
-    let (hover, pressed, hover_border, hover_fg, focus) = (lk.hover, lk.pressed, lk.hover_border, lk.hover_fg, tk.focus);
+    let (hover, pressed, hover_border, hover_fg, focus) =
+        (lk.hover, lk.pressed, lk.hover_border, lk.hover_fg, tk.focus);
     // (lane buttons) the kit's top light and fill glow
     let kv = match variant {
         Variant::Filled => zrzur_ui_kit::ButtonVariant::Filled,
@@ -576,7 +739,11 @@ pub fn button(p: &Palette, id: impl Into<ElementId>, label: impl Into<SharedStri
     let lift_focus = zrzur_ui_kit::button::lift_focused(&lift, focus);
     let label: SharedString = label.into();
     // in the UI direction, so «…» and mixed words stay in order in Arabic
-    let label: SharedString = if label.is_empty() { label } else { zrzur_ui_kit::dir_text::says_line(&label) };
+    let label: SharedString = if label.is_empty() {
+        label
+    } else {
+        zrzur_ui_kit::dir_text::says_line(&label)
+    };
     hrow()
         .id(id)
         .flex_none()
@@ -606,9 +773,18 @@ pub fn button(p: &Palette, id: impl Into<ElementId>, label: impl Into<SharedStri
 }
 
 /// A button in a row's control column: 36 high, at least 96 wide.
-pub fn row_button(p: &Palette, id: impl Into<ElementId>, label: impl Into<SharedString>, variant: Variant) -> gpui::Stateful<gpui::Div> {
+pub fn row_button(
+    p: &Palette,
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    variant: Variant,
+) -> gpui::Stateful<gpui::Div> {
     let b = button(p, id, label, variant);
-    if variant == Variant::Text { b } else { b.h(px(36.)).min_w(px(96.)) }
+    if variant == Variant::Text {
+        b
+    } else {
+        b.h(px(36.)).min_w(px(96.))
+    }
 }
 
 /// A button with a 16px icon before its label.
@@ -631,7 +807,12 @@ pub fn icon_button(
 
 /// `IconButton variant="toolbar"`: a round 32px button with a 20px (or
 /// given) icon in `--z-icon-muted`.
-pub fn toolbar_button(p: &Palette, id: impl Into<ElementId>, icon: L, size: f32) -> gpui::Stateful<gpui::Div> {
+pub fn toolbar_button(
+    p: &Palette,
+    id: impl Into<ElementId>,
+    icon: L,
+    size: f32,
+) -> gpui::Stateful<gpui::Div> {
     // (lane kit, review item 29) the hover eases in 120 ms
     // (IconButton.tsx: `transition: background-color, color var(--z-motion-fast)`)
     use zrzur_ui_kit::presence::{Curve, lerp_color, touch_layer, touch_sensor};
@@ -647,27 +828,39 @@ pub fn toolbar_button(p: &Palette, id: impl Into<ElementId>, icon: L, size: f32)
         // (lane buttons) no icon in a circle (Maher): a rounded-rect hover
         .rounded(px(8.))
         .cursor_pointer()
-        .child(touch_layer(key.clone(), zrzur_ui_kit::motion::FAST_MS as u32, Curve::Standard, move |t| {
-            div()
-                .size_full()
-                .rounded(px(8.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(lerp_color(gpui::transparent_black(), hover, t))
-                .text_color(lerp_color(rest_fg, hover_fg, t))
-                .map(|d| {
-                    // (lane fixQ) the settings gear turns on hover, as every gear does
-                    if matches!(icon, L::Settings) {
-                        d.child(zrzur_ui_kit::alive::layer(gear_key, zrzur_ui_kit::alive::GEAR, move |pose| {
-                            Icon::new(L::Settings).size(px(size)).transform(pose.transformation()).into_any_element()
-                        }))
-                    } else {
-                        d.child(Icon::new(icon).size(px(size)))
-                    }
-                })
-                .into_any_element()
-        }))
+        .child(touch_layer(
+            key.clone(),
+            zrzur_ui_kit::motion::FAST_MS as u32,
+            Curve::Standard,
+            move |t| {
+                div()
+                    .size_full()
+                    .rounded(px(8.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(lerp_color(gpui::transparent_black(), hover, t))
+                    .text_color(lerp_color(rest_fg, hover_fg, t))
+                    .map(|d| {
+                        // (lane fixQ) the settings gear turns on hover, as every gear does
+                        if matches!(icon, L::Settings) {
+                            d.child(zrzur_ui_kit::alive::layer(
+                                gear_key,
+                                zrzur_ui_kit::alive::GEAR,
+                                move |pose| {
+                                    Icon::new(L::Settings)
+                                        .size(px(size))
+                                        .transform(pose.transformation())
+                                        .into_any_element()
+                                },
+                            ))
+                        } else {
+                            d.child(Icon::new(icon).size(px(size)))
+                        }
+                    })
+                    .into_any_element()
+            },
+        ))
         .child(touch_sensor(key))
 }
 
@@ -734,28 +927,44 @@ fn segmented_el<T: Clone + PartialEq + 'static>(
         let muted_icon = icon_muted();
         let opt_id = SharedString::from(format!("{id}-{i}"));
         // (lane motion) the controls' touch: colours ease in 140 ms micro EASE
-        bar = bar.child(zrzur_ui_kit::presence::hovered(SharedString::from(format!("{opt_id}-touch")), 120, move |ht| {
-            let ht = if active { 0. } else { ht };
-            let fg = zrzur_ui_kit::presence::lerp_color(fg, hover_fg, ht);
-            hrow()
-                .id(opt_id)
-                .h(px(30.))
-                .px(px(12.))
-                .gap(px(6.))
-                .items_center()
-                .rounded(px(8.))
-                .cursor_pointer()
-                .text_size(px(14.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(fg)
-                .whitespace_nowrap()
-                .when(active, |d| d.bg(tab_active_bg()))
-                .when(!active, |d| d.bg(zrzur_ui_kit::presence::lerp_color(gpui::transparent_black(), tk().fg_primary.opacity(0.05), ht)))
-                .on_click(move |_, window, cx| f(v.clone(), window, cx))
-                .when_some(icon, |d, icon| d.child(Icon::new(icon).size(px(16.)).text_color(if active { fg } else { muted_icon })))
-                .child(label)
-                .into_any_element()
-        }));
+        bar = bar.child(zrzur_ui_kit::presence::hovered(
+            SharedString::from(format!("{opt_id}-touch")),
+            120,
+            move |ht| {
+                let ht = if active { 0. } else { ht };
+                let fg = zrzur_ui_kit::presence::lerp_color(fg, hover_fg, ht);
+                hrow()
+                    .id(opt_id)
+                    .h(px(30.))
+                    .px(px(12.))
+                    .gap(px(6.))
+                    .items_center()
+                    .rounded(px(8.))
+                    .cursor_pointer()
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(fg)
+                    .whitespace_nowrap()
+                    .when(active, |d| d.bg(tab_active_bg()))
+                    .when(!active, |d| {
+                        d.bg(zrzur_ui_kit::presence::lerp_color(
+                            gpui::transparent_black(),
+                            tk().fg_primary.opacity(0.05),
+                            ht,
+                        ))
+                    })
+                    .on_click(move |_, window, cx| f(v.clone(), window, cx))
+                    .when_some(icon, |d, icon| {
+                        d.child(Icon::new(icon).size(px(16.)).text_color(if active {
+                            fg
+                        } else {
+                            muted_icon
+                        }))
+                    })
+                    .child(label)
+                    .into_any_element()
+            },
+        ));
     }
     bar
 }
@@ -773,7 +982,9 @@ pub fn select(
     menu: impl Fn(SelectMenu, &mut Window, &mut App) -> SelectMenu + 'static,
 ) -> AnyElement {
     let _ = p;
-    zrzur_ui_kit::select::Select::menu(id, value, menu).width(width).into_any_element()
+    zrzur_ui_kit::select::Select::menu(id, value, menu)
+        .width(width)
+        .into_any_element()
 }
 
 // ------------------------------------------------------------- slider
@@ -818,7 +1029,11 @@ fn slider_el(
         .w(px(width))
         .h(px(24.))
         .cursor_pointer()
-        .child(canvas(move |b, _, _| b1.set(b), |_, _, _, _| {}).absolute().size_full())
+        .child(
+            canvas(move |b, _, _| b1.set(b), |_, _, _, _| {})
+                .absolute()
+                .size_full(),
+        )
         .child(
             div()
                 .absolute()
@@ -852,7 +1067,9 @@ fn slider_el(
                 .border_2()
                 .border_color(tk().accent_fill),
         )
-        .on_mouse_down(MouseButton::Left, move |e, window, cx| f(at(b2.get(), e.position.x), window, cx))
+        .on_mouse_down(MouseButton::Left, move |e, window, cx| {
+            f(at(b2.get(), e.position.x), window, cx)
+        })
         .on_mouse_move(move |e, window, cx| {
             if e.pressed_button == Some(MouseButton::Left) {
                 f2(at(b3.get(), e.position.x), window, cx)
@@ -866,7 +1083,14 @@ pub fn slider_value(p: &Palette, s: impl Into<SharedString>) -> AnyElement {
 }
 
 fn slider_value_el(p: &Palette, s: impl Into<SharedString>) -> impl IntoElement {
-    div().w(px(40.)).text_size(px(12.)).line_height(px(18.)).text_color(p.fg_secondary).when(!is_rtl(), |d| d.text_right()).when(is_rtl(), |d| d.text_left()).child(s.into())
+    div()
+        .w(px(40.))
+        .text_size(px(12.))
+        .line_height(px(18.))
+        .text_color(p.fg_secondary)
+        .when(!is_rtl(), |d| d.text_right())
+        .when(is_rtl(), |d| d.text_left())
+        .child(s.into())
 }
 
 // ------------------------------------------------------------- tabs
@@ -901,7 +1125,11 @@ fn text_tabs_el(
                 .flex_none()
                 .pb(px(10.))
                 .border_b_2()
-                .border_color(if selected { p.accent } else { gpui::transparent_black() })
+                .border_color(if selected {
+                    p.accent
+                } else {
+                    gpui::transparent_black()
+                })
                 .cursor_pointer()
                 .text_size(px(15.))
                 .line_height(px(22.5))
@@ -916,14 +1144,24 @@ fn text_tabs_el(
     }
     let key = tabs.iter().map(|t| t.0).collect::<Vec<_>>().join("-");
     let chosen = tabs.iter().position(|t| t.0 == current).unwrap_or(0);
-    hrow().w_full().border_b_1().border_color(border_subtle()).items_end().child(strip(key, 24., items, chosen).mb(px(-1.)))
+    hrow()
+        .w_full()
+        .border_b_1()
+        .border_color(border_subtle())
+        .items_end()
+        .child(strip(key, 24., items, chosen).mb(px(-1.)))
 }
 
 /// A row that scrolls sideways when it has no room (tabs in a narrow
 /// window); the chosen item is brought into view when it changes. GPUI
 /// cannot scroll a reversed row, so in Arabic the items are laid out in
 /// reverse from the left and the strip starts at its right end.
-fn strip(key: String, gap: f32, mut items: Vec<AnyElement>, chosen: usize) -> gpui::Stateful<gpui::Div> {
+fn strip(
+    key: String,
+    gap: f32,
+    mut items: Vec<AnyElement>,
+    chosen: usize,
+) -> gpui::Stateful<gpui::Div> {
     thread_local! {
         static STRIPS: std::cell::RefCell<std::collections::HashMap<String, (gpui::ScrollHandle, usize)>> = Default::default();
     }
@@ -935,7 +1173,9 @@ fn strip(key: String, gap: f32, mut items: Vec<AnyElement>, chosen: usize) -> gp
     };
     let handle = STRIPS.with(|s| {
         let mut s = s.borrow_mut();
-        let (handle, last) = s.entry(key.clone()).or_insert_with(|| (gpui::ScrollHandle::new(), usize::MAX));
+        let (handle, last) = s
+            .entry(key.clone())
+            .or_insert_with(|| (gpui::ScrollHandle::new(), usize::MAX));
         if *last != chosen {
             *last = chosen;
             handle.scroll_to_item(at);
@@ -982,7 +1222,12 @@ fn choices_el<T: Clone + PartialEq + 'static>(
     let on_change = Rc::new(on_change);
     let legend: SharedString = legend.into();
     let mut col = v_flex().w_full().gap(px(8.)).when(!legend.is_empty(), |d| {
-        d.child(start(text(legend, 13., 20., FontWeight::SEMIBOLD, p.fg_muted).px(px(2.)).pb(px(8.)).mb(px(-8.))))
+        d.child(start(
+            text(legend, 13., 20., FontWeight::SEMIBOLD, p.fg_muted)
+                .px(px(2.))
+                .pb(px(8.))
+                .mb(px(-8.)),
+        ))
     });
     for (i, (v, title, desc)) in options.into_iter().enumerate() {
         let checked = &v == value;
@@ -1013,19 +1258,31 @@ fn choices_el<T: Clone + PartialEq + 'static>(
                         .border_1()
                         // an empty choice is a clear ring (it was the card's own
                         // colour, hardly seen), as the kit's `radio_dot`
-                        .border_color(if checked { p.accent } else { p.fg_muted.opacity(0.7) })
+                        .border_color(if checked {
+                            p.accent
+                        } else {
+                            p.fg_muted.opacity(0.7)
+                        })
                         .when(checked, |d| d.bg(p.accent))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .when(checked, |d| d.child(div().size(px(8.)).rounded_full().bg(gpui::white()))),
+                        .when(checked, |d| {
+                            d.child(div().size(px(8.)).rounded_full().bg(gpui::white()))
+                        }),
                 )
                 .child(
                     v_flex()
                         .flex_1()
                         .min_w_0()
                         .gap(px(2.))
-                        .child(start(text(title, 14., 20., FontWeight::MEDIUM, p.fg_primary)))
+                        .child(start(text(
+                            title,
+                            14.,
+                            20.,
+                            FontWeight::MEDIUM,
+                            p.fg_primary,
+                        )))
                         .child(start(text(desc, 13., 18., FontWeight::NORMAL, p.fg_muted))),
                 ),
         );

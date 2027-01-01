@@ -49,8 +49,12 @@ static GUARD: OnceLock<Guard> = OnceLock::new();
 /// return `true` (the caller ends at once).
 pub fn serve_if_monitor() -> bool {
     let args: Vec<String> = std::env::args().collect();
-    let Some(at) = args.iter().position(|a| a == MONITOR_ARG) else { return false };
-    let (Some(socket), Some(data)) = (args.get(at + 1), args.get(at + 2)) else { return true };
+    let Some(at) = args.iter().position(|a| a == MONITOR_ARG) else {
+        return false;
+    };
+    let (Some(socket), Some(data)) = (args.get(at + 1), args.get(at + 2)) else {
+        return true;
+    };
     serve(Path::new(socket), Path::new(data));
     true
 }
@@ -59,14 +63,18 @@ pub fn serve_if_monitor() -> bool {
 /// attach the crash handler, off the start path (a background thread).
 pub fn start() {
     // off unless chosen in Settings (a second process costs memory)
-    if !crate::desktop::current().crash_dumps || std::env::var_os("ZRZUR_NO_MINIDUMP").is_some_and(|v| v == "1") {
+    if !crate::desktop::current().crash_dumps
+        || std::env::var_os("ZRZUR_NO_MINIDUMP").is_some_and(|v| v == "1")
+    {
         return;
     }
-    let _ = std::thread::Builder::new().name("crash-monitor".into()).spawn(|| {
-        if let Err(e) = attach() {
-            log::warn!("crash dumps off: {e}");
-        }
-    });
+    let _ = std::thread::Builder::new()
+        .name("crash-monitor".into())
+        .spawn(|| {
+            if let Err(e) = attach() {
+                log::warn!("crash dumps off: {e}");
+            }
+        });
 }
 
 fn attach() -> Result<(), String> {
@@ -81,7 +89,9 @@ fn attach() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
     cmd.arg(MONITOR_ARG).arg(&socket).arg(&data);
-    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
@@ -107,13 +117,19 @@ fn attach() -> Result<(), String> {
             let _ = monitor.wait();
             // a killed monitor cannot remove its socket file: we do
             remove_socket(&socket);
-            return Err(format!("the monitor did not answer within {} s ({last})", ANSWER_WITHIN.as_secs()));
+            return Err(format!(
+                "the monitor did not answer within {} s ({last})",
+                ANSWER_WITHIN.as_secs()
+            ));
         }
         std::thread::sleep(pause);
         pause = (pause * 2).min(Duration::from_millis(250));
     };
     if started.elapsed() > Duration::from_secs(2) {
-        log::info!("crash monitor answered after {} ms", started.elapsed().as_millis());
+        log::info!(
+            "crash monitor answered after {} ms",
+            started.elapsed().as_millis()
+        );
     }
     // SAFETY: the closure only asks the monitor (another process) for the
     // dump over an already open socket: no allocation-heavy work, no locks
@@ -127,7 +143,10 @@ fn attach() -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     #[cfg(any(target_os = "linux", target_os = "android"))]
     handler.set_ptracer(Some(monitor.id()));
-    let _ = GUARD.set(Guard { _handler: handler, _monitor: monitor });
+    let _ = GUARD.set(Guard {
+        _handler: handler,
+        _monitor: monitor,
+    });
     log::info!("crash dumps on (local only): {}", dumps.display());
     Ok(())
 }
@@ -152,7 +171,10 @@ impl minidumper::ServerHandler for Handler {
         Ok((file, path))
     }
 
-    fn on_minidump_created(&self, result: Result<minidumper::MinidumpBinary, minidumper::Error>) -> minidumper::LoopAction {
+    fn on_minidump_created(
+        &self,
+        result: Result<minidumper::MinidumpBinary, minidumper::Error>,
+    ) -> minidumper::LoopAction {
         if let Ok(mut md) = result {
             use std::io::Write as _;
             let _ = md.file.flush();
@@ -171,12 +193,18 @@ impl minidumper::ServerHandler for Handler {
     }
 
     fn on_client_disconnected(&self, num_clients: usize) -> minidumper::LoopAction {
-        if num_clients == 0 { minidumper::LoopAction::Exit } else { minidumper::LoopAction::Continue }
+        if num_clients == 0 {
+            minidumper::LoopAction::Exit
+        } else {
+            minidumper::LoopAction::Continue
+        }
     }
 }
 
 fn serve(socket: &Path, data: &Path) {
-    let Ok(mut server) = minidumper::Server::with_name(minidumper::SocketName::Path(socket)) else { return };
+    let Ok(mut server) = minidumper::Server::with_name(minidumper::SocketName::Path(socket)) else {
+        return;
+    };
     // an app that never connects (it ended first) does not leave us running
     std::thread::spawn(|| {
         std::thread::sleep(MONITOR_IDLE);
@@ -184,7 +212,13 @@ fn serve(socket: &Path, data: &Path) {
             STOP.store(true, Ordering::Relaxed);
         }
     });
-    let _ = server.run(Box::new(Handler { data: data.to_owned() }), &STOP, None);
+    let _ = server.run(
+        Box::new(Handler {
+            data: data.to_owned(),
+        }),
+        &STOP,
+        None,
+    );
     let _ = std::fs::remove_file(socket);
 }
 
@@ -193,9 +227,16 @@ fn serve(socket: &Path, data: &Path) {
 fn note(data: &Path, dump: &Path) {
     use std::io::Write as _;
     let _ = std::fs::write(data.join("crash.pending"), b"");
-    let name = dump.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = dump
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let when = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(data.join("crash.log")) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(data.join("crash.log"))
+    {
         let _ = writeln!(
             f,
             "{when} zrzur {} {} {}: native crash, minidump crashes/{name}",
@@ -211,7 +252,10 @@ fn owner_only(path: &Path, folder: bool) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(if folder { 0o700 } else { 0o600 }));
+        let _ = std::fs::set_permissions(
+            path,
+            std::fs::Permissions::from_mode(if folder { 0o700 } else { 0o600 }),
+        );
     }
     #[cfg(not(unix))]
     let _ = (path, folder);
@@ -219,7 +263,10 @@ fn owner_only(path: &Path, folder: bool) {
 
 /// The app's process id in a monitor socket's name (`monitor-<pid>.sock`)
 fn socket_pid(name: &str) -> Option<u32> {
-    name.strip_prefix("monitor-")?.strip_suffix(".sock")?.parse().ok()
+    name.strip_prefix("monitor-")?
+        .strip_suffix(".sock")?
+        .parse()
+        .ok()
 }
 
 /// Removes the socket files of monitors whose app is gone. A monitor that
@@ -228,10 +275,14 @@ fn socket_pid(name: &str) -> Option<u32> {
 /// folder. A live app's socket is never touched: its name carries that
 /// app's process id.
 fn clear_stale_sockets(dumps: &Path) {
-    let Ok(entries) = std::fs::read_dir(dumps) else { return };
+    let Ok(entries) = std::fs::read_dir(dumps) else {
+        return;
+    };
     let me = std::process::id();
     for entry in entries.flatten() {
-        let Some(pid) = socket_pid(&entry.file_name().to_string_lossy()) else { continue };
+        let Some(pid) = socket_pid(&entry.file_name().to_string_lossy()) else {
+            continue;
+        };
         // our own name: the new monitor replaces it
         if pid != me && !process_alive(pid) {
             remove_socket(&entry.path());
@@ -258,10 +309,15 @@ fn remove_reparse_point(path: &Path) {
     use std::os::windows::ffi::OsStrExt as _;
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_DELETE_ON_CLOSE, FILE_FLAG_OPEN_REPARSE_POINT,
-        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+        CreateFileW, DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_DELETE_ON_CLOSE,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        OPEN_EXISTING,
     };
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     // SAFETY: a NUL-terminated path; the handle is closed before returning,
     // which deletes the file (FILE_FLAG_DELETE_ON_CLOSE)
     unsafe {
@@ -285,8 +341,12 @@ fn remove_reparse_point(path: &Path) {
 #[cfg(windows)]
 #[allow(unsafe_code)]
 fn process_alive(pid: u32) -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, GetLastError, STILL_ACTIVE};
-    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_ACCESS_DENIED, GetLastError, STILL_ACTIVE,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
     // SAFETY: plain calls; the handle is closed before returning
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
@@ -313,7 +373,9 @@ fn process_alive(_pid: u32) -> bool {
 
 /// Keeps the newest [`KEEP`] dumps, none older than [`KEEP_FOR`]
 fn prune(dumps: &Path) {
-    let Ok(entries) = std::fs::read_dir(dumps) else { return };
+    let Ok(entries) = std::fs::read_dir(dumps) else {
+        return;
+    };
     let mut files: Vec<(std::time::SystemTime, PathBuf)> = entries
         .flatten()
         .map(|e| e.path())
@@ -376,7 +438,10 @@ mod tests {
         drop(listener);
         clear_stale_sockets(&dir);
         assert!(!stale.exists());
-        assert!(std::fs::symlink_metadata(&stale_real).is_err(), "a real socket file is removed too");
+        assert!(
+            std::fs::symlink_metadata(&stale_real).is_err(),
+            "a real socket file is removed too"
+        );
         assert!(mine.exists());
         assert!(dump.exists());
         let _ = std::fs::remove_dir_all(&dir);

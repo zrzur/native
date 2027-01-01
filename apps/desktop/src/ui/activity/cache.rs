@@ -55,7 +55,12 @@ pub struct Limits {
     pub free: u64,
 }
 
-pub const LIMITS: Limits = Limits { file: 75 << 20, app: 1 << 30, all: 3 << 30, free: 5 << 30 };
+pub const LIMITS: Limits = Limits {
+    file: 75 << 20,
+    app: 1 << 30,
+    all: 3 << 30,
+    free: 5 << 30,
+};
 
 /// Whose files: an account of this app (`AppState::open_account_key`) and the
 /// id of a bot
@@ -82,7 +87,11 @@ fn hash(key: &[u8], parts: &[&[u8]]) -> String {
         h.update((p.len() as u64).to_le_bytes());
         h.update(p);
     }
-    h.finalize().iter().take(20).map(|b| format!("{b:02x}")).collect()
+    h.finalize()
+        .iter()
+        .take(20)
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// Found without the key: at sign-out that is gone already
@@ -104,10 +113,21 @@ pub fn path_of<'a>(origin: &str, address: &'a str) -> Option<&'a str> {
     let low = path.to_ascii_lowercase();
     let (place, query) = low.split_once('?').unwrap_or((&low, ""));
     // written in an odd way it might be another place than it seems
-    if !place.starts_with('/') || place.starts_with("/.zrzur") || ["%2e", "%2f", "%5c", "//", "/./", "/../"].iter().any(|odd| place.contains(odd)) {
+    if !place.starts_with('/')
+        || place.starts_with("/.zrzur")
+        || ["%2e", "%2f", "%5c", "//", "/./", "/../"]
+            .iter()
+            .any(|odd| place.contains(odd))
+    {
         return None;
     }
-    if query.len() > QUERY || ["token", "ticket", "auth", "secret", "session", "code", "key", "sig", "pass", "user"].iter().any(|word| query.contains(word)) {
+    if query.len() > QUERY
+        || [
+            "token", "ticket", "auth", "secret", "session", "code", "key", "sig", "pass", "user",
+        ]
+        .iter()
+        .any(|word| query.contains(word))
+    {
         return None;
     }
     Some(path)
@@ -127,26 +147,43 @@ pub struct Answer<'a> {
 /// `vary: cookie` for everything the developer did not mark as public, and
 /// `private` for everything.
 pub fn lasts(a: &Answer) -> Option<u64> {
-    let words = |s: &str| s.to_ascii_lowercase().split(',').map(|w| w.trim().to_owned()).filter(|w| !w.is_empty()).collect::<Vec<_>>();
+    let words = |s: &str| {
+        s.to_ascii_lowercase()
+            .split(',')
+            .map(|w| w.trim().to_owned())
+            .filter(|w| !w.is_empty())
+            .collect::<Vec<_>>()
+    };
     let (vary, says) = (words(a.vary), words(a.cache_control));
     // a page is asked for at every start: that is how a stopped activity does
     // not open
     let kind = a.content_type.to_ascii_lowercase();
     let page = kind.contains("html") || kind.contains("event-stream");
-    if a.status != 200 || a.sets_cookie || page || vary.is_empty() || vary.iter().any(|w| w != "accept-encoding") {
+    if a.status != 200
+        || a.sets_cookie
+        || page
+        || vary.is_empty()
+        || vary.iter().any(|w| w != "accept-encoding")
+    {
         return None;
     }
     if says.iter().any(|w| w == "no-store" || w == "no-cache") {
         return None;
     }
-    let seconds: u64 = says.iter().find_map(|w| w.strip_prefix("max-age="))?.parse().ok()?;
+    let seconds: u64 = says
+        .iter()
+        .find_map(|w| w.strip_prefix("max-age="))?
+        .parse()
+        .ok()?;
     (seconds >= SHORTEST).then_some(seconds.min(LONGEST))
 }
 
 /// The server's mark: another one after each approved revision and each new
 /// address, the same for every person
 pub fn is_mark(m: &str) -> bool {
-    (8..=64).contains(&m.len()) && m.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    (8..=64).contains(&m.len())
+        && m.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 // ------------------------------------------------------------ what is kept
@@ -157,7 +194,10 @@ static TURNS: Mutex<Option<HashMap<PathBuf, u64>>> = Mutex::new(None);
 
 fn turns<R>(root: &Path, f: impl FnOnce(&mut u64) -> R) -> R {
     let mut all = TURNS.lock().unwrap_or_else(|e| e.into_inner());
-    f(all.get_or_insert_default().entry(root.to_owned()).or_insert(0))
+    f(all
+        .get_or_insert_default()
+        .entry(root.to_owned())
+        .or_insert(0))
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -206,7 +246,14 @@ impl Shelf {
         Self::at(root, key, owner, LIMITS, now, turn)
     }
 
-    fn at(root: PathBuf, key: Zeroizing<[u8; KEY_LEN]>, owner: &Owner, limits: Limits, clock: fn() -> u64, turn: u64) -> Option<Shelf> {
+    fn at(
+        root: PathBuf,
+        key: Zeroizing<[u8; KEY_LEN]>,
+        owner: &Owner,
+        limits: Limits,
+        clock: fn() -> u64,
+        turn: u64,
+    ) -> Option<Shelf> {
         let home = app_folder(&root, &key, owner);
         if let Err(e) = fs::create_dir_all(&home) {
             log::warn!("activity: no files are kept: {e}");
@@ -214,7 +261,19 @@ impl Shelf {
         }
         let cipher = XChaCha::new(&key);
         let (here, all) = (sum(&files_in(&home)), sum(&all_files(&root)));
-        Some(Shelf { root, home, app: owner.app.clone(), key, cipher, limits, clock, turn, known: Mutex::new(None), here: here.into(), all: all.into() })
+        Some(Shelf {
+            root,
+            home,
+            app: owner.app.clone(),
+            key,
+            cipher,
+            limits,
+            clock,
+            turn,
+            known: Mutex::new(None),
+            here: here.into(),
+            all: all.into(),
+        })
     }
 
     fn alive(&self) -> bool {
@@ -228,7 +287,10 @@ impl Shelf {
             return;
         }
         let place = self.home.join(MARK);
-        let same = fs::read(&place).ok().and_then(|b| self.cipher.open(b).ok()).is_some_and(|b| b == mark.as_bytes());
+        let same = fs::read(&place)
+            .ok()
+            .and_then(|b| self.cipher.open(b).ok())
+            .is_some_and(|b| b == mark.as_bytes());
         if !same {
             for f in files_in(&self.home) {
                 let _ = fs::remove_file(&f.path);
@@ -239,14 +301,25 @@ impl Shelf {
         if let Ok(sealed) = self.cipher.seal(mark.as_bytes().to_vec()) {
             let _ = fs::write(&place, sealed);
         }
-        let names = files_in(&self.home).into_iter().filter_map(|f| Some(f.path.file_name()?.to_str()?.to_owned())).collect();
+        let names = files_in(&self.home)
+            .into_iter()
+            .filter_map(|f| Some(f.path.file_name()?.to_str()?.to_owned()))
+            .collect();
         *self.known.lock().unwrap_or_else(|e| e.into_inner()) = Some((mark.to_owned(), names));
     }
 
     /// App and mark are part of the name: a file of another app or revision is
     /// never found, not even one laid there by hand or one that could not be deleted
     fn name(&self, mark: &str, path: &str) -> String {
-        hash(&self.key[..], &[b"file", self.app.as_bytes(), mark.as_bytes(), path.as_bytes()])
+        hash(
+            &self.key[..],
+            &[
+                b"file",
+                self.app.as_bytes(),
+                mark.as_bytes(),
+                path.as_bytes(),
+            ],
+        )
     }
 
     fn known<R>(&self, path: &str, f: impl FnOnce(String, &mut HashSet<String>) -> R) -> Option<R> {
@@ -274,12 +347,20 @@ impl Shelf {
     /// What it says about itself, and its content; whole and unchanged, or
     /// `None` (then it is gone too). `go_on` hears after each piece how many
     /// bytes were read; at its no the reading ends with [`Slow`] and the file stays.
-    pub fn read_while(&self, path: &str, go_on: impl Fn(u64) -> bool) -> Result<Option<Whole>, Slow> {
+    pub fn read_while(
+        &self,
+        path: &str,
+        go_on: impl Fn(u64) -> bool,
+    ) -> Result<Option<Whole>, Slow> {
         let stopped = Cell::new(false);
-        let got = self.look(path, |read| {
-            stopped.set(!go_on(read));
-            !stopped.get()
-        }, &stopped);
+        let got = self.look(
+            path,
+            |read| {
+                stopped.set(!go_on(read));
+                !stopped.get()
+            },
+            &stopped,
+        );
         if stopped.get() { Err(Slow) } else { Ok(got) }
     }
 
@@ -295,7 +376,10 @@ impl Shelf {
         }
         if got.is_some() {
             // the one used last goes last
-            let _ = fs::OpenOptions::new().write(true).open(&place).and_then(|f| f.set_modified(SystemTime::now()));
+            let _ = fs::OpenOptions::new()
+                .write(true)
+                .open(&place)
+                .and_then(|f| f.set_modified(SystemTime::now()));
         } else {
             let _ = fs::remove_file(&place);
             self.known(path, |name, all| all.remove(&name));
@@ -324,7 +408,9 @@ impl Shelf {
             let piece = self.cipher.open(sealed).ok()?;
             // the right piece of the right file
             let last = *piece.get(name.len() + 4)?;
-            if &piece[..name.len()] != name.as_bytes() || piece[name.len()..name.len() + 4] != count.to_le_bytes() {
+            if &piece[..name.len()] != name.as_bytes()
+                || piece[name.len()..name.len() + 4] != count.to_le_bytes()
+            {
                 return None;
             }
             let content = &piece[name.len() + 5..];
@@ -354,17 +440,46 @@ impl Shelf {
     }
 
     /// A file on its way to the disk; `length` if the server said it
-    pub fn begin(&self, path: &str, seconds: u64, says: Vec<(String, String)>, length: Option<u64>) -> Option<Writing<'_>> {
+    pub fn begin(
+        &self,
+        path: &str,
+        seconds: u64,
+        says: Vec<(String, String)>,
+        length: Option<u64>,
+    ) -> Option<Writing<'_>> {
         static COUNT: AtomicU64 = AtomicU64::new(0);
-        if !self.alive() || length.is_some_and(|l| l > self.limits.file) || free(&self.root).is_some_and(|f| f < self.limits.free) {
+        if !self.alive()
+            || length.is_some_and(|l| l > self.limits.file)
+            || free(&self.root).is_some_and(|f| f < self.limits.free)
+        {
             return None;
         }
         let name = self.known(path, |name, _| name)?;
-        let on_way = self.home.join(format!("{NEW}{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)));
+        let on_way = self.home.join(format!(
+            "{NEW}{}-{}",
+            std::process::id(),
+            COUNT.fetch_add(1, Ordering::Relaxed)
+        ));
         let file = fs::File::create(&on_way).ok()?;
-        let mut w = Writing { shelf: self, path: path.to_owned(), name, on_way, file: Some(file), rest: Vec::new(), count: 0, got: 0, size: 0, length };
+        let mut w = Writing {
+            shelf: self,
+            path: path.to_owned(),
+            name,
+            on_way,
+            file: Some(file),
+            rest: Vec::new(),
+            count: 0,
+            got: 0,
+            size: 0,
+            length,
+        };
         let at = (self.clock)();
-        let head = serde_json::to_vec(&Head { at, until: at + seconds.min(LONGEST), says }).ok()?;
+        let head = serde_json::to_vec(&Head {
+            at,
+            until: at + seconds.min(LONGEST),
+            says,
+        })
+        .ok()?;
         w.piece(&head, false)?;
         Some(w)
     }
@@ -372,7 +487,9 @@ impl Shelf {
     /// Over a limit the oldest go, a little more than needed so that this is
     /// not done for each file
     fn trim(&self) {
-        if self.here.load(Ordering::Relaxed) <= self.limits.app && self.all.load(Ordering::Relaxed) <= self.limits.all {
+        if self.here.load(Ordering::Relaxed) <= self.limits.app
+            && self.all.load(Ordering::Relaxed) <= self.limits.all
+        {
             return;
         }
         let here = shorten(files_in(&self.home), self.limits.app);
@@ -380,7 +497,12 @@ impl Shelf {
         self.here.store(here.min(all), Ordering::Relaxed);
         self.all.store(all, Ordering::Relaxed);
         // what went is not known any more
-        if let Some((_, names)) = self.known.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        if let Some((_, names)) = self
+            .known
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+        {
             names.retain(|n| self.home.join(n).exists());
         }
     }
@@ -444,7 +566,9 @@ impl Writing<'_> {
         }
         drop(self.file.take());
         let s = self.shelf;
-        let put = turns(&s.root, |t| *t == s.turn && fs::rename(&self.on_way, s.home.join(&self.name)).is_ok());
+        let put = turns(&s.root, |t| {
+            *t == s.turn && fs::rename(&self.on_way, s.home.join(&self.name)).is_ok()
+        });
         if put {
             s.known(&self.path, |name, all| {
                 // only if no other mark came in between
@@ -479,12 +603,20 @@ struct Kept {
 impl Kept {
     /// One that is being written, by this app or another window of it
     fn is_on_way(&self) -> bool {
-        self.path.file_name().is_some_and(|n| n.to_string_lossy().starts_with(NEW))
+        self.path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with(NEW))
     }
 }
 
 fn folders(of: &Path) -> Vec<PathBuf> {
-    fs::read_dir(of).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect()
+    fs::read_dir(of)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path())
+        .collect()
 }
 
 fn files_in(home: &Path) -> Vec<Kept> {
@@ -495,13 +627,21 @@ fn files_in(home: &Path) -> Vec<Kept> {
         .filter(|e| e.file_name() != MARK)
         .filter_map(|e| {
             let m = e.metadata().ok().filter(|m| m.is_file())?;
-            Some(Kept { path: e.path(), size: m.len(), used: m.modified().unwrap_or(SystemTime::UNIX_EPOCH) })
+            Some(Kept {
+                path: e.path(),
+                size: m.len(),
+                used: m.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+            })
         })
         .collect()
 }
 
 fn all_files(root: &Path) -> Vec<Kept> {
-    folders(root).iter().flat_map(|a| folders(a)).flat_map(|h| files_in(&h)).collect()
+    folders(root)
+        .iter()
+        .flat_map(|a| folders(a))
+        .flat_map(|h| files_in(&h))
+        .collect()
 }
 
 fn sum(files: &[Kept]) -> u64 {
@@ -530,7 +670,14 @@ fn free(at: &Path) -> Option<u64> {
     use std::os::windows::ffi::OsStrExt as _;
     let at: Vec<u16> = at.as_os_str().encode_wide().chain([0]).collect();
     let mut free = 0u64;
-    let ok = unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(at.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
+    let ok = unsafe {
+        windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+            at.as_ptr(),
+            &mut free,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
     (ok != 0).then_some(free)
 }
 
@@ -545,7 +692,10 @@ pub fn size(account: &str) -> u64 {
 }
 
 fn size_below(root: &Path, account: &str) -> u64 {
-    folders(&account_folder(root, account)).iter().map(|h| sum(&files_in(h))).sum()
+    folders(&account_folder(root, account))
+        .iter()
+        .map(|h| sum(&files_in(h)))
+        .sum()
 }
 
 // ------------------------------------------------------------- it is emptied
@@ -559,9 +709,18 @@ fn empty(root: &Path, what: &Path) -> Option<std::thread::JoinHandle<()>> {
         if !what.exists() {
             return None;
         }
-        let out = root.join(format!("{GONE}{}-{}-{}", std::process::id(), now(), COUNT.fetch_add(1, Ordering::Relaxed)));
+        let out = root.join(format!(
+            "{GONE}{}-{}-{}",
+            std::process::id(),
+            now(),
+            COUNT.fetch_add(1, Ordering::Relaxed)
+        ));
         // a file open in it may hold the folder in its place
-        Some(if fs::rename(what, &out).is_ok() { out } else { what.to_owned() })
+        Some(if fs::rename(what, &out).is_ok() {
+            out
+        } else {
+            what.to_owned()
+        })
     })?;
     Some(std::thread::spawn(move || {
         for _ in 0..20 {
@@ -585,7 +744,10 @@ pub fn forget_app(account: &str, app: &str) {
     let root = root();
     // what runs stops using it now, the key store may take a moment
     turns(&root, |t| *t += 1);
-    let owner = Owner { account: account.to_owned(), app: app.to_owned() };
+    let owner = Owner {
+        account: account.to_owned(),
+        app: app.to_owned(),
+    };
     std::thread::spawn(move || {
         if account_folder(&root, &owner.account).exists()
             && let Some((key, _)) = crate::session::activity_key(&owner.account)
@@ -604,19 +766,30 @@ pub fn sweep() {
 fn sweep_below(root: &Path, unused: Duration) {
     let older = |at: SystemTime, than: Duration| at.elapsed().is_ok_and(|e| e > than);
     for account in folders(root) {
-        if account.file_name().is_some_and(|n| n.to_string_lossy().starts_with(GONE)) {
+        if account
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with(GONE))
+        {
             let _ = fs::remove_dir_all(&account);
             continue;
         }
         for home in folders(&account) {
             for f in files_in(&home) {
-                let most = if f.is_on_way() { Duration::from_secs(24 * 60 * 60) } else { unused };
+                let most = if f.is_on_way() {
+                    Duration::from_secs(24 * 60 * 60)
+                } else {
+                    unused
+                };
                 if older(f.used, most) {
                     let _ = fs::remove_file(&f.path);
                 }
             }
             let mark = home.join(MARK);
-            if files_in(&home).is_empty() && fs::metadata(&mark).and_then(|m| m.modified()).is_ok_and(|at| older(at, unused)) {
+            if files_in(&home).is_empty()
+                && fs::metadata(&mark)
+                    .and_then(|m| m.modified())
+                    .is_ok_and(|at| older(at, unused))
+            {
                 let _ = fs::remove_file(&mark);
                 // stays if something came into it meanwhile
                 let _ = fs::remove_dir(&home);
@@ -644,7 +817,11 @@ mod tests {
     impl Room {
         fn new() -> Self {
             static N: AtomicU32 = AtomicU32::new(0);
-            let at = std::env::temp_dir().join(format!("zrzur-files-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+            let at = std::env::temp_dir().join(format!(
+                "zrzur-files-{}-{}",
+                std::process::id(),
+                N.fetch_add(1, Ordering::Relaxed)
+            ));
             fs::create_dir_all(&at).unwrap();
             Room(at)
         }
@@ -656,7 +833,18 @@ mod tests {
             let mut key = Zeroizing::new([7u8; KEY_LEN]);
             key[0] = account.as_bytes()[0];
             let turn = turns(&self.0, |t| *t);
-            Shelf::at(self.0.clone(), key, &Owner { account: account.into(), app: app.into() }, limits, clock, turn).unwrap()
+            Shelf::at(
+                self.0.clone(),
+                key,
+                &Owner {
+                    account: account.into(),
+                    app: app.into(),
+                },
+                limits,
+                clock,
+                turn,
+            )
+            .unwrap()
         }
         fn started(&self, account: &str, app: &str) -> Shelf {
             let s = self.shelf(account, app);
@@ -680,7 +868,9 @@ mod tests {
 
     fn put(s: &Shelf, path: &str, body: &[u8]) -> bool {
         let says = vec![("content-type".to_owned(), "application/wasm".to_owned())];
-        let Some(mut w) = s.begin(path, DAY, says, Some(body.len() as u64)) else { return false };
+        let Some(mut w) = s.begin(path, DAY, says, Some(body.len() as u64)) else {
+            return false;
+        };
         body.chunks(700_000).all(|c| w.push(c).is_some()) && w.finish()
     }
 
@@ -693,7 +883,12 @@ mod tests {
     }
 
     fn aged(at: &Path, days: u64) {
-        fs::OpenOptions::new().write(true).open(at).unwrap().set_modified(SystemTime::now() - Duration::from_secs(days * DAY)).unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(at)
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(days * DAY))
+            .unwrap();
     }
 
     #[test]
@@ -706,7 +901,14 @@ mod tests {
             let next = r.started("a", "game");
             assert!(next.has("/big.wasm"));
             let (says, got) = next.read("/big.wasm").unwrap();
-            assert_eq!((says, got == body), (vec![("content-type".to_owned(), "application/wasm".to_owned())], true), "{size}");
+            assert_eq!(
+                (says, got == body),
+                (
+                    vec![("content-type".to_owned(), "application/wasm".to_owned())],
+                    true
+                ),
+                "{size}"
+            );
         }
     }
 
@@ -721,7 +923,10 @@ mod tests {
             heard.borrow_mut().push(read);
             read < 2 * PIECE as u64
         });
-        assert_eq!((half.err(), heard.into_inner()), (Some(Slow), vec![0, PIECE as u64, 2 * PIECE as u64]));
+        assert_eq!(
+            (half.err(), heard.into_inner()),
+            (Some(Slow), vec![0, PIECE as u64, 2 * PIECE as u64])
+        );
         assert!(s.has("/x") && s.read("/x").unwrap().1 == body);
     }
 
@@ -750,12 +955,35 @@ mod tests {
     fn the_disk_says_nothing() {
         let r = Room::new();
         let s = r.started("maher", "01GAMEGAME");
-        assert!(put(&s, "/levels/castle.bin", b"a very plain text of a file"));
+        assert!(put(
+            &s,
+            "/levels/castle.bin",
+            b"a very plain text of a file"
+        ));
         for p in r.everything() {
-            let name = p.strip_prefix(&r.0).unwrap().to_string_lossy().to_lowercase();
-            let body = if p.is_file() { fs::read(&p).unwrap() } else { vec![] };
-            for word in ["maher", "gamegame", "castle", "plain text", "application", M1] {
-                assert!(!name.contains(word) && !String::from_utf8_lossy(&body).to_lowercase().contains(word), "{word} in {name}");
+            let name = p
+                .strip_prefix(&r.0)
+                .unwrap()
+                .to_string_lossy()
+                .to_lowercase();
+            let body = if p.is_file() {
+                fs::read(&p).unwrap()
+            } else {
+                vec![]
+            };
+            for word in [
+                "maher",
+                "gamegame",
+                "castle",
+                "plain text",
+                "application",
+                M1,
+            ] {
+                assert!(
+                    !name.contains(word)
+                        && !String::from_utf8_lossy(&body).to_lowercase().contains(word),
+                    "{word} in {name}"
+                );
             }
         }
     }
@@ -763,27 +991,81 @@ mod tests {
     // C3
     #[test]
     fn what_may_be_kept() {
-        let good = Answer { status: 200, cache_control: "private, max-age=31536000, immutable", vary: "accept-encoding", content_type: "application/wasm", sets_cookie: false };
+        let good = Answer {
+            status: 200,
+            cache_control: "private, max-age=31536000, immutable",
+            vary: "accept-encoding",
+            content_type: "application/wasm",
+            sets_cookie: false,
+        };
         assert_eq!(lasts(&good), Some(LONGEST));
-        assert_eq!(lasts(&Answer { cache_control: "private, max-age=3600, must-revalidate", ..good }), Some(3600));
+        assert_eq!(
+            lasts(&Answer {
+                cache_control: "private, max-age=3600, must-revalidate",
+                ..good
+            }),
+            Some(3600)
+        );
         for bad in [
-            Answer { status: 206, ..good },
-            Answer { status: 404, ..good },
-            Answer { sets_cookie: true, ..good },
+            Answer {
+                status: 206,
+                ..good
+            },
+            Answer {
+                status: 404,
+                ..good
+            },
+            Answer {
+                sets_cookie: true,
+                ..good
+            },
             // the developer said private, or nothing
-            Answer { vary: "cookie", ..good },
-            Answer { vary: "Cookie, accept-encoding", ..good },
+            Answer {
+                vary: "cookie",
+                ..good
+            },
+            Answer {
+                vary: "Cookie, accept-encoding",
+                ..good
+            },
             Answer { vary: "", ..good },
-            Answer { vary: "accept-encoding, accept-language", ..good },
+            Answer {
+                vary: "accept-encoding, accept-language",
+                ..good
+            },
             Answer { vary: "*", ..good },
-            Answer { cache_control: "private, No-Store, max-age=7200", ..good },
-            Answer { cache_control: "private, no-cache, max-age=7200", ..good },
-            Answer { cache_control: "private, max-age=0", ..good },
-            Answer { cache_control: "private, max-age=300", ..good },
-            Answer { cache_control: "private", ..good },
-            Answer { content_type: "text/html; charset=utf-8", ..good },
-            Answer { content_type: "application/xhtml+xml", ..good },
-            Answer { content_type: "Text/Event-Stream", ..good },
+            Answer {
+                cache_control: "private, No-Store, max-age=7200",
+                ..good
+            },
+            Answer {
+                cache_control: "private, no-cache, max-age=7200",
+                ..good
+            },
+            Answer {
+                cache_control: "private, max-age=0",
+                ..good
+            },
+            Answer {
+                cache_control: "private, max-age=300",
+                ..good
+            },
+            Answer {
+                cache_control: "private",
+                ..good
+            },
+            Answer {
+                content_type: "text/html; charset=utf-8",
+                ..good
+            },
+            Answer {
+                content_type: "application/xhtml+xml",
+                ..good
+            },
+            Answer {
+                content_type: "Text/Event-Stream",
+                ..good
+            },
         ] {
             assert_eq!(lasts(&bad), None, "{bad:?}");
         }
@@ -793,16 +1075,36 @@ mod tests {
     #[test]
     fn addresses_that_are_never_kept() {
         let own = "https://01game.a.example";
-        for (address, path) in [("/a.js", "/a.js"), ("/a.js?v=3", "/a.js?v=3"), ("/a.js#x", "/a.js"), ("/", "/")] {
+        for (address, path) in [
+            ("/a.js", "/a.js"),
+            ("/a.js?v=3", "/a.js?v=3"),
+            ("/a.js#x", "/a.js"),
+            ("/", "/"),
+        ] {
             assert_eq!(path_of(own, &format!("{own}{address}")), Some(path));
         }
         for bad in [
-            "/.zrzur/start?ticket=x", "/.zrzur/frame", "/.ZRZUR/frame", "/%2ezrzur/frame", "/.zrzur/avatar/7", "/a/%2e%2E/.zrzur/x", "//evil.example/x",
-            "/a.js?token=1", "/a.js?launch_Ticket=1", "/a?user=7", "/a?v=0123456789012345678901234567890123456789012345678901234567890123456789",
+            "/.zrzur/start?ticket=x",
+            "/.zrzur/frame",
+            "/.ZRZUR/frame",
+            "/%2ezrzur/frame",
+            "/.zrzur/avatar/7",
+            "/a/%2e%2E/.zrzur/x",
+            "//evil.example/x",
+            "/a.js?token=1",
+            "/a.js?launch_Ticket=1",
+            "/a?user=7",
+            "/a?v=0123456789012345678901234567890123456789012345678901234567890123456789",
         ] {
             assert_eq!(path_of(own, &format!("{own}{bad}")), None, "{bad}");
         }
-        for bad in ["https://01game.a.example.evil/x", "https://02game.a.example/x", "http://01game.a.example/x", "blob:https://01game.a.example/x", "data:text/plain,x"] {
+        for bad in [
+            "https://01game.a.example.evil/x",
+            "https://02game.a.example/x",
+            "http://01game.a.example/x",
+            "blob:https://01game.a.example/x",
+            "data:text/plain,x",
+        ] {
             assert_eq!(path_of(own, bad), None, "{bad}");
         }
     }
@@ -853,7 +1155,11 @@ mod tests {
         empty(&r.0, &home).unwrap().join().unwrap();
         assert!(!a.has("/x") && a.read("/x").is_none() && !on_way.finish() && !put(&a, "/z", b"3"));
         assert!(!home.exists() && size_below(&r.0, "a") == 0);
-        assert!(!r.everything().iter().any(|p| p.to_string_lossy().contains(GONE)));
+        assert!(
+            !r.everything()
+                .iter()
+                .any(|p| p.to_string_lossy().contains(GONE))
+        );
         // the next start begins again; the other account kept its own
         let a = r.started("a", "game");
         assert!(!a.has("/x") && put(&a, "/x", b"4"));
@@ -887,7 +1193,12 @@ mod tests {
     #[test]
     fn the_oldest_go_first() {
         let r = Room::new();
-        let limits = Limits { file: 100_000, app: 310_000, all: 500_000, free: 0 };
+        let limits = Limits {
+            file: 100_000,
+            app: 310_000,
+            all: 500_000,
+            free: 0,
+        };
         let open = |app: &str| {
             let s = r.with("a", app, limits, now);
             s.said(M1);
@@ -907,7 +1218,10 @@ mod tests {
         // read again: it is not the oldest any more
         assert!(get(&s, "/1").is_some());
         assert!(put(&s, "/4", &body));
-        assert_eq!(["/1", "/2", "/3", "/4"].map(|p| s.has(p)), [true, false, true, true]);
+        assert_eq!(
+            ["/1", "/2", "/3", "/4"].map(|p| s.has(p)),
+            [true, false, true, true]
+        );
         assert!(!file_of(&s, "/2").exists() && sum(&files_in(&s.home)) <= limits.app);
         // all together, over the accounts and activities
         aged(&file_of(&s, "/3"), 9);
@@ -924,7 +1238,15 @@ mod tests {
     #[test]
     fn a_full_disk_keeps_nothing() {
         let r = Room::new();
-        let s = r.with("a", "game", Limits { free: u64::MAX, ..LIMITS }, now);
+        let s = r.with(
+            "a",
+            "game",
+            Limits {
+                free: u64::MAX,
+                ..LIMITS
+            },
+            now,
+        );
         s.said(M1);
         assert_eq!(put(&s, "/x", b"1"), cfg!(not(windows)));
     }
@@ -959,9 +1281,15 @@ mod tests {
             let mut b = fs::read(&at).unwrap();
             harm(&mut b);
             fs::write(&at, b).unwrap();
-            assert!(s.read("/x").is_none() && !s.has("/x") && !at.exists(), "{what}");
+            assert!(
+                s.read("/x").is_none() && !s.has("/x") && !at.exists(),
+                "{what}"
+            );
             // and it is loaded again
-            assert!(put(&s, "/x", &body) && s.read("/x").unwrap().1 == body, "{what}");
+            assert!(
+                put(&s, "/x", &body) && s.read("/x").unwrap().1 == body,
+                "{what}"
+            );
         }
     }
 
@@ -1024,7 +1352,20 @@ mod tests {
         // a file lies where the folder should be
         fs::write(&s.home, b"?").unwrap();
         let turn = turns(&r.0, |t| *t);
-        assert!(Shelf::at(r.0.clone(), Zeroizing::new(*s.key), &Owner { account: "a".into(), app: "game".into() }, LIMITS, now, turn).is_none());
+        assert!(
+            Shelf::at(
+                r.0.clone(),
+                Zeroizing::new(*s.key),
+                &Owner {
+                    account: "a".into(),
+                    app: "game".into()
+                },
+                LIMITS,
+                now,
+                turn
+            )
+            .is_none()
+        );
     }
 
     #[test]
@@ -1057,14 +1398,22 @@ mod tests {
         assert!(put(&s, "/old", b"1") && put(&s, "/new", b"2"));
         aged(&file_of(&s, "/old"), 40);
         fs::create_dir_all(r.0.join(format!("{GONE}1-1-1"))).unwrap();
-        let (left, busy) = (s.home.join(format!("{NEW}1-1")), s.home.join(format!("{NEW}1-2")));
+        let (left, busy) = (
+            s.home.join(format!("{NEW}1-1")),
+            s.home.join(format!("{NEW}1-2")),
+        );
         fs::write(&left, b"x").unwrap();
         fs::write(&busy, b"x").unwrap();
         aged(&left, 2);
         let long_ago = r.started("b", "chess");
         aged(&long_ago.home.join(MARK), 40);
         sweep_below(&r.0, Duration::from_secs(LONGEST));
-        assert!(!r.0.join(format!("{GONE}1-1-1")).exists() && !left.exists() && busy.exists() && !long_ago.home.exists());
+        assert!(
+            !r.0.join(format!("{GONE}1-1-1")).exists()
+                && !left.exists()
+                && busy.exists()
+                && !long_ago.home.exists()
+        );
         let s = r.started("a", "game");
         assert!(!s.has("/old") && s.has("/new"));
     }

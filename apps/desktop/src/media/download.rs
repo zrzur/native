@@ -59,7 +59,10 @@ fn own_hosts(cx: &App) -> Vec<String> {
     let Some(config) = s.config.as_ref() else {
         return Vec::new();
     };
-    [config.files_url(), config.proxy_url()].into_iter().flatten().collect()
+    [config.files_url(), config.proxy_url()]
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 fn same_origin(a: &str, b: &str) -> bool {
@@ -108,7 +111,9 @@ pub fn start(url: String, name: String, window: &mut Window, cx: &mut App) {
     // the buttons' progress: redraw while anything downloads
     cx.spawn(async move |cx| {
         loop {
-            cx.background_executor().timer(Duration::from_millis(200)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(200))
+                .await;
             let more = cx.update(|cx| {
                 cx.refresh_windows();
                 RUNNING.lock().as_ref().is_some_and(|m| !m.is_empty())
@@ -155,8 +160,17 @@ pub fn start(url: String, name: String, window: &mut Window, cx: &mut App) {
                     crate::ui::kit::hrow()
                         .min_w_0()
                         .gap(gpui::px(4.))
-                        .child(gpui::div().flex_none().child(crate::ui::dir_text::says_line(&word)))
-                        .child(gpui::div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&file)))
+                        .child(
+                            gpui::div()
+                                .flex_none()
+                                .child(crate::ui::dir_text::says_line(&word)),
+                        )
+                        .child(
+                            gpui::div()
+                                .min_w_0()
+                                .truncate()
+                                .child(crate::ui::dir_text::auto_one(&file)),
+                        )
                         .into_any_element()
                 }),
             };
@@ -253,8 +267,8 @@ pub fn button(
 ) -> gpui::AnyElement {
     use gpui::prelude::FluentBuilder as _;
     use gpui::{
-        InteractiveElement as _, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
-        div, px,
+        InteractiveElement as _, IntoElement as _, ParentElement as _,
+        StatefulInteractiveElement as _, Styled as _, div, px,
     };
     let running = progress(&url);
     let hover_bg = crate::ui::chat::tokens::rgba(134, 143, 190, 0.16);
@@ -279,7 +293,11 @@ pub fn button(
             )
         })
         .when(running.is_none(), |d| {
-            d.child(crate::ui::menus::icons::icon("download-simple", icon_size, color))
+            d.child(crate::ui::menus::icons::icon(
+                "download-simple",
+                icon_size,
+                color,
+            ))
         })
         .tooltip(crate::ui::kit::tooltip::tooltip(tip))
         .on_click(move |_, window, cx| {

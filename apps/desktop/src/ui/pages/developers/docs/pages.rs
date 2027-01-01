@@ -11,11 +11,41 @@ use super::bundle;
 /// `PAGE_ORDER`
 pub const PAGE_ORDER: [(&str, &[&str]); 7] = [
     ("start", &["overview", "getting-started", "applications"]),
-    ("concepts", &["authentication", "gateway", "events", "oauth2", "errors", "rate-limits"]),
-    ("interactions", &["commands", "interactions", "components", "bots-in-dms", "http-interactions"]),
+    (
+        "concepts",
+        &[
+            "authentication",
+            "gateway",
+            "events",
+            "oauth2",
+            "errors",
+            "rate-limits",
+        ],
+    ),
+    (
+        "interactions",
+        &[
+            "commands",
+            "interactions",
+            "components",
+            "bots-in-dms",
+            "http-interactions",
+        ],
+    ),
     (
         "resources",
-        &["messages", "channels", "webhooks", "servers", "users", "roles", "moderation", "files", "voice", "rich-presence"],
+        &[
+            "messages",
+            "channels",
+            "webhooks",
+            "servers",
+            "users",
+            "roles",
+            "moderation",
+            "files",
+            "voice",
+            "rich-presence",
+        ],
     ),
     ("going-live", &["security", "production"]),
     (
@@ -42,7 +72,9 @@ pub const DEFAULT_PAGE: &str = "overview";
 
 /// `PAGES`: every page with its group, in order
 pub fn pages() -> impl Iterator<Item = (&'static str, &'static str)> {
-    PAGE_ORDER.iter().flat_map(|(g, ids)| ids.iter().map(move |id| (*id, *g)))
+    PAGE_ORDER
+        .iter()
+        .flat_map(|(g, ids)| ids.iter().map(move |id| (*id, *g)))
 }
 
 pub fn group_of(id: &str) -> Option<&'static str> {
@@ -155,9 +187,14 @@ pub fn with_english_code(translated: &str, english: &str) -> String {
     let blocks = fences(english);
     translated
         .split('\n')
-        .map(|line| match line.strip_prefix("@@").and_then(|n| n.parse::<usize>().ok()) {
-            Some(i) => blocks.get(i).cloned().unwrap_or_default(),
-            None => line.to_owned(),
+        .map(|line| {
+            match line
+                .strip_prefix("@@")
+                .and_then(|n| n.parse::<usize>().ok())
+            {
+                Some(i) => blocks.get(i).cloned().unwrap_or_default(),
+                None => line.to_owned(),
+            }
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -181,7 +218,9 @@ pub fn example_source(file: &str) -> Option<Arc<str>> {
 
 /// `reference.ts`: translated reference text of the language; empty for English
 pub fn reference(language: &str) -> serde_json::Value {
-    bundle::json(&format!("ref/{}", &language[..language.len().min(2)])).map(|v| (*v).clone()).unwrap_or(serde_json::Value::Null)
+    bundle::json(&format!("ref/{}", &language[..language.len().min(2)]))
+        .map(|v| (*v).clone())
+        .unwrap_or(serde_json::Value::Null)
 }
 
 // ------------------------------------------------------------ markdownTree
@@ -192,7 +231,11 @@ fn fixed_anchor(text: &str) -> Option<(&str, &str)> {
     let body = trimmed.strip_suffix('}')?;
     let at = body.rfind("{#")?;
     let id = &body[at + 2..];
-    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') {
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
         return None;
     }
     Some((text[..at].trim_end(), id))
@@ -221,17 +264,26 @@ pub fn slugify(text: &str) -> String {
 
 /// `headingId`: the fixed `{#id}` of a heading, or its slug
 pub fn heading_id(text: &str) -> String {
-    fixed_anchor(text).map(|(_, id)| id.to_owned()).unwrap_or_else(|| slugify(text))
+    fixed_anchor(text)
+        .map(|(_, id)| id.to_owned())
+        .unwrap_or_else(|| slugify(text))
 }
 
 /// `headingText`: without its fixed anchor
 pub fn heading_text(text: &str) -> String {
-    fixed_anchor(text).map(|(t, _)| t.to_owned()).unwrap_or_else(|| text.to_owned())
+    fixed_anchor(text)
+        .map(|(t, _)| t.to_owned())
+        .unwrap_or_else(|| text.to_owned())
 }
 
 /// Parse a page as the web's remark + GFM does
 pub fn parse(source: &str) -> markdown::mdast::Node {
-    markdown::to_mdast(source, &markdown::ParseOptions::gfm()).unwrap_or(markdown::mdast::Node::Root(markdown::mdast::Root { children: vec![], position: None }))
+    markdown::to_mdast(source, &markdown::ParseOptions::gfm()).unwrap_or(
+        markdown::mdast::Node::Root(markdown::mdast::Root {
+            children: vec![],
+            position: None,
+        }),
+    )
 }
 
 /// `textOf`
@@ -242,7 +294,10 @@ pub fn text_of(node: &markdown::mdast::Node) -> String {
         Node::InlineCode(c) => c.value.clone(),
         Node::Code(c) => c.value.clone(),
         Node::Html(h) => h.value.clone(),
-        other => other.children().map(|c| c.iter().map(text_of).collect()).unwrap_or_default(),
+        other => other
+            .children()
+            .map(|c| c.iter().map(text_of).collect())
+            .unwrap_or_default(),
     }
 }
 
@@ -287,16 +342,36 @@ pub fn target(href: &str) -> Target {
     };
     let path = path.split('?').next().unwrap_or(path);
     // `leavesHere`: files (the Bot API document, the feed) open in the browser
-    let file = path.rsplit('/').next().is_some_and(|last| last.ends_with(".json") || last.ends_with(".xml"));
+    let file = path
+        .rsplit('/')
+        .next()
+        .is_some_and(|last| last.ends_with(".json") || last.ends_with(".xml"));
     if file {
         return Target::Outside(crate::ui::own_links::web_page(href));
     }
     if let Some(rest) = path.strip_prefix("/developers/docs") {
-        let page = rest.trim_start_matches('/').split('/').next().unwrap_or("").to_owned();
-        return Target::Page(if page.is_empty() { DEFAULT_PAGE.to_owned() } else { page }, anchor);
+        let page = rest
+            .trim_start_matches('/')
+            .split('/')
+            .next()
+            .unwrap_or("")
+            .to_owned();
+        return Target::Page(
+            if page.is_empty() {
+                DEFAULT_PAGE.to_owned()
+            } else {
+                page
+            },
+            anchor,
+        );
     }
     if let Some(rest) = path.strip_prefix("/developers") {
-        return Target::Portal(rest.split('/').filter(|s| !s.is_empty()).map(str::to_owned).collect());
+        return Target::Portal(
+            rest.split('/')
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        );
     }
     Target::Outside(crate::ui::own_links::web_page(href))
 }

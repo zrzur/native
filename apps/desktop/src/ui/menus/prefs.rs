@@ -19,9 +19,9 @@ use std::collections::HashSet;
 
 use gpui::{App, AppContext, Entity};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use zrzur_logic::state::notification_levels::NotificationState;
 use zrzur_logic::state::notification_options::{MuteState, NotificationOptions, SuppressKind};
-use serde_json::Value;
 
 use crate::state::AppState;
 
@@ -88,7 +88,10 @@ pub fn ulid() -> String {
 }
 
 pub fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// The first time, fetches the ignored list. Call before a menu opens;
@@ -98,7 +101,9 @@ pub fn ensure(state: &Entity<AppState>, cx: &mut App) {
     if prefs.read(cx).fetched {
         return;
     }
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     prefs.update(cx, |p, _| p.fetched = true);
     let weak = prefs.downgrade();
     cx.spawn(async move |cx| {
@@ -122,7 +127,10 @@ impl Prefs {
 
     fn take_ignored(&mut self, v: &Value) {
         if let Some(users) = v.get("users").and_then(|u| u.as_array()) {
-            self.ignored_order = users.iter().filter_map(|u| u.as_str().map(str::to_owned)).collect();
+            self.ignored_order = users
+                .iter()
+                .filter_map(|u| u.as_str().map(str::to_owned))
+                .collect();
             self.ignored = self.ignored_order.iter().cloned().collect();
         }
     }
@@ -136,7 +144,9 @@ fn notif<R>(f: impl FnOnce(&NotificationOptions) -> R) -> R {
 /// Changes the shared `notifications` store; it is saved and synced
 /// (`Sync.save`) by the shared stores.
 fn change_notif(cx: &mut App, f: impl FnOnce(&mut NotificationOptions)) {
-    crate::logic::stores().lock().update("notifications", |st| f(&mut st.notifications));
+    crate::logic::stores()
+        .lock()
+        .update("notifications", |st| f(&mut st.notifications));
     crate::ui::menus::refresh(cx);
 }
 
@@ -154,10 +164,12 @@ pub fn channel_level(_cx: &App, channel: &str) -> Option<Level> {
     notif(|n| n.get_channel(channel)).map(|l| l.as_str().to_owned())
 }
 pub fn server_mute(_cx: &App, server: &str) -> Option<Mute> {
-    notif(|n| n.get_server_mute(server).map(|m| Mute { until: m.until })).filter(|m| mute_active(Some(m)))
+    notif(|n| n.get_server_mute(server).map(|m| Mute { until: m.until }))
+        .filter(|m| mute_active(Some(m)))
 }
 pub fn channel_mute(_cx: &App, channel: &str) -> Option<Mute> {
-    notif(|n| n.get_channel_mute(channel).map(|m| Mute { until: m.until })).filter(|m| mute_active(Some(m)))
+    notif(|n| n.get_channel_mute(channel).map(|m| Mute { until: m.until }))
+        .filter(|m| mute_active(Some(m)))
 }
 
 /// `isMuted(server)`
@@ -175,7 +187,9 @@ pub fn is_muted(cx: &App, store: &zrzur_core::Store, channel: &str) -> bool {
     let c = store.channels.get(channel);
     let server = c.and_then(server_of);
     let parent = c.and_then(parent_of);
-    server.is_some_and(|s| is_server_muted(cx, s)) || parent.is_some_and(|p| is_channel_muted(cx, p)) || is_channel_muted(cx, channel)
+    server.is_some_and(|s| is_server_muted(cx, s))
+        || parent.is_some_and(|p| is_channel_muted(cx, p))
+        || is_channel_muted(cx, channel)
 }
 
 /// `computeForServer`: own choice, else the server's default ("All" → all, else mention).
@@ -183,29 +197,52 @@ pub fn compute_for_server(cx: &App, server: &zrzur_core::models::Server) -> Leve
     if let Some(own) = server_level(cx, &server.id) {
         return own;
     }
-    match server.default_notifications.as_ref().map(|d| format!("{d:?}")) {
+    match server
+        .default_notifications
+        .as_ref()
+        .map(|d| format!("{d:?}"))
+    {
         Some(d) if d == "All" => "all".into(),
         _ => "mention".into(),
     }
 }
 
-pub fn set_server_level(_state: &Entity<AppState>, server: &str, level: Option<&str>, cx: &mut App) {
+pub fn set_server_level(
+    _state: &Entity<AppState>,
+    server: &str,
+    level: Option<&str>,
+    cx: &mut App,
+) {
     let level = level.and_then(NotificationState::parse);
     change_notif(cx, |n| n.set_server(server, level));
 }
 
-pub fn set_channel_level(_state: &Entity<AppState>, channel: &str, level: Option<&str>, cx: &mut App) {
+pub fn set_channel_level(
+    _state: &Entity<AppState>,
+    channel: &str,
+    level: Option<&str>,
+    cx: &mut App,
+) {
     let level = level.and_then(NotificationState::parse);
     change_notif(cx, |n| n.set_channel(channel, level));
 }
 
 /// `setServerMute(server, { until })`; `None` unmutes.
 pub fn set_server_mute(_state: &Entity<AppState>, server: &str, mute: Option<Mute>, cx: &mut App) {
-    change_notif(cx, |n| n.set_server_mute(server, mute.map(|m| MuteState { until: m.until })));
+    change_notif(cx, |n| {
+        n.set_server_mute(server, mute.map(|m| MuteState { until: m.until }))
+    });
 }
 
-pub fn set_channel_mute(_state: &Entity<AppState>, channel: &str, mute: Option<Mute>, cx: &mut App) {
-    change_notif(cx, |n| n.set_channel_mute(channel, mute.map(|m| MuteState { until: m.until })));
+pub fn set_channel_mute(
+    _state: &Entity<AppState>,
+    channel: &str,
+    mute: Option<Mute>,
+    cx: &mut App,
+) {
+    change_notif(cx, |n| {
+        n.set_channel_mute(channel, mute.map(|m| MuteState { until: m.until }))
+    });
 }
 
 /// `"everyone" | "roles"`
@@ -231,10 +268,18 @@ pub fn get_suppress(_cx: &App, kind: Suppress, target: &str) -> Option<bool> {
 
 /// `isSuppressed` for a channel (inherits its server)
 pub fn is_suppressed(cx: &App, kind: Suppress, channel: &str, server: Option<&str>) -> bool {
-    get_suppress(cx, kind, channel).or_else(|| server.and_then(|s| get_suppress(cx, kind, s))).unwrap_or(false)
+    get_suppress(cx, kind, channel)
+        .or_else(|| server.and_then(|s| get_suppress(cx, kind, s)))
+        .unwrap_or(false)
 }
 
-pub fn set_suppress(_state: &Entity<AppState>, kind: Suppress, target: &str, value: Option<bool>, cx: &mut App) {
+pub fn set_suppress(
+    _state: &Entity<AppState>,
+    kind: Suppress,
+    target: &str,
+    value: Option<bool>,
+    cx: &mut App,
+) {
     change_notif(cx, |n| n.set_suppress(kind.kind(), target, value));
 }
 
@@ -244,8 +289,13 @@ pub fn set_suppress(_state: &Entity<AppState>, kind: Suppress, target: &str, val
 // the rail reads the same store, so it changes at once, and the logic's
 // sync uploads it.
 
-fn update_folders<R>(cx: &mut App, f: impl FnOnce(&mut zrzur_logic::state::server_folders::ServerFolders) -> R) -> R {
-    let out = crate::logic::stores().lock().update("server-folders", |st| f(&mut st.server_folders));
+fn update_folders<R>(
+    cx: &mut App,
+    f: impl FnOnce(&mut zrzur_logic::state::server_folders::ServerFolders) -> R,
+) -> R {
+    let out = crate::logic::stores()
+        .lock()
+        .update("server-folders", |st| f(&mut st.server_folders));
     cx.refresh_windows();
     out
 }
@@ -256,11 +306,20 @@ pub fn folders(_cx: &App) -> Vec<Folder> {
 
 /// `folderOf`
 pub fn folder_of(_cx: &App, server: &str) -> Option<Folder> {
-    crate::logic::stores().lock().server_folders.of(server).cloned()
+    crate::logic::stores()
+        .lock()
+        .server_folders
+        .of(server)
+        .cloned()
 }
 
 /// `createFolder(name, servers)`: takes the servers out of other folders.
-pub fn create_folder(_state: &Entity<AppState>, name: String, servers: Vec<String>, cx: &mut App) -> String {
+pub fn create_folder(
+    _state: &Entity<AppState>,
+    name: String,
+    servers: Vec<String>,
+    cx: &mut App,
+) -> String {
     let id = ulid();
     update_folders(cx, |f| f.create(&name, &servers, &id))
 }
@@ -281,7 +340,13 @@ pub fn delete_folder(_state: &Entity<AppState>, folder: &str, cx: &mut App) {
 }
 
 /// `editFolder` (name, colour)
-pub fn edit_folder(_state: &Entity<AppState>, folder: &str, name: Option<String>, colour: Option<Option<String>>, cx: &mut App) {
+pub fn edit_folder(
+    _state: &Entity<AppState>,
+    folder: &str,
+    name: Option<String>,
+    colour: Option<Option<String>>,
+    cx: &mut App,
+) {
     let changes = zrzur_logic::state::server_folders::FolderChanges { name, colour };
     update_folders(cx, |f| f.edit(folder, &changes));
 }
@@ -298,10 +363,15 @@ pub fn toggle_pin(state: &Entity<AppState>, channel: &str, cx: &mut App) -> bool
     let pinned: Vec<String> = crate::logic::stores().lock().pins.list().to_vec();
     let known: HashSet<String> = {
         let s = state.read(cx);
-        pinned.into_iter().filter(|c| s.store.channels.contains_key(c)).collect()
+        pinned
+            .into_iter()
+            .filter(|c| s.store.channels.contains_key(c))
+            .collect()
     };
     let is_known = |id: &str| known.contains(id);
-    let done = crate::logic::stores().lock().update("pins", |st| st.pins.toggle(channel, Some(&is_known)));
+    let done = crate::logic::stores()
+        .lock()
+        .update("pins", |st| st.pins.toggle(channel, Some(&is_known)));
     crate::ui::menus::refresh(cx);
     done
 }
@@ -314,7 +384,9 @@ pub fn is_ignored(cx: &App, user: &str) -> bool {
 
 /// `toggleIgnore`: PUT or DELETE `/users/{id}/ignore`, the answer is the new list.
 pub fn toggle_ignore(state: &Entity<AppState>, user: &str, cx: &mut App) {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let ignored = is_ignored(cx, user);
     // (lane people) the name stays known on this device, also once the
     // server stops showing this person
@@ -323,8 +395,8 @@ pub fn toggle_ignore(state: &Entity<AppState>, user: &str, cx: &mut App) {
     let prefs = entity(cx).downgrade();
     let st = state.downgrade();
     cx.spawn(async move |cx| {
-        let result = crate::runtime::run(async move { api.set_ignored(&who, !ignored).await })
-        .await;
+        let result =
+            crate::runtime::run(async move { api.set_ignored(&who, !ignored).await }).await;
         match result {
             Ok(Ok(v)) => {
                 let _ = prefs.update(cx, |p, cx| {

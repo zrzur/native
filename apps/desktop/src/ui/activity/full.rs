@@ -12,7 +12,10 @@ use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{AnyElement, App, Entity, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Styled as _, Window, div, px};
+use gpui::{
+    AnyElement, App, Entity, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent,
+    ParentElement as _, Styled as _, Window, div, px,
+};
 use gpui_component::WindowExt as _;
 use zrzur_i18n::t;
 
@@ -47,7 +50,11 @@ pub fn on() -> bool {
 }
 
 pub fn here(window: &Window) -> bool {
-    FULL.with(|f| f.borrow().as_ref().is_some_and(|f| f.window.window_id() == window.window_handle().window_id()))
+    FULL.with(|f| {
+        f.borrow()
+            .as_ref()
+            .is_some_and(|f| f.window.window_id() == window.window_handle().window_id())
+    })
 }
 
 /// The button, F11 (in the app or in the page)
@@ -59,7 +66,9 @@ pub fn enter(cx: &mut App) {
     if on() || !ui(|u| u.session.as_ref().is_some_and(|s| s.loaded)) {
         return;
     }
-    let Some(handle) = crate::parity::popout::window_of_call(cx) else { return };
+    let Some(handle) = crate::parity::popout::window_of_call(cx) else {
+        return;
+    };
     // after this event: the window may be busy with it
     cx.defer(move |cx| {
         let done = handle.update(cx, |_, window, cx| {
@@ -69,7 +78,15 @@ pub fn enter(cx: &mut App) {
             let now = Instant::now();
             let was = window.is_fullscreen();
             let focus = cx.focus_handle();
-            FULL.with(|f| *f.borrow_mut() = Some(Full { window: handle, since: now, says: now + SAYS, was, focus: focus.clone() }));
+            FULL.with(|f| {
+                *f.borrow_mut() = Some(Full {
+                    window: handle,
+                    since: now,
+                    says: now + SAYS,
+                    was,
+                    focus: focus.clone(),
+                })
+            });
             if !was {
                 window.toggle_fullscreen();
             }
@@ -88,7 +105,9 @@ pub fn enter(cx: &mut App) {
 
 /// Back to its place in the call; the page goes on as it was.
 pub fn leave(cx: &mut App) {
-    let Some(f) = FULL.with(|f| f.borrow_mut().take()) else { return };
+    let Some(f) = FULL.with(|f| f.borrow_mut().take()) else {
+        return;
+    };
     LEFT.set(Some(Instant::now()));
     cx.defer(move |cx| {
         let _ = f.window.update(cx, |_, window, _| {
@@ -111,24 +130,40 @@ pub fn forget() {
 /// A box of ours that brings its own look: after the full screen, if there is
 /// one in this window, else at once
 pub fn then(window: &mut Window, cx: &mut App, open: impl FnOnce(&mut Window, &mut App) + 'static) {
-    if here(window) { leave_first(window, cx, open) } else { open(window, cx) }
+    if here(window) {
+        leave_first(window, cx, open)
+    } else {
+        open(window, cx)
+    }
 }
 
 /// Before a box of ours in this window ([`here`]): it ends, and `then` runs
 /// once the window stands as before.
-pub fn leave_first(window: &mut Window, cx: &mut App, then: impl FnOnce(&mut Window, &mut App) + 'static) {
+pub fn leave_first(
+    window: &mut Window,
+    cx: &mut App,
+    then: impl FnOnce(&mut Window, &mut App) + 'static,
+) {
     let handle = window.window_handle();
     let was = FULL.with(|f| f.borrow().as_ref().is_some_and(|f| f.was));
     leave(cx);
     cx.spawn(async move |cx| {
         for _ in 0..40 {
-            cx.background_executor().timer(Duration::from_millis(50)).await;
-            if was || !handle.update(cx, |_, w, _| w.is_fullscreen()).unwrap_or(false) {
+            cx.background_executor()
+                .timer(Duration::from_millis(50))
+                .await;
+            if was
+                || !handle
+                    .update(cx, |_, w, _| w.is_fullscreen())
+                    .unwrap_or(false)
+            {
                 break;
             }
         }
         // drawn once in its usual size
-        cx.background_executor().timer(Duration::from_millis(50)).await;
+        cx.background_executor()
+            .timer(Duration::from_millis(50))
+            .await;
         let _ = handle.update(cx, |_, window, cx| then(window, cx));
     })
     .detach();
@@ -162,12 +197,18 @@ fn redraw(cx: &mut App) {
 /// Draws once more when the line's time is over, however often it was put off
 fn hide_line(cx: &mut App) {
     cx.spawn(async move |cx| {
-        while let Some(rest) = FULL.with(|f| f.borrow().as_ref().map(|f| f.says.saturating_duration_since(Instant::now()))) {
+        while let Some(rest) = FULL.with(|f| {
+            f.borrow()
+                .as_ref()
+                .map(|f| f.says.saturating_duration_since(Instant::now()))
+        }) {
             if rest.is_zero() {
                 let _ = cx.update(redraw);
                 break;
             }
-            cx.background_executor().timer(rest + Duration::from_millis(10)).await;
+            cx.background_executor()
+                .timer(rest + Duration::from_millis(10))
+                .await;
         }
     })
     .detach();
@@ -206,26 +247,35 @@ pub fn wish(raw: &str) -> Option<bool> {
         return None;
     }
     let v: serde_json::Value = serde_json::from_str(raw).ok()?;
-    (v.get("zrzur")? == "full").then(|| v.get("on")?.as_bool()).flatten()
+    (v.get("zrzur")? == "full")
+        .then(|| v.get("on")?.as_bool())
+        .flatten()
 }
 
 /// Something is being typed into a field of the page: who asks for it has to
 /// stand there again
 pub fn types(raw: &str) -> bool {
-    raw.len() <= 64 && serde_json::from_str::<serde_json::Value>(raw).is_ok_and(|v| v.get("zrzur").is_some_and(|z| z == "types"))
+    raw.len() <= 64
+        && serde_json::from_str::<serde_json::Value>(raw)
+            .is_ok_and(|v| v.get("zrzur").is_some_and(|z| z == "types"))
 }
 
 /// The page may have it: the person is in it and pressed in it a moment ago,
 /// and has not left since
 fn granted(in_page: bool, pressed: Option<Instant>, left: Option<Instant>, now: Instant) -> bool {
-    in_page && pressed.is_some_and(|p| now.saturating_duration_since(p) < PRESSED && left.is_none_or(|l| p > l))
+    in_page
+        && pressed.is_some_and(|p| {
+            now.saturating_duration_since(p) < PRESSED && left.is_none_or(|l| p > l)
+        })
 }
 
 pub fn wished(want: bool, cx: &mut App) {
     match (want, on()) {
         (true, true) | (false, false) => tell(want, false, cx),
         (false, true) => leave(cx),
-        (true, false) if granted(host::may_ask(), host::pressed(), LEFT.get(), Instant::now()) => enter(cx),
+        (true, false) if granted(host::may_ask(), host::pressed(), LEFT.get(), Instant::now()) => {
+            enter(cx)
+        }
         (true, false) => {
             log::info!("activity: full screen without a press, refused");
             tell(false, true, cx);
@@ -234,7 +284,9 @@ pub fn wished(want: bool, cx: &mut App) {
 }
 
 fn tell(on: bool, refused: bool, cx: &mut App) {
-    later(cx, move || host::post(&serde_json::json!({"zrzur": "full", "on": on, "refused": refused})));
+    later(cx, move || {
+        host::post(&serde_json::json!({"zrzur": "full", "on": on, "refused": refused}))
+    });
 }
 
 // ------------------------------------------------------------- drawn
@@ -257,7 +309,16 @@ pub fn on_key(ev: &KeyDownEvent, cx: &mut App) -> bool {
 /// parts them
 fn around(sentence: &str) -> [(String, bool); 2] {
     let (before, after) = sentence.split_once(NAME).unwrap_or(("", sentence));
-    [(before.trim().to_owned(), before.ends_with(char::is_whitespace)), (after.trim().to_owned(), after.starts_with(char::is_whitespace))]
+    [
+        (
+            before.trim().to_owned(),
+            before.ends_with(char::is_whitespace),
+        ),
+        (
+            after.trim().to_owned(),
+            after.starts_with(char::is_whitespace),
+        ),
+    ]
 }
 
 /// Stands for the name while the sentence is taken apart
@@ -266,15 +327,28 @@ const NAME: char = '\u{1}';
 /// "… is in full screen. Press Escape to leave.": the way out is always whole,
 /// a long name gives way
 fn way_out(name: &str) -> impl IntoElement + use<> {
-    let [(before, gap), (after, gap2)] = around(&zrzur_i18n::t_args("{0} is in full screen. Press Escape to leave.", &[("0", NAME.to_string().into())]));
-    let part = |s: String| div().flex_none().whitespace_nowrap().child(crate::ui::dir_text::says_line(s));
+    let [(before, gap), (after, gap2)] = around(&zrzur_i18n::t_args(
+        "{0} is in full screen. Press Escape to leave.",
+        &[("0", NAME.to_string().into())],
+    ));
+    let part = |s: String| {
+        div()
+            .flex_none()
+            .whitespace_nowrap()
+            .child(crate::ui::dir_text::says_line(s))
+    };
     let space = || div().flex_none().w(px(4.));
     hrow()
         .w_full()
         .overflow_hidden()
         .when(!before.is_empty(), |d| d.child(part(before)))
         .when(gap, |d| d.child(space()))
-        .child(div().min_w_0().truncate().child(crate::ui::dir_text::name_one(name)))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .child(crate::ui::dir_text::name_one(name)),
+        )
         .when(gap2, |d| d.child(space()))
         .when(!after.is_empty(), |d| d.child(part(after)))
 }
@@ -283,7 +357,9 @@ fn way_out(name: &str) -> impl IntoElement + use<> {
 pub fn layer(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
     let (says, focus, gone) = FULL.with(|f| {
         let f = f.borrow();
-        let f = f.as_ref().filter(|f| f.window.window_id() == window.window_handle().window_id())?;
+        let f = f
+            .as_ref()
+            .filter(|f| f.window.window_id() == window.window_handle().window_id())?;
         // Windows took it back (a shortcut of its own)
         let gone = f.since.elapsed() > Duration::from_millis(1500) && !window.is_fullscreen();
         Some((f.says > Instant::now(), f.focus.clone(), gone))
@@ -296,30 +372,64 @@ pub fn layer(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Opt
     let st = state.clone();
     let line = says.then(|| {
         let name = super::shown::name(&a);
-        div().absolute().top(px(16.)).left_0().right_0().flex().justify_center().child(
-            hrow()
-                .id("activity-full-line")
-                .occlude()
-                .max_w(px(640.))
-                .min_h(px(48.))
-                .map(|d| if crate::ui::is_rtl() { d.pr(px(16.)).pl(px(6.)) } else { d.pl(px(16.)).pr(px(6.)) })
-                .gap(px(8.))
-                .rounded(px(12.))
-                .bg(tok::bg_raised())
-                .text_size(px(14.))
-                .text_color(tok::fg_primary())
-                .on_mouse_move(|_, _, cx| edge(cx))
-                .py(px(8.))
-                .child(
-                    gpui_component::v_flex()
-                        .min_w_0()
-                        .child(way_out(&name))
-                        // it could draw a box that looks like ours
-                        .child(div().w_full().truncate().text_size(px(13.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says_line(&t("Zrzur never asks for your password in an activity.")))),
-                )
-                .child(view::small("activity-full-exit", "arrows-in", t("Exit full screen").into_owned(), false, |_, cx| leave(cx)))
-                .child(view::small("activity-full-leave", "sign-out", t("Leave the activity").into_owned(), false, move |_, cx| super::leave(&st, cx))),
-        )
+        div()
+            .absolute()
+            .top(px(16.))
+            .left_0()
+            .right_0()
+            .flex()
+            .justify_center()
+            .child(
+                hrow()
+                    .id("activity-full-line")
+                    .occlude()
+                    .max_w(px(640.))
+                    .min_h(px(48.))
+                    .map(|d| {
+                        if crate::ui::is_rtl() {
+                            d.pr(px(16.)).pl(px(6.))
+                        } else {
+                            d.pl(px(16.)).pr(px(6.))
+                        }
+                    })
+                    .gap(px(8.))
+                    .rounded(px(12.))
+                    .bg(tok::bg_raised())
+                    .text_size(px(14.))
+                    .text_color(tok::fg_primary())
+                    .on_mouse_move(|_, _, cx| edge(cx))
+                    .py(px(8.))
+                    .child(
+                        gpui_component::v_flex()
+                            .min_w_0()
+                            .child(way_out(&name))
+                            // it could draw a box that looks like ours
+                            .child(
+                                div()
+                                    .w_full()
+                                    .truncate()
+                                    .text_size(px(13.))
+                                    .text_color(tok::fg_secondary())
+                                    .child(crate::ui::dir_text::says_line(&t(
+                                        "Zrzur never asks for your password in an activity.",
+                                    ))),
+                            ),
+                    )
+                    .child(view::small(
+                        "activity-full-exit",
+                        "arrows-in",
+                        t("Exit full screen").into_owned(),
+                        false,
+                        |_, cx| leave(cx),
+                    ))
+                    .child(view::small(
+                        "activity-full-leave",
+                        "sign-out",
+                        t("Leave the activity").into_owned(),
+                        false,
+                        move |_, cx| super::leave(&st, cx),
+                    )),
+            )
     });
     Some(
         div()
@@ -345,20 +455,48 @@ mod tests {
 
     #[test]
     fn the_way_out_stands_apart_from_the_name() {
-        assert_eq!(around("\u{1} is in full screen. Leave."), [(String::new(), false), ("is in full screen. Leave.".into(), true)]);
-        assert_eq!(around("«\u{1}» ist groß."), [("«".into(), false), ("» ist groß.".into(), false)]);
-        assert_eq!(around("ملء الشاشة: \u{1}. اضغط"), [("ملء الشاشة:".into(), true), (". اضغط".into(), false)]);
-        assert_eq!(around("no name"), [(String::new(), false), ("no name".into(), false)]);
+        assert_eq!(
+            around("\u{1} is in full screen. Leave."),
+            [
+                (String::new(), false),
+                ("is in full screen. Leave.".into(), true)
+            ]
+        );
+        assert_eq!(
+            around("«\u{1}» ist groß."),
+            [("«".into(), false), ("» ist groß.".into(), false)]
+        );
+        assert_eq!(
+            around("ملء الشاشة: \u{1}. اضغط"),
+            [("ملء الشاشة:".into(), true), (". اضغط".into(), false)]
+        );
+        assert_eq!(
+            around("no name"),
+            [(String::new(), false), ("no name".into(), false)]
+        );
     }
 
     #[test]
     fn a_wish_is_only_that() {
         assert_eq!(wish(r#"{"zrzur":"full","on":true}"#), Some(true));
         assert_eq!(wish(r#"{"zrzur":"full","on":false}"#), Some(false));
-        for bad in [r#"{"zrzur":"full"}"#, r#"{"zrzur":"full","on":1}"#, r#"{"zrzur":"x","on":true}"#, r#"[1,{"zrzur":"full","on":true}]"#, "", "x"] {
+        for bad in [
+            r#"{"zrzur":"full"}"#,
+            r#"{"zrzur":"full","on":1}"#,
+            r#"{"zrzur":"x","on":true}"#,
+            r#"[1,{"zrzur":"full","on":true}]"#,
+            "",
+            "x",
+        ] {
             assert_eq!(wish(bad), None, "{bad}");
         }
-        assert_eq!(wish(&format!("{{\"zrzur\":\"full\",\"on\":true,\"x\":\"{}\"}}", "a".repeat(90))), None);
+        assert_eq!(
+            wish(&format!(
+                "{{\"zrzur\":\"full\",\"on\":true,\"x\":\"{}\"}}",
+                "a".repeat(90)
+            )),
+            None
+        );
     }
 
     #[test]
@@ -366,7 +504,12 @@ mod tests {
         assert!(types(r#"{"zrzur":"types"}"#) && wish(r#"{"zrzur":"types"}"#).is_none());
         // also when the person made it large, not the page
         assert!(FIRST.contains("if(fast&&now-typed>1000&&field("));
-        for other in [r#"{"zrzur":"full","on":true}"#, r#"[1,{"zrzur":"types"}]"#, "", "types"] {
+        for other in [
+            r#"{"zrzur":"full","on":true}"#,
+            r#"[1,{"zrzur":"types"}]"#,
+            "",
+            "types",
+        ] {
             assert!(!types(other), "{other}");
         }
     }
@@ -379,7 +522,10 @@ mod tests {
         assert!(!granted(false, Some(at(0)), None, at(300)), "not in front");
         assert!(!granted(true, None, None, at(300)), "no press at all");
         assert!(!granted(true, Some(at(0)), None, at(1600)), "long ago");
-        assert!(!granted(true, Some(at(0)), Some(at(100)), at(300)), "left since: a new press");
+        assert!(
+            !granted(true, Some(at(0)), Some(at(100)), at(300)),
+            "left since: a new press"
+        );
         assert!(granted(true, Some(at(200)), Some(at(100)), at(300)));
     }
 }

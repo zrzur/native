@@ -46,7 +46,10 @@ fn cards() -> Value {
 pub(super) fn shelf() -> Option<RoomAppShelf> {
     let case = case()?;
     if let Some(path) = case.strip_prefix("file ") {
-        return std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).or_else(|| Some(RoomAppShelf::default()));
+        return std::fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .or_else(|| Some(RoomAppShelf::default()));
     }
     let mut s = super::plan::from_list(list()?);
     if !s.apps.is_empty() || !s.testing.is_empty() {
@@ -67,7 +70,9 @@ pub(super) fn list() -> Option<RoomAppList> {
     let case = case()?;
     let v = match case.as_str() {
         "none" => json!({"enabled": true, "apps": []}),
-        "runs" => json!({"enabled": true, "apps": cards(), "activity": {"_id": "S1", "kind": "app", "people": ["a", "b", "c"], "app": {"app_id": "01KD0000000000000000000002"}}}),
+        "runs" => {
+            json!({"enabled": true, "apps": cards(), "activity": {"_id": "S1", "kind": "app", "people": ["a", "b", "c"], "app": {"app_id": "01KD0000000000000000000002"}}})
+        }
         _ => json!({"enabled": true, "apps": cards()}),
     };
     serde_json::from_value(v).ok()
@@ -79,7 +84,20 @@ pub(super) fn owned() -> Option<Option<RoomAppOwned>> {
     if case == "none" {
         return Some(None);
     }
-    let state = if ["draft", "testing", "review", "published", "paused", "stopped"].contains(&case.as_str()) { case.as_str() } else { "testing" };
+    let state = if [
+        "draft",
+        "testing",
+        "review",
+        "published",
+        "paused",
+        "stopped",
+    ]
+    .contains(&case.as_str())
+    {
+        case.as_str()
+    } else {
+        "testing"
+    };
     let draft = state == "draft";
     serde_json::from_value(json!({
         "app": {
@@ -113,7 +131,11 @@ pub fn with_entry(mut v: Value) -> Value {
     }
     let app = "01KD0000000000000000000001";
     let c = |id: &str, kind: &str, name: &str| json!({"_id": id, "application_id": app, "type": kind, "name": name, "description": "Open Draw & Guess in your voice room", "version": "1"});
-    let list = if v.is_array() { v.as_array_mut() } else { v["commands"].as_array_mut() };
+    let list = if v.is_array() {
+        v.as_array_mut()
+    } else {
+        v["commands"].as_array_mut()
+    };
     if let Some(l) = list {
         l.push(c("01KD00000000000000000000E1", "EntryPoint", "play"));
         l.push(c("01KD00000000000000000000E2", "Newer", "broken"));
@@ -135,15 +157,28 @@ pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
         return log::warn!("room-app {what}: `room-app fake <case>` first");
     }
     let (st, what) = (state.clone(), what.to_owned());
-    let Some(main) = crate::redraw::main_handle(cx) else { return };
+    let Some(main) = crate::redraw::main_handle(cx) else {
+        return;
+    };
     let _ = main.update(cx, |_, window, cx| match what.as_str() {
         "box" => {
             // of a server: as in one of its rooms
-            let room = st.read(cx).store.servers.get(&rest).and_then(|v| v.channels.first().cloned()).unwrap_or_default();
+            let room = st
+                .read(cx)
+                .store
+                .servers
+                .get(&rest)
+                .and_then(|v| v.channels.first().cloned())
+                .unwrap_or_default();
             super::open_shelf(&st, &room, window, cx)
         }
         "launch" => super::launch(&st, &rest, cx),
-        "press" => crate::ui::interactions::dev_launch(&st, "01KD0000000000000000000001", rest != "others", cx),
+        "press" => crate::ui::interactions::dev_launch(
+            &st,
+            "01KD0000000000000000000001",
+            rest != "others",
+            cx,
+        ),
         "start" => {
             let n = rest.parse().unwrap_or(0);
             if let Some(a) = list().and_then(|l| l.apps.into_iter().nth(n)) {

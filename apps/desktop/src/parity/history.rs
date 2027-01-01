@@ -19,7 +19,11 @@ struct History {
     stepping: bool,
 }
 
-static HISTORY: Mutex<History> = Mutex::new(History { back: Vec::new(), forward: Vec::new(), stepping: false });
+static HISTORY: Mutex<History> = Mutex::new(History {
+    back: Vec::new(),
+    forward: Vec::new(),
+    stepping: false,
+});
 
 /// From `AppState::navigate`: the person moves from `from` to `to`.
 pub fn record(from: &Route, to: &Route) {
@@ -48,11 +52,13 @@ pub fn record(from: &Route, to: &Route) {
 /// Can a place still be opened (the server or conversation is still there)?
 fn still_there(s: &AppState, route: &Route) -> bool {
     match route {
-        Route::Conversation(c) | Route::Channel { channel: c, .. } => s.store.channels.contains_key(c),
-        Route::Server(id) | Route::Lobby { server: id } => s.store.servers.contains_key(id),
-        Route::ServerEvents { server, .. } | Route::ServerTournaments { server, .. } | Route::ServerApplications { server, .. } => {
-            s.store.servers.contains_key(server)
+        Route::Conversation(c) | Route::Channel { channel: c, .. } => {
+            s.store.channels.contains_key(c)
         }
+        Route::Server(id) | Route::Lobby { server: id } => s.store.servers.contains_key(id),
+        Route::ServerEvents { server, .. }
+        | Route::ServerTournaments { server, .. }
+        | Route::ServerApplications { server, .. } => s.store.servers.contains_key(server),
         Route::ConnectionReturn { .. } => false,
         _ => true,
     }

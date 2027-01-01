@@ -9,7 +9,10 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, OnceLock};
 
-use windows::ApplicationModel::Calls::{CallStateChangeEventArgs, MuteChangeEventArgs, VoipCallCoordinator, VoipPhoneCall, VoipPhoneCallMedia};
+use windows::ApplicationModel::Calls::{
+    CallStateChangeEventArgs, MuteChangeEventArgs, VoipCallCoordinator, VoipPhoneCall,
+    VoipPhoneCallMedia,
+};
 use windows::Foundation::TypedEventHandler;
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
 use windows::core::h;
@@ -26,9 +29,15 @@ pub fn start(presses: Presses) {
 pub fn show(now: Now) {
     let mut thread = THREAD.lock().unwrap_or_else(|e| e.into_inner());
     if thread.is_none() {
-        let Some(presses) = PRESSES.get().filter(|_| now.in_call).cloned() else { return };
+        let Some(presses) = PRESSES.get().filter(|_| now.in_call).cloned() else {
+            return;
+        };
         let (tx, rx) = channel();
-        if std::thread::Builder::new().name("system-call".into()).spawn(move || run(rx, presses)).is_err() {
+        if std::thread::Builder::new()
+            .name("system-call".into())
+            .spawn(move || run(rx, presses))
+            .is_err()
+        {
             return;
         }
         *thread = Some(tx);
@@ -49,7 +58,10 @@ fn follow(rx: Receiver<Now>, presses: Presses) -> windows::core::Result<()> {
     unsafe { RoInitialize(RO_INIT_MULTITHREADED)? };
     let system = VoipCallCoordinator::GetDefault()?;
     let to = presses.clone();
-    let token = system.MuteStateChanged(&TypedEventHandler::<VoipCallCoordinator, MuteChangeEventArgs>::new(move |_, args| {
+    let token = system.MuteStateChanged(&TypedEventHandler::<
+        VoipCallCoordinator,
+        MuteChangeEventArgs,
+    >::new(move |_, args| {
         if let Some(args) = args.as_ref() {
             let _ = to.unbounded_send((Action::Mute, if args.Muted()? { To::On } else { To::Off }));
         }
@@ -66,18 +78,29 @@ fn follow(rx: Receiver<Now>, presses: Presses) -> windows::core::Result<()> {
             continue;
         }
         if call.is_none() {
-            let new = system.RequestNewOutgoingCall(h!("zrzur-call"), h!("Zrzur"), h!("Zrzur"), VoipPhoneCallMedia::Audio)?;
+            let new = system.RequestNewOutgoingCall(
+                h!("zrzur-call"),
+                h!("Zrzur"),
+                h!("Zrzur"),
+                VoipPhoneCallMedia::Audio,
+            )?;
             let to = presses.clone();
-            new.EndRequested(&TypedEventHandler::<VoipPhoneCall, CallStateChangeEventArgs>::new(move |_, _| {
-                let _ = to.unbounded_send((Action::Leave, To::Toggle));
-                Ok(())
-            }))?;
+            new.EndRequested(
+                &TypedEventHandler::<VoipPhoneCall, CallStateChangeEventArgs>::new(move |_, _| {
+                    let _ = to.unbounded_send((Action::Leave, To::Toggle));
+                    Ok(())
+                }),
+            )?;
             new.NotifyCallActive()?;
             call = Some(new);
         }
         if muted != Some(now.muted) {
             muted = Some(now.muted);
-            if now.muted { system.NotifyMuted()? } else { system.NotifyUnmuted()? };
+            if now.muted {
+                system.NotifyMuted()?
+            } else {
+                system.NotifyUnmuted()?
+            };
         }
     }
     if let Some(call) = call {

@@ -11,12 +11,13 @@
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
-    AnyElement, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder, px,
+    AnyElement, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    v_flex,
     input::{InputEvent, InputState},
+    v_flex,
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
@@ -51,13 +52,20 @@ pub fn official_code(name: &str) -> String {
 fn name_ok(value: &str) -> bool {
     let n = value.len();
     (3..=32).contains(&n)
-        && value.split('-').all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()))
+        && value.split('-').all(|part| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        })
 }
 
 /// zrzur.cc/<code>, as people see it
 fn shown(code: &str) -> String {
     let link = crate::ui::modals::invite_link(code);
-    link.trim_start_matches("https://").trim_start_matches("http://").to_owned()
+    link.trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .to_owned()
 }
 
 /// `Membership`
@@ -116,20 +124,36 @@ pub struct OfficialServer {
 }
 
 impl OfficialServer {
-    pub fn new(state: Entity<AppState>, bot_id: String, verified: bool, username: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        bot_id: String,
+        verified: bool,
+        username: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let name_input = cx.new(|cx| InputState::new(window, cx));
-        cx.subscribe_in(&name_input, window, |this: &mut Self, input, ev: &InputEvent, _, cx| {
-            if matches!(ev, InputEvent::Change) {
-                // `typeName`
-                let raw = input.read(cx).value().to_string();
-                let typed: String = raw.trim().to_lowercase().split_whitespace().collect::<Vec<_>>().join("-");
-                if typed != raw {
-                    this.sync_input = true;
+        cx.subscribe_in(
+            &name_input,
+            window,
+            |this: &mut Self, input, ev: &InputEvent, _, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    // `typeName`
+                    let raw = input.read(cx).value().to_string();
+                    let typed: String = raw
+                        .trim()
+                        .to_lowercase()
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join("-");
+                    if typed != raw {
+                        this.sync_input = true;
+                    }
+                    this.name = Some(typed);
+                    cx.notify();
                 }
-                this.name = Some(typed);
-                cx.notify();
-            }
-        })
+            },
+        )
         .detach();
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         Self {
@@ -157,12 +181,18 @@ impl OfficialServer {
     /// The tab opened again: a bot added since then can be chosen.
     pub fn look_again(&mut self, cx: &mut Context<Self>) {
         self.looked.clear();
-        self.membership.retain(|_, m| matches!(m, Membership::Member));
+        self.membership
+            .retain(|_, m| matches!(m, Membership::Member));
         cx.notify();
     }
 
     /// The bot record arrived (`linked`, `username`, `loading=false`).
-    pub fn set_record(&mut self, linked: Option<String>, username: Option<String>, cx: &mut Context<Self>) {
+    pub fn set_record(
+        &mut self,
+        linked: Option<String>,
+        username: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         self.loading = false;
         if username.is_some() && self.username.is_none() {
             self.username = username;
@@ -186,13 +216,16 @@ impl OfficialServer {
 
     fn name_error(&self) -> Option<String> {
         let c = self.chosen();
-        (!c.is_empty() && !name_ok(&c)).then(|| t("3 to 32 characters: a-z, 0-9 and \"-\" between them.").into_owned())
+        (!c.is_empty() && !name_ok(&c))
+            .then(|| t("3 to 32 characters: a-z, 0-9 and \"-\" between them.").into_owned())
     }
 
     /// the servers the reader owns, by name
     fn owned(&self, cx: &gpui::App) -> Vec<Owned> {
         let s = self.state.read(cx);
-        let Some(me) = s.store.me.clone() else { return vec![] };
+        let Some(me) = s.store.me.clone() else {
+            return vec![];
+        };
         let mut list: Vec<Owned> = s
             .store
             .servers
@@ -201,7 +234,10 @@ impl OfficialServer {
             .map(|sv| Owned {
                 id: sv.id.clone(),
                 name: sv.name.clone(),
-                icon: sv.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f)),
+                icon: sv
+                    .icon
+                    .as_ref()
+                    .and_then(|f| crate::ui::avatar::file_url(s, f)),
                 flags: sv.flags as i64,
                 vanity: sv.vanity_invite.as_ref().map(|v| v.code.clone()),
             })
@@ -217,7 +253,10 @@ impl OfficialServer {
         Some(Owned {
             id: sv.id.clone(),
             name: sv.name.clone(),
-            icon: sv.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f)),
+            icon: sv
+                .icon
+                .as_ref()
+                .and_then(|f| crate::ui::avatar::file_url(s, f)),
             flags: sv.flags as i64,
             vanity: sv.vanity_invite.as_ref().map(|v| v.code.clone()),
         })
@@ -225,25 +264,34 @@ impl OfficialServer {
 
     /// the link's code: the answer to linking, else the server's own link
     fn link_code(&self, cx: &gpui::App) -> Option<String> {
-        self.code.clone().or_else(|| self.linked_server(cx).and_then(|s| s.vanity))
+        self.code
+            .clone()
+            .or_else(|| self.linked_server(cx).and_then(|s| s.vanity))
     }
 
     /// the server's link isn't in the cache: the bot's public page names it
     fn fetch_code(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.linked_id.clone() else { return };
+        let Some(id) = self.linked_id.clone() else {
+            return;
+        };
         if self.link_code(cx).is_some() {
             return;
         }
         let bot = self.bot_id.clone();
-        call(&self.state, cx, move |api| async move { api.discover_public_bot(&bot).await }, move |this: &mut Self, r, cx| {
-            if let Ok(v) = r
-                && let Some(code) = v.get("official_server_invite").and_then(Value::as_str)
-                && this.linked_id.as_deref() == Some(id.as_str())
-            {
-                this.code = Some(code.to_owned());
-                cx.notify();
-            }
-        });
+        call(
+            &self.state,
+            cx,
+            move |api| async move { api.discover_public_bot(&bot).await },
+            move |this: &mut Self, r, cx| {
+                if let Ok(v) = r
+                    && let Some(code) = v.get("official_server_invite").and_then(Value::as_str)
+                    && this.linked_id.as_deref() == Some(id.as_str())
+                {
+                    this.code = Some(code.to_owned());
+                    cx.notify();
+                }
+            },
+        );
     }
 
     /// whether the bot is in each owned server: the member cache, then one look
@@ -255,64 +303,100 @@ impl OfficialServer {
             if !self.looked.insert(server.id.clone()) {
                 continue;
             }
-            if self.state.read(cx).store.members.contains_key(&(server.id.clone(), self.bot_id.clone())) {
-                self.membership.insert(server.id.clone(), Membership::Member);
+            if self
+                .state
+                .read(cx)
+                .store
+                .members
+                .contains_key(&(server.id.clone(), self.bot_id.clone()))
+            {
+                self.membership
+                    .insert(server.id.clone(), Membership::Member);
                 continue;
             }
             let sid = server.id.clone();
             let (sv, bot) = (server.id.clone(), self.bot_id.clone());
-            call(&self.state, cx, move |api| async move { api.member_as::<Value>(&sv, &bot).await }, move |this: &mut Self, r, cx| {
-                let m = match r {
-                    Ok(_) => Membership::Member,
-                    Err(e) if e.kind().as_deref() == Some("NotFound") => Membership::Absent,
-                    Err(_) => Membership::Unknown,
-                };
-                this.membership.insert(sid, m);
-                cx.notify();
-            });
+            call(
+                &self.state,
+                cx,
+                move |api| async move { api.member_as::<Value>(&sv, &bot).await },
+                move |this: &mut Self, r, cx| {
+                    let m = match r {
+                        Ok(_) => Membership::Member,
+                        Err(e) if e.kind().as_deref() == Some("NotFound") => Membership::Absent,
+                        Err(_) => Membership::Unknown,
+                    };
+                    this.membership.insert(sid, m);
+                    cx.notify();
+                },
+            );
         }
     }
 
     /// words for a refusal that say more here than the general ones
     fn refusal(&self, e: &zrzur_core::ApiError) -> String {
         match e.kind().as_deref() {
-            Some("VanityTaken") => zrzur_i18n::t_args("zrzur.cc/{0} is already taken. Pick another name.", &[("0", crate::ui::arg(self.chosen()))]),
-            Some("VanityReserved") => t("This name can't be used for a link. Pick another name.").into_owned(),
+            Some("VanityTaken") => zrzur_i18n::t_args(
+                "zrzur.cc/{0} is already taken. Pick another name.",
+                &[("0", crate::ui::arg(self.chosen()))],
+            ),
+            Some("VanityReserved") => {
+                t("This name can't be used for a link. Pick another name.").into_owned()
+            }
             _ => describe(e),
         }
     }
 
     fn link(&mut self, server: Option<String>, cx: &mut Context<Self>) {
-        let Some(server) = server.or_else(|| self.picked.clone()) else { return };
-        let own = self.owned(cx).iter().find(|s| s.id == server).is_some_and(Owned::keeps_own);
+        let Some(server) = server.or_else(|| self.picked.clone()) else {
+            return;
+        };
+        let own = self
+            .owned(cx)
+            .iter()
+            .find(|s| s.id == server)
+            .is_some_and(Owned::keeps_own);
         if self.busy.is_some() || (!own && !name_ok(&self.chosen())) {
             return;
         }
         self.busy = Some(Busy::Link);
         self.error = None;
         cx.notify();
-        let body = if own { json!({ "server": server }) } else { json!({ "server": server, "code": self.chosen() }) };
+        let body = if own {
+            json!({ "server": server })
+        } else {
+            json!({ "server": server, "code": self.chosen() })
+        };
         let bot = self.bot_id.clone();
-        call(&self.state, cx, move |api| async move { api.set_official_server(&bot, &body).await }, move |this: &mut Self, r, cx| {
-            this.busy = None;
-            match r {
-                Ok(answer) => {
-                    this.code = answer.get("code").and_then(Value::as_str).filter(|c| !c.is_empty()).map(str::to_owned);
-                    this.linked_id = Some(server);
-                    this.picked = None;
-                    this.name = None;
-                    this.renaming = false;
-                    this.sync_input = true;
-                }
-                Err(e) => {
-                    if e.kind().as_deref() == Some("BotNotInServer") {
-                        this.membership.insert(server, Membership::Absent);
+        call(
+            &self.state,
+            cx,
+            move |api| async move { api.set_official_server(&bot, &body).await },
+            move |this: &mut Self, r, cx| {
+                this.busy = None;
+                match r {
+                    Ok(answer) => {
+                        this.code = answer
+                            .get("code")
+                            .and_then(Value::as_str)
+                            .filter(|c| !c.is_empty())
+                            .map(str::to_owned);
+                        this.linked_id = Some(server);
+                        this.picked = None;
+                        this.name = None;
+                        this.renaming = false;
+                        this.sync_input = true;
                     }
-                    this.error = Some(this.refusal(&e));
+                    Err(e) => {
+                        if e.kind().as_deref() == Some("BotNotInServer") {
+                            this.membership.insert(server, Membership::Absent);
+                        }
+                        this.error = Some(this.refusal(&e));
+                    }
                 }
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     fn unlink(&mut self, cx: &mut Context<Self>) {
@@ -329,31 +413,44 @@ impl OfficialServer {
         self.error = None;
         cx.notify();
         let bot = self.bot_id.clone();
-        call(&self.state, cx, move |api| async move { api.remove_official_server(&bot).await }, |this: &mut Self, r, cx| {
-            this.busy = None;
-            match r {
-                Ok(()) => {
-                    this.linked_id = None;
-                    this.code = None;
+        call(
+            &self.state,
+            cx,
+            move |api| async move { api.remove_official_server(&bot).await },
+            |this: &mut Self, r, cx| {
+                this.busy = None;
+                match r {
+                    Ok(()) => {
+                        this.linked_id = None;
+                        this.code = None;
+                    }
+                    Err(e) => this.error = Some(this.refusal(&e)),
                 }
-                Err(e) => this.error = Some(this.refusal(&e)),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     fn copy(&mut self, cx: &mut Context<Self>) {
-        let Some(code) = self.link_code(cx) else { return };
-        cx.write_to_clipboard(ClipboardItem::new_string(crate::ui::modals::invite_link(&code)));
+        let Some(code) = self.link_code(cx) else {
+            return;
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(crate::ui::modals::invite_link(
+            &code,
+        )));
         self.copied = true;
         cx.notify();
-        cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
-            let _ = this.update(cx, |v, cx| {
-                v.copied = false;
-                cx.notify();
-            });
-        })
+        cx.spawn(
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(1500))
+                    .await;
+                let _ = this.update(cx, |v, cx| {
+                    v.copied = false;
+                    cx.notify();
+                });
+            },
+        )
         .detach();
     }
 
@@ -365,10 +462,17 @@ impl OfficialServer {
             .gap(px(6.))
             .child(label(title, p))
             // the name is read left to right
-            .child(div().child(crate::ui::kit::TextField::new("official-name", &self.name_input)))
+            .child(div().child(crate::ui::kit::TextField::new(
+                "official-name",
+                &self.name_input,
+            )))
             .child(match error {
                 Some(e) => helper(e, true, p),
-                None => helper(shown(if chosen.is_empty() { "…" } else { &chosen }), false, p),
+                None => helper(
+                    shown(if chosen.is_empty() { "…" } else { &chosen }),
+                    false,
+                    p,
+                ),
             })
     }
 }
@@ -376,7 +480,11 @@ impl OfficialServer {
 /// `Avatar size=32 shape="rounded-square"`
 fn server_avatar(server: Option<&Owned>, p: &Palette) -> AnyElement {
     match server.and_then(|s| s.icon.clone()) {
-        Some(u) => img(SharedString::from(u)).size(px(32.)).flex_none().rounded(px(8.)).into_any_element(),
+        Some(u) => img(SharedString::from(u))
+            .size(px(32.))
+            .flex_none()
+            .rounded(px(8.))
+            .into_any_element(),
         None => div()
             .size(px(32.))
             .flex_none()
@@ -388,7 +496,9 @@ fn server_avatar(server: Option<&Owned>, p: &Palette) -> AnyElement {
             .text_size(px(13.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.fg_primary)
-            .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(server.map(|s| s.name.as_str()).unwrap_or("?"))))
+            .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(
+                server.map(|s| s.name.as_str()).unwrap_or("?"),
+            )))
             .into_any_element(),
     }
 }
@@ -400,7 +510,8 @@ impl Render for OfficialServer {
             self.sync_input = false;
             let v = self.chosen();
             if self.name_input.read(cx).value().to_string() != v {
-                self.name_input.update(cx, |s, cx| s.set_value(v, window, cx));
+                self.name_input
+                    .update(cx, |s, cx| s.set_value(v, window, cx));
             }
         }
         let owned = self.owned(cx);
@@ -434,9 +545,21 @@ impl Render for OfficialServer {
             sec = sec.bare();
         }
         if !self.verified {
-            body.push(form_panel(&p).child(muted(t("An official server and its custom link come with verification.").into_owned(), &p)).into_any_element());
+            body.push(
+                form_panel(&p)
+                    .child(muted(
+                        t("An official server and its custom link come with verification.")
+                            .into_owned(),
+                        &p,
+                    ))
+                    .into_any_element(),
+            );
         } else if self.loading {
-            body.push(form_panel(&p).child(muted(t("Loading…").into_owned(), &p)).into_any_element());
+            body.push(
+                form_panel(&p)
+                    .child(muted(t("Loading…").into_owned(), &p))
+                    .into_any_element(),
+            );
         } else if self.linked_id.is_some() {
             let linked = self.linked_server(cx);
             let code = self.link_code(cx);
@@ -445,26 +568,47 @@ impl Render for OfficialServer {
             if !linked.as_ref().is_some_and(Owned::keeps_own) {
                 let this = cx.entity().downgrade();
                 let code2 = code.clone();
-                actions = actions.child(dim(parts::button(&p, "official-rename", t("Change name").into_owned(), Variant::Text), busy).on_click(move |_, _, cx| {
-                    let _ = this.update(cx, |v, cx| {
-                        if v.busy.is_some() {
-                            return;
-                        }
-                        v.name = code2.clone();
-                        v.renaming = !v.renaming;
-                        v.sync_input = true;
-                        cx.notify();
-                    });
-                }));
+                actions = actions.child(
+                    dim(
+                        parts::button(
+                            &p,
+                            "official-rename",
+                            t("Change name").into_owned(),
+                            Variant::Text,
+                        ),
+                        busy,
+                    )
+                    .on_click(move |_, _, cx| {
+                        let _ = this.update(cx, |v, cx| {
+                            if v.busy.is_some() {
+                                return;
+                            }
+                            v.name = code2.clone();
+                            v.renaming = !v.renaming;
+                            v.sync_input = true;
+                            cx.notify();
+                        });
+                    }),
+                );
             }
             if code.is_some() {
                 let this = cx.entity().downgrade();
                 actions = actions.child(
-                    parts::icon_button(&p, "official-copy", L::Copy, if self.copied { t("Copied") } else { t("Copy link") }.into_owned(), Variant::Tonal).on_click(
-                        move |_, _, cx| {
-                            let _ = this.update(cx, |v, cx| v.copy(cx));
-                        },
-                    ),
+                    parts::icon_button(
+                        &p,
+                        "official-copy",
+                        L::Copy,
+                        if self.copied {
+                            t("Copied")
+                        } else {
+                            t("Copy link")
+                        }
+                        .into_owned(),
+                        Variant::Tonal,
+                    )
+                    .on_click(move |_, _, cx| {
+                        let _ = this.update(cx, |v, cx| v.copy(cx));
+                    }),
                 );
             }
             let this = cx.entity().downgrade();
@@ -474,17 +618,39 @@ impl Render for OfficialServer {
                 _ => t("Unlink"),
             };
             actions = actions.child(
-                dim(parts::button(&p, "official-unlink", unlink_label.into_owned(), if self.armed { Variant::Danger } else { Variant::Text }), busy).on_click(move |_, _, cx| {
+                dim(
+                    parts::button(
+                        &p,
+                        "official-unlink",
+                        unlink_label.into_owned(),
+                        if self.armed {
+                            Variant::Danger
+                        } else {
+                            Variant::Text
+                        },
+                    ),
+                    busy,
+                )
+                .on_click(move |_, _, cx| {
                     let _ = this.update(cx, |v, cx| v.unlink(cx));
                 }),
             );
-            let linked_row = row("official-linked", linked.as_ref().map(|s| s.name.clone()).unwrap_or_else(|| t("Your server").into_owned()))
-                .icon_el(server_avatar(linked.as_ref(), &p))
-                .description_el(match &code {
-                    Some(c) => div().font_family(crate::ui::reading::code_font()).text_color(p.fg_primary).child(shown(c)),
-                    None => div(),
-                })
-                .control(actions);
+            let linked_row = row(
+                "official-linked",
+                linked
+                    .as_ref()
+                    .map(|s| s.name.clone())
+                    .unwrap_or_else(|| t("Your server").into_owned()),
+            )
+            .icon_el(server_avatar(linked.as_ref(), &p))
+            .description_el(match &code {
+                Some(c) => div()
+                    .font_family(crate::ui::reading::code_font())
+                    .text_color(p.fg_primary)
+                    .child(shown(c)),
+                None => div(),
+            })
+            .control(actions);
             body.push(parts::panel(&p).child(linked_row).into_any_element());
             if self.renaming {
                 let chosen = self.chosen();
@@ -501,27 +667,62 @@ impl Render for OfficialServer {
                                 .items_center()
                                 .gap(px(8.))
                                 .child(
-                                    dim(parts::button(&p, "official-save-name", if self.busy == Some(Busy::Link) { t("Saving…") } else { t("Save name") }.into_owned(), Variant::Filled), disabled)
-                                        .on_click(move |_, _, cx| {
-                                            if !disabled {
-                                                let _ = t_save.update(cx, |v, cx| v.link(linked_id.clone(), cx));
+                                    dim(
+                                        parts::button(
+                                            &p,
+                                            "official-save-name",
+                                            if self.busy == Some(Busy::Link) {
+                                                t("Saving…")
+                                            } else {
+                                                t("Save name")
                                             }
-                                        }),
+                                            .into_owned(),
+                                            Variant::Filled,
+                                        ),
+                                        disabled,
+                                    )
+                                    .on_click(
+                                        move |_, _, cx| {
+                                            if !disabled {
+                                                let _ = t_save.update(cx, |v, cx| {
+                                                    v.link(linked_id.clone(), cx)
+                                                });
+                                            }
+                                        },
+                                    ),
                                 )
-                                .child(parts::button(&p, "official-cancel-name", t("Cancel").into_owned(), Variant::Text).on_click(move |_, _, cx| {
-                                    let _ = t_cancel.update(cx, |v, cx| {
-                                        v.renaming = false;
-                                        v.name = None;
-                                        v.sync_input = true;
-                                        cx.notify();
-                                    });
-                                })),
+                                .child(
+                                    parts::button(
+                                        &p,
+                                        "official-cancel-name",
+                                        t("Cancel").into_owned(),
+                                        Variant::Text,
+                                    )
+                                    .on_click(
+                                        move |_, _, cx| {
+                                            let _ = t_cancel.update(cx, |v, cx| {
+                                                v.renaming = false;
+                                                v.name = None;
+                                                v.sync_input = true;
+                                                cx.notify();
+                                            });
+                                        },
+                                    ),
+                                ),
                         )
                         .into_any_element(),
                 );
             }
         } else if owned.is_empty() {
-            body.push(form_panel(&p).child(muted(t("You don't own a server yet. Create one and add the bot to it first.").into_owned(), &p)).into_any_element());
+            body.push(
+                form_panel(&p)
+                    .child(muted(
+                        t("You don't own a server yet. Create one and add the bot to it first.")
+                            .into_owned(),
+                        &p,
+                    ))
+                    .into_any_element(),
+            );
         } else {
             let busy = self.busy.is_some();
             let mut choices = v_flex().gap(px(8.)).mb(px(12.));
@@ -530,7 +731,12 @@ impl Render for OfficialServer {
                 let absent = self.membership.get(&server.id) == Some(&Membership::Absent);
                 let this = cx.entity().downgrade();
                 let sid = server.id.clone();
-                let (card, hover, selected, strong) = (p.card, p.card_hover, p.selected, crate::ui::home_kit::tok::border_strong());
+                let (card, hover, selected, strong) = (
+                    p.card,
+                    p.card_hover,
+                    p.selected,
+                    crate::ui::home_kit::tok::border_strong(),
+                );
                 choices = choices.child(
                     hrow()
                         .id(SharedString::from(format!("official-choice-{}", server.id)))
@@ -541,18 +747,24 @@ impl Render for OfficialServer {
                         .px(px(14.))
                         .rounded(px(14.))
                         .border_1()
-                        .border_color(if checked { strong } else { parts::card_border() })
+                        .border_color(if checked {
+                            strong
+                        } else {
+                            parts::card_border()
+                        })
                         .bg(if checked { selected } else { card })
                         .when(absent, |d| d.opacity(0.6))
                         .when(!absent, |d| {
-                            d.cursor_pointer().when(!checked, |d| d.hover(move |d| d.bg(hover))).on_click(move |_, _, cx| {
-                                let _ = this.update(cx, |v, cx| {
-                                    if v.busy.is_none() {
-                                        v.picked = Some(sid.clone());
-                                        cx.notify();
-                                    }
-                                });
-                            })
+                            d.cursor_pointer()
+                                .when(!checked, |d| d.hover(move |d| d.bg(hover)))
+                                .on_click(move |_, _, cx| {
+                                    let _ = this.update(cx, |v, cx| {
+                                        if v.busy.is_none() {
+                                            v.picked = Some(sid.clone());
+                                            cx.notify();
+                                        }
+                                    });
+                                })
                         })
                         .child(
                             // the radio: 20px, accent when picked
@@ -565,7 +777,9 @@ impl Render for OfficialServer {
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .when(checked, |d| d.child(div().size(px(10.)).rounded_full().bg(p.accent))),
+                                .when(checked, |d| {
+                                    d.child(div().size(px(10.)).rounded_full().bg(p.accent))
+                                }),
                         )
                         .child(server_avatar(Some(server), &p))
                         .child(
@@ -573,12 +787,27 @@ impl Render for OfficialServer {
                                 .flex_1()
                                 .min_w_0()
                                 .gap(px(2.))
-                                .child(crate::ui::home_kit::auto_dir(&server.name).text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).truncate())
-                                .when(absent, |d| d.child(helper(t("Add the bot to this server first").into_owned(), false, &p))),
+                                .child(
+                                    crate::ui::home_kit::auto_dir(&server.name)
+                                        .text_size(px(14.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(p.fg_primary)
+                                        .truncate(),
+                                )
+                                .when(absent, |d| {
+                                    d.child(helper(
+                                        t("Add the bot to this server first").into_owned(),
+                                        false,
+                                        &p,
+                                    ))
+                                }),
                         ),
                 );
             }
-            let picked = owned.iter().find(|s| Some(&s.id) == self.picked.as_ref()).cloned();
+            let picked = owned
+                .iter()
+                .find(|s| Some(&s.id) == self.picked.as_ref())
+                .cloned();
             let mut panel = form_panel(&p).gap(px(0.)).child(choices);
             match picked.as_ref().filter(|s| s.keeps_own()) {
                 Some(s) => {
@@ -598,7 +827,11 @@ impl Render for OfficialServer {
                 None => panel = panel.child(self.name_field(t("Link name").into_owned(), &p)),
             }
             // the link the picked server already has, which linking replaces
-            if let Some(old) = picked.as_ref().filter(|s| !s.keeps_own()).and_then(|s| s.vanity.clone()) {
+            if let Some(old) = picked
+                .as_ref()
+                .filter(|s| !s.keeps_own())
+                .and_then(|s| s.vanity.clone())
+            {
                 panel = panel.child(
                     rich(
                         "official-replaces",
@@ -615,16 +848,31 @@ impl Render for OfficialServer {
                     .mt(px(8.)),
                 );
             }
-            let disabled = picked.is_none() || (!picked.as_ref().is_some_and(Owned::keeps_own) && !name_ok(&self.chosen())) || busy;
+            let disabled = picked.is_none()
+                || (!picked.as_ref().is_some_and(Owned::keeps_own) && !name_ok(&self.chosen()))
+                || busy;
             let this = cx.entity().downgrade();
             panel = panel.child(
                 hrow().mt(px(12.)).child(
-                    dim(parts::button(&p, "official-link", if self.busy == Some(Busy::Link) { t("Linking…") } else { t("Link server") }.into_owned(), Variant::Filled), disabled)
-                        .on_click(move |_, _, cx| {
-                            if !disabled {
-                                let _ = this.update(cx, |v, cx| v.link(None, cx));
+                    dim(
+                        parts::button(
+                            &p,
+                            "official-link",
+                            if self.busy == Some(Busy::Link) {
+                                t("Linking…")
+                            } else {
+                                t("Link server")
                             }
-                        }),
+                            .into_owned(),
+                            Variant::Filled,
+                        ),
+                        disabled,
+                    )
+                    .on_click(move |_, _, cx| {
+                        if !disabled {
+                            let _ = this.update(cx, |v, cx| v.link(None, cx));
+                        }
+                    }),
                 ),
             );
             body.push(panel.into_any_element());

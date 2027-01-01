@@ -87,7 +87,9 @@ pub fn new_nonce() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.subsec_nanos() as u64)
         .unwrap_or(0);
-    let mut x = nanos ^ COUNTER.fetch_add(0x9E37_79B9_7F4A_7C15, Ordering::Relaxed) ^ (std::process::id() as u64) << 32;
+    let mut x = nanos
+        ^ COUNTER.fetch_add(0x9E37_79B9_7F4A_7C15, Ordering::Relaxed)
+        ^ (std::process::id() as u64) << 32;
     for _ in 0..16 {
         x ^= x << 13;
         x ^= x >> 7;
@@ -154,7 +156,10 @@ mod tests {
 
     #[test]
     fn network_errors_wait() {
-        assert_eq!(outcome_of_error(&ApiError::Network("down".into())), Outcome::Wait);
+        assert_eq!(
+            outcome_of_error(&ApiError::Network("down".into())),
+            Outcome::Wait
+        );
     }
 
     #[test]

@@ -16,8 +16,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, Global, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, Entity, FontWeight, Global, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
@@ -40,7 +40,10 @@ enum Load {
 
 /// Where the invitation leads
 enum Lead {
-    Server { id: String, card: Profile },
+    Server {
+        id: String,
+        card: Profile,
+    },
     /// a group: its own page shows it
     Other,
 }
@@ -97,11 +100,16 @@ fn fetch(state: &Entity<AppState>, code: &str, cx: &mut App) {
         let result = crate::runtime::run(async move { api.invite_seen(&key).await }).await;
         let load = match result {
             Ok(Ok(v)) => {
-                let id = v.get("server_id").and_then(serde_json::Value::as_str).map(str::to_owned);
-                Load::Ready(Rc::new(match (id, Profile::of_invite(&v, base.as_deref())) {
-                    (Some(id), Some(card)) => Lead::Server { id, card },
-                    _ => Lead::Other,
-                }))
+                let id = v
+                    .get("server_id")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned);
+                Load::Ready(Rc::new(
+                    match (id, Profile::of_invite(&v, base.as_deref())) {
+                        (Some(id), Some(card)) => Lead::Server { id, card },
+                        _ => Lead::Other,
+                    },
+                ))
             }
             _ => Load::Invalid,
         };
@@ -171,44 +179,80 @@ pub fn message_invite_codes(content: &str) -> Vec<String> {
         return Vec::new();
     }
     let mut codes: Vec<String> = Vec::new();
-    // the pieces outside a pair of marks: every second one is inside, but
-    // for the last after a mark that is never closed
-    fn outside<'a>(text: &'a str, mark: &str) -> Vec<&'a str> {
-        let all: Vec<&str> = text.split(mark).collect();
-        let n = all.len();
-        all.into_iter().enumerate().filter(|(i, _)| i % 2 == 0 || i + 1 == n).map(|(_, s)| s).collect()
-    }
-    for open in outside(content, "```") {
-        for open in outside(open, "`") {
-            for open in outside(open, "||") {
-                for word in open.split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | '"' | '«' | '»')) {
-                    let word = word.trim_end_matches(['.', ',', '!', '?', ';', ':', '،', '؛', '؟', '*', '_', '~']);
-                    let word = word.trim_start_matches(['*', '_', '~']);
-                    let Some(code) = url::Url::parse(word).ok().as_ref().and_then(crate::ui::modals::misc::own_invite_code) else {
-                        continue;
-                    };
-                    if !codes.contains(&code) {
-                        codes.push(code);
-                    }
-                    if codes.len() == CARDS {
-                        return codes;
-                    }
-                }
-            }
+    for word in open_text(content).into_iter().flat_map(words_of) {
+        let Some(code) = url::Url::parse(word)
+            .ok()
+            .as_ref()
+            .and_then(crate::ui::modals::misc::own_invite_code)
+        else {
+            continue;
+        };
+        if !codes.contains(&code) {
+            codes.push(code);
+        }
+        if codes.len() == CARDS {
+            return codes;
         }
     }
     codes
 }
 
+/// What of a message may have a card: nothing in code or behind a spoiler.
+pub fn open_text(content: &str) -> Vec<&str> {
+    // the pieces outside a pair of marks: every second one is inside, but
+    // for the last after a mark that is never closed
+    fn outside<'a>(text: &'a str, mark: &str) -> Vec<&'a str> {
+        let all: Vec<&str> = text.split(mark).collect();
+        let n = all.len();
+        all.into_iter()
+            .enumerate()
+            .filter(|(i, _)| i % 2 == 0 || i + 1 == n)
+            .map(|(_, s)| s)
+            .collect()
+    }
+    outside(content, "```")
+        .into_iter()
+        .flat_map(|s| outside(s, "`"))
+        .flat_map(|s| outside(s, "||"))
+        .collect()
+}
+
+/// The words of a text without the marks around them (an address among them
+/// stands alone; one in `<…>` keeps them and asks for no card).
+pub fn words_of(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | '"' | '«' | '»'))
+        .map(|w| {
+            w.trim_end_matches(['.', ',', '!', '?', ';', ':', '،', '؛', '؟', '*', '_', '~'])
+                .trim_start_matches(['*', '_', '~'])
+        })
+}
+
 /// The invitations of a message, one card under the other, on the side
 /// messages start on. None when it carries none.
-pub fn cards(state: &Entity<AppState>, content: &str, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+pub fn cards(
+    state: &Entity<AppState>,
+    content: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
     let codes = message_invite_codes(content);
     if codes.is_empty() {
         return None;
     }
-    let cards: Vec<AnyElement> = codes.iter().map(|code| render(state, code, window, cx)).collect();
-    Some(v_flex().w_full().min_w_0().gap(px(8.)).my(px(4.)).items_on_start().children(cards).into_any_element())
+    let cards: Vec<AnyElement> = codes
+        .iter()
+        .map(|code| render(state, code, window, cx))
+        .collect();
+    Some(
+        v_flex()
+            .w_full()
+            .min_w_0()
+            .gap(px(8.))
+            .my(px(4.))
+            .items_on_start()
+            .children(cards)
+            .into_any_element(),
+    )
 }
 
 /// Width of the card: the server card's own
@@ -216,7 +260,12 @@ const WIDTH: f32 = 320.;
 
 /// The card for `code` (`Invite.tsx`): loading, invalid, a server to join
 /// (or one you are in, or a request sent), or another kind of invite.
-pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &mut App) -> AnyElement {
+pub fn render(
+    state: &Entity<AppState>,
+    code: &str,
+    _window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let p = colors(cx);
     let e = entry(state, code, cx);
     let id = |part: &str| SharedString::from(format!("invite-card-{part}-{code}"));
@@ -239,8 +288,22 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
         shell()
             .p(px(16.))
             .gap(px(4.))
-            .child(crate::ui::kit::start(div()).w_full().text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).child(crate::ui::dir_text::says(title)))
-            .child(crate::ui::kit::start(div()).w_full().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_secondary).child(crate::ui::dir_text::says(text)))
+            .child(
+                crate::ui::kit::start(div())
+                    .w_full()
+                    .text_size(px(16.))
+                    .line_height(px(22.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(crate::ui::dir_text::says(title)),
+            )
+            .child(
+                crate::ui::kit::start(div())
+                    .w_full()
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .text_color(p.fg_secondary)
+                    .child(crate::ui::dir_text::says(text)),
+            )
             .children(button.map(|b| div().w_full().mt(px(10.)).child(b)))
             .into_any_element()
     };
@@ -249,18 +312,35 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
     match &e.load {
         // the card's own shape, so that nothing below it moves far
         Load::Loading => {
-            let bar = |w: f32, h: f32| div().w(px(w)).h(px(h)).rounded(px(6.)).bg(p.fg_primary.opacity(0.06));
+            let bar = |w: f32, h: f32| {
+                div()
+                    .w(px(w))
+                    .h(px(h))
+                    .rounded(px(6.))
+                    .bg(p.fg_primary.opacity(0.06))
+            };
             shell()
                 .child(div().w_full().h(px(112.)).bg(p.fg_primary.opacity(0.04)))
                 .child(
                     div()
                         .absolute()
                         .top(px(68.))
-                        .map(|d| if is_rtl() { d.right(px(14.)) } else { d.left(px(14.)) })
+                        .map(|d| {
+                            if is_rtl() {
+                                d.right(px(14.))
+                            } else {
+                                d.left(px(14.))
+                            }
+                        })
                         .p(px(5.))
                         .rounded(px(20.))
                         .bg(bg)
-                        .child(div().size(px(72.)).rounded(px(22.)).bg(p.fg_primary.opacity(0.06))),
+                        .child(
+                            div()
+                                .size(px(72.))
+                                .rounded(px(22.))
+                                .bg(p.fg_primary.opacity(0.06)),
+                        ),
                 )
                 .child(
                     v_flex()
@@ -273,11 +353,22 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
                         .child(bar(150., 20.))
                         .child(bar(190., 14.))
                         .child(bar(90., 14.))
-                        .child(div().w_full().h(px(40.)).mt(px(8.)).rounded(px(10.)).bg(p.fg_primary.opacity(0.06))),
+                        .child(
+                            div()
+                                .w_full()
+                                .h(px(40.))
+                                .mt(px(8.))
+                                .rounded(px(10.))
+                                .bg(p.fg_primary.opacity(0.06)),
+                        ),
                 )
                 .into_any_element()
         }
-        Load::Invalid => words(t("Invalid invite").into_owned(), t("This invite has expired or doesn't exist.").into_owned(), None),
+        Load::Invalid => words(
+            t("Invalid invite").into_owned(),
+            t("This invite has expired or doesn't exist.").into_owned(),
+            None,
+        ),
         Load::Ready(lead) => match lead.as_ref() {
             Lead::Server { id: server, card } => {
                 let member = state.read(cx).store.servers.contains_key(server);
@@ -287,10 +378,17 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
                         .label(t("Go to server").into_owned())
                         .on_click(move |_, _, cx| st.update(cx, |s, cx| s.open_server(&sid, cx)))
                 } else if e.requested {
-                    Button::new(id("requested")).label(t("Requested").into_owned()).variant(ButtonVariant::Tonal).disabled(true)
+                    Button::new(id("requested"))
+                        .label(t("Requested").into_owned())
+                        .variant(ButtonVariant::Tonal)
+                        .disabled(true)
                 } else {
                     let (st, c) = (state.clone(), code.to_owned());
-                    let label = if card.access == "Approval" { t("Request to join") } else { t("Join") };
+                    let label = if card.access == "Approval" {
+                        t("Request to join")
+                    } else {
+                        t("Join")
+                    };
                     Button::new(id("join"))
                         .label(label.into_owned())
                         .disabled(e.joining)
@@ -308,11 +406,28 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
                         .cursor_pointer()
                         .hover(|d| d.underline())
                         .on_click(move |_, _, cx| update_entry(cx, &c, |e| e.whole = !e.whole))
-                        .child(crate::ui::dir_text::says_line(if e.whole { t("Hide details") } else { t("Show details") }.into_owned()))
+                        .child(crate::ui::dir_text::says_line(
+                            if e.whole {
+                                t("Hide details")
+                            } else {
+                                t("Show details")
+                            }
+                            .into_owned(),
+                        ))
                         .into_any_element()
                 });
                 shell()
-                    .children(crate::ui::profile::server_card::face(&p, card, server, bg, frame::BOX_RADIUS - 1., e.whole, more, None, wide(button)))
+                    .children(crate::ui::profile::server_card::face(
+                        &p,
+                        card,
+                        server,
+                        bg,
+                        frame::BOX_RADIUS - 1.,
+                        e.whole,
+                        more,
+                        None,
+                        wide(button),
+                    ))
                     .into_any_element()
             }
             // an invite of another kind: the invite page shows it
@@ -321,7 +436,9 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
                 let button = Button::new(id("other"))
                     .label(t("Open invite").into_owned())
                     .variant(ButtonVariant::Tonal)
-                    .on_click(move |_, window, cx| crate::ui::modals::invite_preview(window, cx, &st, &c));
+                    .on_click(move |_, window, cx| {
+                        crate::ui::modals::invite_preview(window, cx, &st, &c)
+                    });
                 words(
                     t("Invite link").into_owned(),
                     t("Open this invite to see where it leads.").into_owned(),
@@ -339,8 +456,14 @@ mod tests {
     #[test]
     fn every_invite_link_of_a_message_once() {
         assert_eq!(codes("https://zrzur.cc/lounge"), ["lounge"]);
-        assert_eq!(codes("تعالوا: https://zrzur.cc/lounge، و https://app.zrzur.com/invite/AbCd1234."), ["lounge", "AbCd1234"]);
-        assert_eq!(codes("https://zrzur.cc/lounge\nhttps://zrzur.cc/lounge"), ["lounge"]);
+        assert_eq!(
+            codes("تعالوا: https://zrzur.cc/lounge، و https://app.zrzur.com/invite/AbCd1234."),
+            ["lounge", "AbCd1234"]
+        );
+        assert_eq!(
+            codes("https://zrzur.cc/lounge\nhttps://zrzur.cc/lounge"),
+            ["lounge"]
+        );
         assert_eq!(codes("[join us](https://zrzur.cc/lounge)"), ["lounge"]);
         // one mark alone closes nothing
         assert_eq!(codes("it`s https://zrzur.cc/lounge"), ["lounge"]);

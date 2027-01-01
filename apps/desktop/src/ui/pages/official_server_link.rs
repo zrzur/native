@@ -3,8 +3,8 @@
 //! developer docs. The link opens the server's invite.
 
 use gpui::{
-    App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, div, px,
+    App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, px,
 };
 use zrzur_i18n::{RichNode, t};
 
@@ -31,11 +31,21 @@ impl OfficialServer {
 
 /// `Line`: centred, 24 above and 32 below, 14/20 muted; the link 600 in the
 /// link colour, underlined on hover.
-pub fn official_server_link(state: &Entity<AppState>, server: OfficialServer, cx: &App) -> impl IntoElement {
+pub fn official_server_link(
+    state: &Entity<AppState>,
+    server: OfficialServer,
+    cx: &App,
+) -> impl IntoElement {
     let message = match server {
-        OfficialServer::Designs => t("Questions about designs? Ask in the <0>Zrzur Designs server</0>."),
-        OfficialServer::Discover => t("Questions about Discover? Ask in the <0>Zrzur Discover server</0>."),
-        OfficialServer::Developers => t("Questions about building on Zrzur? Ask in the <0>Zrzur Developers server</0>."),
+        OfficialServer::Designs => {
+            t("Questions about designs? Ask in the <0>Zrzur Designs server</0>.")
+        }
+        OfficialServer::Discover => {
+            t("Questions about Discover? Ask in the <0>Zrzur Discover server</0>.")
+        }
+        OfficialServer::Developers => {
+            t("Questions about building on Zrzur? Ask in the <0>Zrzur Developers server</0>.")
+        }
     };
     let link = crate::ui::colors(cx).link;
     let mut words = hrow().flex_wrap().justify_center();
@@ -43,7 +53,16 @@ pub fn official_server_link(state: &Entity<AppState>, server: OfficialServer, cx
         match node {
             RichNode::Text(s) => words = words.child(div().whitespace_nowrap().child(s)),
             RichNode::Element { children, .. } => {
-                let text: String = children.iter().filter_map(|c| if let RichNode::Text(s) = c { Some(s.as_str()) } else { None }).collect();
+                let text: String = children
+                    .iter()
+                    .filter_map(|c| {
+                        if let RichNode::Text(s) = c {
+                            Some(s.as_str())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
                 let st = state.clone();
                 words = words.child(
                     div()
@@ -52,7 +71,9 @@ pub fn official_server_link(state: &Entity<AppState>, server: OfficialServer, cx
                         .text_color(link)
                         .cursor_pointer()
                         .hover(|d| d.underline())
-                        .on_click(move |_, window, cx| crate::ui::modals::invite_preview(window, cx, &st, server.code()))
+                        .on_click(move |_, window, cx| {
+                            crate::ui::modals::invite_preview(window, cx, &st, server.code())
+                        })
                         .child(text),
                 );
             }
@@ -69,6 +90,10 @@ pub fn official_server_link(state: &Entity<AppState>, server: OfficialServer, cx
         .text_size(px(14.))
         .line_height(px(20.))
         .text_color(tok::fg_muted())
-        .child(crate::ui::menus::icons::icon("chats-circle", 18., tok::fg_muted()))
+        .child(crate::ui::menus::icons::icon(
+            "chats-circle",
+            18.,
+            tok::fg_muted(),
+        ))
         .child(words)
 }

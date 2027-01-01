@@ -16,21 +16,22 @@ use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render,
-    RenderImage, SharedString, StatefulInteractiveElement, Styled, StyledImage as _, Window, div, img, prelude::FluentBuilder,
-    px, relative,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ObjectFit, ParentElement, Render, RenderImage, SharedString, StatefulInteractiveElement,
+    Styled, StyledImage as _, Window, div, img, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{
     Disableable as _, WindowExt as _,
-    button::{Button, ButtonVariants as _}, v_flex,
+    button::{Button, ButtonVariants as _},
+    v_flex,
 };
 use zrzur_i18n::t;
 use zrzur_voice::screen::{Content, Kind, Limit, Source};
 
 use super::{icon, tok, vector_icon};
+use crate::state::AppState;
 use crate::ui::kit::presence::{self, Curve};
 use crate::ui::modals::voice_dialogs::ShareData;
-use crate::state::AppState;
 use crate::ui::{arg, tf};
 use crate::voice;
 
@@ -50,7 +51,12 @@ pub fn toggle(state: &Entity<AppState>, cx: &mut App) {
     // (fixW) the list and the previews start now, before the dialog is built
     prewarm();
     cx.defer(move |cx| {
-        let Some(window) = cx.active_window().or_else(|| crate::redraw::main_handle(cx)) else { return };
+        let Some(window) = cx
+            .active_window()
+            .or_else(|| crate::redraw::main_handle(cx))
+        else {
+            return;
+        };
         let _ = window.update(cx, |_, window, cx| open(&state, window, cx));
     });
 }
@@ -66,7 +72,9 @@ pub fn share_now(state: &Entity<AppState>, kind: Kind, id: Option<u64>, cx: &mut
             // the commentary room's cap comes last
             let limit = voice::share_limit(api).await.capped(cap);
             let offered = limit.offered();
-            let quality = crate::ui::settings::voice_prefs::resolve_quality(&offered, &saved.quality).unwrap_or(Limit::BASIC);
+            let quality =
+                crate::ui::settings::voice_prefs::resolve_quality(&offered, &saved.quality)
+                    .unwrap_or(Limit::BASIC);
             let content = match saved.content {
                 crate::ui::modals::voice_dialogs::ScreenShareContent::Detail => Content::Detail,
                 crate::ui::modals::voice_dialogs::ScreenShareContent::Motion => Content::Motion,
@@ -79,9 +87,12 @@ pub fn share_now(state: &Entity<AppState>, kind: Kind, id: Option<u64>, cx: &mut
                 // off: offered here, for this share
                 if !audio && zrzur_voice::loopback::supported() {
                     // (lane motion) the app's one toast; the action closes it
-                    let note = crate::ui::kit::snackbar::SnackbarItem::new(t("Share audio").into_owned())
-                        .closeable()
-                        .action(t("Turn on").into_owned(), |_, cx| voice::turn_on_share_audio(cx));
+                    let note =
+                        crate::ui::kit::snackbar::SnackbarItem::new(t("Share audio").into_owned())
+                            .closeable()
+                            .action(t("Turn on").into_owned(), |_, cx| {
+                                voice::turn_on_share_audio(cx)
+                            });
                     crate::ui::kit::snackbar::Snackbars::show(note, cx);
                 }
             });
@@ -98,7 +109,12 @@ pub fn open(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> Enti
 /// (fixK) The picker, as Discord's "share your screen" window: no title and
 /// no close button (Escape or a click outside closes it), the tabs across
 /// the top, 960 wide. `preview`: a development look, its Start only closes.
-fn open_with(state: &Entity<AppState>, preview: bool, window: &mut Window, cx: &mut App) -> Entity<Picker> {
+fn open_with(
+    state: &Entity<AppState>,
+    preview: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<Picker> {
     // a Mac asks the person the first time
     zrzur_voice::screen::allowed(true);
     let view = cx.new(|cx| Picker::new(state.clone(), preview, cx));
@@ -106,8 +122,12 @@ fn open_with(state: &Entity<AppState>, preview: bool, window: &mut Window, cx: &
     let shown = view.clone();
     let put = move |window: &mut Window, cx: &mut App| {
         window.open_dialog(cx, move |dialog, window, cx| {
-            let dialog = dialog.entrance(motion_entrance).w(px(crate::ui::screens::dialog_width(WIDTH, window)));
-            crate::ui::modals::frame::shell(dialog, cx).close_button(false).child(shown.clone())
+            let dialog = dialog
+                .entrance(motion_entrance)
+                .w(px(crate::ui::screens::dialog_width(WIDTH, window)));
+            crate::ui::modals::frame::shell(dialog, cx)
+                .close_button(false)
+                .child(shown.clone())
         });
     };
     #[cfg(windows)]
@@ -127,7 +147,9 @@ pub fn open_activity(state: &Entity<AppState>, window: &mut Window, cx: &mut App
     #[cfg(windows)]
     if crate::ui::activity::full::here(window) {
         let state = state.clone();
-        return crate::ui::activity::full::leave_first(window, cx, move |window, cx| open_activity(&state, window, cx));
+        return crate::ui::activity::full::leave_first(window, cx, move |window, cx| {
+            open_activity(&state, window, cx)
+        });
     }
     if crate::ui::activity::stream::ready().is_none() {
         return;
@@ -136,8 +158,12 @@ pub fn open_activity(state: &Entity<AppState>, window: &mut Window, cx: &mut App
     let entrance = crate::ui::kit::presence::dialog_entrance(cx);
     let shown = view.clone();
     window.open_dialog(cx, move |dialog, window, cx| {
-        let dialog = dialog.entrance(entrance).w(px(crate::ui::screens::dialog_width(ACTIVITY_WIDTH, window)));
-        crate::ui::modals::frame::shell(dialog, cx).close_button(false).child(shown.clone())
+        let dialog = dialog
+            .entrance(entrance)
+            .w(px(crate::ui::screens::dialog_width(ACTIVITY_WIDTH, window)));
+        crate::ui::modals::frame::shell(dialog, cx)
+            .close_button(false)
+            .child(shown.clone())
     });
     crate::ui::modals::dev_view(cx, &view, Picker::dev);
     let to = view.downgrade();
@@ -167,7 +193,9 @@ pub struct Pressed(());
 pub fn open_preview(state: &Entity<AppState>, cx: &mut App) {
     let state = state.clone();
     cx.defer(move |cx| {
-        let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else { return };
+        let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) else {
+            return;
+        };
         let _ = window.update(cx, |_, window, cx| open_with(&state, true, window, cx));
     });
 }
@@ -182,7 +210,9 @@ const GRID_H: f32 = 520.;
 /// [`GRID_H`], less in a small window so the buttons under it stay in view
 fn grid_h(window: &Window) -> f32 {
     let small = crate::ui::screens::phone();
-    GRID_H.min(f32::from(window.viewport_size().height) - if small { 290. } else { 220. }).max(160.)
+    GRID_H
+        .min(f32::from(window.viewport_size().height) - if small { 290. } else { 220. })
+        .max(160.)
 }
 
 /// (fixO) The tabs and SD / HD sit in a strip sunk below the dialog; the
@@ -197,7 +227,13 @@ fn strip_bg() -> gpui::Hsla {
 /// The raised pill under the chosen one of `count` equal slots; it slides
 /// to `slot` (counted from the left: a row mirrors in right-to-left), at
 /// once with reduced motion
-fn slide_pill(id: &'static str, slot: usize, count: usize, window: &mut Window, cx: &mut App) -> AnyElement {
+fn slide_pill(
+    id: &'static str,
+    slot: usize,
+    count: usize,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
     let at = presence::tween(id, slot as f32, 220, Curve::Standard, window, cx);
     let n = count.max(1) as f32;
     // (fixW) the pill sits inside its slot by [`SLOT_INSET`] on every side,
@@ -235,7 +271,11 @@ const SLOT_INSET: f32 = 2.;
 /// Slot `i` of `count` counted from the left of a row that mirrors in
 /// right-to-left
 fn slot_from_left(i: usize, count: usize) -> usize {
-    if crate::ui::is_rtl() { count - 1 - i } else { i }
+    if crate::ui::is_rtl() {
+        count - 1 - i
+    } else {
+        i
+    }
 }
 
 /// (fixW) The screens and windows with their previews and app icons, kept
@@ -266,7 +306,10 @@ static CACHE: LazyLock<parking_lot::Mutex<Cache>> = LazyLock::new(Default::defau
 /// own, unless that was done a moment ago: called when the share button is
 /// pressed or hovered, so the picker opens on a full list
 pub fn prewarm() {
-    let fresh = CACHE.lock().listed.is_some_and(|at| at.elapsed() < Duration::from_millis(1500));
+    let fresh = CACHE
+        .lock()
+        .listed
+        .is_some_and(|at| at.elapsed() < Duration::from_millis(1500));
     if !fresh {
         start_refresh();
     }
@@ -280,7 +323,9 @@ fn start_refresh() {
         }
         c.busy = true;
     }
-    let _ = std::thread::Builder::new().name("share-sources".into()).spawn(refresh);
+    let _ = std::thread::Builder::new()
+        .name("share-sources".into())
+        .spawn(refresh);
 }
 
 /// One round: the list, the new windows' icons, then the previews, each
@@ -293,7 +338,12 @@ fn refresh() {
     let icons: Vec<(u64, Option<Arc<RenderImage>>)> = list
         .iter()
         .filter(|s| s.kind == Kind::Window && !known.contains(&s.id))
-        .map(|s| (s.id, window_icon(s.id).and_then(|(w, h, px)| render_image(w, h, px))))
+        .map(|s| {
+            (
+                s.id,
+                window_icon(s.id).and_then(|(w, h, px)| render_image(w, h, px)),
+            )
+        })
         .collect();
     let keys: Vec<(Kind, u64)> = list.iter().map(|s| (s.kind, s.id)).collect();
     {
@@ -343,7 +393,8 @@ fn refresh() {
 
 /// B, G, R, A pixels as an image GPUI can draw
 fn render_image(w: u32, h: u32, px: Vec<u8>) -> Option<Arc<RenderImage>> {
-    image::RgbaImage::from_raw(w, h, px).map(|b| Arc::new(RenderImage::new(vec![image::Frame::new(b)])))
+    image::RgbaImage::from_raw(w, h, px)
+        .map(|b| Arc::new(RenderImage::new(vec![image::Frame::new(b)])))
 }
 
 /// What the picker shows now: the listed sources with what is known of
@@ -358,7 +409,11 @@ fn snapshot() -> Option<(u64, Vec<Shown>)> {
         .map(|s| Shown {
             source: s.clone(),
             thumb: c.thumbs.get(&(s.kind, s.id)).cloned(),
-            icon: if s.kind == Kind::Window { c.icons.get(&s.id).cloned().flatten() } else { None },
+            icon: if s.kind == Kind::Window {
+                c.icons.get(&s.id).cloned().flatten()
+            } else {
+                None
+            },
         })
         .collect();
     Some((c.version, shown))
@@ -370,10 +425,12 @@ fn snapshot() -> Option<(u64, Vec<Shown>)> {
 fn window_icon(id: u64) -> Option<(u32, u32, Vec<u8>)> {
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::Graphics::Gdi::{
-        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, SelectObject,
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, SelectObject,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        DI_NORMAL, DrawIconEx, GCLP_HICON, GCLP_HICONSM, GetClassLongPtrW, HICON, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_GETICON,
+        DI_NORMAL, DrawIconEx, GCLP_HICON, GCLP_HICONSM, GetClassLongPtrW, HICON, SMTO_ABORTIFHUNG,
+        SendMessageTimeoutW, WM_GETICON,
     };
     const SIZE: i32 = 32;
     let hwnd = HWND(id as usize as *mut _);
@@ -381,12 +438,27 @@ fn window_icon(id: u64) -> Option<(u32, u32, Vec<u8>)> {
     // is not waited for
     let ask = |kind: usize| -> usize {
         let mut out = 0usize;
-        let ok = unsafe { SendMessageTimeoutW(hwnd, WM_GETICON, WPARAM(kind), LPARAM(0), SMTO_ABORTIFHUNG, 30, Some(&mut out)) };
+        let ok = unsafe {
+            SendMessageTimeoutW(
+                hwnd,
+                WM_GETICON,
+                WPARAM(kind),
+                LPARAM(0),
+                SMTO_ABORTIFHUNG,
+                30,
+                Some(&mut out),
+            )
+        };
         if ok.0 == 0 { 0 } else { out }
     };
-    let handle = [ask(1), ask(2), unsafe { GetClassLongPtrW(hwnd, GCLP_HICON) }, unsafe { GetClassLongPtrW(hwnd, GCLP_HICONSM) }]
-        .into_iter()
-        .find(|h| *h != 0)?;
+    let handle = [
+        ask(1),
+        ask(2),
+        unsafe { GetClassLongPtrW(hwnd, GCLP_HICON) },
+        unsafe { GetClassLongPtrW(hwnd, GCLP_HICONSM) },
+    ]
+    .into_iter()
+    .find(|h| *h != 0)?;
     let icon = HICON(handle as *mut _);
     unsafe {
         let dc = CreateCompatibleDC(None);
@@ -405,14 +477,19 @@ fn window_icon(id: u64) -> Option<(u32, u32, Vec<u8>)> {
             ..Default::default()
         };
         let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
-        let Ok(bitmap) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) else {
+        let Ok(bitmap) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0)
+        else {
             let _ = DeleteDC(dc);
             return None;
         };
         let old = SelectObject(dc, bitmap.into());
         let drawn = DrawIconEx(dc, 0, 0, icon, SIZE, SIZE, 0, None, DI_NORMAL).is_ok();
         let n = (SIZE * SIZE * 4) as usize;
-        let mut px = if drawn && !bits.is_null() { std::slice::from_raw_parts(bits as *const u8, n).to_vec() } else { Vec::new() };
+        let mut px = if drawn && !bits.is_null() {
+            std::slice::from_raw_parts(bits as *const u8, n).to_vec()
+        } else {
+            Vec::new()
+        };
         SelectObject(dc, old);
         let _ = DeleteObject(bitmap.into());
         let _ = DeleteDC(dc);
@@ -511,7 +588,9 @@ impl Picker {
                 if alive.is_err() {
                     break;
                 }
-                cx.background_executor().timer(Duration::from_millis(30)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(30))
+                    .await;
             }
         })
         .detach();
@@ -523,7 +602,11 @@ impl Picker {
 
     fn of_activity(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
         // its own sound belongs to it (never the call's)
-        Self { page: Some(None), audio: zrzur_voice::loopback::supported(), ..Self::base(state, false, cx) }
+        Self {
+            page: Some(None),
+            audio: zrzur_voice::loopback::supported(),
+            ..Self::base(state, false, cx)
+        }
     }
 
     fn base(state: Entity<AppState>, preview: bool, cx: &mut Context<Self>) -> Self {
@@ -542,14 +625,20 @@ impl Picker {
                 let rank = |q: &Limit| (q.height, q.fps);
                 let wanted = p.qualities.iter().position(|q| q.name() == saved);
                 let below = || {
-                    let target = saved.trim_end_matches(char::is_numeric).trim_end_matches('p').parse::<u32>().ok();
+                    let target = saved
+                        .trim_end_matches(char::is_numeric)
+                        .trim_end_matches('p')
+                        .parse::<u32>()
+                        .ok();
                     let fps = saved.rsplit('p').next().and_then(|f| f.parse::<u32>().ok());
                     match (target, fps) {
                         (Some(h), Some(f)) => p.qualities.iter().position(|q| rank(q) <= (h, f)),
                         _ => None,
                     }
                 };
-                p.quality = wanted.or_else(below).unwrap_or(p.qualities.len().saturating_sub(1));
+                p.quality = wanted
+                    .or_else(below)
+                    .unwrap_or(p.qualities.len().saturating_sub(1));
                 // Gaming keeps to its two steps (SD 720p 30, HD 1080p 60)
                 if !p.custom {
                     p.set_hd(p.is_hd());
@@ -584,7 +673,8 @@ impl Picker {
             quality: 0,
             // "Gaming" is smooth motion; a share tuned for text was "Custom"
             // and so was a quality that is neither of its two steps
-            custom: content == Content::Detail || !matches!(saved.quality.as_str(), "720p30" | "1080p60"),
+            custom: content == Content::Detail
+                || !matches!(saved.quality.as_str(), "720p30" | "1080p60"),
             data: saved.data,
             content,
             // "Share audio" starts at Settings › Voice › "Share sound" (off by
@@ -610,26 +700,53 @@ impl Picker {
         if self.seen.is_some_and(|v| CACHE.lock().version == v) {
             return;
         }
-        let Some((version, shown)) = snapshot() else { return };
+        let Some((version, shown)) = snapshot() else {
+            return;
+        };
         self.seen = Some(version);
         let first = self.sources.is_none();
         if first {
-            log::info!("share picker: list shown {} ms after opening ({} sources)", self.opened.elapsed().as_millis(), shown.len());
+            log::info!(
+                "share picker: list shown {} ms after opening ({} sources)",
+                self.opened.elapsed().as_millis(),
+                shown.len()
+            );
         }
-        let kept = self.chosen.filter(|(k, id)| shown.iter().any(|s| s.source.kind == *k && s.source.id == *id));
+        let kept = self.chosen.filter(|(k, id)| {
+            shown
+                .iter()
+                .any(|s| s.source.kind == *k && s.source.id == *id)
+        });
         if first {
             // Discord opens on the windows ("Applications"); none: the screens
             if !self.tab_set {
-                self.tab = if shown.iter().any(|s| s.source.kind == Kind::Window) { Tab::Windows } else { Tab::Screens };
+                self.tab = if shown.iter().any(|s| s.source.kind == Kind::Window) {
+                    Tab::Windows
+                } else {
+                    Tab::Screens
+                };
             }
             let kind = self.tab.kind().unwrap_or(Kind::Screen);
-            self.chosen = shown.iter().find(|s| s.source.kind == kind).or(shown.first()).map(|s| (s.source.kind, s.source.id));
+            self.chosen = shown
+                .iter()
+                .find(|s| s.source.kind == kind)
+                .or(shown.first())
+                .map(|s| (s.source.kind, s.source.id));
         } else if kept.is_none() {
             let kind = self.tab.kind().unwrap_or(Kind::Screen);
-            self.chosen = shown.iter().find(|s| s.source.kind == kind).or(shown.first()).map(|s| (s.source.kind, s.source.id));
+            self.chosen = shown
+                .iter()
+                .find(|s| s.source.kind == kind)
+                .or(shown.first())
+                .map(|s| (s.source.kind, s.source.id));
         }
         // the pictures no longer shown leave the GPU (they stay in the cache)
-        let now: HashSet<gpui::ImageId> = shown.iter().flat_map(|s| [s.thumb.as_ref(), s.icon.as_ref()]).flatten().map(|i| i.id).collect();
+        let now: HashSet<gpui::ImageId> = shown
+            .iter()
+            .flat_map(|s| [s.thumb.as_ref(), s.icon.as_ref()])
+            .flatten()
+            .map(|i| i.id)
+            .collect();
         for old in self.sources.replace(shown).unwrap_or_default() {
             for image in [old.thumb, old.icon].into_iter().flatten() {
                 if !now.contains(&image.id) {
@@ -674,7 +791,11 @@ impl Picker {
     }
 
     fn list(&self, kind: Kind) -> Vec<&Shown> {
-        self.sources.iter().flatten().filter(|s| s.source.kind == kind).collect()
+        self.sources
+            .iter()
+            .flatten()
+            .filter(|s| s.source.kind == kind)
+            .collect()
     }
 
     /// (fixO) Left / right: the tab beside the open one, as the strip shows
@@ -714,7 +835,10 @@ impl Picker {
     }
 
     fn limit(&self) -> Limit {
-        self.qualities.get(self.quality).copied().unwrap_or(Limit::BASIC)
+        self.qualities
+            .get(self.quality)
+            .copied()
+            .unwrap_or(Limit::BASIC)
     }
 
     /// (0058 B6) A size or a frame rate picked: the other one stays when the
@@ -726,7 +850,11 @@ impl Picker {
             .qualities
             .iter()
             .position(|q| q.height == h && q.fps == f)
-            .or_else(|| self.qualities.iter().position(|q| q.height == h && q.fps <= f))
+            .or_else(|| {
+                self.qualities
+                    .iter()
+                    .position(|q| q.height == h && q.fps <= f)
+            })
             .or_else(|| self.qualities.iter().rposition(|q| q.height == h));
         if let Some(i) = at {
             self.quality = i;
@@ -744,11 +872,17 @@ impl Picker {
 
     /// The HD step: 1080p at 60 when offered, else the first 1080p
     fn hd_index(&self) -> Option<usize> {
-        self.qualities.iter().position(|q| q.height == 1080 && q.fps == 60).or_else(|| self.qualities.iter().position(|q| q.height == 1080))
+        self.qualities
+            .iter()
+            .position(|q| q.height == 1080 && q.fps == 60)
+            .or_else(|| self.qualities.iter().position(|q| q.height == 1080))
     }
 
     fn sd_index(&self) -> Option<usize> {
-        self.qualities.iter().position(|q| *q == Limit::BASIC).or_else(|| self.qualities.iter().position(|q| q.height <= 720))
+        self.qualities
+            .iter()
+            .position(|q| *q == Limit::BASIC)
+            .or_else(|| self.qualities.iter().position(|q| q.height <= 720))
     }
 
     fn set_hd(&mut self, hd: bool) {
@@ -781,7 +915,11 @@ impl Picker {
         // the choice is kept for the next share (and Settings › Voice)
         let mut saved = crate::ui::modals::voice_dialogs::screen_share_saved();
         saved.quality = limit.name();
-        saved.data = if self.custom { self.data } else { ShareData::Automatic };
+        saved.data = if self.custom {
+            self.data
+        } else {
+            ShareData::Automatic
+        };
         saved.content = match self.content {
             Content::Detail => crate::ui::modals::voice_dialogs::ScreenShareContent::Detail,
             Content::Motion => crate::ui::modals::voice_dialogs::ScreenShareContent::Motion,
@@ -799,7 +937,11 @@ impl Picker {
         match s.kind {
             Kind::Screen => {
                 let screens = self.list(Kind::Screen);
-                let n = screens.iter().position(|x| x.source.id == s.id).unwrap_or(0) + 1;
+                let n = screens
+                    .iter()
+                    .position(|x| x.source.id == s.id)
+                    .unwrap_or(0)
+                    + 1;
                 // Discord: "Screen 1" even when there is one
                 tf("Screen {0}", &[arg(n.to_string())])
             }
@@ -811,12 +953,26 @@ impl Picker {
     /// One window or screen: its live picture (16:9), and its name under it
     fn card(&self, s: &Shown, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let chosen = self.chosen == Some((s.source.kind, s.source.id));
-        let glyph = if s.source.kind == Kind::Screen { "monitor" } else { "app-window" };
+        let glyph = if s.source.kind == Kind::Screen {
+            "monitor"
+        } else {
+            "app-window"
+        };
         let key = (s.source.kind, s.source.id);
         // (fixO) hover: the picture lifts 2 px and its border comes up
         // (150 ms ease; still with reduced motion)
-        let (lift, sensor) = presence::hover(SharedString::from(format!("share-card-hover:{}", s.source.id)), 150, Curve::Ease, window, cx);
-        let border = if chosen { tok::accent() } else { presence::lerp_color(gpui::transparent_black(), tok::border_strong(), lift) };
+        let (lift, sensor) = presence::hover(
+            SharedString::from(format!("share-card-hover:{}", s.source.id)),
+            150,
+            Curve::Ease,
+            window,
+            cx,
+        );
+        let border = if chosen {
+            tok::accent()
+        } else {
+            presence::lerp_color(gpui::transparent_black(), tok::border_strong(), lift)
+        };
         let preview = div()
             .relative()
             .top(px(-2. * lift))
@@ -835,12 +991,23 @@ impl Picker {
             .when(lift > 0.01, |d| d.shadow_md())
             .child(match (&s.thumb, &s.icon) {
                 // the picture's corners follow the border's inner edge
-                (Some(t), _) => img(t.clone()).size_full().rounded(px(8.)).object_fit(ObjectFit::Cover).into_any_element(),
+                (Some(t), _) => img(t.clone())
+                    .size_full()
+                    .rounded(px(8.))
+                    .object_fit(ObjectFit::Cover)
+                    .into_any_element(),
                 // (fixW) until the picture comes: the app's icon
-                (None, Some(i)) => img(i.clone()).size(px(40.)).object_fit(ObjectFit::Contain).into_any_element(),
+                (None, Some(i)) => img(i.clone())
+                    .size(px(40.))
+                    .object_fit(ObjectFit::Contain)
+                    .into_any_element(),
                 (None, None) => vector_icon(glyph, 32., tok::fg_muted()).into_any_element(),
             });
-        let fg = if chosen || lift > 0.5 { tok::fg_primary() } else { tok::fg_secondary() };
+        let fg = if chosen || lift > 0.5 {
+            tok::fg_primary()
+        } else {
+            tok::fg_secondary()
+        };
         v_flex()
             .id(SharedString::from(format!("share-source:{}", s.source.id)))
             .relative()
@@ -860,11 +1027,27 @@ impl Picker {
                     .line_height(px(20.))
                     // the same window / monitor icon as the tabs, centred on the name's line
                     // (fixW) a window's own app icon when it has one
-                    .child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(match &s.icon {
-                        Some(i) => img(i.clone()).size(px(18.)).object_fit(ObjectFit::Contain).into_any_element(),
-                        None => vector_icon(glyph, 16., fg).into_any_element(),
-                    }))
-                    .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&self.label(&s.source)))),
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(20.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(match &s.icon {
+                                Some(i) => img(i.clone())
+                                    .size(px(18.))
+                                    .object_fit(ObjectFit::Contain)
+                                    .into_any_element(),
+                                None => vector_icon(glyph, 16., fg).into_any_element(),
+                            }),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(crate::ui::dir_text::auto_one(&self.label(&s.source))),
+                    ),
             )
             .child(sensor)
             .on_click(cx.listener(move |p, ev: &gpui::ClickEvent, window, cx| {
@@ -886,8 +1069,24 @@ impl Picker {
             .gap(px(8.))
             .px(px(24.))
             .child(div().mb(px(8.)).child(icon(glyph, 32., tok::fg_muted())))
-            .child(div().text_center().text_size(px(18.)).line_height(px(24.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(title))
-            .child(div().max_w(px(520.)).text_center().text_size(px(14.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(body)))
+            .child(
+                div()
+                    .text_center()
+                    .text_size(px(18.))
+                    .line_height(px(24.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(tok::fg_primary())
+                    .child(title),
+            )
+            .child(
+                div()
+                    .max_w(px(520.))
+                    .text_center()
+                    .text_size(px(14.))
+                    .line_height(px(20.))
+                    .text_color(tok::fg_secondary())
+                    .child(crate::ui::dir_text::says(body)),
+            )
             .into_any_element()
     }
 
@@ -895,16 +1094,37 @@ impl Picker {
     /// that slides between them (fixO)
     fn tabs(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let small = crate::ui::screens::phone();
-        let screens = if small { t("Screens") } else { t("Entire screen") };
-        let tabs = [(Tab::Windows, t("Windows"), "app-window"), (Tab::Screens, screens, "monitor"), (Tab::Devices, t("Devices"), "video-camera")];
-        let open = tabs.iter().position(|(tab, _, _)| *tab == self.tab).unwrap_or(0);
-        let pill = slide_pill("share-tab-pill", slot_from_left(open, tabs.len()), tabs.len(), window, cx);
+        let screens = if small {
+            t("Screens")
+        } else {
+            t("Entire screen")
+        };
+        let tabs = [
+            (Tab::Windows, t("Windows"), "app-window"),
+            (Tab::Screens, screens, "monitor"),
+            (Tab::Devices, t("Devices"), "video-camera"),
+        ];
+        let open = tabs
+            .iter()
+            .position(|(tab, _, _)| *tab == self.tab)
+            .unwrap_or(0);
+        let pill = slide_pill(
+            "share-tab-pill",
+            slot_from_left(open, tabs.len()),
+            tabs.len(),
+            window,
+            cx,
+        );
         // the slots with no gap, so the pill's thirds match them exactly;
         // (fixW) each slot's box (pill or hover) sits [`SLOT_INSET`] inside it
         let mut row = crate::ui::kit::hrow().relative().w_full().child(pill);
         for (tab, name, glyph) in tabs {
             let selected = self.tab == tab;
-            let fg = if selected { tok::fg_primary() } else { tok::fg_secondary() };
+            let fg = if selected {
+                tok::fg_primary()
+            } else {
+                tok::fg_secondary()
+            };
             let group = SharedString::from(format!("share-tab:{tab:?}"));
             row = row.child(
                 div()
@@ -926,13 +1146,29 @@ impl Picker {
                             .line_height(px(20.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(fg)
-                            .when(!selected, |d| d.group_hover(group.clone(), |d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+                            .when(!selected, |d| {
+                                d.group_hover(group.clone(), |d| {
+                                    d.bg(tok::nav_hover()).text_color(tok::fg_primary())
+                                })
+                            })
                             // the outline set's icon, as the call bar's: 18 px on the
                             // label's 20 px line, centred with it (a small window
                             // has room for the names only)
-                            .when(!small, |d| d.child(div().flex_none().size(px(20.)).flex().items_center().justify_center().child(
-                                vector_icon(glyph, 18., fg).when(!selected, |d| d.group_hover(group.clone(), |d| d.text_color(tok::fg_primary()))),
-                            )))
+                            .when(!small, |d| {
+                                d.child(
+                                    div()
+                                        .flex_none()
+                                        .size(px(20.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .child(vector_icon(glyph, 18., fg).when(!selected, |d| {
+                                            d.group_hover(group.clone(), |d| {
+                                                d.text_color(tok::fg_primary())
+                                            })
+                                        })),
+                                )
+                            })
                             .child(div().min_w_0().truncate().child(name.into_owned())),
                     )
                     .on_click(cx.listener(move |p, _, _, cx| {
@@ -941,7 +1177,13 @@ impl Picker {
                     })),
             );
         }
-        div().w_full().p(px(4. - SLOT_INSET)).rounded(px(12.)).bg(strip_bg()).child(row).into_any_element()
+        div()
+            .w_full()
+            .p(px(4. - SLOT_INSET))
+            .rounded(px(12.))
+            .bg(strip_bg())
+            .child(row)
+            .into_any_element()
     }
 
     /// The previews of the open tab, two to a row
@@ -950,7 +1192,12 @@ impl Picker {
         let Some(kind) = self.tab.kind() else {
             // Devices: Zrzur streams screens and windows; a camera goes in
             // the call by its own button
-            return Self::empty(high, "video-camera", t("No capture devices to stream").into_owned(), t("To show your camera, use the camera button in the call.").into_owned());
+            return Self::empty(
+                high,
+                "video-camera",
+                t("No capture devices to stream").into_owned(),
+                t("To show your camera, use the camera button in the call.").into_owned(),
+            );
         };
         if self.sources.is_none() {
             // (fixW) the list comes within milliseconds: an empty place,
@@ -967,18 +1214,33 @@ impl Picker {
         }
         if shown.is_empty() {
             return if kind == Kind::Screen {
-                Self::empty(high, "monitor", t("No screen can be shared right now.").into_owned(), String::new())
+                Self::empty(
+                    high,
+                    "monitor",
+                    t("No screen can be shared right now.").into_owned(),
+                    String::new(),
+                )
             } else {
                 Self::empty(high, "app-window", t("No open window can be shared right now. Open the app you want to show, then try again.").into_owned(), String::new())
             };
         }
         let ids: Vec<(Kind, u64)> = shown.iter().map(|s| (s.source.kind, s.source.id)).collect();
         // (fixO) room above the first row for the hover lift
-        let mut grid = v_flex().id("share-grid").h(px(high)).pt(px(4.)).gap(px(20.)).overflow_y_scroll();
+        let mut grid = v_flex()
+            .id("share-grid")
+            .h(px(high))
+            .pt(px(4.))
+            .gap(px(20.))
+            .overflow_y_scroll();
         for row in ids.chunks(2) {
             let mut r = crate::ui::kit::hrow().gap(px(16.)).items_start();
             for key in row {
-                if let Some(s) = self.sources.iter().flatten().find(|s| (s.source.kind, s.source.id) == *key) {
+                if let Some(s) = self
+                    .sources
+                    .iter()
+                    .flatten()
+                    .find(|s| (s.source.kind, s.source.id) == *key)
+                {
                     r = r.child(self.card(s, window, cx));
                 }
             }
@@ -988,7 +1250,16 @@ impl Picker {
             grid = grid.child(r);
         }
         if kind == Kind::Window {
-            grid = grid.child(div().pb(px(4.)).text_color(tok::fg_muted()).text_size(px(13.)).line_height(px(18.)).child(crate::ui::dir_text::says(t("A minimised window is not listed. Open it first."))));
+            grid = grid.child(
+                div()
+                    .pb(px(4.))
+                    .text_color(tok::fg_muted())
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .child(crate::ui::dir_text::says(t(
+                        "A minimised window is not listed. Open it first.",
+                    ))),
+            );
         }
         grid.into_any_element()
     }
@@ -1004,7 +1275,11 @@ impl Picker {
         } else {
             t("Smoother video")
         };
-        let mut parts = vec![what.into_owned(), format!("{}p", q.height), format!("{}fps", q.fps)];
+        let mut parts = vec![
+            what.into_owned(),
+            format!("{}p", q.height),
+            format!("{}fps", q.fps),
+        ];
         if self.audio && zrzur_voice::loopback::supported() {
             parts.push(t("Share audio").into_owned());
         }
@@ -1014,7 +1289,13 @@ impl Picker {
     /// Parts of a line side by side with a dot between, each its own text
     /// (Arabic words and "720p" in one text came out of order)
     fn parts_row(parts: Vec<String>) -> AnyElement {
-        let mut row = crate::ui::kit::hrow().min_w_0().flex_wrap().gap_x(px(6.)).text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_muted());
+        let mut row = crate::ui::kit::hrow()
+            .min_w_0()
+            .flex_wrap()
+            .gap_x(px(6.))
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .text_color(tok::fg_muted());
         for (i, part) in parts.into_iter().enumerate() {
             if i > 0 {
                 row = row.child(div().flex_none().child("·"));
@@ -1029,9 +1310,20 @@ impl Picker {
     fn sd_hd(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let hd_ok = self.hd_index().is_some();
         let hd = self.is_hd();
-        let why = if voice::share_cap(cx) == Some(720) { t("This room allows up to 720p.") } else { t("HD streaming comes with Zrzur Plus.") }.into_owned();
+        let why = if voice::share_cap(cx) == Some(720) {
+            t("This room allows up to 720p.")
+        } else {
+            t("HD streaming comes with Zrzur Plus.")
+        }
+        .into_owned();
         // (fixO) the tabs' look: a sunk strip, the chosen one on the sliding pill
-        let pill = slide_pill("share-sd-hd-pill", slot_from_left(usize::from(hd), 2), 2, window, cx);
+        let pill = slide_pill(
+            "share-sd-hd-pill",
+            slot_from_left(usize::from(hd), 2),
+            2,
+            window,
+            cx,
+        );
         let mut row = crate::ui::kit::hrow().relative().child(pill);
         for (on, name) in [(false, "SD"), (true, "HD")] {
             let selected = hd == on;
@@ -1054,13 +1346,23 @@ impl Picker {
                         .rounded(px(8.))
                         .text_size(px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(if selected { tok::fg_primary() } else { tok::fg_secondary() })
+                        .text_color(if selected {
+                            tok::fg_primary()
+                        } else {
+                            tok::fg_secondary()
+                        })
                         .line_height(px(20.))
                         .when(disabled, |d| d.opacity(0.45))
-                        .when(!disabled && !selected, |d| d.group_hover(group.clone(), |d| d.bg(tok::nav_hover()).text_color(tok::fg_primary())))
+                        .when(!disabled && !selected, |d| {
+                            d.group_hover(group.clone(), |d| {
+                                d.bg(tok::nav_hover()).text_color(tok::fg_primary())
+                            })
+                        })
                         .child(name),
                 )
-                .when(disabled, |d| d.tooltip(crate::ui::kit::tooltip::tooltip(why.clone())))
+                .when(disabled, |d| {
+                    d.tooltip(crate::ui::kit::tooltip::tooltip(why.clone()))
+                })
                 .on_click(cx.listener(move |p, _, _, cx| {
                     if !disabled {
                         p.set_hd(on);
@@ -1069,11 +1371,25 @@ impl Picker {
                 }));
             row = row.child(item);
         }
-        div().flex_none().p(px(4. - SLOT_INSET)).rounded(px(12.)).bg(strip_bg()).child(row).into_any_element()
+        div()
+            .flex_none()
+            .p(px(4. - SLOT_INSET))
+            .rounded(px(12.))
+            .bg(strip_bg())
+            .child(row)
+            .into_any_element()
     }
 
     /// A row of the settings card: a radio dot at the end
-    fn mode_row(&self, id: &'static str, title: String, sub: AnyElement, checked: bool, custom: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn mode_row(
+        &self,
+        id: &'static str,
+        title: String,
+        sub: AnyElement,
+        checked: bool,
+        custom: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let rtl = crate::ui::is_rtl();
         crate::ui::kit::hrow()
             .id(id)
@@ -1088,7 +1404,14 @@ impl Picker {
                     .flex_1()
                     .min_w_0()
                     .when(rtl, |d| d.items_end())
-                    .child(div().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(title))
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .line_height(px(20.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(tok::fg_primary())
+                            .child(title),
+                    )
                     .child(sub),
             )
             .child(crate::ui::kit::radio::radio_dot(checked, cx).size(px(20.)))
@@ -1112,11 +1435,23 @@ impl Picker {
             .px(px(8.))
             .rounded(px(8.))
             .border_1()
-            .border_color(if selected { tok::accent() } else { tok::border_subtle() })
-            .bg(if selected { tok::nav_selected() } else { tok::bg_input() })
+            .border_color(if selected {
+                tok::accent()
+            } else {
+                tok::border_subtle()
+            })
+            .bg(if selected {
+                tok::nav_selected()
+            } else {
+                tok::bg_input()
+            })
             .text_size(px(13.))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(if selected { tok::fg_primary() } else { tok::fg_secondary() })
+            .text_color(if selected {
+                tok::fg_primary()
+            } else {
+                tok::fg_secondary()
+            })
             .cursor_pointer()
             .hover(|d| d.text_color(tok::fg_primary()))
             .child(div().truncate().child(label))
@@ -1127,7 +1462,18 @@ impl Picker {
     /// and what the picture is tuned for)
     fn settings_card(&self, cx: &mut Context<Self>) -> AnyElement {
         let rtl = crate::ui::is_rtl();
-        let section = |s: String| div().when(rtl, |d| d.text_right()).px(px(10.)).pt(px(8.)).pb(px(4.)).text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(s);
+        let section = |s: String| {
+            div()
+                .when(rtl, |d| d.text_right())
+                .px(px(10.))
+                .pt(px(8.))
+                .pb(px(4.))
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tok::fg_muted())
+                .child(s)
+        };
         let gaming_sub = {
             let steps = match self.hd_index().map(|i| self.qualities[i]) {
                 Some(h) => format!("720p 30fps / {}p {}fps", h.height, h.fps),
@@ -1135,7 +1481,15 @@ impl Picker {
             };
             Self::parts_row(vec![t("Smoother video").into_owned(), steps])
         };
-        let custom_sub = div().when(rtl, |d| d.text_right()).text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(t("Choose the quality and what the picture is for."))).into_any_element();
+        let custom_sub = div()
+            .when(rtl, |d| d.text_right())
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .text_color(tok::fg_muted())
+            .child(crate::ui::dir_text::says(t(
+                "Choose the quality and what the picture is for.",
+            )))
+            .into_any_element();
         let mut card = v_flex()
             .id("share-settings")
             .w(px(crate::ui::screens::width().max(300.).min(384.) - 64.))
@@ -1153,44 +1507,98 @@ impl Picker {
                 }
             }))
             .child(section(t("Stream mode").into_owned()))
-            .child(self.mode_row("share-mode-gaming", t("Gaming").into_owned(), gaming_sub, !self.custom, false, cx))
-            .child(self.mode_row("share-mode-custom", t("Custom").into_owned(), custom_sub, self.custom, true, cx));
+            .child(self.mode_row(
+                "share-mode-gaming",
+                t("Gaming").into_owned(),
+                gaming_sub,
+                !self.custom,
+                false,
+                cx,
+            ))
+            .child(self.mode_row(
+                "share-mode-custom",
+                t("Custom").into_owned(),
+                custom_sub,
+                self.custom,
+                true,
+                cx,
+            ));
         if self.custom {
             // (0058 B6) the size and the frame rate apart, as Discord's two rows
             let now = self.limit();
             let mut heights: Vec<u32> = self.qualities.iter().map(|q| q.height).collect();
             heights.dedup();
             heights.sort_unstable();
-            let mut rates: Vec<u32> = self.qualities.iter().filter(|q| q.height == now.height).map(|q| q.fps).collect();
+            let mut rates: Vec<u32> = self
+                .qualities
+                .iter()
+                .filter(|q| q.height == now.height)
+                .map(|q| q.fps)
+                .collect();
             rates.sort_unstable();
             rates.dedup();
             let mut sizes = crate::ui::kit::hrow().gap(px(6.)).px(px(10.)).pb(px(4.));
             for h in heights {
-                sizes = sizes.child(Self::chip(SharedString::from(format!("share-res:{h}")), now.height == h, format!("{h}p")).on_click(cx.listener(move |p, _, _, cx| {
-                    p.pick(Some(h), None);
-                    cx.notify();
-                })));
+                sizes = sizes.child(
+                    Self::chip(
+                        SharedString::from(format!("share-res:{h}")),
+                        now.height == h,
+                        format!("{h}p"),
+                    )
+                    .on_click(cx.listener(move |p, _, _, cx| {
+                        p.pick(Some(h), None);
+                        cx.notify();
+                    })),
+                );
             }
             let mut quality = crate::ui::kit::hrow().gap(px(6.)).px(px(10.)).pb(px(4.));
             for f in rates {
-                quality = quality.child(Self::chip(SharedString::from(format!("share-fps:{f}")), now.fps == f, f.to_string()).on_click(cx.listener(move |p, _, _, cx| {
-                    p.pick(None, Some(f));
-                    cx.notify();
-                })));
+                quality = quality.child(
+                    Self::chip(
+                        SharedString::from(format!("share-fps:{f}")),
+                        now.fps == f,
+                        f.to_string(),
+                    )
+                    .on_click(cx.listener(move |p, _, _, cx| {
+                        p.pick(None, Some(f));
+                        cx.notify();
+                    })),
+                );
             }
             let mut contents = crate::ui::kit::hrow().gap(px(6.)).px(px(10.)).pb(px(6.));
-            for (value, name) in [(Content::Detail, t("Text and slides")), (Content::Motion, t("Video and games"))] {
-                contents = contents.child(Self::chip(SharedString::from(format!("share-c:{value:?}")), self.content == value, name.into_owned()).on_click(cx.listener(move |p, _, _, cx| {
-                    p.content = value;
-                    cx.notify();
-                })));
+            for (value, name) in [
+                (Content::Detail, t("Text and slides")),
+                (Content::Motion, t("Video and games")),
+            ] {
+                contents = contents.child(
+                    Self::chip(
+                        SharedString::from(format!("share-c:{value:?}")),
+                        self.content == value,
+                        name.into_owned(),
+                    )
+                    .on_click(cx.listener(move |p, _, _, cx| {
+                        p.content = value;
+                        cx.notify();
+                    })),
+                );
             }
             let mut data = crate::ui::kit::hrow().gap(px(6.)).px(px(10.)).pb(px(6.));
-            for (value, name) in [(ShareData::Less, t("Less data")), (ShareData::Automatic, t("Automatic")), (ShareData::More, t("More data"))] {
-                data = data.child(Self::chip(SharedString::from(format!("share-d:{value:?}")), self.data == value, name.into_owned()).on_click(cx.listener(move |p, _, _, cx| {
-                    p.data = value;
-                    cx.notify();
-                })));
+            for (value, name) in [
+                (ShareData::Less, t("Less data")),
+                (ShareData::Automatic, t("Automatic")),
+                (ShareData::More, t("More data")),
+            ] {
+                data = data.child(
+                    Self::chip(
+                        SharedString::from(format!("share-d:{value:?}")),
+                        self.data == value,
+                        name.into_owned(),
+                    )
+                    .on_click(cx.listener(move |p, _, _, cx| {
+                        p.data = value;
+                        cx.notify();
+                    })),
+                );
             }
             card = card
                 .child(section(t("Resolution").into_owned()))
@@ -1198,7 +1606,18 @@ impl Picker {
                 .child(section(t("Frame rate").into_owned()))
                 .child(quality)
                 .when(now.fps == zrzur_voice::screen::FILM, |d| {
-                    d.child(div().when(rtl, |d| d.text_right()).px(px(10.)).pb(px(4.)).text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(t("For films: fewer pictures a second, each one sharper."))))
+                    d.child(
+                        div()
+                            .when(rtl, |d| d.text_right())
+                            .px(px(10.))
+                            .pb(px(4.))
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .text_color(tok::fg_muted())
+                            .child(crate::ui::dir_text::says(t(
+                                "For films: fewer pictures a second, each one sharper.",
+                            ))),
+                    )
                 })
                 .child(section(t("Optimise for").into_owned()))
                 .child(contents)
@@ -1242,7 +1661,8 @@ impl Render for Picker {
             window.defer(cx, |window, cx| window.close_dialog(cx));
         }
         let rtl = crate::ui::is_rtl();
-        let can_start = self.page.is_some() && !self.started || self.chosen.is_some() && !self.started && self.tab != Tab::Devices;
+        let can_start = self.page.is_some() && !self.started
+            || self.chosen.is_some() && !self.started && self.tab != Tab::Devices;
         let open = self.settings_open;
         let gear = div()
             .id("share-settings-open")
@@ -1254,16 +1674,29 @@ impl Render for Picker {
             .justify_center()
             .rounded(px(12.))
             // (fixO) a raised button beside the strips: lighter on hover and while its card is open
-            .bg(if open { crate::ui::settings::parts::tab_active_bg() } else { tok::bg_input() })
+            .bg(if open {
+                crate::ui::settings::parts::tab_active_bg()
+            } else {
+                tok::bg_input()
+            })
             .cursor_pointer()
             .hover(|d| d.bg(crate::ui::settings::parts::tab_active_bg()))
             // (lane fixQ) the settings gear turns on hover, as every gear does
-            .child(crate::ui::kit::alive::gear("share-settings-open", 20., tok::fg_primary(), tok::fg_primary()))
+            .child(crate::ui::kit::alive::gear(
+                "share-settings-open",
+                20.,
+                tok::fg_primary(),
+                tok::fg_primary(),
+            ))
             .child(crate::ui::kit::alive::sensor("share-settings-open"))
-            .tooltip(crate::ui::kit::tooltip::tooltip(t("Stream settings").into_owned()))
+            .tooltip(crate::ui::kit::tooltip::tooltip(
+                t("Stream settings").into_owned(),
+            ))
             .on_click(cx.listener(|p, _, _, cx| {
                 // the click that closed the card (outside it, on the gear) does not open it again
-                let just_closed = p.settings_closed_at.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(250));
+                let just_closed = p
+                    .settings_closed_at
+                    .is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(250));
                 p.settings_open = !p.settings_open && !just_closed;
                 cx.notify();
             }));
@@ -1278,37 +1711,91 @@ impl Render for Picker {
         // a small window (Zrzur Voice): the text and its gear in one line, the
         // quality and Start under it, and a button to leave beside the tabs
         let small = crate::ui::screens::phone();
-        let mine = self.page.as_ref().and_then(|_| crate::ui::activity::shown::mine(&self.app, 40., cx));
+        let mine = self
+            .page
+            .as_ref()
+            .and_then(|_| crate::ui::activity::shown::mine(&self.app, 40., cx));
         let (face, title) = match mine {
             Some((face, name)) => (Some(face), name),
-            None => (None, if self.custom { t("Custom") } else { t("Gaming") }.into_owned()),
+            None => (
+                None,
+                if self.custom {
+                    t("Custom")
+                } else {
+                    t("Gaming")
+                }
+                .into_owned(),
+            ),
         };
         let about = v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .when(rtl, |d| d.items_end())
-                    .child(div().text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::BOLD).text_color(tok::fg_primary()).child(div().w_full().truncate().child(crate::ui::dir_text::name_one(title))))
-                    .child(Self::parts_row(self.details()));
-        let about = crate::ui::kit::hrow().flex_1().min_w_0().gap(px(12.)).children(face).child(about);
+            .flex_1()
+            .min_w_0()
+            .when(rtl, |d| d.items_end())
+            .child(
+                div()
+                    .text_size(px(16.))
+                    .line_height(px(20.))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(tok::fg_primary())
+                    .child(
+                        div()
+                            .w_full()
+                            .truncate()
+                            .child(crate::ui::dir_text::name_one(title)),
+                    ),
+            )
+            .child(Self::parts_row(self.details()));
+        let about = crate::ui::kit::hrow()
+            .flex_1()
+            .min_w_0()
+            .gap(px(12.))
+            .children(face)
+            .child(about);
         let start = Button::new("share-start")
             .primary()
             .h(px(40.))
             .px(px(20.))
             .when(small, |b| b.flex_1())
-            .label(if self.page.is_some() { zrzur_i18n::t_ctx("activity", "Stream") } else { t("Start sharing") }.into_owned())
+            .label(
+                if self.page.is_some() {
+                    zrzur_i18n::t_ctx("activity", "Stream")
+                } else {
+                    t("Start sharing")
+                }
+                .into_owned(),
+            )
             .disabled(!can_start)
             .on_click(cx.listener(|p, _, window, cx| p.start(window, cx)));
         let quality = self.sd_hd(window, cx);
         let footer = if small {
             v_flex()
                 .gap(px(12.))
-                .child(crate::ui::kit::hrow().w_full().gap(px(12.)).child(about).child(gear))
-                .child(crate::ui::kit::hrow().w_full().gap(px(12.)).child(quality).child(start))
+                .child(
+                    crate::ui::kit::hrow()
+                        .w_full()
+                        .gap(px(12.))
+                        .child(about)
+                        .child(gear),
+                )
+                .child(
+                    crate::ui::kit::hrow()
+                        .w_full()
+                        .gap(px(12.))
+                        .child(quality)
+                        .child(start),
+                )
         } else {
-            crate::ui::kit::hrow().gap(px(12.)).child(about).child(quality).child(start).child(gear)
+            crate::ui::kit::hrow()
+                .gap(px(12.))
+                .child(about)
+                .child(quality)
+                .child(start)
+                .child(gear)
         };
         if let Some(page) = &self.page {
-            let high = ((crate::ui::screens::dialog_width(ACTIVITY_WIDTH, window) - 48.) * 9. / 16.).min(grid_h(window));
+            let high = ((crate::ui::screens::dialog_width(ACTIVITY_WIDTH, window) - 48.) * 9.
+                / 16.)
+                .min(grid_h(window));
             let picture = div()
                 .w_full()
                 .h(px(high))
@@ -1319,10 +1806,22 @@ impl Render for Picker {
                 .rounded(px(12.))
                 .bg(tok::bg_input())
                 .map(|d| match page {
-                    Some(i) => d.child(img(i.clone()).size_full().rounded(px(12.)).object_fit(ObjectFit::Contain)),
-                    None => d.text_size(px(14.)).text_color(tok::fg_muted()).child(t("Loading…").into_owned()),
+                    Some(i) => d.child(
+                        img(i.clone())
+                            .size_full()
+                            .rounded(px(12.))
+                            .object_fit(ObjectFit::Contain),
+                    ),
+                    None => d
+                        .text_size(px(14.))
+                        .text_color(tok::fg_muted())
+                        .child(t("Loading…").into_owned()),
                 });
-            return v_flex().track_focus(&self.focus).gap(px(16.)).child(picture).child(footer);
+            return v_flex()
+                .track_focus(&self.focus)
+                .gap(px(16.))
+                .child(picture)
+                .child(footer);
         }
         let tabs = self.tabs(window, cx);
         let tabs = if small {
@@ -1331,7 +1830,15 @@ impl Render for Picker {
                 .w_full()
                 .gap(px(8.))
                 .child(div().flex_1().min_w_0().child(tabs))
-                .child(crate::ui::settings::parts::toolbar_button(&p, "share-close", gpui_kit_assets::IconName::X, 20.).on_click(|_, window, cx| window.close_dialog(cx)))
+                .child(
+                    crate::ui::settings::parts::toolbar_button(
+                        &p,
+                        "share-close",
+                        gpui_kit_assets::IconName::X,
+                        20.,
+                    )
+                    .on_click(|_, window, cx| window.close_dialog(cx)),
+                )
                 .into_any_element()
         } else {
             tabs
@@ -1340,6 +1847,8 @@ impl Render for Picker {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
             .gap(px(16.))
-            .child(tabs).child(self.body(window, cx)).child(footer)
+            .child(tabs)
+            .child(self.body(window, cx))
+            .child(footer)
     }
 }

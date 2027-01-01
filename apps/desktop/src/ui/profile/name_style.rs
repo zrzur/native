@@ -30,8 +30,8 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use gpui::{
-    App, Bounds, Element, ElementId, FontWeight, GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels,
-    SharedString, Style, TextAlign, TextRun, Window, point, px, relative,
+    App, Bounds, Element, ElementId, FontWeight, GlobalElementId, Hsla, InspectorElementId,
+    LayoutId, Pixels, SharedString, Style, TextAlign, TextRun, Window, point, px, relative,
 };
 use serde_json::Value;
 
@@ -53,31 +53,205 @@ const UI: &str = crate::theme::UI_FONT;
 
 macro_rules! file {
     ($name:literal) => {
-        Some(include_bytes!(concat!("../../../assets/fonts/names/name-", $name, ".ttf")) as &'static [u8])
+        Some(
+            include_bytes!(concat!("../../../assets/fonts/names/name-", $name, ".ttf"))
+                as &'static [u8],
+        )
     };
 }
 
 /// `NAME_FONTS`
 pub const FONTS: &[NameFont] = &[
-    NameFont { id: "bold", family: UI, weight: 800, file: None, upper: false, spacing: 0., cyrillic: true, arabic: true },
-    NameFont { id: "serif", family: "Georgia", weight: 700, file: None, upper: false, spacing: 0., cyrillic: true, arabic: false },
-    NameFont { id: "mono", family: "Zrzur Name Mono", weight: 700, file: file!("mono"), upper: false, spacing: 0., cyrillic: true, arabic: false },
-    NameFont { id: "script", family: "Segoe Script", weight: 700, file: None, upper: false, spacing: 0., cyrillic: true, arabic: false },
-    NameFont { id: "pixel", family: "Courier New", weight: 800, file: None, upper: true, spacing: 0.08, cyrillic: true, arabic: false },
-    NameFont { id: "wide", family: UI, weight: 800, file: None, upper: true, spacing: 0.14, cyrillic: true, arabic: true },
-    NameFont { id: "rounded", family: "Zrzur Name Rounded", weight: 800, file: file!("rounded"), upper: false, spacing: 0., cyrillic: true, arabic: false },
-    NameFont { id: "geo", family: "Zrzur Name Geo", weight: 700, file: file!("geo"), upper: false, spacing: 0., cyrillic: false, arabic: false },
-    NameFont { id: "modern", family: "Zrzur Name Modern", weight: 700, file: file!("modern"), upper: false, spacing: 0., cyrillic: false, arabic: false },
-    NameFont { id: "elegant", family: "Zrzur Name Elegant", weight: 700, file: file!("elegant"), upper: false, spacing: 0.02, cyrillic: true, arabic: false },
-    NameFont { id: "strong", family: "Zrzur Name Strong", weight: 800, file: file!("strong"), upper: false, spacing: 0., cyrillic: true, arabic: false },
-    NameFont { id: "clear", family: "Zrzur Name Clear", weight: 700, file: file!("clear"), upper: false, spacing: 0., cyrillic: false, arabic: false },
-    NameFont { id: "soft", family: "Zrzur Name Soft", weight: 700, file: file!("soft"), upper: false, spacing: 0., cyrillic: true, arabic: true },
-    NameFont { id: "slab", family: "Zrzur Name Slab", weight: 700, file: file!("slab"), upper: false, spacing: 0., cyrillic: true, arabic: false },
-    NameFont { id: "classic", family: "Zrzur Name Classic", weight: 700, file: file!("classic"), upper: false, spacing: 0., cyrillic: true, arabic: false },
-    NameFont { id: "comic", family: "Zrzur Name Comic", weight: 700, file: file!("comic"), upper: false, spacing: 0., cyrillic: false, arabic: false },
-    NameFont { id: "typewriter", family: "Zrzur Name Typewriter", weight: 700, file: file!("typewriter"), upper: false, spacing: 0., cyrillic: false, arabic: false },
-    NameFont { id: "code", family: "Zrzur Name Code", weight: 700, file: file!("code"), upper: false, spacing: 0., cyrillic: true, arabic: false },
-    NameFont { id: "kufi", family: "Zrzur Name Kufi", weight: 700, file: file!("kufi"), upper: false, spacing: 0., cyrillic: false, arabic: true },
+    NameFont {
+        id: "bold",
+        family: UI,
+        weight: 800,
+        file: None,
+        upper: false,
+        spacing: 0.,
+        cyrillic: true,
+        arabic: true,
+    },
+    NameFont {
+        id: "serif",
+        family: "Georgia",
+        weight: 700,
+        file: None,
+        upper: false,
+        spacing: 0.,
+        cyrillic: true,
+        arabic: false,
+    },
+    NameFont {
+        id: "mono",
+        family: "Zrzur Name Mono",
+        weight: 700,
+        file: file!("mono"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: true,
+        arabic: false,
+    },
+    NameFont {
+        id: "script",
+        family: "Segoe Script",
+        weight: 700,
+        file: None,
+        upper: false,
+        spacing: 0.,
+        cyrillic: true,
+        arabic: false,
+    },
+    NameFont {
+        id: "pixel",
+        family: "Courier New",
+        weight: 800,
+        file: None,
+        upper: true,
+        spacing: 0.08,
+        cyrillic: true,
+        arabic: false,
+    },
+    NameFont {
+        id: "wide",
+        family: UI,
+        weight: 800,
+        file: None,
+        upper: true,
+        spacing: 0.14,
+        cyrillic: true,
+        arabic: true,
+    },
+    NameFont {
+        id: "rounded",
+        family: "Zrzur Name Rounded",
+        weight: 800,
+        file: file!("rounded"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: true,
+        arabic: false,
+    },
+    NameFont {
+        id: "geo",
+        family: "Zrzur Name Geo",
+        weight: 700,
+        file: file!("geo"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: false,
+    },
+    NameFont {
+        id: "modern",
+        family: "Zrzur Name Modern",
+        weight: 700,
+        file: file!("modern"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: false,
+    },
+    NameFont {
+        id: "elegant",
+        family: "Zrzur Name Elegant",
+        weight: 700,
+        file: file!("elegant"),
+        upper: false,
+        spacing: 0.02,
+        cyrillic: true,
+        arabic: false,
+    },
+    NameFont {
+        id: "strong",
+        family: "Zrzur Name Strong",
+        weight: 800,
+        file: file!("strong"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: true,
+        arabic: false,
+    },
+    NameFont {
+        id: "clear",
+        family: "Zrzur Name Clear",
+        weight: 700,
+        file: file!("clear"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: false,
+    },
+    NameFont {
+        id: "soft",
+        family: "Zrzur Name Soft",
+        weight: 700,
+        file: file!("soft"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: true,
+        arabic: true,
+    },
+    NameFont {
+        id: "slab",
+        family: "Zrzur Name Slab",
+        weight: 700,
+        file: file!("slab"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: true,
+        arabic: false,
+    },
+    NameFont {
+        id: "classic",
+        family: "Zrzur Name Classic",
+        weight: 700,
+        file: file!("classic"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: true,
+        arabic: false,
+    },
+    NameFont {
+        id: "comic",
+        family: "Zrzur Name Comic",
+        weight: 700,
+        file: file!("comic"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: false,
+    },
+    NameFont {
+        id: "typewriter",
+        family: "Zrzur Name Typewriter",
+        weight: 700,
+        file: file!("typewriter"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: false,
+    },
+    NameFont {
+        id: "code",
+        family: "Zrzur Name Code",
+        weight: 700,
+        file: file!("code"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: true,
+        arabic: false,
+    },
+    NameFont {
+        id: "kufi",
+        family: "Zrzur Name Kufi",
+        weight: 700,
+        file: file!("kufi"),
+        upper: false,
+        spacing: 0.,
+        cyrillic: false,
+        arabic: true,
+    },
 ];
 
 pub fn font(id: &str) -> Option<&'static NameFont> {
@@ -91,23 +265,32 @@ fn ensure(f: &'static NameFont, cx: &App) {
     let Some(bytes) = f.file else { return };
     let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
     let set = loaded.get_or_insert_with(HashSet::new);
-    if set.insert(f.id) && let Err(e) = cx.text_system().add_fonts(vec![Cow::Borrowed(bytes)]) {
+    if set.insert(f.id)
+        && let Err(e) = cx.text_system().add_fonts(vec![Cow::Borrowed(bytes)])
+    {
         log::warn!("name font {}: {e}", f.id);
     }
 }
 
 /// The bundled name fonts loaded so far (for the RAM check)
 pub fn loaded_count() -> usize {
-    LOADED.lock().map(|l| l.as_ref().map_or(0, |s| s.len())).unwrap_or(0)
+    LOADED
+        .lock()
+        .map(|l| l.as_ref().map_or(0, |s| s.len()))
+        .unwrap_or(0)
 }
 
 /// Whether the font has this letter; else Zrzur Sans draws it
 fn covers(f: &NameFont, c: char) -> bool {
     let u = c as u32;
     match u {
-        0x0000..=0x024F | 0x1E00..=0x1EFF | 0x2000..=0x206F | 0x20A0..=0x20BF | 0x2100..=0x214F => true,
+        0x0000..=0x024F | 0x1E00..=0x1EFF | 0x2000..=0x206F | 0x20A0..=0x20BF | 0x2100..=0x214F => {
+            true
+        }
         0x0400..=0x04FF => f.cyrillic,
-        0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF => f.arabic,
+        0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF => {
+            f.arabic
+        }
         _ => f.family == UI,
     }
 }
@@ -170,10 +353,21 @@ impl NameLook {
     /// From a user's style; `own_colour: false` keeps someone else's colour
     /// (a server role), the font and effect stay
     pub fn of(style: Option<&zrzur_core::models::UserStyle>, own_colour: bool) -> Self {
-        let Some(style) = style.filter(|_| shown()) else { return Self::default() };
+        let Some(style) = style.filter(|_| shown()) else {
+            return Self::default();
+        };
         NameLook {
             font: style.name_font.as_deref().and_then(font),
-            inks: if own_colour { style.name_colour.iter().filter_map(|c| hex(c)).take(5).collect() } else { vec![] },
+            inks: if own_colour {
+                style
+                    .name_colour
+                    .iter()
+                    .filter_map(|c| hex(c))
+                    .take(5)
+                    .collect()
+            } else {
+                vec![]
+            },
             effect: effect_of(style.name_effect.as_deref()),
             linear: false,
         }
@@ -185,10 +379,19 @@ impl NameLook {
         let inks = style
             .get("name_colour")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).filter_map(hex).take(5).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .filter_map(hex)
+                    .take(5)
+                    .collect()
+            })
             .unwrap_or_default();
         NameLook {
-            font: style.get("name_font").and_then(Value::as_str).and_then(font),
+            font: style
+                .get("name_font")
+                .and_then(Value::as_str)
+                .and_then(font),
             inks,
             effect: effect_of(style.get("name_effect").and_then(Value::as_str)),
             linear: false,
@@ -226,6 +429,21 @@ impl NameLook {
         self
     }
 
+    /// Nothing chosen: no font, colour or effect
+    pub fn is_plain(&self) -> bool {
+        self.font.is_none() && self.inks.is_empty() && self.effect.is_none()
+    }
+
+    /// On a dark plate over a picture, whatever the theme
+    pub fn on_plate(mut self) -> Self {
+        if self.effect != Some(Effect::Edge) {
+            for ink in &mut self.inks {
+                *ink = super::tone::on_plate(*ink);
+            }
+        }
+        self
+    }
+
     pub fn has_own_colour(&self) -> bool {
         !self.inks.is_empty()
     }
@@ -238,8 +456,17 @@ use zrzur_logic::text::role_name_style::{self as rule, NameParts, RoleEntry};
 /// A person's own name style as the rule reads it
 fn own_parts(style: &zrzur_core::models::UserStyle) -> NameParts {
     NameParts {
-        font: style.name_font.clone().filter(|f| !f.is_empty() && f != "default"),
-        colours: style.name_colour.iter().filter(|c| hex(c).is_some()).take(rule::MAX_COLOURS).cloned().collect(),
+        font: style
+            .name_font
+            .clone()
+            .filter(|f| !f.is_empty() && f != "default"),
+        colours: style
+            .name_colour
+            .iter()
+            .filter(|c| hex(c).is_some())
+            .take(rule::MAX_COLOURS)
+            .cloned()
+            .collect(),
         effect: style.name_effect.clone().filter(|e| !e.is_empty()),
     }
 }
@@ -249,13 +476,22 @@ impl NameLook {
     /// is drawn; a gradient role colour still runs across the name (the
     /// server's, not a name style).
     pub fn of_resolved(r: &rule::Resolved) -> Self {
-        let role_inks: Vec<Hsla> = r.role_colour.as_deref().map(crate::ui::chat::css_colours).unwrap_or_default();
+        let role_inks: Vec<Hsla> = r
+            .role_colour
+            .as_deref()
+            .map(crate::ui::chat::css_colours)
+            .unwrap_or_default();
         if !shown() {
             return NameLook::default().with_role_inks(&role_inks);
         }
         NameLook {
             font: r.font.as_deref().and_then(font),
-            inks: r.colours.iter().filter_map(|c| hex(c)).take(rule::MAX_COLOURS).collect(),
+            inks: r
+                .colours
+                .iter()
+                .filter_map(|c| hex(c))
+                .take(rule::MAX_COLOURS)
+                .collect(),
             effect: effect_of(r.effect.as_deref()),
             linear: false,
         }
@@ -270,21 +506,81 @@ impl NameLook {
 /// and their own colours when no role colour wins (the shared rule,
 /// `zrzur_logic::text::role_name_style`). Used by every place that draws
 /// a member's name in their style (message headers, the member list).
-pub fn member_resolved(s: &crate::state::AppState, server: Option<&str>, user: &str) -> rule::Resolved {
-    let own = s.store.user(user).and_then(|u| u.style.as_ref()).map(own_parts);
+pub fn member_resolved(
+    s: &crate::state::AppState,
+    server: Option<&str>,
+    user: &str,
+) -> rule::Resolved {
+    let own = s
+        .store
+        .user(user)
+        .and_then(|u| u.style.as_ref())
+        .map(own_parts);
     let mut styles: Vec<(i64, Option<String>, Option<NameParts>)> = Vec::new();
     if let Some(server) = server
-        && let (Some(member), Some(srv)) = (s.store.member(server, user), s.store.servers.get(server))
+        && let (Some(member), Some(srv)) =
+            (s.store.member(server, user), s.store.servers.get(server))
     {
         for id in &member.roles {
-            let Some(role) = srv.roles.get(id) else { continue };
-            let style = zrzur_core::role_name_style::role_style(server, id).map(|v| NameParts::from_json(&v));
+            let Some(role) = srv.roles.get(id) else {
+                continue;
+            };
+            let style = zrzur_core::role_name_style::role_style(server, id)
+                .map(|v| NameParts::from_json(&v));
             styles.push((role.rank, role.colour.clone(), style));
         }
     }
-    let entries: Vec<RoleEntry<'_>> = styles.iter().map(|(rank, colour, style)| RoleEntry { rank: *rank, colour: colour.as_deref(), style: style.as_ref() }).collect();
+    let entries: Vec<RoleEntry<'_>> = styles
+        .iter()
+        .map(|(rank, colour, style)| RoleEntry {
+            rank: *rank,
+            colour: colour.as_deref(),
+            style: style.as_ref(),
+        })
+        .collect();
     let off = server.is_some_and(zrzur_core::role_name_style::switched_off);
     rule::resolve(own.as_ref(), &entries, off)
+}
+
+/// A message's author as a look: a masquerade or a webhook is nobody's name
+pub fn author_look(
+    s: &crate::state::AppState,
+    server: Option<&str>,
+    m: &zrzur_core::models::Message,
+) -> NameLook {
+    if m.masquerade.is_some() || m.webhook.is_some() {
+        NameLook::default()
+    } else {
+        member_look(s, server, &m.author)
+    }
+}
+
+/// A name in its look, on one line that gives way in a narrow place; a name
+/// without a look stays plain text
+pub fn name_in_look(
+    text: impl Into<SharedString>,
+    look: NameLook,
+    size: f32,
+    line_height: f32,
+    weight: FontWeight,
+    fallback: Hsla,
+) -> gpui::AnyElement {
+    use gpui::{IntoElement as _, ParentElement as _, Styled as _};
+    let text = text.into();
+    let line = gpui::div()
+        .min_w(px(0.))
+        .max_w_full()
+        .text_size(px(size))
+        .line_height(px(line_height))
+        .font_weight(weight)
+        .text_color(fallback);
+    if look.is_plain() {
+        line.truncate().child(text).into_any_element()
+    } else {
+        line.flex()
+            .child(styled_name(text, look, size, line_height, weight, fallback))
+            .into_any_element()
+    }
 }
 
 /// [`member_resolved`] as a look
@@ -377,19 +673,27 @@ const HALO_FROM: f32 = 18.;
 /// CSS `ease-in-out` (`cubic-bezier(0.42, 0, 0.58, 1)`) at `x` in 0..1
 fn ease_in_out(x: f32) -> f32 {
     let x = x.clamp(0., 1.);
-    let bez = |t: f32, a: f32, b: f32| 3. * (1. - t) * (1. - t) * t * a + 3. * (1. - t) * t * t * b + t * t * t;
+    let bez = |t: f32, a: f32, b: f32| {
+        3. * (1. - t) * (1. - t) * t * a + 3. * (1. - t) * t * t * b + t * t * t
+    };
     // the curve's t for this x (x(t) only grows): halving, 24 steps
     let (mut lo, mut hi) = (0f32, 1f32);
     for _ in 0..24 {
         let mid = (lo + hi) / 2.;
-        if bez(mid, 0.42, 0.58) < x { lo = mid } else { hi = mid }
+        if bez(mid, 0.42, 0.58) < x {
+            lo = mid
+        } else {
+            hi = mid
+        }
     }
     bez((lo + hi) / 2., 0., 1.)
 }
 
 /// Whether this look moves when motion is asked for
 fn moves(look: &NameLook) -> bool {
-    !look.linear && ((look.effect == Some(Effect::Sheen) && !look.inks.is_empty()) || (look.inks.len() >= 3 && look.effect != Some(Effect::Edge)))
+    !look.linear
+        && ((look.effect == Some(Effect::Sheen) && !look.inks.is_empty())
+            || (look.inks.len() >= 3 && look.effect != Some(Effect::Edge)))
 }
 
 // ----------------------------------------------------------------- element
@@ -409,8 +713,24 @@ pub struct StyledName {
 /// `text` in `look`, `size`/`line_height` px, `weight` when the look has no
 /// font, `fallback` as the colour when the look has none (the role colour,
 /// or the ink)
-pub fn styled_name(text: impl Into<SharedString>, look: NameLook, size: f32, line_height: f32, weight: FontWeight, fallback: Hsla) -> StyledName {
-    StyledName { text: text.into(), look, size, line_height, weight, fallback, moving: false, started: Instant::now() }
+pub fn styled_name(
+    text: impl Into<SharedString>,
+    look: NameLook,
+    size: f32,
+    line_height: f32,
+    weight: FontWeight,
+    fallback: Hsla,
+) -> StyledName {
+    StyledName {
+        text: text.into(),
+        look,
+        size,
+        line_height,
+        weight,
+        fallback,
+        moving: false,
+        started: Instant::now(),
+    }
 }
 
 impl StyledName {
@@ -441,7 +761,10 @@ impl StyledName {
     fn base_font(&self, window: &Window) -> (gpui::Font, gpui::Font) {
         let mut ui = window.text_style().font();
         ui.family = UI.into();
-        ui.weight = self.look.font.map_or(self.weight, |f| FontWeight(f.weight as f32));
+        ui.weight = self
+            .look
+            .font
+            .map_or(self.weight, |f| FontWeight(f.weight as f32));
         let mut own = ui.clone();
         if let Some(f) = self.look.font {
             own.family = f.family.into();
@@ -451,7 +774,13 @@ impl StyledName {
 
     /// Runs over `text`: the chosen font where it has the letter, else the
     /// UI font; colours by `colour(byte index)`
-    fn runs(&self, text: &str, own: &gpui::Font, ui: &gpui::Font, colour: &dyn Fn(usize) -> Hsla) -> Vec<TextRun> {
+    fn runs(
+        &self,
+        text: &str,
+        own: &gpui::Font,
+        ui: &gpui::Font,
+        colour: &dyn Fn(usize) -> Hsla,
+    ) -> Vec<TextRun> {
         let mut runs: Vec<TextRun> = Vec::new();
         for (i, c) in text.char_indices() {
             let f = match self.look.font {
@@ -462,16 +791,63 @@ impl StyledName {
             let col = colour(i);
             match runs.last_mut() {
                 Some(r) if r.font == *f && r.color == col => r.len += c.len_utf8(),
-                _ => runs.push(TextRun { len: c.len_utf8(), font: f.clone(), color: col, background_color: None, underline: None, strikethrough: None }),
+                _ => runs.push(TextRun {
+                    len: c.len_utf8(),
+                    font: f.clone(),
+                    color: col,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                }),
             }
         }
         runs
     }
 
-    fn shape(&self, window: &Window, text: &str, colour: &dyn Fn(usize) -> Hsla) -> gpui::ShapedLine {
+    /// The pieces that fit in `room` px, with "…" after them
+    fn shortened(
+        &self,
+        pieces: &[(String, f32)],
+        room: f32,
+        window: &Window,
+    ) -> Vec<(String, f32)> {
+        let fill = self.fallback;
+        let dots = f32::from(self.shape(window, "…", &|_| fill).width());
+        let room = (room - dots).max(0.);
+        if let [(text, _)] = pieces {
+            let line = self.shape(window, text, &|_| fill);
+            let end = text
+                .char_indices()
+                .map(|(i, c)| i + c.len_utf8())
+                .take_while(|i| f32::from(line.x_for_index(*i)) <= room)
+                .last()
+                .unwrap_or(0);
+            return vec![(format!("{}…", text[..end].trim_end()), 0.)];
+        }
+        let fits = pieces
+            .iter()
+            .skip(1)
+            .take_while(|(_, x)| *x <= room)
+            .count();
+        let mut out = pieces[..fits].to_vec();
+        out.push(("…".to_owned(), pieces.get(fits).map_or(0., |p| p.1)));
+        out
+    }
+
+    fn shape(
+        &self,
+        window: &Window,
+        text: &str,
+        colour: &dyn Fn(usize) -> Hsla,
+    ) -> gpui::ShapedLine {
         let (own, ui) = self.base_font(window);
         let runs = self.runs(text, &own, &ui, colour);
-        window.text_system().shape_line(SharedString::from(text.to_owned()), px(self.size), &runs, None)
+        window.text_system().shape_line(
+            SharedString::from(text.to_owned()),
+            px(self.size),
+            &runs,
+            None,
+        )
     }
 }
 
@@ -516,7 +892,9 @@ impl Element for StyledName {
             vec![(text.clone(), 0.)]
         };
         let width = match pieces.last() {
-            Some((s, x)) if pieces.len() > 1 => x + f32::from(self.shape(window, s, &|_| fill).width()),
+            Some((s, x)) if pieces.len() > 1 => {
+                x + f32::from(self.shape(window, s, &|_| fill).width())
+            }
             Some((s, _)) => f32::from(self.shape(window, s, &|_| fill).width()),
             None => 0.,
         };
@@ -526,7 +904,10 @@ impl Element for StyledName {
         style.min_size.width = px(0.).into();
         style.flex_shrink = 1.;
         style.max_size.width = relative(1.).into();
-        (window.request_layout(style, [], cx), Prepared { pieces, width })
+        (
+            window.request_layout(style, [], cx),
+            Prepared { pieces, width },
+        )
     }
 
     fn prepaint(
@@ -560,8 +941,22 @@ impl Element for StyledName {
         let mut copies: Vec<(f32, f32, Hsla)> = Vec::new();
         match self.look.effect {
             Some(Effect::Edge) => {
-                let ring = self.look.inks.get(1).copied().unwrap_or_else(|| mix(glow, gpui::black(), 0.6));
-                for (x, y) in [(1.5, 0.), (-1.5, 0.), (0., 1.5), (0., -1.5), (1., 1.), (-1., -1.), (1., -1.), (-1., 1.)] {
+                let ring = self
+                    .look
+                    .inks
+                    .get(1)
+                    .copied()
+                    .unwrap_or_else(|| mix(glow, gpui::black(), 0.6));
+                for (x, y) in [
+                    (1.5, 0.),
+                    (-1.5, 0.),
+                    (0., 1.5),
+                    (0., -1.5),
+                    (1., 1.),
+                    (-1., -1.),
+                    (1., -1.),
+                    (-1., 1.),
+                ] {
                     copies.push((x, y, ring));
                 }
             }
@@ -591,26 +986,52 @@ impl Element for StyledName {
         let mask = if squeezed {
             bounds
         } else {
-            Bounds { origin: bounds.origin - point(px(6.), px(6.)), size: bounds.size + gpui::size(px(12.), px(12.)) }
+            Bounds {
+                origin: bounds.origin - point(px(6.), px(6.)),
+                size: bounds.size + gpui::size(px(12.), px(12.)),
+            }
         };
         let fallback = self.fallback;
         let look = self.look.clone();
+        // no room for all of it: the letters that fit and "…", as plain names
+        // (a name with Arabic is already in visual order: clipped instead)
+        let room = f32::from(bounds.size.width);
+        let shown = if squeezed && !self.text.chars().any(is_rtl_char) {
+            self.shortened(&prep.pieces, room, window)
+        } else {
+            prep.pieces.clone()
+        };
         window.with_content_mask(Some(gpui::ContentMask { bounds: mask }), |window| {
-            for (text, x0) in prep.pieces.clone() {
+            for (text, x0) in shown {
                 // copies, each one colour
                 for (dx, dy, col) in &copies {
                     let line = self.shape(window, &text, &|_| *col);
-                    let _ = line.paint(bounds.origin + point(px(x0 + dx), px(*dy)), lh, TextAlign::Left, None, window, cx);
+                    let _ = line.paint(
+                        bounds.origin + point(px(x0 + dx), px(*dy)),
+                        lh,
+                        TextAlign::Left,
+                        None,
+                        window,
+                        cx,
+                    );
                 }
                 // the letters: each letter's colour at its middle
                 let plain = self.shape(window, &text, &|_| fallback);
                 let at = |i: usize| -> Hsla {
                     let next = text[i..].chars().next().map_or(i, |c| i + c.len_utf8());
-                    let mid = (f32::from(plain.x_for_index(i)) + f32::from(plain.x_for_index(next))) / 2.;
+                    let mid =
+                        (f32::from(plain.x_for_index(i)) + f32::from(plain.x_for_index(next))) / 2.;
                     fill_at(&look, fallback, (x0 + mid) / width, t)
                 };
                 let line = self.shape(window, &text, &at);
-                let _ = line.paint(bounds.origin + point(px(x0), px(0.)), lh, TextAlign::Left, None, window, cx);
+                let _ = line.paint(
+                    bounds.origin + point(px(x0), px(0.)),
+                    lh,
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
             }
         });
         if moving {
@@ -644,10 +1065,18 @@ mod tests {
     fn colours_follow_the_web() {
         let red: Hsla = gpui::rgb(0xff0000).into();
         let blue: Hsla = gpui::rgb(0x0000ff).into();
-        let look = NameLook { font: None, inks: vec![red, blue], effect: None, linear: false };
+        let look = NameLook {
+            font: None,
+            inks: vec![red, blue],
+            effect: None,
+            linear: false,
+        };
         assert_eq!(fill_at(&look, gpui::white(), 0., None), red);
         assert_eq!(fill_at(&look, gpui::white(), 1., None), blue);
-        let sheen = NameLook { effect: Some(Effect::Sheen), ..look.clone() };
+        let sheen = NameLook {
+            effect: Some(Effect::Sheen),
+            ..look.clone()
+        };
         // at rest the band sits past the middle: the start is the first colour
         assert_eq!(fill_at(&sheen, gpui::white(), 0., None), red);
         // a role gradient of three colours runs left to right and stays still
@@ -658,7 +1087,15 @@ mod tests {
         assert_eq!(fill_at(&role, gpui::white(), 1., Some(3.)), blue);
         assert!(!moves(&role));
         // the person's own colour wins over the role's
-        assert_eq!(NameLook { inks: vec![red], ..NameLook::default() }.with_role_inks(&[green, blue]).inks, vec![red]);
+        assert_eq!(
+            NameLook {
+                inks: vec![red],
+                ..NameLook::default()
+            }
+            .with_role_inks(&[green, blue])
+            .inks,
+            vec![red]
+        );
         assert!(covers(font("kufi").unwrap(), 'ب'));
         assert!(!covers(font("geo").unwrap(), 'ж'));
     }

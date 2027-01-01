@@ -67,7 +67,10 @@ mod tests {
     fn waits_when_no_answer() {
         assert_eq!(outcome_of_error(None), OutboxOutcome::Wait);
         assert_eq!(outcome_of_error_value(&json!(null)), OutboxOutcome::Wait);
-        assert_eq!(outcome_of_error_value(&json!("Upload Error")), OutboxOutcome::Wait);
+        assert_eq!(
+            outcome_of_error_value(&json!("Upload Error")),
+            OutboxOutcome::Wait
+        );
     }
 
     #[test]
@@ -89,7 +92,9 @@ mod tests {
         for t in ["MissingPermission", "PayloadTooLarge", "MediaBlocked"] {
             assert_eq!(
                 outcome_of_error(Some(t)),
-                OutboxOutcome::Failed { error: Some(t.into()) }
+                OutboxOutcome::Failed {
+                    error: Some(t.into())
+                }
             );
         }
     }

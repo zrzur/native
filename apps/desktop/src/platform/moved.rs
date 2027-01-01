@@ -37,7 +37,10 @@ pub fn import() {
     if !marker().exists() {
         return;
     }
-    let Some(old) = tauri_config().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else {
+    let Some(old) = tauri_config()
+        .and_then(|p| std::fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+    else {
         return;
     };
     let done = import_into(&old, &crate::session::data_dir());
@@ -52,7 +55,9 @@ fn import_into(old: &Value, data: &Path) -> Vec<&'static str> {
     // the language, when this app has not saved one (session.rs `locale`)
     let locale = data.join("locale");
     if !locale.exists()
-        && let Some(l) = old["language"].as_str().and_then(zrzur_i18n::Locale::from_tag)
+        && let Some(l) = old["language"]
+            .as_str()
+            .and_then(zrzur_i18n::Locale::from_tag)
         && std::fs::write(&locale, l.code()).is_ok()
     {
         done.push("language");
@@ -73,7 +78,10 @@ fn import_into(old: &Value, data: &Path) -> Vec<&'static str> {
         take("startMinimisedToTray", &mut c.start_minimised_to_tray);
         take("customFrame", &mut c.custom_frame);
         take("spellchecker", &mut c.spellchecker);
-        if any && let Ok(text) = serde_json::to_string_pretty(&c) && std::fs::write(&file, text).is_ok() {
+        if any
+            && let Ok(text) = serde_json::to_string_pretty(&c)
+            && std::fs::write(&file, text).is_ok()
+        {
             done.push("desktop settings");
         }
     }
@@ -109,7 +117,8 @@ mod tests {
     use super::*;
 
     fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("zrzur-moved-test-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("zrzur-moved-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -125,8 +134,12 @@ mod tests {
         let done = import_into(&old, &dir);
         assert_eq!(done, vec!["language", "desktop settings"]);
         assert_eq!(std::fs::read_to_string(dir.join("locale")).unwrap(), "ar");
-        let c: crate::desktop::DesktopConfig = serde_json::from_str(&std::fs::read_to_string(dir.join("desktop.json")).unwrap()).unwrap();
-        assert!(!c.minimise_to_tray && c.start_minimised_to_tray && !c.custom_frame && !c.spellchecker);
+        let c: crate::desktop::DesktopConfig =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("desktop.json")).unwrap())
+                .unwrap();
+        assert!(
+            !c.minimise_to_tray && c.start_minimised_to_tray && !c.custom_frame && !c.spellchecker
+        );
         // the rest keeps this app's defaults (optional ones off since 27.0.1)
         assert!(!c.crash_notice && c.update_check && !c.crash_dumps);
         let _ = std::fs::remove_dir_all(&dir);
@@ -140,7 +153,10 @@ mod tests {
         let old = serde_json::json!({ "language": "ar", "minimiseToTray": false });
         assert!(import_into(&old, &dir).is_empty());
         assert_eq!(std::fs::read_to_string(dir.join("locale")).unwrap(), "de");
-        assert_eq!(std::fs::read_to_string(dir.join("desktop.json")).unwrap(), "{}");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("desktop.json")).unwrap(),
+            "{}"
+        );
 
         let dir2 = folder("unknown");
         assert!(import_into(&serde_json::json!({ "language": "", "other": 1 }), &dir2).is_empty());

@@ -4,8 +4,8 @@
 //! helper that loads JSON once for a page.
 
 use gpui::{
-    AnyElement, Context, Entity, FontWeight, Hsla, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, div, px,
+    AnyElement, Context, Entity, FontWeight, Hsla, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, px,
 };
 use gpui_component::{Icon, Sizable as _, spinner::Spinner, v_flex};
 use gpui_kit_assets::IconName as L;
@@ -21,7 +21,11 @@ use crate::ui::is_rtl;
 /// dropped (their words stay).
 pub fn tx(key: &str, args: &[&str]) -> String {
     let a: Vec<zrzur_i18n::Arg<'_>> = args.iter().map(|s| crate::ui::arg(*s)).collect();
-    let filled = if a.is_empty() { t(key).into_owned() } else { crate::ui::tf(key, &a) };
+    let filled = if a.is_empty() {
+        t(key).into_owned()
+    } else {
+        crate::ui::tf(key, &a)
+    };
     crate::ui::modals::plain(&filled)
 }
 
@@ -70,13 +74,24 @@ pub fn failure_box(
         .line_height(px(18.))
         .text_color(p.fg_primary)
         .child(start(div()).child(line.into()))
-        .child(hrow().child(parts::button(p, id, t("Try again"), Variant::Outlined).on_click(move |_, w, cx| retry(w, cx))))
+        .child(
+            hrow().child(
+                parts::button(p, id, t("Try again"), Variant::Outlined)
+                    .on_click(move |_, w, cx| retry(w, cx)),
+            ),
+        )
         .into_any_element()
 }
 
 /// `CircularProgress`, centred.
 pub fn progress(p: &Palette) -> AnyElement {
-    div().w_full().py(px(24.)).flex().justify_center().child(Spinner::new().large().color(p.accent)).into_any_element()
+    div()
+        .w_full()
+        .py(px(24.))
+        .flex()
+        .justify_center()
+        .child(Spinner::new().large().color(p.accent))
+        .into_any_element()
 }
 
 /// `Pill` (`parts.tsx`): 20 high, 8px padding, 11/600, radius 999;
@@ -137,17 +152,22 @@ pub fn load<V: 'static, Fut>(
     Fut: std::future::Future<Output = Result<Value, zrzur_core::ApiError>> + Send + 'static,
 {
     crate::ui::api_call(state, cx, call, move |view: &mut V, r, cx| {
-        put(view, match r {
-            Ok(v) => Load::Ready(v),
-            Err(e) => Load::Failed(e),
-        });
+        put(
+            view,
+            match r {
+                Ok(v) => Load::Ready(v),
+                Err(e) => Load::Failed(e),
+            },
+        );
         cx.notify();
     });
 }
 
 /// A date in the person's language, long style (`dateStyle: "long"`).
 pub fn long_date(ms: i64) -> String {
-    crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::LongDate).trim().to_owned()
+    crate::ui::time::timestamp(ms / 1000, zrzur_markdown::TimestampStyle::LongDate)
+        .trim()
+        .to_owned()
 }
 
 /// A JSON number as milliseconds (the API sends int64 ms).
@@ -162,7 +182,13 @@ pub fn s<'a>(v: &'a Value, key: &str) -> &'a str {
 
 /// `Avatar` with a fallback: the file's picture, else the name's initials
 /// on the field colour. `file` is the API's File object (`_id`, `tag`).
-pub fn avatar_of(state: &AppState, file: Option<&Value>, name: &str, size: f32, p: &Palette) -> AnyElement {
+pub fn avatar_of(
+    state: &AppState,
+    file: Option<&Value>,
+    name: &str,
+    size: f32,
+    p: &Palette,
+) -> AnyElement {
     let url = file.and_then(|f| {
         let id = f.get("_id").and_then(Value::as_str)?;
         let tag = f.get("tag").and_then(Value::as_str).unwrap_or("avatars");
@@ -182,13 +208,16 @@ pub fn avatar_of(state: &AppState, file: Option<&Value>, name: &str, size: f32, 
             .text_size(px((size * 0.4).round()))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(p.fg_primary)
-            .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(name)))
+            .child(crate::ui::dir_text::auto_line(crate::ui::avatar::initials(
+                name,
+            )))
             .into_any_element(),
     }
 }
 
 /// A message with named `{name}` arguments, Lingui tags dropped.
 pub fn tn(key: &str, args: &[(&str, &str)]) -> String {
-    let a: Vec<(&str, zrzur_i18n::Arg<'_>)> = args.iter().map(|(k, v)| (*k, crate::ui::arg(*v))).collect();
+    let a: Vec<(&str, zrzur_i18n::Arg<'_>)> =
+        args.iter().map(|(k, v)| (*k, crate::ui::arg(*v))).collect();
     crate::ui::modals::plain(&zrzur_i18n::t_args(key, &a))
 }

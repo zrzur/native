@@ -7,10 +7,10 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, ClickEvent, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
-    FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, Subscription, UniformListScrollHandle, Window, div, img,
-    prelude::FluentBuilder, px, uniform_list,
+    AnyElement, App, AppContext, ClickEvent, Context, ElementId, Entity, EventEmitter, FocusHandle,
+    Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ObjectFit, ParentElement,
+    Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription,
+    UniformListScrollHandle, Window, div, img, prelude::FluentBuilder, px, uniform_list,
 };
 use gpui_component::{
     Icon, Sizable as _,
@@ -63,8 +63,15 @@ impl Pick {
         match self {
             Pick::Custom { id, .. } => format!(":{id}:"),
             Pick::Unicode(text) => {
-                let regional = text.chars().next().is_some_and(|c| ('\u{1F1E6}'..='\u{1F1FF}').contains(&c));
-                if regional { format!("\u{200C}{text}") } else { (*text).to_owned() }
+                let regional = text
+                    .chars()
+                    .next()
+                    .is_some_and(|c| ('\u{1F1E6}'..='\u{1F1FF}').contains(&c));
+                if regional {
+                    format!("\u{200C}{text}")
+                } else {
+                    (*text).to_owned()
+                }
             }
         }
     }
@@ -80,9 +87,12 @@ impl Pick {
     fn name(&self) -> String {
         match self {
             Pick::Custom { name, .. } => name.clone(),
-            Pick::Unicode(text) => {
-                EMOJI.iter().find(|e| e.0 == *text).and_then(|e| e.1.split(' ').next()).unwrap_or_default().to_owned()
-            }
+            Pick::Unicode(text) => EMOJI
+                .iter()
+                .find(|e| e.0 == *text)
+                .and_then(|e| e.1.split(' ').next())
+                .unwrap_or_default()
+                .to_owned(),
         }
     }
 }
@@ -121,7 +131,9 @@ impl EmojiPicker {
     }
 
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Find the perfect emoji").into_owned()));
+        let search = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(t("Find the perfect emoji").into_owned())
+        });
         let subs = vec![cx.subscribe(&search, |this, _, ev: &InputEvent, cx| {
             if matches!(ev, InputEvent::Change) {
                 this.rebuild(cx);
@@ -154,7 +166,12 @@ impl EmojiPicker {
                 .filter(|e| matches!(&e.parent, v0::EmojiParent::Server { id } if id == server))
                 .collect();
             list.sort_by(|a, b| a.id.cmp(&b.id));
-            list.into_iter().map(|e| Pick::Custom { id: e.id.clone(), name: e.name.clone() }).collect()
+            list.into_iter()
+                .map(|e| Pick::Custom {
+                    id: e.id.clone(),
+                    name: e.name.clone(),
+                })
+                .collect()
         };
         let mut rows = Vec::new();
         if needle.is_empty() {
@@ -168,19 +185,33 @@ impl EmojiPicker {
                 }
             };
             // (lane parity) the web's favourites, then the emoji used most
-            add(t("Favorites").into_owned(), super::emoji_prefs::favourites());
-            add(t("Most used").into_owned(), super::emoji_prefs::most_used(super::emoji_prefs::MOST_USED));
+            add(
+                t("Favorites").into_owned(),
+                super::emoji_prefs::favourites(),
+            );
+            add(
+                t("Most used").into_owned(),
+                super::emoji_prefs::most_used(super::emoji_prefs::MOST_USED),
+            );
             for server in s.store.ordered_servers() {
                 add(server.name.clone(), custom_of(&server.id));
             }
             for (ci, id) in CATEGORIES.iter().enumerate() {
-                let entries = EMOJI.iter().filter(|e| e.2 as usize == ci).map(|e| Pick::Unicode(e.0)).collect();
+                let entries = EMOJI
+                    .iter()
+                    .filter(|e| e.2 as usize == ci)
+                    .map(|e| Pick::Unicode(e.0))
+                    .collect();
                 add(category_title(id), entries);
             }
         } else {
             let mut list: Vec<Pick> = Vec::new();
             for server in s.store.ordered_servers() {
-                list.extend(custom_of(&server.id).into_iter().filter(|p| p.name().to_lowercase().contains(&needle)));
+                list.extend(
+                    custom_of(&server.id)
+                        .into_iter()
+                        .filter(|p| p.name().to_lowercase().contains(&needle)),
+                );
             }
             for e in EMOJI.iter() {
                 if list.len() >= SEARCH_LIMIT {
@@ -199,9 +230,19 @@ impl EmojiPicker {
         cx.notify();
     }
 
-    fn render_rows(&mut self, range: Range<usize>, _window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn render_rows(
+        &mut self,
+        range: Range<usize>,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let p = colors(cx);
-        let files = self.state.read(cx).config.as_ref().and_then(|c| c.files_url());
+        let files = self
+            .state
+            .read(cx)
+            .config
+            .as_ref()
+            .and_then(|c| c.files_url());
         let rows = self.rows.clone();
         range
             .filter_map(|ix| rows.get(ix).map(|r| (ix, r)))
@@ -224,18 +265,25 @@ impl EmojiPicker {
                         let pick2 = pick.clone();
                         let glyph: AnyElement = match pick {
                             Pick::Custom { id, .. } => match &files {
-                                Some(base) => img(SharedString::from(format!("{base}/emojis/{id}")))
-                                    .size(px(28.))
-                                    .object_fit(ObjectFit::Contain)
-                                    .into_any_element(),
+                                Some(base) => {
+                                    img(SharedString::from(format!("{base}/emojis/{id}")))
+                                        .size(px(28.))
+                                        .object_fit(ObjectFit::Contain)
+                                        .into_any_element()
+                                }
                                 None => div().into_any_element(),
                             },
                             // (G-004) flags as pictures, as in messages
-                            Pick::Unicode(text) => super::emoji_box::unicode(super::emoji_prefs::toned(text), 28.),
+                            Pick::Unicode(text) => {
+                                super::emoji_box::unicode(super::emoji_prefs::toned(text), 28.)
+                            }
                         };
                         let pick3 = pick.clone();
                         div()
-                            .id(ElementId::NamedInteger("emoji-cell".into(), (ix * 9 + ci) as u64))
+                            .id(ElementId::NamedInteger(
+                                "emoji-cell".into(),
+                                (ix * 9 + ci) as u64,
+                            ))
                             .size(px(CELL))
                             .flex()
                             .items_center()
@@ -245,7 +293,9 @@ impl EmojiPicker {
                             .hover(|d| d.bg(p.box_top))
                             .tooltip({
                                 let name = format!(":{}:", pick.name());
-                                move |window, cx| crate::ui::kit::tooltip::tooltip(name.clone())(window, cx)
+                                move |window, cx| {
+                                    crate::ui::kit::tooltip::tooltip(name.clone())(window, cx)
+                                }
                             })
                             // (lane parity) counted for "Most used", sent in the chosen skin tone
                             .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
@@ -295,93 +345,127 @@ impl Render for EmojiPicker {
                 .items_center()
                 .justify_center()
                 .gap_1()
-                .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).child(t("No emoji found").into_owned()))
-                .child(div().text_sm().text_color(p.fg_muted).child(t("Try another search.").into_owned()))
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.fg_primary)
+                        .child(t("No emoji found").into_owned()),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(p.fg_muted)
+                        .child(t("Try another search.").into_owned()),
+                )
                 .into_any_element()
         } else {
-            uniform_list("emoji-rows", self.rows.len(), cx.processor(|this, range, window, cx| {
-                // rows' pictures in the app's bounded cache (image_cache.rs)
-                let rows = this.render_rows(range, window, cx);
-                crate::image_cache::held_rows(rows, cx)
-            }))
-                .track_scroll(&self.scroll)
-                .flex_1()
-                .px_2()
-                .pb_2()
-                .into_any_element()
-        };
-        let root = v_flex()
-            .id("emoji-picker")
-            .track_focus(&self.focus)
-            .w(px(self.size.0))
-            .h(px(self.size.1))
-            .overflow_hidden()
-            .rounded(px(12.))
-            .border_1()
-            .border_color(p.float_border)
-            .bg(p.boxed)
-            .shadow_lg()
-            .occlude()
-            .on_key_down(cx.listener(|_, ev: &KeyDownEvent, _, cx| {
-                if ev.keystroke.key == "escape" {
-                    cx.emit(PickerEvent::Dismiss);
-                }
-            }))
-            .capture_action(cx.listener(|_, _: &Escape, _, cx| cx.emit(PickerEvent::Dismiss)))
-            .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(PickerEvent::Dismiss)))
-            .child(
-                crate::ui::kit::hrow()
-                    .flex_none()
-                    .m_3()
-                    .mb_1()
-                    .h(px(34.))
-                    .when(!crate::ui::is_rtl(), |d| d.pl_3().pr_1())
-                    .when(crate::ui::is_rtl(), |d| d.pr_3().pl_1())
-                    .gap_2()
-                    .rounded(px(7.))
-                    .border_1()
-                    .border_color(p.float_border)
-                    .bg(p.bg_input)
-                    .child(div().flex_1().child(Input::new(&self.search).appearance(false).small()))
-                    // (lane parity) the skin tone for people and hands: each press the next
-                    .child(
-                        div()
-                            .id("emoji-tone")
-                            .size(px(26.))
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(6.))
-                            .cursor_pointer()
-                            .hover(|d| d.bg(p.box_top))
-                            .child(super::emoji_box::unicode(super::emoji_prefs::tone_sample(), 20.))
-                            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
-                                super::emoji_prefs::next_tone();
-                                cx.notify();
-                            })),
-                    )
-                    .child(if searching {
-                        Button::new("emoji-clear")
-                            .ghost()
-                            .xsmall()
-                            .icon(Icon::new(L::X))
-                            .tooltip(t("Clear search").into_owned())
-                            .on_click(move |_, window, cx| search.update(cx, |s, cx| s.clean(window, cx)))
-                            .into_any_element()
-                    } else {
-                        Icon::new(L::Search).size(px(16.)).text_color(p.fg_muted).into_any_element()
-                    })
-                    // little room beside it for a press outside
-                    .when(crate::ui::screens::phone(), |d| {
-                        d.child(
-                            crate::ui::settings::parts::toolbar_button(&p, "emoji-close", L::X, 18.)
-                                .tooltip(crate::ui::kit::tooltip::tooltip(t("Close").into_owned()))
-                                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(PickerEvent::Dismiss))),
-                        )
-                    }),
+            uniform_list(
+                "emoji-rows",
+                self.rows.len(),
+                cx.processor(|this, range, window, cx| {
+                    // rows' pictures in the app's bounded cache (image_cache.rs)
+                    let rows = this.render_rows(range, window, cx);
+                    crate::image_cache::held_rows(rows, cx)
+                }),
             )
-            .child(list);
+            .track_scroll(&self.scroll)
+            .flex_1()
+            .px_2()
+            .pb_2()
+            .into_any_element()
+        };
+        let root =
+            v_flex()
+                .id("emoji-picker")
+                .track_focus(&self.focus)
+                .w(px(self.size.0))
+                .h(px(self.size.1))
+                .overflow_hidden()
+                .rounded(px(12.))
+                .border_1()
+                .border_color(p.float_border)
+                .bg(p.boxed)
+                .shadow_lg()
+                .occlude()
+                .on_key_down(cx.listener(|_, ev: &KeyDownEvent, _, cx| {
+                    if ev.keystroke.key == "escape" {
+                        cx.emit(PickerEvent::Dismiss);
+                    }
+                }))
+                .capture_action(cx.listener(|_, _: &Escape, _, cx| cx.emit(PickerEvent::Dismiss)))
+                .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(PickerEvent::Dismiss)))
+                .child(
+                    crate::ui::kit::hrow()
+                        .flex_none()
+                        .m_3()
+                        .mb_1()
+                        .h(px(34.))
+                        .when(!crate::ui::is_rtl(), |d| d.pl_3().pr_1())
+                        .when(crate::ui::is_rtl(), |d| d.pr_3().pl_1())
+                        .gap_2()
+                        .rounded(px(7.))
+                        .border_1()
+                        .border_color(p.float_border)
+                        .bg(p.bg_input)
+                        .child(
+                            div()
+                                .flex_1()
+                                .child(Input::new(&self.search).appearance(false).small()),
+                        )
+                        // (lane parity) the skin tone for people and hands: each press the next
+                        .child(
+                            div()
+                                .id("emoji-tone")
+                                .size(px(26.))
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(6.))
+                                .cursor_pointer()
+                                .hover(|d| d.bg(p.box_top))
+                                .child(super::emoji_box::unicode(
+                                    super::emoji_prefs::tone_sample(),
+                                    20.,
+                                ))
+                                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                                    super::emoji_prefs::next_tone();
+                                    cx.notify();
+                                })),
+                        )
+                        .child(if searching {
+                            Button::new("emoji-clear")
+                                .ghost()
+                                .xsmall()
+                                .icon(Icon::new(L::X))
+                                .tooltip(t("Clear search").into_owned())
+                                .on_click(move |_, window, cx| {
+                                    search.update(cx, |s, cx| s.clean(window, cx))
+                                })
+                                .into_any_element()
+                        } else {
+                            Icon::new(L::Search)
+                                .size(px(16.))
+                                .text_color(p.fg_muted)
+                                .into_any_element()
+                        })
+                        // little room beside it for a press outside
+                        .when(crate::ui::screens::phone(), |d| {
+                            d.child(
+                                crate::ui::settings::parts::toolbar_button(
+                                    &p,
+                                    "emoji-close",
+                                    L::X,
+                                    18.,
+                                )
+                                .tooltip(crate::ui::kit::tooltip::tooltip(t("Close").into_owned()))
+                                .on_click(cx.listener(
+                                    |_, _: &ClickEvent, _, cx| cx.emit(PickerEvent::Dismiss),
+                                )),
+                            )
+                        }),
+                )
+                .child(list);
         // the picker is a popout (MotionPresence area "popouts"): it plays
         // in once per opening (a new picker each time)
         crate::ui::kit::motion::enter(
@@ -396,7 +480,8 @@ impl Render for EmojiPicker {
 impl EmojiPicker {
     /// Sets the search (development commands).
     pub fn set_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.search.update(cx, |s, cx| s.set_value(query.to_owned(), window, cx));
+        self.search
+            .update(cx, |s, cx| s.set_value(query.to_owned(), window, cx));
         self.rebuild(cx);
     }
 

@@ -137,9 +137,7 @@ impl ChannelsPage {
         api_call(
             &self.state,
             cx,
-            move |api| async move {
-                api.edit_channel_json(&channel, &body).await
-            },
+            move |api| async move { api.edit_channel_json(&channel, &body).await },
             |this: &mut Self, r, cx| {
                 this.saving = None;
                 if let Err(e) = r {
@@ -207,7 +205,13 @@ impl Render for ChannelsPage {
         let phone = crate::ui::screens::phone();
         let stat = |n: usize, label: String, first: bool| {
             v_flex()
-                .map(|d| if phone { d.flex_none().w(gpui::relative(0.5)) } else { d.flex_1() })
+                .map(|d| {
+                    if phone {
+                        d.flex_none().w(gpui::relative(0.5))
+                    } else {
+                        d.flex_1()
+                    }
+                })
                 .min_w_0()
                 .gap(px(2.))
                 .p(px(16.))
@@ -267,7 +271,13 @@ impl Render for ChannelsPage {
                 let (st, sv) = (state.clone(), self.server.clone());
                 actions = actions.child(
                     // icon first, as the web's buttons and Create role
-                    parts::icon_button(&p, "channels-new-category", L::FolderPlus, t("New category").into_owned(), Variant::Tonal)
+                    parts::icon_button(
+                        &p,
+                        "channels-new-category",
+                        L::FolderPlus,
+                        t("New category").into_owned(),
+                        Variant::Tonal,
+                    )
                     .on_click(move |_, window, cx| {
                         crate::ui::modals::manage::open_create_category(window, cx, &st, &sv);
                     }),
@@ -453,15 +463,14 @@ impl Render for ChannelsPage {
                     .into_any_element()
                 };
                 // the select is off (and occluded) while saving or without the permission
-                let secondary =
-                    div()
-                        .relative()
-                        .w(px(if phone && voice.is_none() { 226. } else { 200. }))
-                        .child(select)
-                        .when(busy || !editable, |d| {
-                            d.opacity(if busy { 0.6 } else { 0.5 })
-                                .child(div().absolute().top_0().left_0().size_full().occlude())
-                        });
+                let secondary = div()
+                    .relative()
+                    .w(px(if phone && voice.is_none() { 226. } else { 200. }))
+                    .child(select)
+                    .when(busy || !editable, |d| {
+                        d.opacity(if busy { 0.6 } else { 0.5 })
+                            .child(div().absolute().top_0().left_0().size_full().occlude())
+                    });
                 let (st, cid) = (state.clone(), id.clone());
                 let mut tools = hrow().gap(px(4.)).child(
                     tool(

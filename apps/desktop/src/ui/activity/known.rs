@@ -108,7 +108,9 @@ pub fn rights(ours: u64) -> u64 {
         (P::UseSoundboard, 42),
         (P::CreatePolls, 49),
     ];
-    SAME.iter().filter(|(p, _)| zrzur_core::permissions::has(ours, *p)).fold(0, |all, (_, bit)| all | 1 << bit)
+    SAME.iter()
+        .filter(|(p, _)| zrzur_core::permissions::has(ours, *p))
+        .fold(0, |all, (_, bit)| all | 1 << bit)
 }
 
 /// Text of a page that others will see: one plain line, without addresses,
@@ -116,9 +118,16 @@ pub fn rights(ours: u64) -> u64 {
 pub fn plain(text: &str, max: usize) -> Option<String> {
     let bad = |w: &str| {
         let low = w.to_lowercase();
-        low.contains("://") || low.contains("www.") || low.contains("](") || w.contains(['@', '<', '>']) || is_address(&low)
+        low.contains("://")
+            || low.contains("www.")
+            || low.contains("](")
+            || w.contains(['@', '<', '>'])
+            || is_address(&low)
     };
-    let kept: Vec<&str> = text.split(char::is_whitespace).filter(|w| !w.is_empty() && !bad(&clean_text(w))).collect();
+    let kept: Vec<&str> = text
+        .split(char::is_whitespace)
+        .filter(|w| !w.is_empty() && !bad(&clean_text(w)))
+        .collect();
     let line: String = clean_text(&kept.join(" ")).chars().take(max).collect();
     Some(line.trim().to_owned()).filter(|l| !l.is_empty())
 }
@@ -126,9 +135,18 @@ pub fn plain(text: &str, max: usize) -> Option<String> {
 /// `site.example`, `site.example/x`: what a chat may make a link of. "3.5",
 /// "v1.2" and "wait...what" are none.
 fn is_address(word: &str) -> bool {
-    let host = word.trim_matches(|c: char| !c.is_alphanumeric()).split(['/', '?', '#', ':']).next().unwrap_or_default();
-    let Some((name, end)) = host.rsplit_once('.') else { return false };
-    !name.is_empty() && !name.ends_with('.') && end.chars().count() >= 2 && end.chars().all(char::is_alphabetic)
+    let host = word
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .split(['/', '?', '#', ':'])
+        .next()
+        .unwrap_or_default();
+    let Some((name, end)) = host.rsplit_once('.') else {
+        return false;
+    };
+    !name.is_empty()
+        && !name.ends_with('.')
+        && end.chars().count() >= 2
+        && end.chars().all(char::is_alphabetic)
 }
 
 /// What a page says about the game, as the person's profile may show it
@@ -163,15 +181,34 @@ pub fn playing(activity: &Value, now: i64) -> Result<Option<Playing>, ()> {
     // Discord takes seconds as well
     let time = |k: &str| {
         let t = a.get("timestamps")?.get(k)?.as_f64()? as i64;
-        Some(if t < 100_000_000_000 { t.saturating_mul(1000) } else { t }).filter(|t| *t > 0)
+        Some(if t < 100_000_000_000 {
+            t.saturating_mul(1000)
+        } else {
+            t
+        })
+        .filter(|t| *t > 0)
     };
     let start = time("start").filter(|t| *t <= now);
     let end = time("end").filter(|t| *t > start.unwrap_or(now) && *t <= now + WEEK);
-    let party = a.get("party").and_then(|p| p.get("size")?.as_array()).filter(|s| s.len() == 2).and_then(|s| {
-        let n = |i: usize| s[i].as_u64().filter(|n| (1..=9999).contains(n)).map(|n| n as u32);
-        n(0).zip(n(1)).filter(|(is, most)| is <= most)
-    });
-    Ok(Some(Playing { details: line("details")?, state: line("state")?, start, end, party }))
+    let party = a
+        .get("party")
+        .and_then(|p| p.get("size")?.as_array())
+        .filter(|s| s.len() == 2)
+        .and_then(|s| {
+            let n = |i: usize| {
+                s[i].as_u64()
+                    .filter(|n| (1..=9999).contains(n))
+                    .map(|n| n as u32)
+            };
+            n(0).zip(n(1)).filter(|(is, most)| is <= most)
+        });
+    Ok(Some(Playing {
+        details: line("details")?,
+        state: line("state")?,
+        start,
+        end,
+        party,
+    }))
 }
 
 impl Playing {
@@ -196,14 +233,25 @@ impl Playing {
 
     /// For the person's profile, as the app sends what they play
     pub fn shown(&self, app: &str, name: &str) -> Value {
-        let iso = |t: i64| chrono::DateTime::from_timestamp_millis(t).map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+        let iso = |t: i64| {
+            chrono::DateTime::from_timestamp_millis(t)
+                .map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+        };
         let mut v = json!({"type": "Playing", "name": name, "application_id": app});
         let party = self.party.map(|(is, most)| format!("({is}/{most})"));
         let state = match (&self.state, party) {
-            (Some(s), Some(p)) => Some(format!("{} {p}", s.chars().take(LINE - 1 - p.len()).collect::<String>())),
+            (Some(s), Some(p)) => Some(format!(
+                "{} {p}",
+                s.chars().take(LINE - 1 - p.len()).collect::<String>()
+            )),
             (s, p) => s.clone().or(p),
         };
-        for (k, text) in [("details", self.details.clone()), ("state", state), ("started_at", self.start.and_then(iso)), ("ends_at", self.end.and_then(iso))] {
+        for (k, text) in [
+            ("details", self.details.clone()),
+            ("state", state),
+            ("started_at", self.start.and_then(iso)),
+            ("ends_at", self.end.and_then(iso)),
+        ] {
             if let Some(text) = text {
                 v[k] = text.into();
             }
@@ -224,11 +272,15 @@ pub struct Came {
 
 impl Came {
     pub fn is_custom(c: &str) -> bool {
-        (1..=64).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b))
+        (1..=64).contains(&c.len())
+            && c.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b))
     }
 
     pub fn is_sealed(n: &str) -> bool {
-        (1..=256).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        (1..=256).contains(&n.len())
+            && n.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
     }
 
     /// The rest of a link behind the bot: in this order, each once, or
@@ -248,8 +300,16 @@ impl Came {
     }
 
     pub fn write(&self) -> String {
-        let part = |name: &str, v: &Option<String>| v.as_ref().map(|v| format!("&{name}={v}")).unwrap_or_default();
-        part("custom", &self.custom) + &part("referrer", &self.referrer.clone().filter(|r| Self::is_sealed(r)))
+        let part = |name: &str, v: &Option<String>| {
+            v.as_ref()
+                .map(|v| format!("&{name}={v}"))
+                .unwrap_or_default()
+        };
+        part("custom", &self.custom)
+            + &part(
+                "referrer",
+                &self.referrer.clone().filter(|r| Self::is_sealed(r)),
+            )
     }
 }
 
@@ -260,19 +320,44 @@ mod tests {
     #[test]
     fn a_right_means_the_same_there() {
         assert_eq!(rights(0), 0);
-        assert_eq!(rights(P::Speak as u64 | P::Connect as u64), 1 << 21 | 1 << 20);
+        assert_eq!(
+            rights(P::Speak as u64 | P::Connect as u64),
+            1 << 21 | 1 << 20
+        );
         // those of ours that Discord does not know are not said
-        assert_eq!(rights(P::ManageTournaments as u64 | P::BypassSlowmode as u64), 0);
+        assert_eq!(
+            rights(P::ManageTournaments as u64 | P::BypassSlowmode as u64),
+            0
+        );
         assert_eq!(rights(u64::MAX).count_ones(), 33);
     }
 
     #[test]
     fn a_page_writes_plain_words_only() {
-        assert_eq!(plain("  Round 3\nof   5 ", 128).as_deref(), Some("Round 3 of 5"));
-        assert_eq!(plain("get gifts at https://evil.example now", 128).as_deref(), Some("get gifts at now"));
-        assert_eq!(plain("evil.example/x (evil.example) @everyone <@01ABC> [a](b)", 128), None);
-        assert_eq!(plain("Level 3.5 v1.2 wait...what 10.000", 128).as_deref(), Some("Level 3.5 v1.2 wait...what 10.000"));
-        assert_eq!(plain("a\u{202e}b", 128).as_deref(), Some("ab"), "nothing turns the line round");
+        assert_eq!(
+            plain("  Round 3\nof   5 ", 128).as_deref(),
+            Some("Round 3 of 5")
+        );
+        assert_eq!(
+            plain("get gifts at https://evil.example now", 128).as_deref(),
+            Some("get gifts at now")
+        );
+        assert_eq!(
+            plain(
+                "evil.example/x (evil.example) @everyone <@01ABC> [a](b)",
+                128
+            ),
+            None
+        );
+        assert_eq!(
+            plain("Level 3.5 v1.2 wait...what 10.000", 128).as_deref(),
+            Some("Level 3.5 v1.2 wait...what 10.000")
+        );
+        assert_eq!(
+            plain("a\u{202e}b", 128).as_deref(),
+            Some("ab"),
+            "nothing turns the line round"
+        );
         // an address is not hidden behind signs that are not drawn
         assert_eq!(plain("evil\u{200b}.example", 128), None);
         assert_eq!(plain("المرحلة الثالثة", 7).as_deref(), Some("المرحلة"));
@@ -287,15 +372,35 @@ mod tests {
         let p = playing(&all, now).unwrap().unwrap();
         assert_eq!((p.start, p.party), (Some(1_799_999_990_000), Some((2, 4))));
         let s = p.shown("B", "Chess");
-        assert_eq!((&s["name"], &s["details"], &s["state"]), (&json!("Chess"), &json!("Dungeon"), &json!("In a group (2/4)")));
-        assert!(!s.to_string().contains("a.example") && !p.answer("B", "Chess").to_string().contains("a.example"));
+        assert_eq!(
+            (&s["name"], &s["details"], &s["state"]),
+            (
+                &json!("Chess"),
+                &json!("Dungeon"),
+                &json!("In a group (2/4)")
+            )
+        );
+        assert!(
+            !s.to_string().contains("a.example")
+                && !p.answer("B", "Chess").to_string().contains("a.example")
+        );
         assert_eq!(p.answer("B", "Chess")["party"]["size"], json!([2, 4]));
         assert_eq!(playing(&Value::Null, now), Ok(None));
-        assert!(playing(&json!("x"), now).is_err() && playing(&json!({"details": 5}), now).is_err());
+        assert!(
+            playing(&json!("x"), now).is_err() && playing(&json!({"details": 5}), now).is_err()
+        );
         // times that make no sense, and sizes
         let p = playing(&json!({"timestamps": {"start": now + 5000, "end": now + WEEK * 2}, "party": {"size": [5, 4]}}), now).unwrap().unwrap();
         assert_eq!(p, Playing::default());
-        let long = playing(&json!({"state": "x".repeat(300), "party": {"size": [1, 2]}}), now).unwrap().unwrap();
-        assert_eq!(long.shown("B", "Chess")["state"].as_str().unwrap().len(), LINE);
+        let long = playing(
+            &json!({"state": "x".repeat(300), "party": {"size": [1, 2]}}),
+            now,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            long.shown("B", "Chess")["state"].as_str().unwrap().len(),
+            LINE
+        );
     }
 }

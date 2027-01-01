@@ -63,7 +63,11 @@ impl Global for Started {}
 pub fn active_binds(prefs: &voice_prefs::VoicePrefs, ptt: bool) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];
     for action in ["mute", "toggleMute", "toggleDeafen"] {
-        if let Some(b) = prefs.game_binds.get(action).filter(|b| Bind::parse(b).is_some()) {
+        if let Some(b) = prefs
+            .game_binds
+            .get(action)
+            .filter(|b| Bind::parse(b).is_some())
+        {
             out.push((action.into(), b.clone()));
         }
     }
@@ -73,7 +77,14 @@ pub fn active_binds(prefs: &voice_prefs::VoicePrefs, ptt: bool) -> Vec<(String, 
             .get("talk")
             .filter(|b| Bind::parse(b).is_some())
             .cloned()
-            .or_else(|| crate::logic::stores().lock().keybinds.ptt_key().filter(|k| Bind::parse(k).is_some()).map(str::to_owned));
+            .or_else(|| {
+                crate::logic::stores()
+                    .lock()
+                    .keybinds
+                    .ptt_key()
+                    .filter(|k| Bind::parse(k).is_some())
+                    .map(str::to_owned)
+            });
         if let Some(t) = talk.filter(|t| !out.iter().any(|(_, b)| b == t)) {
             out.push(("talk".into(), t));
         }
@@ -85,7 +96,11 @@ pub fn active_binds(prefs: &voice_prefs::VoicePrefs, ptt: bool) -> Vec<(String, 
 /// `Some(Ok)` listening now, `Some(Err(detail))` it could not start.
 pub fn status() -> Option<Result<(), String>> {
     let live = LIVE.lock();
-    if live.hook.is_some() { Some(Ok(())) } else { live.status.clone().filter(|s| s.is_err()) }
+    if live.hook.is_some() {
+        Some(Ok(()))
+    } else {
+        live.status.clone().filter(|s| s.is_err())
+    }
 }
 
 /// "Test your keys": listen even outside a call, and note what is heard.
@@ -176,7 +191,9 @@ pub fn start(state: &Entity<AppState>, cx: &mut App) {
                 busy(cx)
             });
             if busy {
-                cx.background_executor().timer(Duration::from_millis(100)).await;
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
             } else if woken.next().await.is_none() {
                 break;
             }
@@ -186,15 +203,25 @@ pub fn start(state: &Entity<AppState>, cx: &mut App) {
     .detach();
 }
 
-fn tick(last: &mut Option<(bool, u32, Option<i32>)>, tx: &std::sync::mpsc::Sender<Event>, cx: &mut App) {
-    let Some(voice) = crate::voice::get(cx) else { return };
+fn tick(
+    last: &mut Option<(bool, u32, Option<i32>)>,
+    tx: &std::sync::mpsc::Sender<Event>,
+    cx: &mut App,
+) {
+    let Some(voice) = crate::voice::get(cx) else {
+        return;
+    };
     let shared = voice.read(cx).shared();
     let in_call = crate::voice::current_channel(cx).is_some();
     let prefs = voice_prefs::get();
     let ptt = prefs.input_mode == "ptt";
     // the microphone: push to talk and the manual threshold
     let threshold = (!prefs.input_sensitivity_auto).then_some(prefs.input_threshold);
-    let now = (ptt, prefs.ptt_release_delay, threshold.map(|t| (t * 10.) as i32));
+    let now = (
+        ptt,
+        prefs.ptt_release_delay,
+        threshold.map(|t| (t * 10.) as i32),
+    );
     if *last != Some(now) {
         shared.set_push_to_talk(ptt, prefs.ptt_release_delay);
         shared.set_threshold(threshold);
@@ -202,8 +229,16 @@ fn tick(last: &mut Option<(bool, u32, Option<i32>)>, tx: &std::sync::mpsc::Sende
     }
     // the hook: only in a call (or the test), only with "Keys work in games"
     let mut live = LIVE.lock();
-    let wanted = if prefs.game_keys && (in_call || live.testing) { active_binds(&prefs, ptt || live.testing) } else { vec![] };
-    if wanted == live.hooked && (live.hook.is_some() || wanted.is_empty() || live.status.as_ref().is_some_and(|s| s.is_err())) {
+    let wanted = if prefs.game_keys && (in_call || live.testing) {
+        active_binds(&prefs, ptt || live.testing)
+    } else {
+        vec![]
+    };
+    if wanted == live.hooked
+        && (live.hook.is_some()
+            || wanted.is_empty()
+            || live.status.as_ref().is_some_and(|s| s.is_err()))
+    {
         return;
     }
     // stop the old hook first (it lets go of held keys)
@@ -215,11 +250,17 @@ fn tick(last: &mut Option<(bool, u32, Option<i32>)>, tx: &std::sync::mpsc::Sende
         shared.mute_held.store(false, Ordering::Relaxed);
         return;
     }
-    let binds: Vec<(String, Bind)> = wanted.iter().filter_map(|(a, b)| Bind::parse(b).map(|b| (a.clone(), b))).collect();
+    let binds: Vec<(String, Bind)> = wanted
+        .iter()
+        .filter_map(|(a, b)| Bind::parse(b).map(|b| (a.clone(), b)))
+        .collect();
     let tx = tx.clone();
     let sh: Arc<zrzur_voice::Shared> = shared.clone();
     let on = move |action: &str, down: bool, away: bool| {
-        if down && let Some(mut live) = LIVE.try_lock() && live.testing {
+        if down
+            && let Some(mut live) = LIVE.try_lock()
+            && live.testing
+        {
             let mark = if away { Heard::Away } else { Heard::Here };
             // once heard in another window, that stays
             let e = live.heard.entry(action.to_owned()).or_insert(mark);

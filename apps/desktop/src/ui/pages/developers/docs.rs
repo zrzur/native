@@ -27,8 +27,9 @@ use std::rc::Rc;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use gpui::{
-    AnyElement, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable, FontWeight,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{Input, InputEvent, InputState},
@@ -93,21 +94,26 @@ pub struct DocsPortal {
 impl DocsPortal {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search the docs").into_owned()));
-        cx.subscribe_in(&search, window, |this: &mut Self, input, ev: &InputEvent, window, cx| match ev {
-            InputEvent::Focus => this.prepare_search(cx),
-            InputEvent::Change => {
-                this.prepare_search(cx);
-                this.query = input.read(cx).value().to_string();
-                cx.notify();
-            }
-            InputEvent::PressEnter { .. } => {
-                if let Some(first) = this.results().first().cloned() {
-                    this.go(&first.href, window, cx);
+        let search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("Search the docs").into_owned()));
+        cx.subscribe_in(
+            &search,
+            window,
+            |this: &mut Self, input, ev: &InputEvent, window, cx| match ev {
+                InputEvent::Focus => this.prepare_search(cx),
+                InputEvent::Change => {
+                    this.prepare_search(cx);
+                    this.query = input.read(cx).value().to_string();
+                    cx.notify();
                 }
-            }
-            _ => {}
-        })
+                InputEvent::PressEnter { .. } => {
+                    if let Some(first) = this.results().first().cloned() {
+                        this.go(&first.href, window, cx);
+                    }
+                }
+                _ => {}
+            },
+        )
         .detach();
         Self {
             state,
@@ -138,9 +144,21 @@ impl DocsPortal {
         let raw = path.get(1).cloned().unwrap_or_default();
         let (page, anchor) = match raw.split_once('#') {
             Some((p, a)) => (p.to_owned(), Some(a.to_owned())),
-            None => (raw, path.get(2).and_then(|a| a.strip_prefix('#')).map(str::to_owned)),
+            None => (
+                raw,
+                path.get(2)
+                    .and_then(|a| a.strip_prefix('#'))
+                    .map(str::to_owned),
+            ),
         };
-        (if page.is_empty() { DEFAULT_PAGE.to_owned() } else { page }, anchor)
+        (
+            if page.is_empty() {
+                DEFAULT_PAGE.to_owned()
+            } else {
+                page
+            },
+            anchor,
+        )
     }
 
     /// Open a documentation address (`go`)
@@ -163,9 +181,18 @@ impl DocsPortal {
                     return;
                 }
                 self.pending_anchor = anchor;
-                self.state.update(cx, |s, cx| s.navigate(Route::Developers { path: vec!["docs".into(), page] }, cx));
+                self.state.update(cx, |s, cx| {
+                    s.navigate(
+                        Route::Developers {
+                            path: vec!["docs".into(), page],
+                        },
+                        cx,
+                    )
+                });
             }
-            Target::Portal(path) => self.state.update(cx, |s, cx| s.navigate(Route::Developers { path }, cx)),
+            Target::Portal(path) => self
+                .state
+                .update(cx, |s, cx| s.navigate(Route::Developers { path }, cx)),
             Target::Outside(url) => crate::ui::link_open::open_user_link(&url, &url, window, cx),
         }
     }
@@ -181,15 +208,19 @@ impl DocsPortal {
         self.copied = Some(key.to_owned());
         cx.notify();
         let key = key.to_owned();
-        cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(std::time::Duration::from_millis(1500)).await;
-            let _ = this.update(cx, |v, cx| {
-                if v.copied.as_deref() == Some(key.as_str()) {
-                    v.copied = None;
-                    cx.notify();
-                }
-            });
-        })
+        cx.spawn(
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(1500))
+                    .await;
+                let _ = this.update(cx, |v, cx| {
+                    if v.copied.as_deref() == Some(key.as_str()) {
+                        v.copied = None;
+                        cx.notify();
+                    }
+                });
+            },
+        )
         .detach();
     }
 
@@ -205,7 +236,13 @@ impl DocsPortal {
         self.page = pages::load_source(id, locale).map(|source| {
             let tree = pages::parse(&source);
             let sections = pages::headings_of(&tree);
-            Loaded { id: id.to_owned(), locale, source, tree: Rc::new(tree), sections }
+            Loaded {
+                id: id.to_owned(),
+                locale,
+                source,
+                tree: Rc::new(tree),
+                sections,
+            }
         });
         self.anchors.clear();
         self.reading = None;
@@ -219,16 +256,18 @@ impl DocsPortal {
         }
         self.building = Some(locale);
         let task = cx.background_spawn(async move { search_index(locale) });
-        cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let entries = task.await;
-            let _ = this.update(cx, |v, cx| {
-                if v.building == Some(locale) {
-                    v.building = None;
-                    v.index = Some((locale, Rc::new(entries)));
-                    cx.notify();
-                }
-            });
-        })
+        cx.spawn(
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                let entries = task.await;
+                let _ = this.update(cx, |v, cx| {
+                    if v.building == Some(locale) {
+                        v.building = None;
+                        v.index = Some((locale, Rc::new(entries)));
+                        cx.notify();
+                    }
+                });
+            },
+        )
         .detach();
     }
 
@@ -298,8 +337,18 @@ impl DocsPortal {
                     let _ = this.update(cx, |v, cx| v.go("/developers", window, cx));
                 })
                 .child(icon("squares-four", 16., p.fg_secondary))
-                .child(div().flex_1().min_w_0().when(rtl, |d| d.text_right()).child(t("My applications").into_owned()))
-                .child(div().opacity(0.6).child(icon(if rtl { "arrow-left" } else { "arrow-right" }, 14., p.fg_secondary)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .when(rtl, |d| d.text_right())
+                        .child(t("My applications").into_owned()),
+                )
+                .child(div().opacity(0.6).child(icon(
+                    if rtl { "arrow-left" } else { "arrow-right" },
+                    14.,
+                    p.fg_secondary,
+                )))
         };
 
         let search = row()
@@ -314,7 +363,12 @@ impl DocsPortal {
             .border_color(crate::ui::settings::parts::field_border())
             .text_color(p.fg_muted)
             .child(icon("magnifying-glass", 16., p.fg_muted))
-            .child(div().flex_1().min_w_0().child(Input::new(&self.search).appearance(false)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(Input::new(&self.search).appearance(false)),
+            )
             .when(self.query.is_empty(), |d| {
                 d.child(
                     div()
@@ -354,7 +408,14 @@ impl DocsPortal {
             let results = self.results();
             let mut list = v_flex().gap(px(2.));
             if results.is_empty() {
-                list = list.child(div().px(px(12.)).text_size(px(14.)).text_color(p.fg_muted).when(rtl, |d| d.text_right()).child(t("Nothing found.").into_owned()));
+                list = list.child(
+                    div()
+                        .px(px(12.))
+                        .text_size(px(14.))
+                        .text_color(p.fg_muted)
+                        .when(rtl, |d| d.text_right())
+                        .child(t("Nothing found.").into_owned()),
+                );
             }
             for (i, e) in results.into_iter().enumerate() {
                 let kind = match e.kind {
@@ -377,8 +438,20 @@ impl DocsPortal {
                         .on_click(move |_, window, cx| {
                             let _ = this.update(cx, |v, cx| v.go(&href, window, cx));
                         })
-                        .child(div().text_size(px(14.)).text_color(p.fg_primary).child(render::bidi_line(SharedString::from(format!("docs-result-l-{i}")), &e.label, rtl)))
-                        .child(div().text_size(px(12.)).text_color(p.fg_muted).child(render::bidi_line(SharedString::from(format!("docs-result-d-{i}")), &format!("{kind} · {}", e.detail), rtl))),
+                        .child(div().text_size(px(14.)).text_color(p.fg_primary).child(
+                            render::bidi_line(
+                                SharedString::from(format!("docs-result-l-{i}")),
+                                &e.label,
+                                rtl,
+                            ),
+                        ))
+                        .child(div().text_size(px(12.)).text_color(p.fg_muted).child(
+                            render::bidi_line(
+                                SharedString::from(format!("docs-result-d-{i}")),
+                                &format!("{kind} · {}", e.detail),
+                                rtl,
+                            ),
+                        )),
                 );
             }
             col = col.child(list);
@@ -419,7 +492,11 @@ impl DocsPortal {
                         let _ = this_g.update(cx, |_, cx| cx.notify());
                     })
                     .child(icon(gicon, 16., tok::accent()))
-                    .child(div().flex_1().min_w_0().child(render::bidi_line(SharedString::from(format!("docs-group-t-{gid}")), &label, rtl)))
+                    .child(div().flex_1().min_w_0().child(render::bidi_line(
+                        SharedString::from(format!("docs-group-t-{gid}")),
+                        &label,
+                        rtl,
+                    )))
                     .child(icon(fold, 12., p.fg_muted));
                 let mut group = v_flex().child(head);
                 if is_open {
@@ -444,16 +521,34 @@ impl DocsPortal {
                                 .text_size(px(14.))
                                 .text_color(p.fg_secondary)
                                 .hover(|d| d.bg(tok::nav_hover()).text_color(p.fg_primary))
-                                .when(selected, |d| d.bg(tok::nav_selected()).text_color(p.fg_primary).font_weight(FontWeight::SEMIBOLD))
+                                .when(selected, |d| {
+                                    d.bg(tok::nav_selected())
+                                        .text_color(p.fg_primary)
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                })
                                 .cursor_pointer()
                                 .on_click(move |_, window, cx| {
                                     let _ = this.update(cx, |v, cx| v.go(&href, window, cx));
                                 })
-                                .child(div().flex_1().min_w_0().child(render::bidi_line(SharedString::from(format!("docs-nav-t-{id}")), &pages::title(id), rtl)))
+                                .child(div().flex_1().min_w_0().child(render::bidi_line(
+                                    SharedString::from(format!("docs-nav-t-{id}")),
+                                    &pages::title(id),
+                                    rtl,
+                                )))
                                 .when(selected, |d| {
                                     // the accent on the guide line
-                                    let bar = div().absolute().top(px(6.)).bottom(px(6.)).w(px(2.)).rounded(px(2.)).bg(tok::accent());
-                                    d.child(if rtl { bar.right(px(-9.)) } else { bar.left(px(-9.)) })
+                                    let bar = div()
+                                        .absolute()
+                                        .top(px(6.))
+                                        .bottom(px(6.))
+                                        .w(px(2.))
+                                        .rounded(px(2.))
+                                        .bg(tok::accent());
+                                    d.child(if rtl {
+                                        bar.right(px(-9.))
+                                    } else {
+                                        bar.left(px(-9.))
+                                    })
                                 }),
                         );
                     }
@@ -471,7 +566,14 @@ impl DocsPortal {
         let p = crate::ui::colors(cx);
         let this = cx.entity().downgrade();
         let row = || crate::ui::kit::hrow();
-        let wrap = |el: AnyElement, mt: f32| div().w_full().max_w(px(800.)).mt(px(mt)).child(el).into_any_element();
+        let wrap = |el: AnyElement, mt: f32| {
+            div()
+                .w_full()
+                .max_w(px(800.))
+                .mt(px(mt))
+                .child(el)
+                .into_any_element()
+        };
         let mut children: Vec<AnyElement> = vec![];
         let mut anchors = vec![];
         let mut pager_for: Option<String> = None;
@@ -481,7 +583,14 @@ impl DocsPortal {
                 // `Page not found`
                 let this = this.clone();
                 children.push(wrap(
-                    div().text_size(px(28.)).line_height(px(35.)).font_weight(FontWeight::BOLD).text_color(p.fg_primary).when(rtl, |d| d.text_right()).child(t("Page not found").into_owned()).into_any_element(),
+                    div()
+                        .text_size(px(28.))
+                        .line_height(px(35.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(p.fg_primary)
+                        .when(rtl, |d| d.text_right())
+                        .child(t("Page not found").into_owned())
+                        .into_any_element(),
                     8.,
                 ));
                 children.push(wrap(
@@ -493,7 +602,8 @@ impl DocsPortal {
                         .cursor_pointer()
                         .when(rtl, |d| d.text_right())
                         .on_click(move |_, window, cx| {
-                            let _ = this.update(cx, |v, cx| v.go("/developers/docs/overview", window, cx));
+                            let _ = this
+                                .update(cx, |v, cx| v.go("/developers/docs/overview", window, cx));
                         })
                         .child(t("Go to the overview").into_owned())
                         .into_any_element(),
@@ -502,18 +612,37 @@ impl DocsPortal {
             }
             Some(loaded) => {
                 let reference = pages::reference(loaded.locale);
-                let rcx = render::Ctx::new(this.clone(), &p, rtl, self.copied.as_deref(), &self.open, &reference);
+                let rcx = render::Ctx::new(
+                    this.clone(),
+                    &p,
+                    rtl,
+                    self.copied.as_deref(),
+                    &self.open,
+                    &reference,
+                );
                 // which section of the docs this page belongs to
                 if let Some(g) = pages::group_of(&loaded.id) {
                     let (label, gicon) = pages::group(g);
                     children.push(wrap(
-                        row().items_center().gap(px(6.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent_text).child(icon(gicon, 14., p.accent_text)).child(label).into_any_element(),
+                        row()
+                            .items_center()
+                            .gap(px(6.))
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.accent_text)
+                            .child(icon(gicon, 14., p.accent_text))
+                            .child(label)
+                            .into_any_element(),
                         8.,
                     ));
                 }
                 let mut prev_bottom = 8f32;
                 for (i, top) in render::page(&rcx, &loaded.tree).into_iter().enumerate() {
-                    let gap = if i == 0 { top.top } else { prev_bottom.max(top.top) };
+                    let gap = if i == 0 {
+                        top.top
+                    } else {
+                        prev_bottom.max(top.top)
+                    };
                     prev_bottom = top.bottom;
                     if let Some(a) = top.anchor {
                         anchors.push((a, children.len()));
@@ -526,9 +655,26 @@ impl DocsPortal {
                     let generated = inventory::get(&meta, "generated");
                     let line = crate::ui::tf(
                         "Reference generated from backend {0} and OpenAPI {1}. Descriptions that come from the API stay in English.",
-                        &[crate::ui::arg(inventory::s(generated, "backend")), crate::ui::arg(generated.get("openapi").and_then(Value::as_str).unwrap_or("null"))],
+                        &[
+                            crate::ui::arg(inventory::s(generated, "backend")),
+                            crate::ui::arg(
+                                generated
+                                    .get("openapi")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("null"),
+                            ),
+                        ],
                     );
-                    children.push(wrap(div().text_size(px(12.)).line_height(px(20.)).text_color(p.fg_muted).when(rtl, |d| d.text_right()).child(line).into_any_element(), 40f32.max(prev_bottom)));
+                    children.push(wrap(
+                        div()
+                            .text_size(px(12.))
+                            .line_height(px(20.))
+                            .text_color(p.fg_muted)
+                            .when(rtl, |d| d.text_right())
+                            .child(line)
+                            .into_any_element(),
+                        40f32.max(prev_bottom),
+                    ));
                 }
                 // a page that names what to read next needs no pager
                 if !loaded.sections.iter().any(|(_, id)| id == render::NEXT) {
@@ -543,7 +689,13 @@ impl DocsPortal {
             div()
                 .w_full()
                 .max_w(px(800.))
-                .child(crate::ui::pages::official_server_link::official_server_link(&self.state, crate::ui::pages::official_server_link::OfficialServer::Developers, cx))
+                .child(
+                    crate::ui::pages::official_server_link::official_server_link(
+                        &self.state,
+                        crate::ui::pages::official_server_link::OfficialServer::Developers,
+                        cx,
+                    ),
+                )
                 .into_any_element(),
         );
 
@@ -564,7 +716,9 @@ impl DocsPortal {
             cx.spawn(async move |this, cx| {
                 // a jump lands one frame after the page is laid out
                 for wait in [80, 250] {
-                    cx.background_executor().timer(std::time::Duration::from_millis(wait)).await;
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(wait))
+                        .await;
                     let _ = this.update(cx, |this, cx| {
                         let now = this.compute_reading();
                         if now != this.reading {
@@ -618,10 +772,24 @@ impl DocsPortal {
                 .min_w_0()
                 .gap(px(2.))
                 .when(end != rtl, |d| d.items_end())
-                .child(div().text_size(px(12.)).font_weight(FontWeight::NORMAL).text_color(p.fg_muted).child(small))
-                .child(div().child(render::bidi_line(SharedString::from(format!("docs-pager-t-{page}")), &pages::title(page), rtl)));
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::NORMAL)
+                        .text_color(p.fg_muted)
+                        .child(small),
+                )
+                .child(div().child(render::bidi_line(
+                    SharedString::from(format!("docs-pager-t-{page}")),
+                    &pages::title(page),
+                    rtl,
+                )));
             let arrow_el = icon(arrow, 16., p.fg_muted);
-            let (first, second): (AnyElement, AnyElement) = if end { (words.into_any_element(), arrow_el) } else { (arrow_el, words.into_any_element()) };
+            let (first, second): (AnyElement, AnyElement) = if end {
+                (words.into_any_element(), arrow_el)
+            } else {
+                (arrow_el, words.into_any_element())
+            };
             row()
                 .id(SharedString::from(format!("docs-pager-{key}")))
                 .flex_1()
@@ -644,7 +812,11 @@ impl DocsPortal {
                 .child(first)
                 .child(second)
         };
-        let (back, fwd) = if rtl { ("arrow-right", "arrow-left") } else { ("arrow-left", "arrow-right") };
+        let (back, fwd) = if rtl {
+            ("arrow-right", "arrow-left")
+        } else {
+            ("arrow-left", "arrow-right")
+        };
         row()
             .w_full()
             .max_w(px(800.))
@@ -654,7 +826,9 @@ impl DocsPortal {
             .border_color(tok::border_subtle())
             .gap(px(12.))
             .child(match previous {
-                Some(pg) => card("previous", pg, t("Previous").into_owned(), back, false).into_any_element(),
+                Some(pg) => {
+                    card("previous", pg, t("Previous").into_owned(), back, false).into_any_element()
+                }
                 None => div().flex_1().into_any_element(),
             })
             .child(match next {
@@ -694,7 +868,10 @@ impl DocsPortal {
         }
         let p = crate::ui::colors(cx);
         let reading = self.reading.clone();
-        let mut ul = v_flex().when(!rtl, |d| d.border_l_1()).when(rtl, |d| d.border_r_1()).border_color(tok::border_subtle());
+        let mut ul = v_flex()
+            .when(!rtl, |d| d.border_l_1())
+            .when(rtl, |d| d.border_r_1())
+            .border_color(tok::border_subtle());
         for (text, id) in &loaded.sections {
             let on = reading.as_deref() == Some(id.as_str());
             let this = cx.entity().downgrade();
@@ -714,9 +891,18 @@ impl DocsPortal {
                     .on_click(move |_, window, cx| {
                         let _ = this.update(cx, |v, cx| v.go(&href, window, cx));
                     })
-                    .child(render::bidi_line(SharedString::from(format!("docs-toc-t-{id}")), text, rtl))
+                    .child(render::bidi_line(
+                        SharedString::from(format!("docs-toc-t-{id}")),
+                        text,
+                        rtl,
+                    ))
                     .when(on, |d| {
-                        let bar = div().absolute().top_0().bottom_0().w(px(2.)).bg(tok::accent());
+                        let bar = div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .w(px(2.))
+                            .bg(tok::accent());
                         d.child(if rtl { bar.right_0() } else { bar.left_0() })
                     }),
             );
@@ -749,17 +935,31 @@ impl DocsPortal {
 
 /// The pages, always searchable
 fn page_entries() -> Vec<Entry> {
-    pages::pages().map(|(id, _)| Entry { kind: "page", label: pages::title(id), detail: id.to_owned(), href: format!("/developers/docs/{id}") }).collect()
+    pages::pages()
+        .map(|(id, _)| Entry {
+            kind: "page",
+            label: pages::title(id),
+            detail: id.to_owned(),
+            href: format!("/developers/docs/{id}"),
+        })
+        .collect()
 }
 
 /// `index`: page sections, endpoints and events (built off the UI thread)
 fn search_index(locale: &'static str) -> Vec<Entry> {
     let mut out = vec![];
     for (id, _) in pages::pages() {
-        let Some(src) = pages::load_source(id, locale) else { continue };
+        let Some(src) = pages::load_source(id, locale) else {
+            continue;
+        };
         let title = pages::title(id);
         for (text, anchor) in pages::headings_of(&pages::parse(&src)) {
-            out.push(Entry { kind: "heading", label: text, detail: title.clone(), href: format!("/developers/docs/{id}#{anchor}") });
+            out.push(Entry {
+                kind: "heading",
+                label: text,
+                detail: title.clone(),
+                href: format!("/developers/docs/{id}#{anchor}"),
+            });
         }
     }
     let index = inventory::part("index");
@@ -768,13 +968,25 @@ fn search_index(locale: &'static str) -> Vec<Entry> {
             kind: "endpoint",
             label: inventory::s(e, "id").to_owned(),
             detail: inventory::s(e, "title").to_owned(),
-            href: format!("/developers/docs/{}#{}", inventory::page_of_section(inventory::s(e, "section")), inventory::slug_of(e)),
+            href: format!(
+                "/developers/docs/{}#{}",
+                inventory::page_of_section(inventory::s(e, "section")),
+                inventory::slug_of(e)
+            ),
         });
     }
     let gw = inventory::part("gateway");
-    for e in inventory::arr(inventory::get(&gw, "events")).iter().filter(|e| inventory::s(e, "audience") != "users") {
+    for e in inventory::arr(inventory::get(&gw, "events"))
+        .iter()
+        .filter(|e| inventory::s(e, "audience") != "users")
+    {
         let name = inventory::s(e, "name");
-        out.push(Entry { kind: "event", label: name.to_owned(), detail: inventory::s(e, "docs").to_owned(), href: format!("/developers/docs/events#{}", name.to_lowercase()) });
+        out.push(Entry {
+            kind: "event",
+            label: name.to_owned(),
+            detail: inventory::s(e, "docs").to_owned(),
+            href: format!("/developers/docs/events#{}", name.to_lowercase()),
+        });
     }
     out
 }
@@ -823,10 +1035,21 @@ impl Render for DocsPortal {
             .border_b_1()
             .border_color(tok::border_subtle())
             .child(icon("code", 22., tok::icon_muted()))
-            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary).truncate().child(t("Developer documentation").into_owned()));
+            .child(
+                div()
+                    .text_size(px(15.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.fg_primary)
+                    .truncate()
+                    .child(t("Developer documentation").into_owned()),
+            );
         let sidebar = self.sidebar(rtl, cx);
         let content = self.content(rtl, cx);
-        let toc = if window.viewport_size().width >= px(1280.) { self.on_this_page(rtl, cx) } else { None };
+        let toc = if window.viewport_size().width >= px(1280.) {
+            self.on_this_page(rtl, cx)
+        } else {
+            None
+        };
         let search = self.search.clone();
         v_flex()
             .id("docs-portal")
@@ -834,7 +1057,12 @@ impl Render for DocsPortal {
             .on_key_down(cx.listener(move |_, ev: &KeyDownEvent, window, cx| {
                 // "/" jumps to the search, as on other documentation sites
                 let k = &ev.keystroke;
-                if k.key == "/" && !search.read(cx).focus_handle(cx).is_focused(window) && !k.modifiers.control && !k.modifiers.alt && !k.modifiers.platform {
+                if k.key == "/"
+                    && !search.read(cx).focus_handle(cx).is_focused(window)
+                    && !k.modifiers.control
+                    && !k.modifiers.alt
+                    && !k.modifiers.platform
+                {
                     search.update(cx, |s, cx| s.focus(window, cx));
                     cx.stop_propagation();
                 }
@@ -846,6 +1074,15 @@ impl Render for DocsPortal {
             .bg(tok::bg_page())
             .text_color(p.fg_primary)
             .child(header)
-            .child(crate::ui::kit::hrow().flex_1().min_h_0().min_w_0().items_start().child(sidebar).child(content).children(toc))
+            .child(
+                crate::ui::kit::hrow()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .items_start()
+                    .child(sidebar)
+                    .child(content)
+                    .children(toc),
+            )
     }
 }

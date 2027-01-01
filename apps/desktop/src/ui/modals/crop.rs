@@ -17,9 +17,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Bounds, Context, CursorStyle, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Point, Render, SharedString, Styled, Window,
-    canvas, div, img, point, prelude::FluentBuilder, px, size,
+    App, AppContext as _, Bounds, Context, CursorStyle, Entity, FontWeight, Hsla,
+    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement,
+    Pixels, Point, Render, SharedString, Styled, Window, canvas, div, img, point,
+    prelude::FluentBuilder, px, size,
 };
 use zrzur_i18n::t;
 
@@ -89,20 +90,30 @@ impl CropOptions {
     }
     /// UserProfileEditor `avatarCrop`
     pub fn avatar() -> Self {
-        Self::new(1., t("Square").into_owned()).fixed().circle().title(t("Crop avatar").into_owned())
+        Self::new(1., t("Square").into_owned())
+            .fixed()
+            .circle()
+            .title(t("Crop avatar").into_owned())
     }
     /// UserProfileEditor `bannerCrop`: 680 / 240
     pub fn profile_banner() -> Self {
-        Self::new(680. / 240., t("Banner").into_owned()).fixed().title(t("Crop banner").into_owned())
+        Self::new(680. / 240., t("Banner").into_owned())
+            .fixed()
+            .title(t("Crop banner").into_owned())
     }
     /// server Overview: the icon
     pub fn server_icon() -> Self {
-        Self::new(1., t("Square").into_owned()).fixed().title(t("Crop server icon").into_owned())
+        Self::new(1., t("Square").into_owned())
+            .fixed()
+            .title(t("Crop server icon").into_owned())
     }
     /// server Overview: the banner (16:9, at most 2560 wide; the web encodes
     /// WebP 0.92, here PNG or the source's JPEG)
     pub fn server_banner() -> Self {
-        Self::new(16. / 9., t("Banner").into_owned()).fixed().title(t("Crop server banner").into_owned()).max_width(2560)
+        Self::new(16. / 9., t("Banner").into_owned())
+            .fixed()
+            .title(t("Crop server banner").into_owned())
+            .max_width(2560)
     }
 }
 
@@ -131,9 +142,20 @@ pub fn crop_then(
 struct OpenCrop(gpui::WeakEntity<CropModal>);
 impl gpui::Global for OpenCrop {}
 
-fn open(path: PathBuf, options: CropOptions, window: &mut Window, cx: &mut App, done: Done) -> Entity<CropModal> {
-    let natural = image::image_dimensions(&path).ok().filter(|(w, h)| *w > 0 && *h > 0);
-    if cx.try_global::<OpenCrop>().is_some_and(|o| o.0.upgrade().is_some()) {
+fn open(
+    path: PathBuf,
+    options: CropOptions,
+    window: &mut Window,
+    cx: &mut App,
+    done: Done,
+) -> Entity<CropModal> {
+    let natural = image::image_dimensions(&path)
+        .ok()
+        .filter(|(w, h)| *w > 0 && *h > 0);
+    if cx
+        .try_global::<OpenCrop>()
+        .is_some_and(|o| o.0.upgrade().is_some())
+    {
         // a crop dialog is modal: when one is open it is the top dialog
         frame::close(window, cx);
     }
@@ -149,7 +171,11 @@ fn open(path: PathBuf, options: CropOptions, window: &mut Window, cx: &mut App, 
                 let mut it = arg.split_whitespace().filter_map(|n| n.parse::<f32>().ok());
                 let (dx, dy) = (it.next().unwrap_or(0.), it.next().unwrap_or(0.));
                 let r = this.rect;
-                this.rect = this.clamp(Rect { x: r.x + dx, y: r.y + dy, ..r });
+                this.rect = this.clamp(Rect {
+                    x: r.x + dx,
+                    y: r.y + dy,
+                    ..r
+                });
                 cx.notify();
             }
             _ => {}
@@ -163,13 +189,19 @@ fn open(path: PathBuf, options: CropOptions, window: &mut Window, cx: &mut App, 
 fn is_animation(path: &Path) -> bool {
     use std::io::Read;
     let mut head = [0u8; 21];
-    let Ok(mut f) = std::fs::File::open(path) else { return false };
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
     let n = f.read(&mut head).unwrap_or(0);
     let head = &head[..n];
     if head.starts_with(b"GIF8") {
         return true;
     }
-    head.len() >= 21 && &head[0..4] == b"RIFF" && &head[8..12] == b"WEBP" && &head[12..16] == b"VP8X" && head[20] & 0x02 != 0
+    head.len() >= 21
+        && &head[0..4] == b"RIFF"
+        && &head[8..12] == b"WEBP"
+        && &head[12..16] == b"VP8X"
+        && head[20] & 0x02 != 0
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -304,7 +336,11 @@ impl CropModal {
     }
 
     fn ratio(&self) -> f32 {
-        if self.options.ratio > 0. { self.options.ratio } else { 1. }
+        if self.options.ratio > 0. {
+            self.options.ratio
+        } else {
+            1.
+        }
     }
 
     fn circle(&self) -> bool {
@@ -321,7 +357,12 @@ impl CropModal {
                 ch = h;
                 cw = h * r;
             }
-            return Rect { x: (w - cw) / 2., y: (h - ch) / 2., w: cw, h: ch };
+            return Rect {
+                x: (w - cw) / 2.,
+                y: (h - ch) / 2.,
+                w: cw,
+                h: ch,
+            };
         }
         Rect { x: 0., y: 0., w, h }
     }
@@ -329,7 +370,12 @@ impl CropModal {
     /// `clampRect`
     fn clamp(&self, r: Rect) -> Rect {
         let (bw, bh) = self.display;
-        let Rect { mut x, mut y, mut w, mut h } = r;
+        let Rect {
+            mut x,
+            mut y,
+            mut w,
+            mut h,
+        } = r;
         if self.mode == Mode::Ratio {
             let rv = self.ratio();
             let max_w = bw.min(bh * rv);
@@ -351,7 +397,8 @@ impl CropModal {
         let Rect { x, y, w, h } = start;
         let is_ratio = self.mode == Mode::Ratio;
         let r = self.ratio();
-        let (left, right, top, bottom) = (handle.left(), handle.right(), handle.top(), handle.bottom());
+        let (left, right, top, bottom) =
+            (handle.left(), handle.right(), handle.top(), handle.bottom());
         let (mut nx, mut ny, mut nw, mut nh) = (x, y, w, h);
         if left {
             nx = x + dx;
@@ -396,7 +443,12 @@ impl CropModal {
         nh = if is_ratio { nw / r } else { nh }.max(MIN_SIZE);
         nx = nx.min(bw - nw).max(0.);
         ny = ny.min(bh - nh).max(0.);
-        Rect { x: nx, y: ny, w: nw, h: nh }
+        Rect {
+            x: nx,
+            y: ny,
+            w: nw,
+            h: nh,
+        }
     }
 
     fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
@@ -417,7 +469,11 @@ impl CropModal {
         if self.busy {
             return;
         }
-        self.drag = Some(Drag { kind, start: at, start_rect: self.rect });
+        self.drag = Some(Drag {
+            kind,
+            start: at,
+            start_rect: self.rect,
+        });
         cx.notify();
     }
 
@@ -434,7 +490,11 @@ impl CropModal {
         let next = match d.kind {
             Kind::Move => {
                 let r = d.start_rect;
-                self.clamp(Rect { x: r.x + dx, y: r.y + dy, ..r })
+                self.clamp(Rect {
+                    x: r.x + dx,
+                    y: r.y + dy,
+                    ..r
+                })
             }
             Kind::Resize(h) => self.clamp(self.resize(d.start_rect, h, dx, dy)),
         };
@@ -458,7 +518,12 @@ impl CropModal {
         let Some((nw, _)) = self.natural else { return };
         let scale = nw as f32 / self.display.0;
         let r = self.rect;
-        let area = Rect { x: r.x * scale, y: r.y * scale, w: r.w * scale, h: r.h * scale };
+        let area = Rect {
+            x: r.x * scale,
+            y: r.y * scale,
+            w: r.w * scale,
+            h: r.h * scale,
+        };
         let path = self.path.clone();
         let max_width = self.options.max_width;
         let max_size = self.options.max_size;
@@ -478,7 +543,10 @@ impl CropModal {
                         done(out, window, cx);
                     }
                     Err(CropError::TooLarge(max)) => this.size_error = Some(max),
-                    Err(CropError::Failed) => this.hard_error = Some(t("This image couldn't be cropped. Try again.").into_owned()),
+                    Err(CropError::Failed) => {
+                        this.hard_error =
+                            Some(t("This image couldn't be cropped. Try again.").into_owned())
+                    }
                 }
                 cx.notify();
             });
@@ -490,7 +558,12 @@ impl CropModal {
 /// `cropImage`: the area (in the picture's own pixels) cut out, scaled to
 /// `max_width`, encoded as the source's JPEG or else PNG, checked against
 /// `max_size`, written next to nothing else under the temp dir.
-fn crop_file(path: &Path, area: Rect, max_width: Option<u32>, max_size: Option<u64>) -> Result<PathBuf, CropError> {
+fn crop_file(
+    path: &Path,
+    area: Rect,
+    max_width: Option<u32>,
+    max_size: Option<u64>,
+) -> Result<PathBuf, CropError> {
     let bytes = std::fs::read(path).map_err(|_| CropError::Failed)?;
     let format = image::guess_format(&bytes).ok();
     let picture = image::load_from_memory(&bytes).map_err(|_| CropError::Failed)?;
@@ -514,7 +587,8 @@ fn crop_file(path: &Path, area: Rect, max_width: Option<u32>, max_size: Option<u
         let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92);
         rgb.write_with_encoder(enc).map_err(|_| CropError::Failed)?;
     } else {
-        cut.write_to(&mut out, image::ImageFormat::Png).map_err(|_| CropError::Failed)?;
+        cut.write_to(&mut out, image::ImageFormat::Png)
+            .map_err(|_| CropError::Failed)?;
     }
     let data = out.into_inner();
     if let Some(max) = max_size
@@ -523,23 +597,47 @@ fn crop_file(path: &Path, area: Rect, max_width: Option<u32>, max_size: Option<u
         return Err(CropError::TooLarge(max));
     }
     // the source's name (the web keeps it); PNG output gets `.png`
-    let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "cropped".into());
-    let stem: String = stem.chars().filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')).collect();
-    let stem = if stem.trim().is_empty() { "cropped".to_owned() } else { stem };
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "cropped".into());
+    let stem: String = stem
+        .chars()
+        .filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+        .collect();
+    let stem = if stem.trim().is_empty() {
+        "cropped".to_owned()
+    } else {
+        stem
+    };
     let name = if jpeg {
-        path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| format!("{stem}.jpg"))
+        path.file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| format!("{stem}.jpg"))
     } else {
         format!("{stem}.png")
     };
-    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let dir = std::env::temp_dir().join("zrzur-crop").join(format!("{nonce:x}"));
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir()
+        .join("zrzur-crop")
+        .join(format!("{nonce:x}"));
     std::fs::create_dir_all(&dir).map_err(|_| CropError::Failed)?;
     let file = dir.join(name);
     std::fs::write(&file, &data).map_err(|_| CropError::Failed)?;
     Ok(file)
 }
 
-fn handle_el(id: usize, h: Handle, r: Rect, primary: Hsla, ring: Hsla, cx: &mut Context<CropModal>) -> impl IntoElement {
+fn handle_el(
+    id: usize,
+    h: Handle,
+    r: Rect,
+    primary: Hsla,
+    ring: Hsla,
+    cx: &mut Context<CropModal>,
+) -> impl IntoElement {
     let (cx0, cy0) = h.centre(r);
     div()
         .id(("crop-handle", id))
@@ -565,7 +663,14 @@ fn handle_el(id: usize, h: Handle, r: Rect, primary: Hsla, ring: Hsla, cx: &mut 
 /// pass. The web dims with `opacity(45%) brightness(45%)` over the stage
 /// background: 0.2025 x picture + 0.55 x background, which is a layer of
 /// 0.69 x background at 79.75 % over the picture.
-fn paint_overlay(bounds: Bounds<Pixels>, r: Rect, display: (f32, f32), circle: bool, stage_bg: Hsla, window: &mut Window) {
+fn paint_overlay(
+    bounds: Bounds<Pixels>,
+    r: Rect,
+    display: (f32, f32),
+    circle: bool,
+    stage_bg: Hsla,
+    window: &mut Window,
+) {
     let o = bounds.origin;
     let at = |x: f32, y: f32| point(o.x + px(x), o.y + px(y));
     let (w, h) = display;
@@ -577,7 +682,10 @@ fn paint_overlay(bounds: Bounds<Pixels>, r: Rect, display: (f32, f32), circle: b
     // (rows of 1 px follow the circle; its 2 px ring hides the steps)
     let band = |x: f32, y: f32, bw: f32, bh: f32, window: &mut Window| {
         if bw > 0. && bh > 0. {
-            window.paint_quad(gpui::fill(Bounds::new(at(x, y), gpui::size(px(bw), px(bh))), dim));
+            window.paint_quad(gpui::fill(
+                Bounds::new(at(x, y), gpui::size(px(bw), px(bh))),
+                dim,
+            ));
         }
     };
     band(0., 0., w, r.y.max(0.), window);
@@ -612,8 +720,14 @@ fn paint_overlay(bounds: Bounds<Pixels>, r: Rect, display: (f32, f32), circle: b
             (v0, v1) = (r.y + r.h / 2. - half, r.y + r.h / 2. + half);
             (h0, h1) = (r.x + r.w / 2. - half, r.x + r.w / 2. + half);
         }
-        window.paint_quad(gpui::fill(Bounds::new(at(vx, v0), size(px(1.), px(v1 - v0))), line));
-        window.paint_quad(gpui::fill(Bounds::new(at(h0, hy), size(px(h1 - h0), px(1.))), line));
+        window.paint_quad(gpui::fill(
+            Bounds::new(at(vx, v0), size(px(1.), px(v1 - v0))),
+            line,
+        ));
+        window.paint_quad(gpui::fill(
+            Bounds::new(at(h0, hy), size(px(h1 - h0), px(1.))),
+            line,
+        ));
     }
 }
 
@@ -640,11 +754,20 @@ impl Render for CropModal {
 
         if measured {
             stage = stage
-                .child(img(self.path.clone()).absolute().top_0().left_0().w(px(dw)).h(px(dh)))
+                .child(
+                    img(self.path.clone())
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .w(px(dw))
+                        .h(px(dh)),
+                )
                 .child(
                     canvas(|_, _, _| (), {
                         let display = self.display;
-                        move |bounds, _, window, _| paint_overlay(bounds, r, display, circle, stage_bg, window)
+                        move |bounds, _, window, _| {
+                            paint_overlay(bounds, r, display, circle, stage_bg, window)
+                        }
                     })
                     .absolute()
                     .top_0()
@@ -667,13 +790,24 @@ impl Render for CropModal {
                         .cursor_move()
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(|this, ev: &MouseDownEvent, _, cx| this.start_drag(Kind::Move, ev.position, cx)),
+                            cx.listener(|this, ev: &MouseDownEvent, _, cx| {
+                                this.start_drag(Kind::Move, ev.position, cx)
+                            }),
                         ),
                 );
             let handles: &[Handle] = match (self.mode, circle) {
                 (Mode::Ratio, true) => &[Handle::Rad],
                 (Mode::Ratio, false) => &[Handle::Ne, Handle::Nw, Handle::Se, Handle::Sw],
-                (Mode::Freeform, _) => &[Handle::N, Handle::S, Handle::E, Handle::W, Handle::Ne, Handle::Nw, Handle::Se, Handle::Sw],
+                (Mode::Freeform, _) => &[
+                    Handle::N,
+                    Handle::S,
+                    Handle::E,
+                    Handle::W,
+                    Handle::Ne,
+                    Handle::Nw,
+                    Handle::Se,
+                    Handle::Sw,
+                ],
             };
             for (i, h) in handles.iter().enumerate() {
                 stage = stage.child(handle_el(i, *h, r, primary, ring, cx));
@@ -705,8 +839,14 @@ impl Render for CropModal {
         let mut body = div()
             .id("crop-body")
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| this.drag_to(ev, cx)))
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.end_drag(cx)))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| this.end_drag(cx)))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.end_drag(cx)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.end_drag(cx)),
+            )
             .child(stage);
 
         if self.options.allow_mode_toggle {
@@ -732,19 +872,31 @@ impl Render for CropModal {
             )));
         }
         if let Some(e) = &self.hard_error {
-            body = body.child(error_text(tf("An error occurred while processing the image: {0}", &[arg(e.clone())])));
+            body = body.child(error_text(tf(
+                "An error occurred while processing the image: {0}",
+                &[arg(e.clone())],
+            )));
         }
 
         let me = cx.entity().downgrade();
-        let title = self.options.title.clone().unwrap_or_else(|| t("Crop image").into_owned().into());
+        let title = self
+            .options
+            .title
+            .clone()
+            .unwrap_or_else(|| t("Crop image").into_owned().into());
         Frame::new("crop-dialog")
             .title(title)
             .disabled(self.busy)
             .child(body.font_weight(FontWeight::NORMAL))
             .action(Action::cancel())
-            .action(Action::new(t("Crop").into_owned()).loading(self.busy).disabled(!measured).on_click(move |window, cx| {
-                let _ = me.update(cx, |this, cx| this.confirm(window, cx));
-            }))
+            .action(
+                Action::new(t("Crop").into_owned())
+                    .loading(self.busy)
+                    .disabled(!measured)
+                    .on_click(move |window, cx| {
+                        let _ = me.update(cx, |this, cx| this.confirm(window, cx));
+                    }),
+            )
     }
 }
 
@@ -753,14 +905,27 @@ mod tests {
     use super::*;
 
     fn modal(ratio: f32, w: u32, h: u32) -> CropModal {
-        CropModal::new(PathBuf::from("x.png"), CropOptions::new(ratio, "Square"), Some((w, h)), Rc::new(|_: PathBuf, _: &mut Window, _: &mut App| {}))
+        CropModal::new(
+            PathBuf::from("x.png"),
+            CropOptions::new(ratio, "Square"),
+            Some((w, h)),
+            Rc::new(|_: PathBuf, _: &mut Window, _: &mut App| {}),
+        )
     }
 
     #[test]
     fn fits_and_centres() {
         let m = modal(1., 800, 400);
         assert_eq!(m.display, (400., 200.));
-        assert_eq!(m.rect, Rect { x: 100., y: 0., w: 200., h: 200. });
+        assert_eq!(
+            m.rect,
+            Rect {
+                x: 100.,
+                y: 0.,
+                w: 200.,
+                h: 200.
+            }
+        );
     }
 
     #[test]
@@ -773,12 +938,22 @@ mod tests {
 
 /// `modal crop <emoji|avatar|banner|server-icon|server-banner> <path>`
 /// (development): opens the dialog on a picture; the result is logged.
-pub fn dev_open(name: &str, args: &[&str], window: &mut Window, cx: &mut App, state: &Entity<crate::state::AppState>) -> bool {
+pub fn dev_open(
+    name: &str,
+    args: &[&str],
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<crate::state::AppState>,
+) -> bool {
     // `modal chatfx-ids`: logs the servers and their channel ids (test lanes)
     if name == "chatfx-ids" {
         let s = state.read(cx);
         for (id, srv) in &s.store.servers {
-            log::warn!("dev ids: server {id} {:?} channels {:?}", srv.name, srv.channels);
+            log::warn!(
+                "dev ids: server {id} {:?} channels {:?}",
+                srv.name,
+                srv.channels
+            );
         }
         return true;
     }

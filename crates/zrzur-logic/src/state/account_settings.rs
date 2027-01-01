@@ -49,7 +49,10 @@ pub fn export_account(sync: &Sync, target: &impl SyncTarget) -> AccountSettings 
 /// what was kept on the device (checked here). The caller persists
 /// `sync.store` and the changed stores afterwards.
 pub fn import_account(saved: &Value, sync: &mut Sync, target: &mut impl SyncTarget) {
-    let Some(data) = saved.get("data").filter(|d| !d.is_null() && d.as_bool() != Some(false)) else {
+    let Some(data) = saved
+        .get("data")
+        .filter(|d| !d.is_null() && d.as_bool() != Some(false))
+    else {
         return;
     };
     for key in SYNCED_KEYS {
@@ -106,7 +109,9 @@ mod tests {
         for k in SYNCED_KEYS {
             bag.0.insert((*k).to_owned(), json!({"mine": k}));
         }
-        let mut sync = Sync::new(SyncStore::clean(&json!({"revision": {"ordering": 5, "keybinds": 7}})));
+        let mut sync = Sync::new(SyncStore::clean(
+            &json!({"revision": {"ordering": 5, "keybinds": 7}}),
+        ));
 
         let saved = export_account(&sync, &bag);
         assert_eq!(saved.data["ordering"], json!({"mine": "ordering"}));

@@ -21,13 +21,19 @@ fn out_path() -> Option<PathBuf> {
 
 fn write_out(line: &str) {
     let Some(path) = out_path() else { return };
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
         let _ = writeln!(f, "{line}");
     }
 }
 
 fn is_local(base: &str) -> bool {
-    let rest = base.trim_start_matches("http://").trim_start_matches("https://");
+    let rest = base
+        .trim_start_matches("http://")
+        .trim_start_matches("https://");
     rest.starts_with("127.0.0.1") || rest.starts_with("localhost") || rest.starts_with("[::1]")
 }
 
@@ -51,9 +57,13 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
         return;
     }
     let mut parts = rest.splitn(3, ' ');
-    let (Some(method), Some(path)) = (parts.next(), parts.next()) else { return };
+    let (Some(method), Some(path)) = (parts.next(), parts.next()) else {
+        return;
+    };
     let body = parts.next().map(str::trim).filter(|b| !b.is_empty());
-    let Ok(method) = reqwest::Method::from_bytes(method.to_ascii_uppercase().as_bytes()) else { return };
+    let Ok(method) = reqwest::Method::from_bytes(method.to_ascii_uppercase().as_bytes()) else {
+        return;
+    };
     let body = match body.map(serde_json::from_str::<serde_json::Value>) {
         Some(Ok(v)) => Some(v),
         Some(Err(e)) => {
@@ -79,7 +89,8 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
     cx.spawn(async move |_cx: &mut AsyncApp| {
         let label = format!("{method} {path}");
         let res = crate::runtime::run(async move {
-            api.send_raw(method, &path, body, &zrzur_core::api::Extra::default()).await
+            api.send_raw(method, &path, body, &zrzur_core::api::Extra::default())
+                .await
         })
         .await;
         let line = match res {

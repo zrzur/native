@@ -123,7 +123,11 @@ fn wrapping_key(secret: &[u8], account: &str, kind: Kind, salt: &[u8]) -> Zeroiz
 
 /// Lock the device state under BK for the server
 pub fn lock_state(bk: &BundleKey, account: &str, device: &str, state: &[u8]) -> Vec<u8> {
-    lock(bk.bytes(), &associated(Kind::State, account, device.as_bytes()), state)
+    lock(
+        bk.bytes(),
+        &associated(Kind::State, account, device.as_bytes()),
+        state,
+    )
 }
 
 /// Open the device state the server returned
@@ -133,7 +137,11 @@ pub fn unlock_state(
     device: &str,
     locked: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, BundleError> {
-    unlock(bk.bytes(), &associated(Kind::State, account, device.as_bytes()), locked)
+    unlock(
+        bk.bytes(),
+        &associated(Kind::State, account, device.as_bytes()),
+        locked,
+    )
 }
 
 /// The archive key: derived from BK, used for nothing else
@@ -144,7 +152,11 @@ fn archive_key(bk: &BundleKey, account: &str) -> Zeroizing<[u8; 32]> {
 /// Lock one message for the account's history archive. `message` is the
 /// message id: an entry moved to another message is refused
 pub fn lock_archive(bk: &BundleKey, account: &str, message: &str, plain: &[u8]) -> Vec<u8> {
-    lock(&archive_key(bk, account), &associated(Kind::Archive, account, message.as_bytes()), plain)
+    lock(
+        &archive_key(bk, account),
+        &associated(Kind::Archive, account, message.as_bytes()),
+        plain,
+    )
 }
 
 /// Open one message of the history archive
@@ -154,13 +166,26 @@ pub fn unlock_archive(
     message: &str,
     locked: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, BundleError> {
-    unlock(&archive_key(bk, account), &associated(Kind::Archive, account, message.as_bytes()), locked)
+    unlock(
+        &archive_key(bk, account),
+        &associated(Kind::Archive, account, message.as_bytes()),
+        locked,
+    )
 }
 
 /// Wrap BK with a passkey's PRF output (32 bytes from WebAuthn `prf.results.first`)
-pub fn wrap_with_passkey(bk: &BundleKey, account: &str, credential_id: &[u8], prf: &[u8]) -> Vec<u8> {
+pub fn wrap_with_passkey(
+    bk: &BundleKey,
+    account: &str,
+    credential_id: &[u8],
+    prf: &[u8],
+) -> Vec<u8> {
     let key = wrapping_key(prf, account, Kind::PasskeyWrap, credential_id);
-    lock(&key, &associated(Kind::PasskeyWrap, account, credential_id), bk.bytes())
+    lock(
+        &key,
+        &associated(Kind::PasskeyWrap, account, credential_id),
+        bk.bytes(),
+    )
 }
 
 /// Open BK with a passkey's PRF output
@@ -171,7 +196,11 @@ pub fn unwrap_with_passkey(
     wrapped: &[u8],
 ) -> Result<BundleKey, BundleError> {
     let key = wrapping_key(prf, account, Kind::PasskeyWrap, credential_id);
-    to_key(unlock(&key, &associated(Kind::PasskeyWrap, account, credential_id), wrapped)?)
+    to_key(unlock(
+        &key,
+        &associated(Kind::PasskeyWrap, account, credential_id),
+        wrapped,
+    )?)
 }
 
 fn to_key(bytes: Zeroizing<Vec<u8>>) -> Result<BundleKey, BundleError> {
@@ -195,7 +224,13 @@ pub fn new_recovery_words() -> Zeroizing<String> {
 /// The secret behind recovery words; tolerant of case and extra spaces,
 /// refuses a mistyped word (the BIP-39 check)
 fn recovery_secret(words: &str) -> Result<Zeroizing<Vec<u8>>, BundleError> {
-    let cleaned = Zeroizing::new(words.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase());
+    let cleaned = Zeroizing::new(
+        words
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase(),
+    );
     let mnemonic = bip39::Mnemonic::parse_in_normalized(bip39::Language::English, &cleaned)
         .map_err(|_| BundleError::BadWords)?;
     if mnemonic.word_count() != 12 {
@@ -210,15 +245,31 @@ pub fn recovery_words_valid(words: &str) -> bool {
 }
 
 /// Wrap BK with the recovery words
-pub fn wrap_with_recovery(bk: &BundleKey, account: &str, words: &str) -> Result<Vec<u8>, BundleError> {
+pub fn wrap_with_recovery(
+    bk: &BundleKey,
+    account: &str,
+    words: &str,
+) -> Result<Vec<u8>, BundleError> {
     let key = wrapping_key(&recovery_secret(words)?, account, Kind::RecoveryWrap, b"");
-    Ok(lock(&key, &associated(Kind::RecoveryWrap, account, b""), bk.bytes()))
+    Ok(lock(
+        &key,
+        &associated(Kind::RecoveryWrap, account, b""),
+        bk.bytes(),
+    ))
 }
 
 /// Open BK with the recovery words
-pub fn unwrap_with_recovery(account: &str, words: &str, wrapped: &[u8]) -> Result<BundleKey, BundleError> {
+pub fn unwrap_with_recovery(
+    account: &str,
+    words: &str,
+    wrapped: &[u8],
+) -> Result<BundleKey, BundleError> {
     let key = wrapping_key(&recovery_secret(words)?, account, Kind::RecoveryWrap, b"");
-    to_key(unlock(&key, &associated(Kind::RecoveryWrap, account, b""), wrapped)?)
+    to_key(unlock(
+        &key,
+        &associated(Kind::RecoveryWrap, account, b""),
+        wrapped,
+    )?)
 }
 
 #[cfg(test)]
@@ -232,16 +283,28 @@ mod tests {
     fn state_locks_and_unlocks_only_for_its_account_and_device() {
         let bk = BundleKey::generate();
         let locked = lock_state(&bk, ACCOUNT, "s1", b"mls state");
-        assert_eq!(&*unlock_state(&bk, ACCOUNT, "s1", &locked).unwrap(), b"mls state");
-        assert_eq!(unlock_state(&bk, "01OTHER", "s1", &locked).unwrap_err(), BundleError::Refused);
-        assert_eq!(unlock_state(&bk, ACCOUNT, "s2", &locked).unwrap_err(), BundleError::Refused);
+        assert_eq!(
+            &*unlock_state(&bk, ACCOUNT, "s1", &locked).unwrap(),
+            b"mls state"
+        );
+        assert_eq!(
+            unlock_state(&bk, "01OTHER", "s1", &locked).unwrap_err(),
+            BundleError::Refused
+        );
+        assert_eq!(
+            unlock_state(&bk, ACCOUNT, "s2", &locked).unwrap_err(),
+            BundleError::Refused
+        );
         assert_eq!(
             unlock_state(&BundleKey::generate(), ACCOUNT, "s1", &locked).unwrap_err(),
             BundleError::Refused
         );
         let mut changed = locked.clone();
         changed[20] ^= 1;
-        assert_eq!(unlock_state(&bk, ACCOUNT, "s1", &changed).unwrap_err(), BundleError::Refused);
+        assert_eq!(
+            unlock_state(&bk, ACCOUNT, "s1", &changed).unwrap_err(),
+            BundleError::Refused
+        );
     }
 
     #[test]
@@ -277,7 +340,12 @@ mod tests {
         let bk = BundleKey::generate();
         let words = new_recovery_words();
         let wrapped = wrap_with_recovery(&bk, ACCOUNT, &words).unwrap();
-        assert_eq!(unwrap_with_recovery(ACCOUNT, &words, &wrapped).unwrap().bytes(), bk.bytes());
+        assert_eq!(
+            unwrap_with_recovery(ACCOUNT, &words, &wrapped)
+                .unwrap()
+                .bytes(),
+            bk.bytes()
+        );
         let other = new_recovery_words();
         assert!(unwrap_with_recovery(ACCOUNT, &other, &wrapped).is_err());
         assert!(unwrap_with_recovery("01OTHER", &words, &wrapped).is_err());
@@ -287,7 +355,10 @@ mod tests {
     fn archive_entries_open_only_for_their_message_and_account() {
         let bk = BundleKey::generate();
         let locked = lock_archive(&bk, ACCOUNT, "01MSG", "مرحبا".as_bytes());
-        assert_eq!(&*unlock_archive(&bk, ACCOUNT, "01MSG", &locked).unwrap(), "مرحبا".as_bytes());
+        assert_eq!(
+            &*unlock_archive(&bk, ACCOUNT, "01MSG", &locked).unwrap(),
+            "مرحبا".as_bytes()
+        );
         assert!(unlock_archive(&bk, ACCOUNT, "01OTHER", &locked).is_err());
         assert!(unlock_archive(&bk, "01OTHER", "01MSG", &locked).is_err());
         assert!(unlock_archive(&BundleKey::generate(), ACCOUNT, "01MSG", &locked).is_err());

@@ -76,8 +76,7 @@ pub fn refresh_age(state: &Entity<AppState>, cx: &mut App) {
     age(cx).loading = true;
     let st = state.clone();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let result =
-            panels::call(async move { api.account().await }).await;
+        let result = panels::call(async move { api.account().await }).await;
         let _ = cx.update(|cx| {
             let a = age(cx);
             a.loading = false;
@@ -311,14 +310,11 @@ pub fn accept_rules(state: &Entity<AppState>, server: &str, cx: &mut App) {
     let sv = server.to_owned();
     st.update(cx, |_, cx| cx.notify());
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let result =
-            panels::call(
-                {
-                    let id = sv.clone();
-                    async move { api.accept_server_rules::<v0::Member>(&id).await }
-                },
-            )
-            .await;
+        let result = panels::call({
+            let id = sv.clone();
+            async move { api.accept_server_rules::<v0::Member>(&id).await }
+        })
+        .await;
         let _ = cx.update(|cx| {
             let r = rules(cx);
             r.pending.remove(&sv);
@@ -373,7 +369,9 @@ pub fn rules_gate(state: &Entity<AppState>, server: &str, cx: &App) -> Option<An
                     .text_size(px(14.))
                     .when_some(error.clone(), |d, e| d.text_color(z::danger()).child(e))
                     .when(error.is_none(), |d| {
-                        d.child(crate::ui::dir_text::says(t("Accept the server rules to start writing here.")))
+                        d.child(crate::ui::dir_text::says(t(
+                            "Accept the server rules to start writing here.",
+                        )))
                     }),
             )
             .when_some(rules_channel, |d, rc| {
@@ -473,7 +471,9 @@ fn rules_bar_preview(state: &Entity<AppState>, server: &str) -> AnyElement {
                 .flex_1()
                 .min_w(px(160.))
                 .text_size(px(14.))
-                .child(crate::ui::dir_text::says(t("Accept the server rules to start writing here."))),
+                .child(crate::ui::dir_text::says(t(
+                    "Accept the server rules to start writing here.",
+                ))),
         )
         .child(panels::button(
             "rules-read-p",

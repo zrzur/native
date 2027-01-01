@@ -142,7 +142,9 @@ impl RenderOnce for Avatar {
                 .text_color(fg)
                 .text_size(px(12. * k))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
-                .child(crate::dir_text::auto_line(crate::avatar::initials(&self.fallback)))
+                .child(crate::dir_text::auto_line(crate::avatar::initials(
+                    &self.fallback,
+                )))
                 .into_any_element(),
         };
         let ring = self.ring.unwrap_or(t.bg_sidebar);
@@ -203,8 +205,15 @@ pub fn at_display_size(url: &str, px: f32) -> String {
     }
     let path = url.splitn(4, '/').nth(3).unwrap_or("");
     let mut parts = path.rsplit('/');
-    let (Some(id), Some(tag)) = (parts.next(), parts.next()) else { return url.to_owned() };
-    if matches!(tag, "avatars" | "icons") && !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+    let (Some(id), Some(tag)) = (parts.next(), parts.next()) else {
+        return url.to_owned();
+    };
+    if matches!(tag, "avatars" | "icons")
+        && !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
         format!("{url}?size=small")
     } else {
         url.to_owned()

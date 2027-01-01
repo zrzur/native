@@ -424,13 +424,18 @@ pub fn render(
     let votes = {
         // `BoxHead`: the title, then `LevelLock` while the votes are locked
         // and the server is below the top level
-        let lock = (votes_locked && below_top(&perks))
-            .then(|| crate::ui::pages::perks::level_lock(&state, Some(server.to_owned()), None, None));
+        let lock = (votes_locked && below_top(&perks)).then(|| {
+            crate::ui::pages::perks::level_lock(&state, Some(server.to_owned()), None, None)
+        });
         let mut b = box_().child(
             hrow()
                 .items_center()
                 .gap(px(8.))
-                .child(box_title(L::ListChecks, t("Votes").into_owned()).flex_1().min_w_0())
+                .child(
+                    box_title(L::ListChecks, t("Votes").into_owned())
+                        .flex_1()
+                        .min_w_0(),
+                )
                 .children(lock),
         );
         if votes_locked {
@@ -729,7 +734,9 @@ fn file_icon(content_type: &str) -> L {
 /// files only to the applicant and the reviewers.
 async fn bytes_of(api: zrzur_core::Api, url: String) -> anyhow::Result<Vec<u8>> {
     // (lane infra) the request itself lives in the core
-    api.session_file_bytes(&url).await.map_err(anyhow::Error::msg)
+    api.session_file_bytes(&url)
+        .await
+        .map_err(anyhow::Error::msg)
 }
 
 fn picture_format(content_type: &str) -> Option<ImageFormat> {
@@ -813,7 +820,12 @@ pub fn answer_files(
                             cx.notify();
                         });
                     })
-                    .child(img(image).size_full().rounded(px(10.)).object_fit(ObjectFit::Cover))
+                    .child(
+                        img(image)
+                            .size_full()
+                            .rounded(px(10.))
+                            .object_fit(ObjectFit::Cover),
+                    )
                 }
                 None => tile,
             };
@@ -958,7 +970,11 @@ pub struct DecideDialog {
 impl DecideDialog {
     pub fn open(page: WeakEntity<Page>, accept: bool, window: &mut Window, cx: &mut gpui::App) {
         let view = cx.new(|cx| {
-            let reason = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(2, 6));
+            let reason = cx.new(|cx| {
+                TextareaState::new(window, cx)
+                    .spell_checker(crate::ui::spellcheck::checker())
+                    .auto_grow(2, 6)
+            });
             cx.subscribe(&reason, |_, _, _: &InputEvent, cx| cx.notify())
                 .detach();
             DecideDialog {

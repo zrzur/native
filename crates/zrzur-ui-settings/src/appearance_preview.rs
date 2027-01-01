@@ -4,7 +4,10 @@
 //! mounting it, so nothing mounts it here either (kept for later). The web's palette prop (previewing
 //! a theme before choosing it) is left out: it draws the live tokens.
 
-use gpui::{AnyElement, App, Hsla, IntoElement, ParentElement, Styled, div, img, prelude::FluentBuilder, px, rgb};
+use gpui::{
+    AnyElement, App, Hsla, IntoElement, ParentElement, Styled, div, img, prelude::FluentBuilder,
+    px, rgb,
+};
 use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
@@ -49,9 +52,23 @@ pub fn preview(cx: &App) -> AnyElement {
     let rtl = zrzur_ui_kit::is_rtl();
 
     // the rail: home, a divider, four servers, add
-    let mut rail = v_flex().flex_none().w(px(44.)).items_center().gap(px(6.)).py(px(8.)).bg(p.bg_rail).child(
-        div().size(px(28.)).rounded(px(10.)).bg(accent).flex().items_center().justify_center().child(img("frame/mark-white.svg").size(px(18.))),
-    );
+    let mut rail = v_flex()
+        .flex_none()
+        .w(px(44.))
+        .items_center()
+        .gap(px(6.))
+        .py(px(8.))
+        .bg(p.bg_rail)
+        .child(
+            div()
+                .size(px(28.))
+                .rounded(px(10.))
+                .bg(accent)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(img("frame/mark-white.svg").size(px(18.))),
+        );
     rail = rail.child(div().w(px(16.)).h(px(1.)).bg(line));
     for (i, letter) in ["Z", "G", "A", "S"].iter().enumerate() {
         rail = rail.child(
@@ -67,10 +84,32 @@ pub fn preview(cx: &App) -> AnyElement {
                 .font_weight(bold)
                 .text_color(fg2)
                 .child(letter.to_string())
-                .when(i == 0, |d| d.child(div().absolute().when(rtl, |d| d.right(px(-8.))).when(!rtl, |d| d.left(px(-8.))).top(px(5.)).w(px(3.)).h(px(18.)).rounded(px(2.)).bg(fg))),
+                .when(i == 0, |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .when(rtl, |d| d.right(px(-8.)))
+                            .when(!rtl, |d| d.left(px(-8.)))
+                            .top(px(5.))
+                            .w(px(3.))
+                            .h(px(18.))
+                            .rounded(px(2.))
+                            .bg(fg),
+                    )
+                }),
         );
     }
-    rail = rail.child(div().size(px(28.)).rounded(px(10.)).border_1().border_color(line).flex().items_center().justify_center().child(icon(L::Plus, 14., muted)));
+    rail = rail.child(
+        div()
+            .size(px(28.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(line)
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(icon(L::Plus, 14., muted)),
+    );
 
     // the channel list
     let channel = |name: String, ic: L, selected: bool, unread: bool| {
@@ -87,7 +126,16 @@ pub fn preview(cx: &App) -> AnyElement {
             .child(div().truncate().child(name))
     };
     let category = |name: String| {
-        hrow().mt(px(6.)).px(px(2.)).gap(px(3.)).items_center().text_size(px(10.)).font_weight(bold).text_color(muted).child(icon(L::ChevronDown, 10., muted)).child(name)
+        hrow()
+            .mt(px(6.))
+            .px(px(2.))
+            .gap(px(3.))
+            .items_center()
+            .text_size(px(10.))
+            .font_weight(bold)
+            .text_color(muted)
+            .child(icon(L::ChevronDown, 10., muted))
+            .child(name)
     };
     let sidebar = v_flex()
         .flex_none()
@@ -120,7 +168,12 @@ pub fn preview(cx: &App) -> AnyElement {
                 .child(channel(t("clips").into_owned(), L::Hash, false, true))
                 .child(channel("lfg".into(), L::Hash, false, false))
                 .child(category(t("VOICE").into_owned()))
-                .child(channel(t("Lobby").into_owned(), L::Headphones, false, false)),
+                .child(channel(
+                    t("Lobby").into_owned(),
+                    L::Headphones,
+                    false,
+                    false,
+                )),
         )
         .child(
             hrow()
@@ -136,10 +189,26 @@ pub fn preview(cx: &App) -> AnyElement {
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .child(div().font_weight(bold).truncate().child(t("You").into_owned()))
-                        .child(div().text_size(px(10.)).text_color(muted).child(t("Online").into_owned())),
+                        .child(
+                            div()
+                                .font_weight(bold)
+                                .truncate()
+                                .child(t("You").into_owned()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(muted)
+                                .child(t("Online").into_owned()),
+                        ),
                 )
-                .child(hrow().gap(px(4.)).child(icon(L::Mic, 14., fg2)).child(icon(L::Headphones, 14., fg2)).child(icon(L::Settings, 14., fg2))),
+                .child(
+                    hrow()
+                        .gap(px(4.))
+                        .child(icon(L::Mic, 14., fg2))
+                        .child(icon(L::Headphones, 14., fg2))
+                        .child(icon(L::Settings, 14., fg2)),
+                ),
         );
 
     // the chat
@@ -162,7 +231,16 @@ pub fn preview(cx: &App) -> AnyElement {
             )
     };
     let you = t("You").into_owned();
-    let mira = message("M", 0x3DBFB8, "Mira", t("Today 19:02").into_owned(), div().text_color(fg2).child(t("Anyone up for ranked tonight?").into_owned()).into_any_element());
+    let mira = message(
+        "M",
+        0x3DBFB8,
+        "Mira",
+        t("Today 19:02").into_owned(),
+        div()
+            .text_color(fg2)
+            .child(t("Anyone up for ranked tonight?").into_owned())
+            .into_any_element(),
+    );
     let kai = message(
         "K",
         0x8B7CF0,
@@ -175,7 +253,14 @@ pub fn preview(cx: &App) -> AnyElement {
                     .gap(px(3.))
                     .text_color(fg2)
                     .child(t("In!").into_owned())
-                    .child(div().px(px(3.)).rounded(px(3.)).text_color(accent).bg(accent.opacity(0.18)).child(format!("@{you}")))
+                    .child(
+                        div()
+                            .px(px(3.))
+                            .rounded(px(3.))
+                            .text_color(accent)
+                            .bg(accent.opacity(0.18))
+                            .child(format!("@{you}")),
+                    )
                     .child(t("bring the new strat.").into_owned()),
             )
             .child(
@@ -210,10 +295,31 @@ pub fn preview(cx: &App) -> AnyElement {
                 .border_b_1()
                 .border_color(line)
                 .font_weight(bold)
-                .child(hrow().gap(px(4.)).items_center().child(icon(L::Hash, 14., muted)).child(t("general").into_owned()))
-                .child(hrow().gap(px(8.)).child(icon(L::Pin, 14., muted)).child(icon(L::Users, 14., muted)).child(icon(L::Search, 14., muted))),
+                .child(
+                    hrow()
+                        .gap(px(4.))
+                        .items_center()
+                        .child(icon(L::Hash, 14., muted))
+                        .child(t("general").into_owned()),
+                )
+                .child(
+                    hrow()
+                        .gap(px(8.))
+                        .child(icon(L::Pin, 14., muted))
+                        .child(icon(L::Users, 14., muted))
+                        .child(icon(L::Search, 14., muted)),
+                ),
         )
-        .child(v_flex().flex_1().justify_end().gap(px(gap)).px(px(12.)).py(px(10.)).child(mira).child(kai))
+        .child(
+            v_flex()
+                .flex_1()
+                .justify_end()
+                .gap(px(gap))
+                .px(px(12.))
+                .py(px(10.))
+                .child(mira)
+                .child(kai),
+        )
         .child(
             hrow()
                 .h(px(30.))
@@ -225,7 +331,13 @@ pub fn preview(cx: &App) -> AnyElement {
                 .rounded(px(6.))
                 .bg(raised)
                 .child(icon(L::CirclePlus, 14., muted))
-                .child(div().flex_1().truncate().text_color(muted).child(t("Message #general").into_owned()))
+                .child(
+                    div()
+                        .flex_1()
+                        .truncate()
+                        .text_color(muted)
+                        .child(t("Message #general").into_owned()),
+                )
                 .child(icon(L::FaceSlightlySmiling, 14., muted))
                 .child(icon(L::Send, 14., muted)),
         );
@@ -241,10 +353,31 @@ pub fn preview(cx: &App) -> AnyElement {
         .when(rtl, |d| d.border_r_1())
         .when(!rtl, |d| d.border_l_1())
         .border_color(line)
-        .child(div().mb(px(2.)).px(px(4.)).text_size(px(10.)).font_weight(bold).text_color(muted).child(t("ONLINE — 3").into_owned()));
-    for (name, colour) in [("Mira".to_owned(), 0x3DBFB8), ("Kai".to_owned(), 0x8B7CF0), (you.clone(), 0xE089B0)] {
+        .child(
+            div()
+                .mb(px(2.))
+                .px(px(4.))
+                .text_size(px(10.))
+                .font_weight(bold)
+                .text_color(muted)
+                .child(t("ONLINE — 3").into_owned()),
+        );
+    for (name, colour) in [
+        ("Mira".to_owned(), 0x3DBFB8),
+        ("Kai".to_owned(), 0x8B7CF0),
+        (you.clone(), 0xE089B0),
+    ] {
         let letter: String = name.chars().next().map(String::from).unwrap_or_default();
-        members = members.child(hrow().h(px(row_h)).px(px(4.)).gap(px(6.)).items_center().text_color(fg2).child(avatar(&letter, colour, 18.)).child(div().truncate().child(name)));
+        members = members.child(
+            hrow()
+                .h(px(row_h))
+                .px(px(4.))
+                .gap(px(6.))
+                .items_center()
+                .text_color(fg2)
+                .child(avatar(&letter, colour, 18.))
+                .child(div().truncate().child(name)),
+        );
     }
 
     hrow()

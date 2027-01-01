@@ -74,7 +74,11 @@ pub struct Account {
 impl Account {
     /// The name this account is kept under ([`account_key`]).
     pub fn key(&self) -> &str {
-        if self.key.is_empty() { &self.user_id } else { &self.key }
+        if self.key.is_empty() {
+            &self.user_id
+        } else {
+            &self.key
+        }
     }
 
     /// The host of this account's server when it is not Zrzur's own, to
@@ -103,7 +107,10 @@ fn accounts_file(paths: &dyn Paths) -> PathBuf {
 impl Accounts {
     /// The list saved in the data folder (empty when missing or unreadable).
     pub fn load_from(paths: &dyn Paths) -> Self {
-        std::fs::read(accounts_file(paths)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        std::fs::read(accounts_file(paths))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
     }
 
     /// Saves the list (written to a temporary file, then renamed).
@@ -156,8 +163,18 @@ impl Accounts {
     /// Every account, the one in use first (the web's `getAccounts`).
     pub fn ordered(&self) -> Vec<Account> {
         let current = self.current.as_deref();
-        let mut list: Vec<Account> = self.list.iter().filter(|a| Some(a.key()) == current).cloned().collect();
-        list.extend(self.list.iter().filter(|a| Some(a.key()) != current).cloned());
+        let mut list: Vec<Account> = self
+            .list
+            .iter()
+            .filter(|a| Some(a.key()) == current)
+            .cloned()
+            .collect();
+        list.extend(
+            self.list
+                .iter()
+                .filter(|a| Some(a.key()) != current)
+                .cloned(),
+        );
         list
     }
 
@@ -168,8 +185,16 @@ impl Accounts {
 
     /// Remembers how the open account looks, for the list (the web's
     /// `describeActive`). True when something changed.
-    pub fn describe(&mut self, key: &str, name: &str, username: &str, avatar: Option<&str>) -> bool {
-        let Some(a) = self.list.iter_mut().find(|a| a.key() == key) else { return false };
+    pub fn describe(
+        &mut self,
+        key: &str,
+        name: &str,
+        username: &str,
+        avatar: Option<&str>,
+    ) -> bool {
+        let Some(a) = self.list.iter_mut().find(|a| a.key() == key) else {
+            return false;
+        };
         if a.name == name && a.username == username && a.avatar.as_deref() == avatar {
             return false;
         }
@@ -232,7 +257,10 @@ mod tests {
         again.name = String::new();
         a.upsert(again);
         let three = a.current().unwrap();
-        assert_eq!((three.name.as_str(), three.username.as_str()), ("Three", "three"));
+        assert_eq!(
+            (three.name.as_str(), three.username.as_str()),
+            ("Three", "three")
+        );
         assert_eq!(three.avatar.as_deref(), Some("http://f/a"));
     }
 
@@ -261,7 +289,11 @@ mod tests {
         assert_eq!(account_key("https://API.zrzur.com/", "U1"), "U1");
         let other = account_key("https://chat.example.org", "U1");
         assert!(other.starts_with("U1-") && other.len() == "U1-".len() + 16);
-        assert!(other.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
+        assert!(
+            other
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        );
         assert_ne!(other, account_key("https://chat.example.org:8443", "U1"));
         assert_ne!(other, account_key("http://chat.example.org", "U1"));
         assert_eq!(other, account_key("https://chat.example.org/api/", "U1"));
@@ -276,7 +308,13 @@ mod tests {
         a.upsert(away.clone());
         assert_eq!(a.list.len(), 2);
         assert_eq!(a.current().unwrap().api, away.api);
-        assert_eq!(a.list.iter().filter_map(Account::elsewhere).collect::<Vec<_>>(), ["chat.example.org"]);
+        assert_eq!(
+            a.list
+                .iter()
+                .filter_map(Account::elsewhere)
+                .collect::<Vec<_>>(),
+            ["chat.example.org"]
+        );
         let secure = MemorySecureStore::default();
         secure.set("U1", "home-token").unwrap();
         secure.set(&away.key, "away-token").unwrap();
@@ -284,7 +322,10 @@ mod tests {
         assert_eq!(secure.get("U1").as_deref(), Some("home-token"));
         assert_eq!(a.current.as_deref(), Some("U1"));
         // an older saved list (no `key`) reads as the user id
-        let old: Account = serde_json::from_str(r#"{"api":"https://api.zrzur.com","user_id":"U9","session_id":"S"}"#).unwrap();
+        let old: Account = serde_json::from_str(
+            r#"{"api":"https://api.zrzur.com","user_id":"U9","session_id":"S"}"#,
+        )
+        .unwrap();
         assert_eq!(old.key(), "U9");
     }
 }

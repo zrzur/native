@@ -22,9 +22,9 @@ pub mod dev;
 mod editor;
 pub mod face;
 mod launch;
+pub mod link;
 pub mod link_card;
 mod links;
-pub mod link;
 pub mod local;
 mod plan;
 mod proof;
@@ -40,7 +40,10 @@ pub use launch::launch;
 pub use shelf::open_box as open_shelf;
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{AnyElement, App, Entity, FontWeight, Hsla, IntoElement, ObjectFit, ParentElement as _, Styled as _, StyledImage as _, div, img, px};
+use gpui::{
+    AnyElement, App, Entity, FontWeight, Hsla, IntoElement, ObjectFit, ParentElement as _,
+    Styled as _, StyledImage as _, div, img, px,
+};
 use serde_json::Value;
 use zrzur_core::models::Channel;
 use zrzur_core::room_app::{self, RoomAppPermission, RoomAppState};
@@ -56,10 +59,14 @@ use crate::voice::{Phase, VoiceState};
 
 /// The line icon of activities, the same everywhere
 pub const SIGN: &str = "activities";
+/// Among the buttons of a call: filled, like the microphone and the camera
+pub const CALL_SIGN: &str = "call-activities";
 
 /// Activities also in text channels, direct messages and groups
 pub fn in_chats(s: &AppState) -> bool {
-    s.config.as_ref().is_some_and(|c| c.feature("room_activity_chats"))
+    s.config
+        .as_ref()
+        .is_some_and(|c| c.feature("room_activity_chats"))
 }
 
 /// The host offers activities of bots
@@ -87,7 +94,8 @@ fn room_allows(s: &AppState, channel: &str) -> bool {
         && crate::ui::activity::supported()
         && match s.store.channels.get(channel) {
             Some(Channel::TextChannel { server, voice, .. }) => {
-                room_app::of_server(server).enabled && (voice.is_some() || crate::ui::activity::chat::may_be_here(s, channel))
+                room_app::of_server(server).enabled
+                    && (voice.is_some() || crate::ui::activity::chat::may_be_here(s, channel))
             }
             _ => crate::ui::activity::chat::may_be_here(s, channel),
         }
@@ -97,25 +105,48 @@ fn room_allows(s: &AppState, channel: &str) -> bool {
 /// shelf. Lit while you are in one; out of it goes the red button
 pub fn button(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<AnyElement> {
     let (inside, press) = press(state, vs, cx)?;
-    let (label, tone) = (t("Activities"), if inside { Tone::On } else { Tone::Neutral });
-    Some(control("vc-activities", SIGN, label.into_owned(), tone, vs.phase != Phase::Connected, press))
+    let (label, tone) = (
+        t("Activities"),
+        if inside { Tone::On } else { Tone::Neutral },
+    );
+    Some(control(
+        "vc-activities",
+        CALL_SIGN,
+        label.into_owned(),
+        tone,
+        vs.phase != Phase::Connected,
+        press,
+    ))
 }
 
 /// The same button in the row of the voice panel under the channels: its
 /// words, whether the person is in one, and what it does
-pub fn panel_button(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<(String, bool, impl Fn(&mut App) + 'static)> {
+pub fn panel_button(
+    state: &Entity<AppState>,
+    vs: &VoiceState,
+    cx: &App,
+) -> Option<(String, bool, impl Fn(&mut App) + 'static)> {
     let (inside, press) = press(state, vs, cx)?;
-    let label = if inside { t("Activities") } else { t("Start an activity") };
+    let label = if inside {
+        t("Activities")
+    } else {
+        t("Start an activity")
+    };
     Some((label.into_owned(), inside, press))
 }
 
 /// Whether the person is in an activity, and the press: the shelf
-pub fn press(state: &Entity<AppState>, vs: &VoiceState, cx: &App) -> Option<(bool, impl Fn(&mut App) + 'static)> {
+pub fn press(
+    state: &Entity<AppState>,
+    vs: &VoiceState,
+    cx: &App,
+) -> Option<(bool, impl Fn(&mut App) + 'static)> {
     let channel = vs.channel.clone()?;
     let inside = joined::inside();
     let s = state.read(cx);
     // the panel shows before the room's list was asked for
-    let own = joined::offers(&channel).map_or_else(|| joined::may_run(s, &channel), |own| !own.is_empty());
+    let own = joined::offers(&channel)
+        .map_or_else(|| joined::may_run(s, &channel), |own| !own.is_empty());
     if !inside && !room_allows(s, &channel) && !own {
         return None;
     }
@@ -148,7 +179,11 @@ pub fn play() -> std::borrow::Cow<'static, str> {
 }
 
 fn people(max: i32) -> String {
-    if max <= 1 { t_ctx("activity", "For one person").into_owned() } else { t_args("Up to {0} people", &[("0", i64::from(max).into())]) }
+    if max <= 1 {
+        t_ctx("activity", "For one person").into_owned()
+    } else {
+        t_args("Up to {0} people", &[("0", i64::from(max).into())])
+    }
 }
 
 pub fn made_by(developer: &str) -> String {
@@ -158,7 +193,11 @@ pub fn made_by(developer: &str) -> String {
 /// One part of a line that reads in its own direction, so its full stop stays
 /// at its own end ("حتى 8 أشخاص · One draws, the others guess.")
 pub fn apart(s: &str) -> String {
-    if crate::ui::is_rtl() || crate::ui::dir_text::has_rtl(s) { format!("\u{2068}{s}\u{2069}") } else { s.to_owned() }
+    if crate::ui::is_rtl() || crate::ui::dir_text::has_rtl(s) {
+        format!("\u{2068}{s}\u{2069}")
+    } else {
+        s.to_owned()
+    }
 }
 
 fn state_word(s: RoomAppState) -> String {
@@ -206,24 +245,71 @@ fn cover(s: &AppState, file: Option<&Value>, app: &str, w: f32, h: f32) -> gpui:
     let r = crate::ui::kit::shape::field();
     let url = file.and_then(|f| crate::ui::home_kit::file_url_of(s, f, "banners"));
     let app = app.to_owned();
-    let art = move || crate::ui::discover_art::listing_art(true, Some("gaming"), &app, 0, 0, r, r).into_any_element();
-    div().relative().flex_none().w(px(w)).h(px(h)).rounded(px(r)).overflow_hidden().map(|d| match url {
-        // the box's own shape: by the picture's it hangs out below and loses only there
-        Some(u) => d.child(img(u).absolute().inset_0().size_full().aspect_ratio(w / h).rounded(px(r)).object_fit(ObjectFit::Cover).with_fallback(art)),
-        None => d.child(art()),
-    })
+    let art = move || {
+        crate::ui::discover_art::listing_art(true, Some("gaming"), &app, 0, 0, r, r)
+            .into_any_element()
+    };
+    div()
+        .relative()
+        .flex_none()
+        .w(px(w))
+        .h(px(h))
+        .rounded(px(r))
+        .overflow_hidden()
+        .map(|d| match url {
+            // the box's own shape: by the picture's it hangs out below and loses only there
+            Some(u) => d.child(
+                img(u)
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .aspect_ratio(w / h)
+                    .rounded(px(r))
+                    .object_fit(ObjectFit::Cover)
+                    .with_fallback(art),
+            ),
+            None => d.child(art()),
+        })
 }
 
 /// The picture of one of our own: drawn like those of bots without a cover
 fn own_cover(kind: zrzur_core::room_activity::RoomActivityKind, w: f32, h: f32) -> gpui::Div {
     let r = crate::ui::kit::shape::field();
-    let shape = if kind == zrzur_core::room_activity::RoomActivityKind::Draw { "art" } else { "entertainment" };
-    div().relative().flex_none().w(px(w)).h(px(h)).rounded(px(r)).overflow_hidden().child(crate::ui::discover_art::listing_art(true, Some(shape), kind.path(), 0, 0, r, r))
+    let shape = if kind == zrzur_core::room_activity::RoomActivityKind::Draw {
+        "art"
+    } else {
+        "entertainment"
+    };
+    div()
+        .relative()
+        .flex_none()
+        .w(px(w))
+        .h(px(h))
+        .rounded(px(r))
+        .overflow_hidden()
+        .child(crate::ui::discover_art::listing_art(
+            true,
+            Some(shape),
+            kind.path(),
+            0,
+            0,
+            r,
+            r,
+        ))
 }
 
 /// The picture of what runs in a room
-pub fn picture(s: &AppState, a: &zrzur_core::room_activity::RoomActivity, w: f32, h: f32) -> gpui::Div {
-    match a.app.as_ref().filter(|_| a.kind == zrzur_core::room_activity::RoomActivityKind::App) {
+pub fn picture(
+    s: &AppState,
+    a: &zrzur_core::room_activity::RoomActivity,
+    w: f32,
+    h: f32,
+) -> gpui::Div {
+    match a
+        .app
+        .as_ref()
+        .filter(|_| a.kind == zrzur_core::room_activity::RoomActivityKind::App)
+    {
         Some(app) => cover(s, app.cover.as_ref(), &app.app_id, w, h),
         None => own_cover(a.kind, w, h),
     }
@@ -236,8 +322,15 @@ fn small_cover(s: &AppState, file: Option<&Value>, app: &str, p: &Palette) -> An
     if file.is_some() {
         return cover(s, file, app, w, h).into_any_element();
     }
-    let face = crate::ui::avatar::avatar(crate::ui::avatar::user_avatar(s, app, None), 40., p, None);
-    div().flex_none().w(px(w)).flex().justify_center().child(face).into_any_element()
+    let face =
+        crate::ui::avatar::avatar(crate::ui::avatar::user_avatar(s, app, None), 40., p, None);
+    div()
+        .flex_none()
+        .w(px(w))
+        .flex()
+        .justify_center()
+        .child(face)
+        .into_any_element()
 }
 
 /// The server's word for what went wrong, in the person's language
@@ -270,16 +363,35 @@ mod word_tests {
     #[test]
     fn the_sign_is_drawn_everywhere_and_without_a_cross() {
         for folder in ["hugeicons", "chat", "frame/icons"] {
-            let svg = std::fs::read_to_string(format!("{}/assets/{folder}/{SIGN}.svg", env!("CARGO_MANIFEST_DIR"))).expect(folder);
-            assert!(gpui::AssetSource::load(&crate::assets::Assets, &format!("frame/icons/{SIGN}.svg")).unwrap().is_some());
-            assert!(svg.contains("<circle") && !svg.contains("M6 10.5H10"), "{folder}");
+            let svg = std::fs::read_to_string(format!(
+                "{}/assets/{folder}/{SIGN}.svg",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect(folder);
+            assert!(
+                gpui::AssetSource::load(&crate::assets::Assets, &format!("frame/icons/{SIGN}.svg"))
+                    .unwrap()
+                    .is_some()
+            );
+            assert!(
+                svg.contains("<circle") && !svg.contains("M6 10.5H10"),
+                "{folder}"
+            );
         }
     }
 
     /// The server tells only the person why it does not open
     #[test]
     fn every_language_says_why_and_what_is_asked() {
-        let mut all: Vec<&str> = ["GroupTooLarge", "NotFriends", "FeatureDisabled", "AgeRestricted", "NotFound"].map(|k| words(k).expect(k)).into();
+        let mut all: Vec<&str> = [
+            "GroupTooLarge",
+            "NotFriends",
+            "FeatureDisabled",
+            "AgeRestricted",
+            "NotFound",
+        ]
+        .map(|k| words(k).expect(k))
+        .into();
         assert_eq!(words("InternalError"), None);
         all.extend(["identify", "servers.read"].map(|s| sign_in::gets(s).expect(s)));
         all.extend([
@@ -293,7 +405,10 @@ mod word_tests {
         ]);
         for l in zrzur_i18n::available() {
             for w in &all {
-                assert!(zrzur_i18n::I18n::get(*l).is_translated(None, w), "{l:?}: {w}");
+                assert!(
+                    zrzur_i18n::I18n::get(*l).is_translated(None, w),
+                    "{l:?}: {w}"
+                );
             }
         }
     }
@@ -305,7 +420,12 @@ fn call<V, T, Fut>(
     window: &gpui::Window,
     cx: &mut gpui::Context<V>,
     call: impl FnOnce(zrzur_core::Api) -> Fut,
-    done: impl FnOnce(&mut V, Result<T, (String, Option<String>)>, &mut gpui::Window, &mut gpui::Context<V>) + 'static,
+    done: impl FnOnce(
+        &mut V,
+        Result<T, (String, Option<String>)>,
+        &mut gpui::Window,
+        &mut gpui::Context<V>,
+    ) + 'static,
 ) where
     V: 'static,
     T: Send + 'static,
@@ -320,23 +440,37 @@ fn call_or<V, T, Fut>(
     window: &gpui::Window,
     cx: &mut gpui::Context<V>,
     call: impl FnOnce(zrzur_core::Api) -> Fut,
-    done: impl FnOnce(&mut V, Result<T, (String, Option<String>)>, &mut gpui::Window, &mut gpui::Context<V>) + 'static,
+    done: impl FnOnce(
+        &mut V,
+        Result<T, (String, Option<String>)>,
+        &mut gpui::Window,
+        &mut gpui::Context<V>,
+    ) + 'static,
     missed: impl FnOnce(T, &mut App) + 'static,
 ) where
     V: 'static,
     T: Send + 'static,
     Fut: std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send + 'static,
 {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let fut = call(api);
     cx.spawn_in(window, async move |this, cx| {
         let r = match crate::runtime::run(fut).await {
             Ok(Ok(v)) => Ok(v),
-            Ok(Err(e)) => Err((error_text(&e), zrzur_core::routes_room_apps::what_failed(&e))),
+            Ok(Err(e)) => Err((
+                error_text(&e),
+                zrzur_core::routes_room_apps::what_failed(&e),
+            )),
             Err(e) => Err((e.to_string(), None)),
         };
         let mut r = Some(r);
-        if this.update_in(cx, |v, window, cx| done(v, r.take().expect("once"), window, cx)).is_err()
+        if this
+            .update_in(cx, |v, window, cx| {
+                done(v, r.take().expect("once"), window, cx)
+            })
+            .is_err()
             && let Some(Ok(v)) = r
         {
             let _ = cx.update(|_, cx| missed(v, cx));

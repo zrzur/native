@@ -42,7 +42,12 @@ fn file() -> std::path::PathBuf {
 
 fn with<R>(f: impl FnOnce(&mut Prefs) -> R) -> R {
     let mut guard = PREFS.lock().unwrap_or_else(|e| e.into_inner());
-    let prefs = guard.get_or_insert_with(|| std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default());
+    let prefs = guard.get_or_insert_with(|| {
+        std::fs::read_to_string(file())
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    });
     f(prefs)
 }
 
@@ -62,11 +67,17 @@ pub fn key(pick: &Pick) -> String {
 /// A saved key back to a pick (a standard emoji must still be in the list)
 pub fn from_key(key: &str) -> Option<Pick> {
     if let Some(text) = key.strip_prefix("u:") {
-        return EMOJI.iter().find(|e| e.0 == text).map(|e| Pick::Unicode(e.0));
+        return EMOJI
+            .iter()
+            .find(|e| e.0 == text)
+            .map(|e| Pick::Unicode(e.0));
     }
     let rest = key.strip_prefix("c:")?;
     let (id, name) = rest.split_once(':')?;
-    Some(Pick::Custom { id: id.to_owned(), name: name.to_owned() })
+    Some(Pick::Custom {
+        id: id.to_owned(),
+        name: name.to_owned(),
+    })
 }
 
 pub fn favourites() -> Vec<Pick> {
@@ -106,7 +117,12 @@ pub fn record(pick: &Pick) {
         entry.0 += 1;
         entry.1 = now;
         if p.usage.len() > MAX_USAGE {
-            if let Some(least) = p.usage.iter().min_by_key(|(_, (n, t))| (*n, *t)).map(|(k, _)| k.clone()) {
+            if let Some(least) = p
+                .usage
+                .iter()
+                .min_by_key(|(_, (n, t))| (*n, *t))
+                .map(|(k, _)| k.clone())
+            {
                 p.usage.remove(&least);
             }
         }
@@ -133,7 +149,10 @@ pub fn most_used(limit: usize) -> Vec<Pick> {
     with(|p| {
         let mut list: Vec<(&String, &(u32, u64))> = p.usage.iter().collect();
         list.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(b.1.1.cmp(&a.1.1)));
-        list.into_iter().filter_map(|(k, _)| from_key(k)).take(limit).collect()
+        list.into_iter()
+            .filter_map(|(k, _)| from_key(k))
+            .take(limit)
+            .collect()
     })
 }
 
@@ -169,12 +188,17 @@ pub fn with_tone(text: &str, tone: u8) -> String {
         return text.to_owned();
     }
     let chars: Vec<char> = text.chars().collect();
-    let Some(first) = chars.first().copied() else { return text.to_owned() };
+    let Some(first) = chars.first().copied() else {
+        return text.to_owned();
+    };
     if !takes_tone(first) || chars.iter().filter(|c| takes_tone(**c)).count() != 1 {
         return text.to_owned();
     }
     // already toned
-    if chars.iter().any(|c| ('\u{1F3FB}'..='\u{1F3FF}').contains(c)) {
+    if chars
+        .iter()
+        .any(|c| ('\u{1F3FB}'..='\u{1F3FF}').contains(c))
+    {
         return text.to_owned();
     }
     let modifier = char::from_u32(0x1F3FA + tone as u32).unwrap_or('\u{1F3FB}');
@@ -241,7 +265,10 @@ mod tests {
 
     #[test]
     fn keys() {
-        let c = Pick::Custom { id: "01ABC".into(), name: "party".into() };
+        let c = Pick::Custom {
+            id: "01ABC".into(),
+            name: "party".into(),
+        };
         assert_eq!(from_key(&key(&c)), Some(c));
         assert_eq!(from_key("u:😀"), Some(Pick::Unicode("😀")));
         assert_eq!(from_key("u:not an emoji"), None);

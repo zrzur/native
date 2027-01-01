@@ -57,7 +57,10 @@ pub const KEYS: [(&str, &str); 6] = [
 
 /// How a saved key reads ("Shift+`"); unknown keys read as the default
 pub fn key_label(saved: &str) -> &'static str {
-    KEYS.iter().find(|(k, _)| *k == saved).map(|(_, l)| *l).unwrap_or(KEYS[0].1)
+    KEYS.iter()
+        .find(|(k, _)| *k == saved)
+        .map(|(_, l)| *l)
+        .unwrap_or(KEYS[0].1)
 }
 
 impl KeyBind {
@@ -68,7 +71,12 @@ impl KeyBind {
         }
         let parts: Vec<&str> = text.split('+').collect();
         let (last, mods) = parts.split_last()?;
-        let mut bind = KeyBind { vk: 0, ctrl: false, shift: false, alt: false };
+        let mut bind = KeyBind {
+            vk: 0,
+            ctrl: false,
+            shift: false,
+            alt: false,
+        };
         for m in mods {
             match *m {
                 "Ctrl" => bind.ctrl = true,
@@ -117,7 +125,10 @@ mod ffi {
         pub fn UnregisterHotKey(hwnd: *mut c_void, id: i32) -> i32;
         pub fn MonitorFromWindow(hwnd: *mut c_void, flags: u32) -> *mut c_void;
         pub fn GetMonitorInfoW(monitor: *mut c_void, info: *mut MonitorInfo) -> i32;
-        pub fn ClientToScreen(hwnd: *mut c_void, p: *mut windows_sys::Win32::Foundation::POINT) -> i32;
+        pub fn ClientToScreen(
+            hwnd: *mut c_void,
+            p: *mut windows_sys::Win32::Foundation::POINT,
+        ) -> i32;
         pub fn SetWindowRgn(hwnd: *mut c_void, rgn: *mut c_void, redraw: i32) -> i32;
     }
     #[link(name = "gdi32")]
@@ -128,7 +139,12 @@ mod ffi {
     }
     #[link(name = "dwmapi")]
     unsafe extern "system" {
-        pub fn DwmSetWindowAttribute(hwnd: *mut c_void, attr: u32, value: *const c_void, size: u32) -> i32;
+        pub fn DwmSetWindowAttribute(
+            hwnd: *mut c_void,
+            attr: u32,
+            value: *const c_void,
+            size: u32,
+        ) -> i32;
     }
 }
 
@@ -137,7 +153,9 @@ mod imp {
     use super::{Area, Front, KeyBind, ffi};
     use std::ffi::c_void;
     use windows_sys::Win32::Foundation::RECT;
-    use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId};
+    use windows_sys::Win32::System::Threading::{
+        AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     type Hwnd = *mut c_void;
@@ -163,7 +181,12 @@ mod imp {
                 return None;
             }
             let m = info.rc_monitor;
-            Some(Area { x: m.left, y: m.top, w: m.right - m.left, h: m.bottom - m.top })
+            Some(Area {
+                x: m.left,
+                y: m.top,
+                w: m.right - m.left,
+                h: m.bottom - m.top,
+            })
         }
     }
 
@@ -180,7 +203,15 @@ mod imp {
     pub fn setup(hwnd: isize, layered: bool) {
         setup_now(hwnd, layered);
         super::later(move || unsafe {
-            SetWindowPos(h(hwnd), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS);
+            SetWindowPos(
+                h(hwnd),
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS,
+            );
         });
     }
     pub fn place(hwnd: isize, area: Area) {
@@ -224,17 +255,22 @@ mod imp {
             const DWMWA_BORDER_COLOR: u32 = 34;
             const DWMWCP_DONOTROUND: u32 = 1;
             const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
-            for (attr, value) in [(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND), (DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE)] {
+            for (attr, value) in [
+                (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND),
+                (DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE),
+            ] {
                 ffi::DwmSetWindowAttribute(hwnd, attr, &value as *const u32 as *const c_void, 4);
             }
             // no frame at all: GPUI's popup has a caption and a sizing border,
             // and Windows took 8 px off three sides of the drawing for them
             // and drew a light line along the top of the screen
             let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-            let frame = (WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX) as isize;
+            let frame = (WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)
+                as isize;
             SetWindowLongPtrW(hwnd, GWL_STYLE, style & !frame);
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            let mut want = (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as isize;
+            let mut want =
+                (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST) as isize;
             want &= !(WS_EX_APPWINDOW as isize);
             if layered {
                 want |= WS_EX_LAYERED as isize;
@@ -257,7 +293,15 @@ mod imp {
     /// (`SWP_ASYNCWINDOWPOS`): GPUI's window may be borrowed right now.
     fn place_now(hwnd: isize, area: Area) {
         unsafe {
-            SetWindowPos(h(hwnd), HWND_TOPMOST, area.x, area.y, area.w, area.h, SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+            SetWindowPos(
+                h(hwnd),
+                HWND_TOPMOST,
+                area.x,
+                area.y,
+                area.w,
+                area.h,
+                SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+            );
         }
     }
 
@@ -265,7 +309,15 @@ mod imp {
         unsafe {
             if on {
                 ShowWindow(h(hwnd), SW_SHOWNOACTIVATE);
-                SetWindowPos(h(hwnd), HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                SetWindowPos(
+                    h(hwnd),
+                    HWND_TOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+                );
             } else {
                 ShowWindow(h(hwnd), SW_HIDE);
             }
@@ -283,7 +335,15 @@ mod imp {
             if want != ex {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, want);
             }
-            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS);
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS,
+            );
         }
     }
 
@@ -358,7 +418,8 @@ mod imp {
         unsafe {
             let mut c: CURSORINFO = std::mem::zeroed();
             c.cbSize = std::mem::size_of::<CURSORINFO>() as u32;
-            (GetCursorInfo(&mut c) != 0 && c.flags & CURSOR_SHOWING != 0).then_some((c.ptScreenPos.x, c.ptScreenPos.y))
+            (GetCursorInfo(&mut c) != 0 && c.flags & CURSOR_SHOWING != 0)
+                .then_some((c.ptScreenPos.x, c.ptScreenPos.y))
         }
     }
 
@@ -371,7 +432,12 @@ mod imp {
             }
             let mut p = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
             ffi::ClientToScreen(h(hwnd), &mut p);
-            Some(Area { x: p.x, y: p.y, w: r.right, h: r.bottom })
+            Some(Area {
+                x: p.x,
+                y: p.y,
+                w: r.right,
+                h: r.bottom,
+            })
         }
     }
 
@@ -384,10 +450,12 @@ mod imp {
     /// alpha. `None`: no picture, or an old one without see-through parts.
     pub fn program_icon(path: &str) -> Option<(u32, Vec<u8>)> {
         use windows::Win32::Graphics::Gdi::{
-            BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, HGDIOBJ,
-            SelectObject,
+            BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection,
+            DIB_RGB_COLORS, DeleteDC, DeleteObject, HGDIOBJ, SelectObject,
         };
-        use windows::Win32::UI::WindowsAndMessaging::{DI_NORMAL, DestroyIcon, DrawIconEx, HICON, PrivateExtractIconsW};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            DI_NORMAL, DestroyIcon, DrawIconEx, HICON, PrivateExtractIconsW,
+        };
         const SIDE: i32 = 64;
         let mut file = [0u16; 260];
         let wide: Vec<u16> = path.encode_utf16().collect();
@@ -418,8 +486,12 @@ mod imp {
             let mut out = None;
             if let Ok(bmp) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
                 let old = SelectObject(dc, HGDIOBJ(bmp.0));
-                if DrawIconEx(dc, 0, 0, icons[0], SIDE, SIDE, 0, None, DI_NORMAL).is_ok() && !bits.is_null() {
-                    let mut px = std::slice::from_raw_parts(bits as *const u8, (SIDE * SIDE * 4) as usize).to_vec();
+                if DrawIconEx(dc, 0, 0, icons[0], SIDE, SIDE, 0, None, DI_NORMAL).is_ok()
+                    && !bits.is_null()
+                {
+                    let mut px =
+                        std::slice::from_raw_parts(bits as *const u8, (SIDE * SIDE * 4) as usize)
+                            .to_vec();
                     if px.chunks_exact(4).any(|p| p[3] != 0) {
                         for p in px.chunks_exact_mut(4) {
                             let a = p[3] as u32;
@@ -455,16 +527,26 @@ mod imp {
             let mut pid = 0u32;
             GetWindowThreadProcessId(fg, &mut pid);
             if pid == GetCurrentProcessId() {
-                return Front { ours: true, hwnd: fg as isize, area: monitor_area(fg), ..Default::default() };
+                return Front {
+                    ours: true,
+                    hwnd: fg as isize,
+                    area: monitor_area(fg),
+                    ..Default::default()
+                };
             }
             // the desktop behind the icons, the taskbar
             let mut class = [0u16; 32];
             let n = GetClassNameW(fg, class.as_mut_ptr(), class.len() as i32);
             let class = String::from_utf16_lossy(&class[..n.max(0) as usize]);
-            if matches!(class.as_str(), "WorkerW" | "Progman" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            if matches!(
+                class.as_str(),
+                "WorkerW" | "Progman" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+            ) {
                 return Front::default();
             }
-            let Some(area) = monitor_area(fg) else { return Front::default() };
+            let Some(area) = monitor_area(fg) else {
+                return Front::default();
+            };
             let mut r: RECT = std::mem::zeroed();
             // a maximised app with a title bar (a browser, this chat app)
             // also covers the screen when the taskbar hides itself: not a game
@@ -476,7 +558,14 @@ mod imp {
                 && r.top <= area.y
                 && r.right >= area.x + area.w
                 && r.bottom >= area.y + area.h;
-            Front { full_screen, other: true, ours: false, hwnd: fg as isize, area: Some(area), pid }
+            Front {
+                full_screen,
+                other: true,
+                ours: false,
+                hwnd: fg as isize,
+                area: Some(area),
+                pid,
+            }
         }
     }
 
@@ -523,7 +612,10 @@ mod imp {
                 })
                 .ok()?;
             let thread = rx.recv().ok().flatten()?;
-            Some(HotKey { thread, join: Some(join) })
+            Some(HotKey {
+                thread,
+                join: Some(join),
+            })
         }
 
         /// Let go now: when this returns the key can be taken again
@@ -598,11 +690,13 @@ pub fn later(f: impl FnOnce() + Send + 'static) {
     let mut w = WORKER.lock().unwrap_or_else(|e| e.into_inner());
     if w.is_none() {
         let (tx, rx) = channel::<Job>();
-        let spawned = std::thread::Builder::new().name("overlay-win32".into()).spawn(move || {
-            while let Ok(job) = rx.recv() {
-                job();
-            }
-        });
+        let spawned = std::thread::Builder::new()
+            .name("overlay-win32".into())
+            .spawn(move || {
+                while let Ok(job) = rx.recv() {
+                    job();
+                }
+            });
         if spawned.is_err() {
             drop(w);
             f();
@@ -631,11 +725,17 @@ pub fn hwnd_of(window: &gpui::Window) -> isize {
 pub fn capture_hwnd(hwnd: isize, allow: bool) -> bool {
     #[cfg(windows)]
     {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_MONITOR, WDA_NONE};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_MONITOR, WDA_NONE,
+        };
         // SAFETY: a top-level window handle of this process; a stale one is refused by the call
         unsafe {
             // older: a black window in the capture, nothing of what is on it
-            let out = if crate::ui::stream_privacy::supported() { WDA_EXCLUDEFROMCAPTURE } else { WDA_MONITOR };
+            let out = if crate::ui::stream_privacy::supported() {
+                WDA_EXCLUDEFROMCAPTURE
+            } else {
+                WDA_MONITOR
+            };
             SetWindowDisplayAffinity(hwnd as _, if allow { WDA_NONE } else { out }) != 0
         }
     }
@@ -668,19 +768,30 @@ pub fn own_shape(hwnd: isize, on: bool) {
         use std::ffi::c_void;
         const CORNERS: u32 = 33;
         const BORDER: u32 = 34;
-        let (corners, border): (u32, u32) = if on { (1, 0xFFFF_FFFE) } else { (2, 0xFFFF_FFFF) };
+        let (corners, border): (u32, u32) = if on {
+            (1, 0xFFFF_FFFE)
+        } else {
+            (2, 0xFFFF_FFFF)
+        };
         if hwnd != 0 {
             for (attr, value) in [(CORNERS, corners), (BORDER, border)] {
-                ffi::DwmSetWindowAttribute(hwnd as *mut c_void, attr, &value as *const u32 as *const c_void, 4);
+                ffi::DwmSetWindowAttribute(
+                    hwnd as *mut c_void,
+                    attr,
+                    &value as *const u32 as *const c_void,
+                    4,
+                );
             }
             // no system frame meanwhile: it showed as a light line in the
             // see-through corners. Its own frame comes back afterwards
             use windows_sys::Win32::UI::WindowsAndMessaging::{
-                GWL_STYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_CAPTION,
+                GWL_STYLE, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+                SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_CAPTION,
                 WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU, WS_THICKFRAME,
             };
             static FRAME: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
-            let all = (WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX) as isize;
+            let all = (WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)
+                as isize;
             let style = GetWindowLongPtrW(hwnd as _, GWL_STYLE);
             let next = if on {
                 if style & all != 0 {
@@ -692,7 +803,15 @@ pub fn own_shape(hwnd: isize, on: bool) {
             };
             if next != style {
                 SetWindowLongPtrW(hwnd as _, GWL_STYLE, next);
-                SetWindowPos(hwnd as _, std::ptr::null_mut(), 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                SetWindowPos(
+                    hwnd as _,
+                    std::ptr::null_mut(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                );
             }
         }
     }
@@ -712,7 +831,12 @@ pub fn round_corners(hwnd: isize) {
         const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
         const DWMWCP_ROUND: u32 = 2;
         if hwnd != 0 {
-            ffi::DwmSetWindowAttribute(hwnd as *mut c_void, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND as *const u32 as *const c_void, 4);
+            ffi::DwmSetWindowAttribute(
+                hwnd as *mut c_void,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &DWMWCP_ROUND as *const u32 as *const c_void,
+                4,
+            );
         }
     }
     #[cfg(not(windows))]

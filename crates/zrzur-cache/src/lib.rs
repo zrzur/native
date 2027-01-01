@@ -46,8 +46,8 @@ use zrzur_types::models::{
 };
 
 pub use cipher::{Cipher, KEY_LEN, Plain, XChaCha};
-pub use zeroize::Zeroizing;
 pub use error::{Error, Result};
+pub use zeroize::Zeroizing;
 
 /// Shape of the tables. A file with another version is emptied on open.
 pub const SCHEMA_VERSION: i64 = 1;
@@ -318,7 +318,11 @@ impl Cache {
         #[cfg(unix)]
         {
             use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-            std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(&path)?;
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .mode(0o600)
+                .open(&path)?;
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
         }
         let conn = match connect(&path, cipher.id()) {

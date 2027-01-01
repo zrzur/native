@@ -14,7 +14,14 @@ use serde_json::{Value, json};
 
 use crate::state::AppState;
 
-pub fn wear(state: &Entity<AppState>, server: &str, tag: &str, badge: &str, colour: &str, cx: &mut App) {
+pub fn wear(
+    state: &Entity<AppState>,
+    server: &str,
+    tag: &str,
+    badge: &str,
+    colour: &str,
+    cx: &mut App,
+) {
     let Some(api) = state.read(cx).api.clone() else {
         log::warn!("wear-tag: not signed in");
         return;
@@ -24,7 +31,10 @@ pub fn wear(state: &Entity<AppState>, server: &str, tag: &str, badge: &str, colo
         log::warn!("wear-tag: wants <server> <TAG of 1-4>");
         return;
     }
-    let (server, body) = (server.to_owned(), json!({ "tag": tag, "badge": badge, "colour": colour }));
+    let (server, body) = (
+        server.to_owned(),
+        json!({ "tag": tag, "badge": badge, "colour": colour }),
+    );
     let fut = async move {
         // already on is fine: the save below says whether the tag may be set
         if let Err(e) = api.server_perk_on(&server, "server_tag").await {
@@ -42,11 +52,15 @@ pub fn wear(state: &Entity<AppState>, server: &str, tag: &str, badge: &str, colo
 }
 
 pub fn unwear(state: &Entity<AppState>, cx: &mut App) {
-    let Some(api) = state.read(cx).api.clone() else { return };
-    cx.spawn(async move |_cx| match crate::runtime::run(async move { api.wear_server_tag(None).await }).await {
-        Ok(Ok(_)) => log::info!("unwear-tag: done"),
-        Ok(Err(e)) => log::warn!("unwear-tag: {e:?}"),
-        Err(e) => log::warn!("unwear-tag: {e}"),
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
+    cx.spawn(async move |_cx| {
+        match crate::runtime::run(async move { api.wear_server_tag(None).await }).await {
+            Ok(Ok(_)) => log::info!("unwear-tag: done"),
+            Ok(Err(e)) => log::warn!("unwear-tag: {e:?}"),
+            Err(e) => log::warn!("unwear-tag: {e}"),
+        }
     })
     .detach();
 }

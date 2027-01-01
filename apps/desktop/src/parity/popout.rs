@@ -7,7 +7,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _, Window, div, px};
+use gpui::{
+    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+    Window, div, px,
+};
 
 use crate::state::AppState;
 use crate::voice::{self, Phase};
@@ -30,7 +33,9 @@ pub fn window_of_call(cx: &App) -> Option<gpui::AnyWindowHandle> {
     if crate::ui::activity::in_chat() {
         return crate::redraw::main_handle(cx);
     }
-    let own = HANDLE.with(|h| *h.borrow()).filter(|h| is_open() && cx.windows().iter().any(|w| w.window_id() == h.window_id()));
+    let own = HANDLE
+        .with(|h| *h.borrow())
+        .filter(|h| is_open() && cx.windows().iter().any(|w| w.window_id() == h.window_id()));
     own.or_else(|| crate::redraw::main_handle(cx))
 }
 
@@ -85,8 +90,17 @@ impl Render for PopOut {
             .text_size(px(13.))
             .font_weight(gpui::FontWeight::SEMIBOLD)
             .text_color(crate::ui::frame::tok::fg_primary())
-            .child(div().text_color(crate::ui::frame::tok::icon_muted()).child(crate::ui::frame::icon("speaker-high", 16.)))
-            .child(div().min_w_0().truncate().child(crate::ui::dir_text::auto_one(&channel_name)))
+            .child(
+                div()
+                    .text_color(crate::ui::frame::tok::icon_muted())
+                    .child(crate::ui::frame::icon("speaker-high", 16.)),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .child(crate::ui::dir_text::auto_one(&channel_name)),
+            )
             .into_any_element();
         let bar = crate::ui::frame::window_bar(centre, window, cx);
         let below = if bar.is_some() { 32. } else { 0. };
@@ -94,10 +108,21 @@ impl Render for PopOut {
         let pinned = crate::ui::screens::windows::call_on_top();
         let hwnd = crate::overlay::win::hwnd_of(window);
         // in the line of an activity's head, one step after its buttons
-        let (from_top, from_side) = if vs_channel.as_deref().is_some_and(crate::ui::activity::inside) { (2., 14.) } else { (8., 8.) };
+        let (from_top, from_side) = if vs_channel
+            .as_deref()
+            .is_some_and(crate::ui::activity::inside)
+        {
+            (2., 14.)
+        } else {
+            (8., 8.)
+        };
         let pin = {
             use gpui::{InteractiveElement as _, StatefulInteractiveElement as _};
-            let color = if pinned { crate::ui::frame::tok::fg_primary() } else { crate::ui::frame::tok::fg_muted() };
+            let color = if pinned {
+                crate::ui::frame::tok::fg_primary()
+            } else {
+                crate::ui::frame::tok::fg_muted()
+            };
             div()
                 .id("popout-pin")
                 .absolute()
@@ -112,7 +137,14 @@ impl Render for PopOut {
                 .cursor_pointer()
                 .when(pinned, |d| d.bg(crate::ui::frame::tok::bg_raised()))
                 .hover(|d| d.bg(crate::ui::frame::tok::bg_raised()))
-                .tooltip(crate::ui::kit::tooltip::tooltip(if pinned { zrzur_i18n::t("Unpin") } else { zrzur_i18n::t("Pin") }.into_owned()))
+                .tooltip(crate::ui::kit::tooltip::tooltip(
+                    if pinned {
+                        zrzur_i18n::t("Unpin")
+                    } else {
+                        zrzur_i18n::t("Pin")
+                    }
+                    .into_owned(),
+                ))
                 .on_click(move |_, window, _| {
                     crate::ui::screens::windows::set_call_on_top(!pinned, hwnd);
                     window.refresh();
@@ -149,7 +181,8 @@ pub fn open(state: &Entity<AppState>, cx: &mut App) {
     let state = state.clone();
     // (lane screens) on another screen than the main window, then where it
     // was left; kept above a game while pinned (ui/screens/windows.rs)
-    let options = crate::ui::screens::windows::options("call", (720., 480.), false, (400., 300.), cx);
+    let options =
+        crate::ui::screens::windows::options("call", (720., 480.), false, (400., 300.), cx);
     let opened = cx.open_window(options, move |window, cx| {
         crate::ui::screens::windows::call_opened(window);
         crate::overlay::win::round_corners(crate::overlay::win::hwnd_of(window));
@@ -169,13 +202,11 @@ pub fn open(state: &Entity<AppState>, cx: &mut App) {
         cx.refresh_windows();
         cx.new(|cx| gpui_component::Root::new(view, window, cx))
     });
-    cx.spawn(async move |_: &mut gpui::AsyncApp| {
-        match opened.await {
-            Ok(handle) => HANDLE.with(|h| *h.borrow_mut() = Some(handle.into())),
-            Err(e) => {
-                OPEN.store(false, Ordering::Relaxed);
-                log::warn!("call window not opened: {e}");
-            }
+    cx.spawn(async move |_: &mut gpui::AsyncApp| match opened.await {
+        Ok(handle) => HANDLE.with(|h| *h.borrow_mut() = Some(handle.into())),
+        Err(e) => {
+            OPEN.store(false, Ordering::Relaxed);
+            log::warn!("call window not opened: {e}");
         }
     })
     .detach();

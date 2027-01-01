@@ -3,9 +3,12 @@
 use std::collections::HashMap;
 
 use windows::Win32::Globalization::{
-    CORRECTIVE_ACTION_NONE, IEnumSpellingError, ISpellChecker, ISpellCheckerFactory, ISpellingError, SpellCheckerFactory,
+    CORRECTIVE_ACTION_NONE, IEnumSpellingError, ISpellChecker, ISpellCheckerFactory,
+    ISpellingError, SpellCheckerFactory,
 };
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IEnumString};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IEnumString,
+};
 use windows::core::{HSTRING, PCWSTR, PWSTR};
 use zrzur_core::platform_spell::SpellEngine;
 
@@ -52,9 +55,16 @@ impl Engine {
     /// `None` when Windows has no spell checker.
     pub fn new() -> Option<Engine> {
         // SAFETY: COM is initialised on the UI thread (GPUI's OleInitialize)
-        let factory: ISpellCheckerFactory = unsafe { CoCreateInstance(&SpellCheckerFactory, None, CLSCTX_INPROC_SERVER) }.ok()?;
-        let supported = unsafe { factory.SupportedLanguages() }.map(strings).unwrap_or_default();
-        Some(Engine { factory, supported, checkers: HashMap::new() })
+        let factory: ISpellCheckerFactory =
+            unsafe { CoCreateInstance(&SpellCheckerFactory, None, CLSCTX_INPROC_SERVER) }.ok()?;
+        let supported = unsafe { factory.SupportedLanguages() }
+            .map(strings)
+            .unwrap_or_default();
+        Some(Engine {
+            factory,
+            supported,
+            checkers: HashMap::new(),
+        })
     }
 
     fn checker(&mut self, tag: &str) -> Option<ISpellChecker> {
@@ -77,12 +87,21 @@ impl SpellEngine for Engine {
         let mut error: Option<ISpellingError> = None;
         // SAFETY: one out slot; S_FALSE (no more) leaves it empty
         let hr = unsafe { errors.Next(&mut error) };
-        Some(hr.is_ok() && error.is_some_and(|e| unsafe { e.CorrectiveAction() }.is_ok_and(|a| a != CORRECTIVE_ACTION_NONE)))
+        Some(
+            hr.is_ok()
+                && error.is_some_and(|e| {
+                    unsafe { e.CorrectiveAction() }.is_ok_and(|a| a != CORRECTIVE_ACTION_NONE)
+                }),
+        )
     }
 
     fn suggest(&mut self, tag: &str, word: &str) -> Vec<String> {
-        let Some(checker) = self.checker(tag) else { return Vec::new() };
-        wide(word, |w| unsafe { checker.Suggest(w) }).map(strings).unwrap_or_default()
+        let Some(checker) = self.checker(tag) else {
+            return Vec::new();
+        };
+        wide(word, |w| unsafe { checker.Suggest(w) })
+            .map(strings)
+            .unwrap_or_default()
     }
 
     /// Windows keeps it in the user's dictionary, for every app.

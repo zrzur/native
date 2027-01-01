@@ -8,8 +8,8 @@
 //! stand alone (Maher's rule: no icons inside a coloured box).
 
 use gpui::{
-    App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    App, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString,
+    Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
@@ -27,7 +27,10 @@ enum Step {
     Expired,
     Loading,
     /// `{ name, same_network }` of the waiting request
-    Ask { name: String, same_network: bool },
+    Ask {
+        name: String,
+        same_network: bool,
+    },
     Done,
 }
 
@@ -46,68 +49,132 @@ pub fn code_of(query: &str) -> Option<String> {
 }
 
 /// Opens the page's dialog for `code` (None: "This request has expired").
-pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, code: Option<String>) -> Entity<VoiceSignIn> {
+pub fn open(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    code: Option<String>,
+) -> Entity<VoiceSignIn> {
     let view = cx.new(|cx| VoiceSignIn::new(state.clone(), code, window, cx));
     frame::open(window, cx, Size::Sm, false, view.clone());
     view
 }
 
 impl VoiceSignIn {
-    fn new(state: Entity<AppState>, code: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let step = if code.is_some() { Step::Loading } else { Step::Expired };
+    fn new(
+        state: Entity<AppState>,
+        code: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let step = if code.is_some() {
+            Step::Loading
+        } else {
+            Step::Expired
+        };
         if let Some(code) = code.clone() {
-            super::call(&state, window, cx, move |api| async move { api.handoff_info(&code).await }, |this: &mut Self, r, _, cx| {
-                this.step = match r {
-                    Ok(v) => Step::Ask {
-                        name: v.get("name").and_then(|n| n.as_str()).unwrap_or_default().to_owned(),
-                        same_network: v.get("same_network").and_then(|s| s.as_bool()).unwrap_or(false),
-                    },
-                    Err(_) => Step::Expired,
-                };
-                cx.notify();
-            });
+            super::call(
+                &state,
+                window,
+                cx,
+                move |api| async move { api.handoff_info(&code).await },
+                |this: &mut Self, r, _, cx| {
+                    this.step = match r {
+                        Ok(v) => Step::Ask {
+                            name: v
+                                .get("name")
+                                .and_then(|n| n.as_str())
+                                .unwrap_or_default()
+                                .to_owned(),
+                            same_network: v
+                                .get("same_network")
+                                .and_then(|s| s.as_bool())
+                                .unwrap_or(false),
+                        },
+                        Err(_) => Step::Expired,
+                    };
+                    cx.notify();
+                },
+            );
         }
-        Self { state, code, step, busy: false, error: None }
+        Self {
+            state,
+            code,
+            step,
+            busy: false,
+            error: None,
+        }
     }
 
     /// `allow`
     fn allow(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(code) = self.code.clone() else { return };
+        let Some(code) = self.code.clone() else {
+            return;
+        };
         if self.busy {
             return;
         }
         self.busy = true;
         self.error = None;
         cx.notify();
-        super::call(&self.state, window, cx, move |api| async move { api.handoff_allow(&code).await }, |this: &mut Self, r, _, cx| {
-            this.busy = false;
-            match r {
-                Ok(()) => this.step = Step::Done,
-                Err(_) => this.error = Some(t("This request has expired. Start again in Zrzur Voice.").into_owned()),
-            }
-            cx.notify();
-        });
+        super::call(
+            &self.state,
+            window,
+            cx,
+            move |api| async move { api.handoff_allow(&code).await },
+            |this: &mut Self, r, _, cx| {
+                this.busy = false;
+                match r {
+                    Ok(()) => this.step = Step::Done,
+                    Err(_) => {
+                        this.error = Some(
+                            t("This request has expired. Start again in Zrzur Voice.").into_owned(),
+                        )
+                    }
+                }
+                cx.notify();
+            },
+        );
     }
 }
 
 /// `Who`: a column, centred, 4 apart.
 fn who() -> gpui::Div {
-    v_flex().w_full().min_w_0().items_center().gap(px(4.)).text_center()
+    v_flex()
+        .w_full()
+        .min_w_0()
+        .items_center()
+        .gap(px(4.))
+        .text_center()
 }
 
 /// `BotName`: 20/28, bold.
 fn headline(s: impl Into<SharedString>, color: gpui::Hsla) -> gpui::Div {
-    div().text_size(px(20.)).line_height(px(28.)).font_weight(FontWeight::BOLD).text_color(color).child(s.into())
+    div()
+        .text_size(px(20.))
+        .line_height(px(28.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(color)
+        .child(s.into())
 }
 
 /// `Lead`: 14/20 secondary.
 fn lead(s: impl IntoElement, color: gpui::Hsla) -> gpui::Div {
-    div().text_size(px(14.)).line_height(px(20.)).text_color(color).child(s)
+    div()
+        .text_size(px(14.))
+        .line_height(px(20.))
+        .text_color(color)
+        .child(s)
 }
 
 /// `Hint`: 12/16 muted.
 fn hint(s: impl IntoElement, color: gpui::Hsla) -> gpui::Div {
-    div().w_full().text_size(px(12.)).line_height(px(16.)).text_color(color).child(s)
+    div()
+        .w_full()
+        .text_size(px(12.))
+        .line_height(px(16.))
+        .text_color(color)
+        .child(s)
 }
 
 impl Render for VoiceSignIn {

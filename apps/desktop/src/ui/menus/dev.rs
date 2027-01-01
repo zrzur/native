@@ -25,15 +25,30 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
     }
     // a call's menus open in the pretend call's window (`voice-fake`), the newest one
     let call = matches!(cmd, "menu-call-more" | "menu-mic" | "menu-voice");
-    let newest = if call { cx.windows().last().copied() } else { None };
-    let Some(window) = newest.or_else(|| cx.active_window()).or_else(|| cx.windows().first().copied()) else { return };
+    let newest = if call {
+        cx.windows().last().copied()
+    } else {
+        None
+    };
+    let Some(window) = newest
+        .or_else(|| cx.active_window())
+        .or_else(|| cx.windows().first().copied())
+    else {
+        return;
+    };
     let state = state.clone();
     let cmd = cmd.to_owned();
-    let args: Vec<String> = args.iter().map(|s| real_id(&state, cmd.as_str(), &args, s, cx)).collect();
+    let args: Vec<String> = args
+        .iter()
+        .map(|s| real_id(&state, cmd.as_str(), &args, s, cx))
+        .collect();
     let _ = window.update(cx, move |_, window, cx| {
         let a = |i: usize| args.get(i).cloned().unwrap_or_default();
         // a fixed place: the left of the window, under the title bar
-        let at = point(px(a(1).parse().unwrap_or(320.)), px(a(2).parse().unwrap_or(120.)));
+        let at = point(
+            px(a(1).parse().unwrap_or(320.)),
+            px(a(2).parse().unwrap_or(120.)),
+        );
         let at_fixed = point(px(320.), px(120.));
         match cmd.as_str() {
             "menu-server" => open_server_menu(&state, &a(0), None, at, window, cx),
@@ -63,7 +78,13 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             "menu-channel" => open_channel_menu(&state, &a(0), at_fixed, window, cx),
             // the call's "More" menu and the microphone menu, at `x y`
             "menu-call-more" => crate::ui::voice::room::more_menu(&state, at, window, cx),
-            "menu-mic" => crate::ui::pages::device_menu::open(crate::ui::pages::device_menu::DeviceKind::Input, at, &state, window, cx),
+            "menu-mic" => crate::ui::pages::device_menu::open(
+                crate::ui::pages::device_menu::DeviceKind::Input,
+                at,
+                &state,
+                window,
+                cx,
+            ),
             "menu-message" => {
                 let target = MessageMenuTarget {
                     channel: a(0),
@@ -79,10 +100,23 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             "menu-user" => {
                 let server = Some(a(1)).filter(|s| !s.is_empty());
                 let channel = Some(a(2)).filter(|s| !s.is_empty());
-                let target = UserMenuTarget { user: a(0), server, channel, ..Default::default() };
+                let target = UserMenuTarget {
+                    user: a(0),
+                    server,
+                    channel,
+                    ..Default::default()
+                };
                 open_user_menu(&state, target, at_fixed, window, cx)
             }
-            "menu-voice" => open_voice_participant_menu(&state, &a(0), &a(1), a(2) == "stream", at_fixed, window, cx),
+            "menu-voice" => open_voice_participant_menu(
+                &state,
+                &a(0),
+                &a(1),
+                a(2) == "stream",
+                at_fixed,
+                window,
+                cx,
+            ),
             _ => {}
         }
     });
@@ -94,15 +128,26 @@ fn real_id(state: &Entity<AppState>, cmd: &str, args: &[&str], word: &str, cx: &
     let me = s.store.me().map(|u| u.id.clone()).unwrap_or_default();
     let found = match word {
         "me" => Some(me),
-        "call" => crate::voice::current_channel(cx).or_else(|| Some(crate::devtools::FAKE_CALL.lock().clone())),
+        "call" => crate::voice::current_channel(cx)
+            .or_else(|| Some(crate::devtools::FAKE_CALL.lock().clone())),
         "someone" => {
             let server = args.get(1).copied().filter(|v| v.len() == 26);
-            let mut ids: Vec<&String> =
-                s.store.members.keys().filter(|(sv, u)| *u != me && server.is_none_or(|v| v == sv)).map(|(_, u)| u).collect();
+            let mut ids: Vec<&String> = s
+                .store
+                .members
+                .keys()
+                .filter(|(sv, u)| *u != me && server.is_none_or(|v| v == sv))
+                .map(|(_, u)| u)
+                .collect();
             ids.sort();
             ids.first().map(|u| (*u).clone())
         }
-        "first" if cmd == "menu-folder" => crate::logic::stores().lock().server_folders.list().first().map(|f| f.id.clone()),
+        "first" if cmd == "menu-folder" => crate::logic::stores()
+            .lock()
+            .server_folders
+            .list()
+            .first()
+            .map(|f| f.id.clone()),
         "first" if cmd == "menu-category" => args
             .first()
             .and_then(|v| s.store.servers.get(*v))

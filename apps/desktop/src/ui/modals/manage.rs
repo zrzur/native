@@ -13,9 +13,9 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
-    div, prelude::FluentBuilder, px, uniform_list,
+    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
+    Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    prelude::FluentBuilder, px, uniform_list,
 };
 use gpui_component::{
     WindowExt as _,
@@ -71,9 +71,13 @@ pub(crate) fn textarea_field(
         .w_full()
         .gap(px(8.))
         .child(frame::field_label(&p, label))
-        .child(
-            crate::ui::kit::text_field::textarea_field(("area", input.entity_id()), input, crate::ui::kit::text_field::FieldLook::default(), window, cx),
-        )
+        .child(crate::ui::kit::text_field::textarea_field(
+            ("area", input.entity_id()),
+            input,
+            crate::ui::kit::text_field::FieldLook::default(),
+            window,
+            cx,
+        ))
 }
 
 /// A new id for a category, as the web's `ulid()`: 48 bits of time and 80
@@ -177,7 +181,13 @@ fn open_name_form(
         }
     });
     let creation = !matches!(view.read(cx).kind, NameKind::Emoji { .. });
-    frame::open(window, cx, if creation { frame::CARD } else { Size::Md }, false, view.clone());
+    frame::open(
+        window,
+        cx,
+        if creation { frame::CARD } else { Size::Md },
+        false,
+        view.clone(),
+    );
     view.read(cx)
         .name
         .clone()
@@ -221,9 +231,28 @@ pub fn open_create_role(
 }
 
 /// "Set room status" of the voice room `channel`.
-pub fn open_voice_status(window: &mut Window, cx: &mut App, state: &Entity<AppState>, channel: &str) -> Entity<NameForm> {
-    let now = state.read(cx).store.voice_status.get(channel).cloned().unwrap_or_default();
-    open_name_form(window, cx, state, NameKind::VoiceStatus { channel: channel.to_owned() }, now)
+pub fn open_voice_status(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    channel: &str,
+) -> Entity<NameForm> {
+    let now = state
+        .read(cx)
+        .store
+        .voice_status
+        .get(channel)
+        .cloned()
+        .unwrap_or_default();
+    open_name_form(
+        window,
+        cx,
+        state,
+        NameKind::VoiceStatus {
+            channel: channel.to_owned(),
+        },
+        now,
+    )
 }
 
 /// "Rename emoji" for the custom emoji `emoji`.
@@ -409,13 +438,22 @@ impl Render for NameForm {
             NameKind::Category { .. } => t("A place for channels that belong together."),
             NameKind::Role { .. } => t("Its colour and permissions come next, in the settings."),
             NameKind::Emoji { .. } => "".into(),
-            NameKind::VoiceStatus { .. } => t("Everyone who sees the room reads it. It goes when the last person leaves."),
+            NameKind::VoiceStatus { .. } => {
+                t("Everyone who sees the room reads it. It goes when the last person leaves.")
+            }
         };
         let most = *self.kind.lengths().end();
         let field = if creation {
             frame::card_field(window, cx, label.into_owned(), &self.name, most)
         } else {
-            frame::text_field(window, cx, Some(label.into_owned().into()), &self.name, Some(most)).into_any_element()
+            frame::text_field(
+                window,
+                cx,
+                Some(label.into_owned().into()),
+                &self.name,
+                Some(most),
+            )
+            .into_any_element()
         };
         let frame = Frame::new(id)
             .title(title.into_owned())
@@ -435,11 +473,7 @@ impl Render for NameForm {
                         weak.update(cx, |this, cx| this.submit(window, cx)).ok();
                     }),
             );
-        let frame = if creation {
-            frame.creation()
-        } else {
-            frame
-        };
+        let frame = if creation { frame.creation() } else { frame };
         // `EditEmoji` wraps its field in a Column and a Row; `CreateRole` in a Column
         frame.child(frame::column().child(field))
     }
@@ -834,7 +868,11 @@ impl Render for ChannelInfo {
         };
         let body = markdown::render(&ctx, &self.doc);
         Frame::new("channel-info")
-            .title(if crate::ui::voice_channel::is_voice(s, &self.channel) { name } else { format!("#{name}") })
+            .title(if crate::ui::voice_channel::is_voice(s, &self.channel) {
+                name
+            } else {
+                format!("#{name}")
+            })
             .action(Action::close())
             // no description: no empty room under the name
             .children((!self.doc.blocks.is_empty()).then(|| div().w_full().child(body)))
@@ -874,7 +912,11 @@ pub fn open_create_thread(
 ) -> Entity<CreateThread> {
     let view = cx.new(|cx| {
         let name = cx.new(|cx| InputState::new(window, cx).default_value(name.unwrap_or_default()));
-        let content = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(4, 4));
+        let content = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
+                .auto_grow(4, 4)
+        });
         let subs = vec![
             cx.subscribe_in(
                 &name,
@@ -1034,7 +1076,13 @@ impl CreateThread {
                         window.close_dialog(cx);
                         // and a thread beside its channel (ui/panels)
                         if beside {
-                            crate::ui::panels::open_thread(&this.state, &this.channel, &id, window, cx);
+                            crate::ui::panels::open_thread(
+                                &this.state,
+                                &this.channel,
+                                &id,
+                                window,
+                                cx,
+                            );
                         }
                     }
                     Err(e) => this.error = Some(e),
@@ -1087,12 +1135,21 @@ impl Render for CreateThread {
         let mut fields = v_flex().w_full().gap(px(16.)).child(frame::card_field(
             window,
             cx,
-            if is_forum { t("Title") } else { t("Thread name") }.into_owned(),
+            if is_forum {
+                t("Title")
+            } else {
+                t("Thread name")
+            }
+            .into_owned(),
             &self.name,
             THREAD_NAME_MAX,
         ));
         if self.message.is_none() {
-            let words = if is_forum { t("Post text") } else { t("First message (optional)") };
+            let words = if is_forum {
+                t("Post text")
+            } else {
+                t("First message (optional)")
+            };
             fields = fields.child(super::event_parts::labelled(
                 &p,
                 words.into_owned(),
@@ -1137,11 +1194,13 @@ impl Render for CreateThread {
             fields = fields.child(
                 v_flex()
                     .w_full()
-                    .child(
-                        super::event_parts::label(&p, legend.into_owned(), false).mb(px(8.)),
-                    )
+                    .child(super::event_parts::label(&p, legend.into_owned(), false).mb(px(8.)))
                     // a forum may have many tags: they scroll by themselves
-                    .child(super::event_parts::own_list("thread-tags", TAGS_ROOM, hrow().w_full().flex_wrap().gap(px(8.)).children(pills))),
+                    .child(super::event_parts::own_list(
+                        "thread-tags",
+                        TAGS_ROOM,
+                        hrow().w_full().flex_wrap().gap(px(8.)).children(pills),
+                    )),
             );
         }
         let weak = cx.weak_entity();
@@ -1346,7 +1405,14 @@ impl AddMembers {
                             this.picked.clear();
                             this.error = Some(
                                 // (put in visual order, so an Arabic line reads right to left)
-                                failed.into_iter().map(|(name, why)| crate::ui::dir_text::says_line(format!("{name}: {why}")).to_string()).collect::<Vec<_>>().join("\n"),
+                                failed
+                                    .into_iter()
+                                    .map(|(name, why)| {
+                                        crate::ui::dir_text::says_line(format!("{name}: {why}"))
+                                            .to_string()
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join("\n"),
                             );
                         }
                     }
@@ -1387,7 +1453,11 @@ impl AddMembers {
                             .cursor_pointer()
                             // (lane features) picked: an accent border, no tick (Maher: no circled checks)
                             .border_1()
-                            .border_color(if picked { p.accent } else { gpui::transparent_black() })
+                            .border_color(if picked {
+                                p.accent
+                            } else {
+                                gpui::transparent_black()
+                            })
                             .when(!picked, move |d| d.hover(move |s| s.bg(hover)))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.toggle(&uid);
@@ -1401,7 +1471,7 @@ impl AddMembers {
                                     .gap(px(8.))
                                     .child(avatar(url, 32., &p, None))
                                     .child(div().min_w_0().truncate().child(name)),
-                            )
+                            ),
                     )
                     .into_any_element(),
             );
@@ -1412,7 +1482,10 @@ impl AddMembers {
 
 impl Render for AddMembers {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
+        crate::ui::stream_privacy::private(
+            crate::ui::stream_privacy::Private::Conversations,
+            window,
+        );
         let count = self.users(cx).len();
         let weak = cx.weak_entity();
         Frame::new("add-members")
@@ -1437,10 +1510,10 @@ impl Render for AddMembers {
                                 "add-members-list",
                                 count,
                                 cx.processor(|this, range, window, cx| {
-                // rows' pictures in the app's bounded cache (image_cache.rs)
-                let rows = this.render_rows(range, window, cx);
-                crate::image_cache::held_rows(rows, cx)
-            }),
+                                    // rows' pictures in the app's bounded cache (image_cache.rs)
+                                    let rows = this.render_rows(range, window, cx);
+                                    crate::image_cache::held_rows(rows, cx)
+                                }),
                             )
                             .size_full(),
                         ),
@@ -1533,7 +1606,9 @@ pub fn dev_open(
 fn reason(e: &zrzur_core::ApiError) -> String {
     let text = super::error_message(e);
     match e.kind() {
-        Some(kind) if zrzur_core::errors::kind_key(&kind).is_none() && kind != "TeamConflict" => format!("{text} ({kind})"),
+        Some(kind) if zrzur_core::errors::kind_key(&kind).is_none() && kind != "TeamConflict" => {
+            format!("{text} ({kind})")
+        }
         _ => text,
     }
 }

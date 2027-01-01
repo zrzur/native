@@ -15,17 +15,23 @@ pub fn start() {
         return;
     }
     let path = crate::session::data_dir().join("mem-report.txt");
-    let _ = std::thread::Builder::new().name("zrzur-mem-report".into()).spawn(move || {
-        let started = std::time::Instant::now();
-        loop {
-            std::thread::sleep(std::time::Duration::from_secs(20));
-            let line = format!("t={}s {}\n", started.elapsed().as_secs(), imp::report());
-            use std::io::Write as _;
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-                let _ = f.write_all(line.as_bytes());
+    let _ = std::thread::Builder::new()
+        .name("zrzur-mem-report".into())
+        .spawn(move || {
+            let started = std::time::Instant::now();
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(20));
+                let line = format!("t={}s {}\n", started.elapsed().as_secs(), imp::report());
+                use std::io::Write as _;
+                if let Ok(mut f) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&path)
+                {
+                    let _ = f.write_all(line.as_bytes());
+                }
             }
-        }
-    });
+        });
 }
 
 #[cfg(not(windows))]
@@ -34,7 +40,9 @@ pub fn start() {}
 #[cfg(windows)]
 mod imp {
     use windows_sys::Win32::Foundation::HANDLE;
-    use windows_sys::Win32::System::Memory::{GetProcessHeaps, HeapLock, HeapUnlock, HeapWalk, PROCESS_HEAP_ENTRY};
+    use windows_sys::Win32::System::Memory::{
+        GetProcessHeaps, HeapLock, HeapUnlock, HeapWalk, PROCESS_HEAP_ENTRY,
+    };
 
     const BUSY: u16 = 0x0004;
     const REGION: u16 = 0x0001;
@@ -66,7 +74,10 @@ mod imp {
                 let size = e.cbData as usize;
                 overhead += e.cbOverhead as usize;
                 if e.wFlags & BUSY != 0 {
-                    let class = CLASSES.iter().position(|(max, _)| size < *max).unwrap_or(CLASSES.len() - 1);
+                    let class = CLASSES
+                        .iter()
+                        .position(|(max, _)| size < *max)
+                        .unwrap_or(CLASSES.len() - 1);
                     bytes[class] += size;
                     counts[class] += 1;
                     if size >= 1 << 20 {
@@ -89,7 +100,10 @@ mod imp {
             mb(crate::image_cache::held_bytes()),
             crate::image_cache::held_count(),
         );
-        out.push_str(&format!(" code-images={:.1}MB", mb(gpui::code_images_held_bytes())));
+        out.push_str(&format!(
+            " code-images={:.1}MB",
+            mb(gpui::code_images_held_bytes())
+        ));
         for (i, (_, name)) in CLASSES.iter().enumerate() {
             out.push_str(&format!(" {name}={:.1}MB/{}", mb(bytes[i]), counts[i]));
         }

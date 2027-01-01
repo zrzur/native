@@ -5,7 +5,9 @@
 use std::cell::Cell;
 
 use gpui::{App, Entity};
-use zrzur_core::room_app::{DataStartRoomApp, RoomAppAllowed, RoomAppCard, RoomAppPermission, RoomAppStarted};
+use zrzur_core::room_app::{
+    DataStartRoomApp, RoomAppAllowed, RoomAppCard, RoomAppPermission, RoomAppStarted,
+};
 use zrzur_i18n::t;
 
 use super::{error_text, offered, plan, room_allows, start};
@@ -26,13 +28,33 @@ fn say(text: impl Into<String>, cx: &mut App) {
 /// person is in; says so when there is neither
 fn my_places(state: &Entity<AppState>, cx: &mut App) -> Vec<String> {
     let s = state.read(cx);
-    let chat = s.current_channel().filter(|c| activity::chat::may_start(s, c));
-    let places: Vec<String> = chat.into_iter().chain(crate::voice::current_channel(cx)).filter(|r| room_allows(s, r)).collect();
+    let chat = s
+        .current_channel()
+        .filter(|c| activity::chat::may_start(s, c));
+    let places: Vec<String> = chat
+        .into_iter()
+        .chain(crate::voice::current_channel(cx))
+        .filter(|r| room_allows(s, r))
+        .collect();
     #[cfg(debug_assertions)]
-    let places = if places.is_empty() && super::dev::on() { vec![String::new()] } else { places };
+    let places = if places.is_empty() && super::dev::on() {
+        vec![String::new()]
+    } else {
+        places
+    };
     if places.is_empty() {
-        let chats = s.config.as_ref().is_some_and(|c| c.feature("room_activity_chats"));
-        say(if chats { t("Open a chat or join a voice room where activities are switched on.") } else { t("Join a voice room first, on a server that has activities switched on.") }, cx);
+        let chats = s
+            .config
+            .as_ref()
+            .is_some_and(|c| c.feature("room_activity_chats"));
+        say(
+            if chats {
+                t("Open a chat or join a voice room where activities are switched on.")
+            } else {
+                t("Join a voice room first, on a server that has activities switched on.")
+            },
+            cx,
+        );
     }
     places
 }
@@ -70,7 +92,9 @@ fn ask(state: Entity<AppState>, places: Vec<String>, app: String, test: bool, cx
     if let Some(list) = super::dev::list() {
         return show(&state, &places[0], &app, test, list, None, cx);
     }
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     COMING.set(true);
     let wanted = app.clone();
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
@@ -103,7 +127,11 @@ fn ask(state: Entity<AppState>, places: Vec<String>, app: String, test: bool, cx
                 // hung up, or in another room meanwhile
                 Ok(Ok((room, ..))) if !activity::stands_in(&state, &room, cx) => {}
                 Ok(Ok((room, list, known))) => {
-                    let known = list.apps.iter().find(|a| a.app_id == app).and_then(|card| RoomAppAllowed::of(known, card, test));
+                    let known = list
+                        .apps
+                        .iter()
+                        .find(|a| a.app_id == app)
+                        .and_then(|card| RoomAppAllowed::of(known, card, test));
                     show(&state, &room, &app, test, list, known, cx)
                 }
                 Ok(Err(e)) => {
@@ -125,7 +153,10 @@ fn ask(state: Entity<AppState>, places: Vec<String>, app: String, test: bool, cx
 /// Not in the list: too young for it, no tester, blocked here. Only the
 /// server knows; asked without an answer to its card it starts nothing.
 async fn why_not(api: &zrzur_core::Api, room: &str, app: &str) -> Result<(), zrzur_core::ApiError> {
-    if let RoomAppStarted::Opened(_) = api.start_room_app(room, app, &DataStartRoomApp::default()).await? {
+    if let RoomAppStarted::Opened(_) = api
+        .start_room_app(room, app, &DataStartRoomApp::default())
+        .await?
+    {
         // allowed since the list was made: the card comes with the next press
         api.leave_room_activity(room).await?;
     }
@@ -135,26 +166,67 @@ async fn why_not(api: &zrzur_core::Api, room: &str, app: &str) -> Result<(), zrz
 /// What was answered before, as the card takes it. Another developer asks
 /// again from the start. A server that does not say what it asked for: the
 /// card only says what the activity is, and the server speaks up on Play.
-fn answers(card: &RoomAppCard, known: Option<RoomAppAllowed>) -> (Option<Vec<RoomAppPermission>>, Vec<RoomAppPermission>) {
+fn answers(
+    card: &RoomAppCard,
+    known: Option<RoomAppAllowed>,
+) -> (Option<Vec<RoomAppPermission>>, Vec<RoomAppPermission>) {
     match known {
         None => (None, vec![]),
         Some(k) if k.developer != card.developer => (None, k.allowed),
-        Some(k) => (Some(k.asked.unwrap_or_else(|| card.permissions.iter().map(|a| a.id).collect())), k.allowed),
+        Some(k) => (
+            Some(
+                k.asked
+                    .unwrap_or_else(|| card.permissions.iter().map(|a| a.id).collect()),
+            ),
+            k.allowed,
+        ),
     }
 }
 
 /// `known`: what the person answered it before
-fn show(state: &Entity<AppState>, room: &str, app: &str, test: bool, list: zrzur_core::room_app::RoomAppList, known: Option<RoomAppAllowed>, cx: &mut App) {
+fn show(
+    state: &Entity<AppState>,
+    room: &str,
+    app: &str,
+    test: bool,
+    list: zrzur_core::room_app::RoomAppList,
+    known: Option<RoomAppAllowed>,
+    cx: &mut App,
+) {
     let chat = activity::chat::may_be_here(state.read(cx), room);
     // the test version stands apart from what runs in the room
-    let join = match if test { None } else { plan::runs_in(list.activity.as_ref()) } {
+    let join = match if test {
+        None
+    } else {
+        plan::runs_in(list.activity.as_ref())
+    } {
         Some((runs, session, _)) if runs == app => Some(session),
-        Some(other) if plan::in_the_way(&other, app) => return say(if chat { t("Another activity is open here.") } else { t("Another activity is open in your room.") }, cx),
-        None if test => list.tests.iter().find(|a| a.app.as_ref().is_some_and(|x| x.app_id == app)).map(|a| a.id.clone()),
+        Some(other) if plan::in_the_way(&other, app) => {
+            return say(
+                if chat {
+                    t("Another activity is open here.")
+                } else {
+                    t("Another activity is open in your room.")
+                },
+                cx,
+            );
+        }
+        None if test => list
+            .tests
+            .iter()
+            .find(|a| a.app.as_ref().is_some_and(|x| x.app_id == app))
+            .map(|a| a.id.clone()),
         _ => None,
     };
     let Some(mut card) = list.apps.into_iter().find(|a| a.app_id == app) else {
-        return say(if chat { t("This activity can't be opened here.") } else { t("This activity can't be opened in your voice room.") }, cx);
+        return say(
+            if chat {
+                t("This activity can't be opened here.")
+            } else {
+                t("This activity can't be opened in your voice room.")
+            },
+            cx,
+        );
     };
     // stopped or changed since the press: the published one is another thing
     if test && !card.can_test {
@@ -164,7 +236,18 @@ fn show(state: &Entity<AppState>, room: &str, app: &str, test: bool, list: zrzur
     let (answered, allowed) = answers(&card, known);
     let (state, room) = (state.clone(), room.to_owned());
     if let Some(main) = crate::redraw::main_handle(cx) {
-        let _ = main.update(cx, |_, window, cx| start::open_card(&state, &room, card, answered.as_deref(), &allowed, join, window, cx));
+        let _ = main.update(cx, |_, window, cx| {
+            start::open_card(
+                &state,
+                &room,
+                card,
+                answered.as_deref(),
+                &allowed,
+                join,
+                window,
+                cx,
+            )
+        });
     }
 }
 
@@ -181,19 +264,44 @@ mod tests {
             "permissions": [{"id": "voice.read", "reason": "a"}, {"id": "place.read", "reason": "b"}]}))
         .unwrap();
         let known = |more: serde_json::Value| {
-            let mut v = json!({"app_id": "B", "developer": "Bird Games", "allowed": ["voice.read"]});
-            v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let mut v =
+                json!({"app_id": "B", "developer": "Bird Games", "allowed": ["voice.read"]});
+            v.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
             Some(serde_json::from_value::<RoomAppAllowed>(v).unwrap())
         };
         let wanted = [VoiceRead, PlaceRead];
         let asks = |k| {
             let (answered, allowed) = answers(&card, k);
-            (super::super::rules::asks_new(&wanted, answered.as_deref()), allowed)
+            (
+                super::super::rules::asks_new(&wanted, answered.as_deref()),
+                allowed,
+            )
         };
         assert_eq!(asks(None), (true, vec![]));
-        assert_eq!(asks(known(json!({"asked": ["voice.read"]}))), (true, vec![VoiceRead]), "place.read is new");
-        assert_eq!(asks(known(json!({"asked": ["voice.read", "place.read", "later.on"]}))), (false, vec![VoiceRead]), "a no is an answer");
-        assert_eq!(asks(known(json!({"developer": "Other", "asked": ["voice.read", "place.read"]}))), (true, vec![VoiceRead]));
-        assert_eq!(asks(known(json!({}))), (false, vec![VoiceRead]), "an older server");
+        assert_eq!(
+            asks(known(json!({"asked": ["voice.read"]}))),
+            (true, vec![VoiceRead]),
+            "place.read is new"
+        );
+        assert_eq!(
+            asks(known(
+                json!({"asked": ["voice.read", "place.read", "later.on"]})
+            )),
+            (false, vec![VoiceRead]),
+            "a no is an answer"
+        );
+        assert_eq!(
+            asks(known(
+                json!({"developer": "Other", "asked": ["voice.read", "place.read"]})
+            )),
+            (true, vec![VoiceRead])
+        );
+        assert_eq!(
+            asks(known(json!({}))),
+            (false, vec![VoiceRead]),
+            "an older server"
+        );
     }
 }

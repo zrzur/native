@@ -270,7 +270,13 @@ pub fn css_hex_alpha(c: Hsla) -> (String, f32) {
 pub fn mix_opaque(a: Hsla, b: Hsla, share: f32) -> Hsla {
     let (a, b): (Rgba, Rgba) = (a.into(), b.into());
     let m = |x: f32, y: f32| x * share + y * (1. - share);
-    Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: 1. }.into()
+    Rgba {
+        r: m(a.r, b.r),
+        g: m(a.g, b.g),
+        b: m(a.b, b.b),
+        a: 1.,
+    }
+    .into()
 }
 
 /// (lane infra) From `a` toward `b` by `t` (0 = a, 1 = b, clamped), alpha
@@ -278,7 +284,13 @@ pub fn mix_opaque(a: Hsla, b: Hsla, share: f32) -> Hsla {
 pub fn lerp(a: Hsla, b: Hsla, t: f32) -> Hsla {
     let (a, b): (Rgba, Rgba) = (a.into(), b.into());
     let m = |x: f32, y: f32| x + (y - x) * t.clamp(0., 1.);
-    Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: m(a.a, b.a) }.into()
+    Rgba {
+        r: m(a.r, b.r),
+        g: m(a.g, b.g),
+        b: m(a.b, b.b),
+        a: m(a.a, b.a),
+    }
+    .into()
 }
 
 /// (lane infra) `a` mixed into `b` by `share`, alpha mixed like the
@@ -286,7 +298,13 @@ pub fn lerp(a: Hsla, b: Hsla, t: f32) -> Hsla {
 pub fn mix_straight(a: Hsla, b: Hsla, share: f32) -> Hsla {
     let (a, b): (Rgba, Rgba) = (a.into(), b.into());
     let m = |x: f32, y: f32| x * share + y * (1. - share);
-    Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: m(a.a, b.a) }.into()
+    Rgba {
+        r: m(a.r, b.r),
+        g: m(a.g, b.g),
+        b: m(a.b, b.b),
+        a: m(a.a, b.a),
+    }
+    .into()
 }
 
 /// CSS `color-mix(in srgb, a share, b)` (alpha included, premultiplied as

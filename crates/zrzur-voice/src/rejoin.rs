@@ -26,7 +26,10 @@ pub const MOVE_AFTER_REMOVAL: Duration = Duration::from_secs(15);
 
 /// The wait after failed attempt `retry` (0 is the first)
 pub fn rejoin_delay(retry: u32) -> Duration {
-    REJOIN_DELAYS.get(retry as usize).copied().unwrap_or(REJOIN_EVERY)
+    REJOIN_DELAYS
+        .get(retry as usize)
+        .copied()
+        .unwrap_or(REJOIN_EVERY)
 }
 
 /// Whether a dropped call still tries, `since` the drop
@@ -68,7 +71,10 @@ pub fn error_kind(text: &str) -> String {
     }
     if let Some((kind, rest)) = text.split_once(" (")
         && ident(kind)
-        && rest.trim_end_matches(')').chars().all(|c| c.is_ascii_digit())
+        && rest
+            .trim_end_matches(')')
+            .chars()
+            .all(|c| c.is_ascii_digit())
     {
         return kind.to_owned();
     }
@@ -91,10 +97,16 @@ pub fn error_key(kind: &str) -> &'static str {
         "AlreadyConnected" => "You joined voice from another tab or device.",
         "VoiceRejoinRefused" => "You were disconnected from voice.",
         "E2eeCallLocked" => "This call is end-to-end encrypted. Unlock encryption to join it.",
-        "E2eeCallNotReady" => "The call's encryption is not ready on this device yet. Unlock encryption and try again.",
-        "E2eeRequired" => "This chat is end-to-end encrypted, but the call was offered without encryption, so you did not join.",
+        "E2eeCallNotReady" => {
+            "The call's encryption is not ready on this device yet. Unlock encryption and try again."
+        }
+        "E2eeRequired" => {
+            "This chat is end-to-end encrypted, but the call was offered without encryption, so you did not join."
+        }
         "CallServerNotSecure" => "The call server's address is not secure, so you did not join.",
-        "MoveFailed" => "You were moved to another voice channel, but it couldn't be opened. Join it again yourself.",
+        "MoveFailed" => {
+            "You were moved to another voice channel, but it couldn't be opened. Join it again yourself."
+        }
         "CameraFailed" => "Camera unavailable",
         "ScreenShareFailed" => "No screen can be shared right now.",
         "NotFoundError" => "No media device was found. Check your device settings.",
@@ -119,13 +131,30 @@ mod tests {
 
     #[test]
     fn which_ends_are_a_lost_connection() {
-        for r in ["", "UnknownReason", "SignalClose", "ConnectionTimeout", "MediaFailure", "ServerShutdown"] {
+        for r in [
+            "",
+            "UnknownReason",
+            "SignalClose",
+            "ConnectionTimeout",
+            "MediaFailure",
+            "ServerShutdown",
+        ] {
             assert!(lost_connection(r), "{r}");
         }
-        for r in ["ClientInitiated", "DuplicateIdentity", "ParticipantRemoved", "RoomDeleted", "RoomClosed"] {
+        for r in [
+            "ClientInitiated",
+            "DuplicateIdentity",
+            "ParticipantRemoved",
+            "RoomDeleted",
+            "RoomClosed",
+        ] {
             assert!(!lost_connection(r), "{r}");
         }
-        assert!(refused("AlreadyConnected") && refused("VoiceRejoinRefused") && refused("E2eeCallLocked"));
+        assert!(
+            refused("AlreadyConnected")
+                && refused("VoiceRejoinRefused")
+                && refused("E2eeCallLocked")
+        );
         assert!(!refused("Network") && !refused("RateLimited"));
     }
 
@@ -138,7 +167,10 @@ mod tests {
         assert_eq!(error_kind("HTTP 502: <html>"), "");
         assert_eq!(error_kind("engine: signal failure (ws)"), "");
         assert_eq!(error_key("CannotJoinCall"), "This voice channel is full.");
-        assert_eq!(error_key(""), "Voice connection failed. Check your connection and try again.");
+        assert_eq!(
+            error_key(""),
+            "Voice connection failed. Check your connection and try again."
+        );
         assert_eq!(error_key("Network"), error_key("whatever"));
     }
 }

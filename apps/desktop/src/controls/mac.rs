@@ -9,10 +9,12 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Sel};
 use objc2::{AnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSApplication, NSButton, NSColor, NSCustomTouchBarItem, NSImage, NSMenu, NSMenuItem, NSStatusBar, NSStatusItem, NSTouchBar,
-    NSTouchBarItem,
+    NSApplication, NSButton, NSColor, NSCustomTouchBarItem, NSImage, NSMenu, NSMenuItem,
+    NSStatusBar, NSStatusItem, NSTouchBar, NSTouchBarItem,
 };
-use objc2_foundation::{NSArray, NSData, NSInteger, NSObject, NSObjectProtocol, NSSet, NSSize, NSString};
+use objc2_foundation::{
+    NSArray, NSData, NSInteger, NSObject, NSObjectProtocol, NSSet, NSSize, NSString,
+};
 use zrzur_i18n::t;
 
 use super::picture::{ORDER, look, png};
@@ -67,13 +69,24 @@ thread_local! {
 }
 
 pub fn start(presses: Presses) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
     let target: Retained<Target> = unsafe { msg_send![Target::alloc(mtm), init] };
-    BAR.with(|b| *b.borrow_mut() = Some(Bar { presses, target, touch: None, status: None }));
+    BAR.with(|b| {
+        *b.borrow_mut() = Some(Bar {
+            presses,
+            target,
+            touch: None,
+            status: None,
+        })
+    });
 }
 
 pub fn show(now: Now) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
     BAR.with(|b| {
         if let Ok(mut b) = b.try_borrow_mut()
             && let Some(bar) = b.as_mut()
@@ -107,25 +120,35 @@ impl Bar {
         if self.touch.is_none() {
             self.touch = self.new_touch_bar(mtm);
         }
-        let Some((bar, buttons)) = &self.touch else { return };
+        let Some((bar, buttons)) = &self.touch else {
+            return;
+        };
         for (action, button) in ORDER.iter().zip(buttons) {
             let l = look(*action, now);
             button.setImage(image(l.icon).as_deref());
             button.setBezelColor(l.red.then(NSColor::systemRedColor).as_deref());
-            let _: () = unsafe { msg_send![&**button, setAccessibilityLabel: &*NSString::from_str(&l.text)] };
+            let _: () = unsafe {
+                msg_send![&**button, setAccessibilityLabel: &*NSString::from_str(&l.text)]
+            };
         }
         app.setTouchBar(Some(bar));
     }
 
-    fn new_touch_bar(&self, mtm: MainThreadMarker) -> Option<(Retained<NSTouchBar>, Vec<Retained<NSButton>>)> {
+    fn new_touch_bar(
+        &self,
+        mtm: MainThreadMarker,
+    ) -> Option<(Retained<NSTouchBar>, Vec<Retained<NSButton>>)> {
         let press: Option<Sel> = Some(sel!(pressed:));
         let (mut ids, mut items, mut buttons) = (Vec::new(), Vec::new(), Vec::new());
         for (i, action) in ORDER.iter().enumerate() {
             let picture = image(look(*action, Now::default()).icon)?;
-            let button = unsafe { NSButton::buttonWithImage_target_action(&picture, Some(self.target()), press, mtm) };
+            let button = unsafe {
+                NSButton::buttonWithImage_target_action(&picture, Some(self.target()), press, mtm)
+            };
             button.setTag(i as NSInteger);
             let id = NSString::from_str(&format!("com.zrzur.call.{}", action.name()));
-            let item = NSCustomTouchBarItem::initWithIdentifier(NSCustomTouchBarItem::alloc(mtm), &id);
+            let item =
+                NSCustomTouchBarItem::initWithIdentifier(NSCustomTouchBarItem::alloc(mtm), &id);
             item.setView(&button);
             ids.push(id);
             items.push(Retained::into_super(item));
@@ -147,15 +170,30 @@ impl Bar {
             }
             return;
         }
-        let item = self.status.get_or_insert_with(|| bar.statusItemWithLength(AS_WIDE_AS_NEEDED)).clone();
+        let item = self
+            .status
+            .get_or_insert_with(|| bar.statusItemWithLength(AS_WIDE_AS_NEEDED))
+            .clone();
         if let Some(button) = item.button(mtm) {
-            let l = look(if now.deafened { Action::Deafen } else { Action::Mute }, now);
+            let l = look(
+                if now.deafened {
+                    Action::Deafen
+                } else {
+                    Action::Mute
+                },
+                now,
+            );
             button.setImage(image(l.icon).as_deref());
         }
         let menu = NSMenu::new(mtm);
         let line = |text: &str, tag: NSInteger| {
             let line = unsafe {
-                NSMenuItem::initWithTitle_action_keyEquivalent(NSMenuItem::alloc(mtm), &NSString::from_str(text), Some(sel!(pressed:)), &NSString::new())
+                NSMenuItem::initWithTitle_action_keyEquivalent(
+                    NSMenuItem::alloc(mtm),
+                    &NSString::from_str(text),
+                    Some(sel!(pressed:)),
+                    &NSString::new(),
+                )
             };
             unsafe { line.setTarget(Some(self.target())) };
             line.setTag(tag);

@@ -7,9 +7,10 @@
 //! widget with its label chip (drag it) and pin.
 
 use gpui::{
-    AppContext as _, Focusable as _, AnyElement, Context, DispatchPhase, Entity, FocusHandle, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ObjectFit,
-    ParentElement, Point, Pixels, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, StyledImage,
-    Window, div, img, prelude::FluentBuilder, px, rgb, rgba,
+    AnyElement, AppContext as _, Context, DispatchPhase, Entity, FocusHandle, Focusable as _,
+    FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ObjectFit, ParentElement,
+    Pixels, Point, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    StyledImage, Window, div, img, prelude::FluentBuilder, px, rgb, rgba,
 };
 use gpui_component::{
     Icon,
@@ -27,7 +28,9 @@ use crate::ui::is_rtl;
 /// theme gets the usual dark one: light boxes over a game blind.
 fn tk() -> std::sync::Arc<crate::theme::Tokens> {
     static DARK: std::sync::LazyLock<std::sync::Arc<crate::theme::Tokens>> =
-        std::sync::LazyLock::new(|| std::sync::Arc::new(crate::theme::Tokens::compute(&Default::default())));
+        std::sync::LazyLock::new(|| {
+            std::sync::Arc::new(crate::theme::Tokens::compute(&Default::default()))
+        });
     let now = crate::ui::frame::tok::current();
     if now.dark { now } else { DARK.clone() }
 }
@@ -80,10 +83,15 @@ fn plate(bg: Hsla) -> gpui::Div {
         spread_radius: px(0.),
         inset,
     };
-    div().rounded(px(ROUND)).bg(bg).border_1().border_color(line()).shadow(vec![
-        shadow(gpui::white().opacity(0.07), 1., 0., true),
-        shadow(gpui::black().opacity(0.42), 10., 28., false),
-    ])
+    div()
+        .rounded(px(ROUND))
+        .bg(bg)
+        .border_1()
+        .border_color(line())
+        .shadow(vec![
+            shadow(gpui::white().opacity(0.07), 1., 0., true),
+            shadow(gpui::black().opacity(0.42), 10., 28., false),
+        ])
 }
 
 /// A key as it looks on the keyboard
@@ -127,7 +135,11 @@ impl Half {
 
 /// A row that mirrors in right-to-left
 fn hrow() -> gpui::Div {
-    div().flex().flex_row().items_center().when(is_rtl(), |d| d.flex_row_reverse())
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .when(is_rtl(), |d| d.flex_row_reverse())
 }
 
 fn label_of(name: &str) -> String {
@@ -189,7 +201,13 @@ pub struct OverlayView {
     /// The widget whose settings are open (the gear), with its opacity slider
     menu: Option<(&'static str, Entity<SliderState>, gpui::Subscription)>,
     /// Someone's volume (a click on them, open): who, their name, where, the slider
-    volume: Option<(String, String, Point<Pixels>, Entity<SliderState>, gpui::Subscription)>,
+    volume: Option<(
+        String,
+        String,
+        Point<Pixels>,
+        Entity<SliderState>,
+        gpui::Subscription,
+    )>,
     /// The minute shown for what you play (drawn again when it moves)
     _subs: Vec<gpui::Subscription>,
     /// The widgets that came with this opening: they rise in
@@ -201,21 +219,25 @@ pub struct OverlayView {
 impl OverlayView {
     pub fn new(overlay: Entity<Overlay>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx));
-        let subs = vec![cx.subscribe_in(&input, window, |this: &mut Self, input, ev: &InputEvent, window, cx| {
-            if let InputEvent::PressEnter { .. } = ev {
-                let text = input.read(cx).value().trim().to_owned();
-                if text.is_empty() {
-                    return;
+        let subs = vec![cx.subscribe_in(
+            &input,
+            window,
+            |this: &mut Self, input, ev: &InputEvent, window, cx| {
+                if let InputEvent::PressEnter { .. } = ev {
+                    let text = input.read(cx).value().trim().to_owned();
+                    if text.is_empty() {
+                        return;
+                    }
+                    let o = this.overlay.read(cx);
+                    if let Some(ch) = o.chat_target() {
+                        let state = o.state().clone();
+                        state.update(cx, |s, cx| s.send_message(&ch, &text, vec![], cx));
+                        input.update(cx, |s, cx| s.set_value("", window, cx));
+                        this.scroll.scroll_to_bottom();
+                    }
                 }
-                let o = this.overlay.read(cx);
-                if let Some(ch) = o.chat_target() {
-                    let state = o.state().clone();
-                    state.update(cx, |s, cx| s.send_message(&ch, &text, vec![], cx));
-                    input.update(cx, |s, cx| s.set_value("", window, cx));
-                    this.scroll.scroll_to_bottom();
-                }
-            }
-        })];
+            },
+        )];
         Self {
             overlay,
             focus: cx.focus_handle(),
@@ -240,7 +262,10 @@ impl OverlayView {
     pub fn opened(&mut self, open: bool, cx: &mut Context<Self>) {
         self.want_focus = open;
         let c = &self.overlay.read(cx).config;
-        self.enter = super::config::WIDGETS.into_iter().filter(|n| open && !c.widget(n).pinned).collect();
+        self.enter = super::config::WIDGETS
+            .into_iter()
+            .filter(|n| open && !c.widget(n).pinned)
+            .collect();
         self.drag = None;
         self.menu = None;
         self.volume = None;
@@ -275,13 +300,18 @@ impl OverlayView {
                 Pop::Input | Pop::Output => cx.defer(crate::voice::refresh_devices),
                 Pop::Camera => {
                     // asking for the cameras can take a moment
-                    cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-                        let found = cx.background_executor().spawn(async { zrzur_voice::camera::devices() }).await;
-                        let _ = this.update(cx, |v, cx| {
-                            v.cameras = Some(found);
-                            cx.notify();
-                        });
-                    })
+                    cx.spawn(
+                        async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                            let found = cx
+                                .background_executor()
+                                .spawn(async { zrzur_voice::camera::devices() })
+                                .await;
+                            let _ = this.update(cx, |v, cx| {
+                                v.cameras = Some(found);
+                                cx.notify();
+                            });
+                        },
+                    )
                     .detach();
                 }
                 Pop::Share => {}
@@ -315,7 +345,11 @@ impl OverlayView {
     ) -> AnyElement {
         let o = self.overlay.clone();
         let (bg, color) = tone.unwrap_or((raised(), fg2()));
-        let hover = if tone.is_some() { bg.opacity(1.0).blend(rgba(0x0000001f).into()) } else { raised_hover() };
+        let hover = if tone.is_some() {
+            bg.opacity(1.0).blend(rgba(0x0000001f).into())
+        } else {
+            raised_hover()
+        };
         let t = tk();
         let edge = match id {
             "leave" => crate::ui::kit::button::lift(crate::ui::kit::ButtonVariant::Error, None, &t),
@@ -336,7 +370,10 @@ impl OverlayView {
             .when(off, |d| d.opacity(0.45))
             .when(!off, |d| {
                 d.cursor_pointer()
-                    .hover(move |d| d.bg(hover).text_color(if tone.is_some() { color } else { fg() }))
+                    .hover(move |d| {
+                        d.bg(hover)
+                            .text_color(if tone.is_some() { color } else { fg() })
+                    })
                     .active(|d| d.opacity(0.8))
                     .on_click(move |_, _, cx| o.update(cx, |o, cx| on(o, cx)))
             })
@@ -345,18 +382,32 @@ impl OverlayView {
     }
 
     /// The arrow beside a button: its devices
-    fn arrow(&self, id: &'static str, pop: Pop, tip: String, tone: Option<(Hsla, Hsla)>, cx: &Context<Self>) -> AnyElement {
+    fn arrow(
+        &self,
+        id: &'static str,
+        pop: Pop,
+        tip: String,
+        tone: Option<(Hsla, Hsla)>,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let open = self.pop == Some(pop);
         let (bg, color) = tone.unwrap_or((raised(), fg2()));
         Half::Second
             .round(div().id(id))
             .w(px(24.))
             .h(px(42.))
-            .shadow(crate::ui::kit::button::neutral_edge(tone.map(|t| t.1), &tk()))
+            .shadow(crate::ui::kit::button::neutral_edge(
+                tone.map(|t| t.1),
+                &tk(),
+            ))
             .flex()
             .items_center()
             .justify_center()
-            .bg(if open && tone.is_none() { raised_hover() } else { bg })
+            .bg(if open && tone.is_none() {
+                raised_hover()
+            } else {
+                bg
+            })
             .text_color(if open { fg() } else { color })
             .cursor_pointer()
             .hover(|d| d.bg(raised_hover()).text_color(fg()))
@@ -386,7 +437,14 @@ impl OverlayView {
         let mute = self.ctl(
             "mute",
             if mic_off { L::MicOff } else { L::Mic },
-            if !s.can_speak { t("Server muted") } else if mic_off { t("Unmute") } else { t("Mute") }.into_owned(),
+            if !s.can_speak {
+                t("Server muted")
+            } else if mic_off {
+                t("Unmute")
+            } else {
+                t("Mute")
+            }
+            .into_owned(),
             mic_tone,
             Half::First,
             !s.can_speak,
@@ -395,7 +453,14 @@ impl OverlayView {
         let deafen = self.ctl(
             "deafen",
             if deaf { L::HeadphoneOff } else { L::Headphones },
-            if !s.can_hear { t("Server deafened") } else if s.deafened { t("Undeafen") } else { t("Deafen") }.into_owned(),
+            if !s.can_hear {
+                t("Server deafened")
+            } else if s.deafened {
+                t("Undeafen")
+            } else {
+                t("Deafen")
+            }
+            .into_owned(),
             ear_tone,
             Half::First,
             !s.can_hear,
@@ -405,14 +470,22 @@ impl OverlayView {
         let camera = self.ctl(
             "camera",
             if s.camera { L::Video } else { L::VideoOff },
-            if s.camera { t("Stop camera") } else { t("Start camera") }.into_owned(),
+            if s.camera {
+                t("Stop camera")
+            } else {
+                t("Start camera")
+            }
+            .into_owned(),
             cam_tone,
             Half::First,
             s.busy || !s.connected,
             |_, cx| crate::voice::toggle_camera(cx),
         );
         let sharing = s.sharing;
-        let game = o.game_to_share().and_then(|_| o.running_game()).map(|g| g.name.clone());
+        let game = o
+            .game_to_share()
+            .and_then(|_| o.running_game())
+            .map(|g| g.name.clone());
         let share_tone = sharing.then_some(green_tone);
         let share_tip = match (&game, sharing) {
             (_, true) => t("Stop sharing").into_owned(),
@@ -421,14 +494,27 @@ impl OverlayView {
         };
         let share = self.ctl(
             "share",
-            if sharing { L::ScreenShareOff } else { L::ScreenShare },
+            if sharing {
+                L::ScreenShareOff
+            } else {
+                L::ScreenShare
+            },
             share_tip,
             share_tone,
             Half::First,
             s.busy || !s.connected,
-            move |o, cx| if sharing { crate::voice::stop_share(cx) } else { o.share_game(cx) },
+            move |o, cx| {
+                if sharing {
+                    crate::voice::stop_share(cx)
+                } else {
+                    o.share_game(cx)
+                }
+            },
         );
-        let has_sounds = s.channel.as_deref().is_some_and(|c| crate::ui::voice::soundboard::has(o.state().read(cx), c));
+        let has_sounds = s
+            .channel
+            .as_deref()
+            .is_some_and(|c| crate::ui::voice::soundboard::has(o.state().read(cx), c));
         let sounds_open = crate::voice::get(cx).is_some_and(|v| v.read(cx).soundboard_open);
         let st3 = o.state().clone();
         let v = cx.entity();
@@ -452,7 +538,15 @@ impl OverlayView {
                 },
             )
         });
-        let open_app = self.ctl("open-app", L::ExternalLink, t("Open Zrzur").into_owned(), None, Half::Whole, false, |o, cx| o.open_app(cx));
+        let open_app = self.ctl(
+            "open-app",
+            L::ExternalLink,
+            t("Open Zrzur").into_owned(),
+            None,
+            Half::Whole,
+            false,
+            |o, cx| o.open_app(cx),
+        );
         let leave = self.ctl(
             "leave",
             L::PhoneOff,
@@ -462,7 +556,11 @@ impl OverlayView {
             false,
             |_, cx| crate::voice::leave(cx),
         );
-        let connected = if s.connected { t("Voice connected") } else { t("Connecting…") };
+        let connected = if s.connected {
+            t("Voice connected")
+        } else {
+            t("Connecting…")
+        };
         // a button and its arrow: one piece with a seam
         let pair = |a: AnyElement, b: AnyElement| hrow().gap(px(1.)).child(a).child(b);
         plate(surface())
@@ -479,10 +577,46 @@ impl OverlayView {
             .child(
                 hrow()
                     .gap(px(7.))
-                    .child(pair(mute, self.arrow("mute-more", Pop::Input, t("Microphone").into_owned(), mic_tone, cx)))
-                    .child(pair(deafen, self.arrow("deafen-more", Pop::Output, t("Speaker").into_owned(), ear_tone, cx)))
-                    .child(pair(camera, self.arrow("camera-more", Pop::Camera, t("Camera").into_owned(), cam_tone, cx)))
-                    .child(pair(share, self.arrow("share-more", Pop::Share, t("Share screen").into_owned(), share_tone, cx)))
+                    .child(pair(
+                        mute,
+                        self.arrow(
+                            "mute-more",
+                            Pop::Input,
+                            t("Microphone").into_owned(),
+                            mic_tone,
+                            cx,
+                        ),
+                    ))
+                    .child(pair(
+                        deafen,
+                        self.arrow(
+                            "deafen-more",
+                            Pop::Output,
+                            t("Speaker").into_owned(),
+                            ear_tone,
+                            cx,
+                        ),
+                    ))
+                    .child(pair(
+                        camera,
+                        self.arrow(
+                            "camera-more",
+                            Pop::Camera,
+                            t("Camera").into_owned(),
+                            cam_tone,
+                            cx,
+                        ),
+                    ))
+                    .child(pair(
+                        share,
+                        self.arrow(
+                            "share-more",
+                            Pop::Share,
+                            t("Share screen").into_owned(),
+                            share_tone,
+                            cx,
+                        ),
+                    ))
                     .children(sounds)
                     .child(open_app)
                     .child(leave),
@@ -497,7 +631,13 @@ impl OverlayView {
                     .max_w(px(super::config::BAR.0 - 48.))
                     .map(|d| match &s.error {
                         // a camera or a share that did not start
-                        Some(e) if s.connected => d.child(div().min_w_0().truncate().text_color(red()).child(e.clone())),
+                        Some(e) if s.connected => d.child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_color(red())
+                                .child(e.clone()),
+                        ),
                         // the room and the server apart: each name reads in
                         // its own direction, their order is the language's
                         _ => d
@@ -505,13 +645,31 @@ impl OverlayView {
                                 hrow()
                                     .flex_none()
                                     .gap(px(5.))
-                                    .text_color(if s.connected { green() } else { tk().status_warning })
+                                    .text_color(if s.connected {
+                                        green()
+                                    } else {
+                                        tk().status_warning
+                                    })
                                     .child(Icon::new(L::Signal).size(px(14.)))
                                     .child(connected.into_owned()),
                             )
-                            .child(div().flex_none().w(px(1.)).h(px(12.)).bg(gpui::white().opacity(0.14)))
-                            .child(div().min_w_0().truncate().text_color(fg()).child(s.call_name.clone()))
-                            .when(!s.server_name.is_empty(), |d| d.child(div().min_w_0().truncate().child(s.server_name.clone()))),
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .w(px(1.))
+                                    .h(px(12.))
+                                    .bg(gpui::white().opacity(0.14)),
+                            )
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_color(fg())
+                                    .child(s.call_name.clone()),
+                            )
+                            .when(!s.server_name.is_empty(), |d| {
+                                d.child(div().min_w_0().truncate().child(s.server_name.clone()))
+                            }),
                     }),
             )
             .into_any_element()
@@ -519,7 +677,13 @@ impl OverlayView {
 
     /// The list under (or over) the bar: a device to use, what to share,
     /// or the sounds
-    fn bar_pop(&self, o: &Overlay, bar: super::config::Rect, screen_h: f32, cx: &Context<Self>) -> Option<AnyElement> {
+    fn bar_pop(
+        &self,
+        o: &Overlay,
+        bar: super::config::Rect,
+        screen_h: f32,
+        cx: &Context<Self>,
+    ) -> Option<AnyElement> {
         let below = bar.y + bar.h / 2. < screen_h / 2.;
         // under the arrow that opened it, within the bar's two ends
         let middle = match (self.pop, self.pop_x) {
@@ -543,7 +707,10 @@ impl OverlayView {
         let v = voice.read(cx);
         if v.soundboard_open {
             let ch = o.snap.channel.clone()?;
-            return Some(place(340., crate::ui::voice::soundboard::over_game(o.state(), &ch, cx)?));
+            return Some(place(
+                340.,
+                crate::ui::voice::soundboard::over_game(o.state(), &ch, cx)?,
+            ));
         }
         let pop = self.pop?;
         let clean = crate::ui::pages::device_menu::clean_device_name;
@@ -558,7 +725,11 @@ impl OverlayView {
                 .rounded(px(7.))
                 .border_1()
                 // the chosen one: the accent's border (no check mark)
-                .border_color(if chosen { accent() } else { gpui::transparent_black() })
+                .border_color(if chosen {
+                    accent()
+                } else {
+                    gpui::transparent_black()
+                })
                 .text_color(if chosen { fg() } else { fg2() })
                 .cursor_pointer()
                 .hover(|d| d.bg(raised_hover()).text_color(fg()))
@@ -569,21 +740,46 @@ impl OverlayView {
                         cx.notify();
                     });
                 })
-                .child(div().flex_1().min_w_0().truncate().when(is_rtl(), |d| d.text_right()).child(label))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .when(is_rtl(), |d| d.text_right())
+                        .child(label),
+                )
                 .into_any_element()
         };
         let mut rows: Vec<AnyElement> = Vec::new();
         let title = match pop {
             Pop::Input | Pop::Output => {
                 let input = pop == Pop::Input;
-                let now = if input { v.settings().input.clone() } else { v.settings().output.clone() };
-                let names = if input { v.inputs.clone() } else { v.outputs.clone() };
+                let now = if input {
+                    v.settings().input.clone()
+                } else {
+                    v.settings().output.clone()
+                };
+                let names = if input {
+                    v.inputs.clone()
+                } else {
+                    v.outputs.clone()
+                };
                 for name in std::iter::once(String::new()).chain(names) {
-                    let label = if name.is_empty() { t("Default").into_owned() } else { clean(&name) };
+                    let label = if name.is_empty() {
+                        t("Default").into_owned()
+                    } else {
+                        clean(&name)
+                    };
                     let pick = name.clone();
                     let act: Action = std::rc::Rc::new(move |cx| {
                         let pick = pick.clone();
-                        crate::voice::update_settings(cx, move |s| if input { s.input = pick } else { s.output = pick });
+                        crate::voice::update_settings(cx, move |s| {
+                            if input {
+                                s.input = pick
+                            } else {
+                                s.output = pick
+                            }
+                        });
                     });
                     rows.push(row(format!("dev-{name}"), label, name == now, act));
                 }
@@ -592,15 +788,28 @@ impl OverlayView {
             Pop::Camera => {
                 let now = crate::ui::settings::voice_prefs::get().preferred_video_device;
                 match &self.cameras {
-                    None => rows.push(div().px(px(10.)).py(px(7.)).text_color(fg3()).child(t("Loading…").into_owned()).into_any_element()),
+                    None => rows.push(
+                        div()
+                            .px(px(10.))
+                            .py(px(7.))
+                            .text_color(fg3())
+                            .child(t("Loading…").into_owned())
+                            .into_any_element(),
+                    ),
                     Some(found) => {
                         for name in std::iter::once(String::new()).chain(found.iter().cloned()) {
-                            let label = if name.is_empty() { t("Default").into_owned() } else { clean(&name) };
+                            let label = if name.is_empty() {
+                                t("Default").into_owned()
+                            } else {
+                                clean(&name)
+                            };
                             let pick = name.clone();
                             // the next start of the camera uses it
                             let act: Action = std::rc::Rc::new(move |_| {
                                 let pick = pick.clone();
-                                crate::ui::settings::voice_prefs::update(|p| p.preferred_video_device = pick);
+                                crate::ui::settings::voice_prefs::update(|p| {
+                                    p.preferred_video_device = pick
+                                });
                             });
                             rows.push(row(format!("cam-{name}"), label, name == now, act));
                         }
@@ -611,12 +820,23 @@ impl OverlayView {
             Pop::Share => {
                 let ov = self.overlay.clone();
                 if o.snap.sharing {
-                    rows.push(row("share-stop".into(), t("Stop sharing").into_owned(), false, std::rc::Rc::new(crate::voice::stop_share)));
+                    rows.push(row(
+                        "share-stop".into(),
+                        t("Stop sharing").into_owned(),
+                        false,
+                        std::rc::Rc::new(crate::voice::stop_share),
+                    ));
                 } else {
                     if let Some(g) = o.game_to_share().and_then(|_| o.running_game()) {
                         let ov = ov.clone();
-                        let label = crate::ui::tf("Share {0}", &[crate::ui::arg(&g.name)]).to_string();
-                        rows.push(row("share-game".into(), label, false, std::rc::Rc::new(move |cx| ov.update(cx, |o, cx| o.share_game(cx)))));
+                        let label =
+                            crate::ui::tf("Share {0}", &[crate::ui::arg(&g.name)]).to_string();
+                        rows.push(row(
+                            "share-game".into(),
+                            label,
+                            false,
+                            std::rc::Rc::new(move |cx| ov.update(cx, |o, cx| o.share_game(cx))),
+                        ));
                     }
                     rows.push(row(
                         "share-pick".into(),
@@ -652,7 +872,16 @@ impl OverlayView {
                         .when(is_rtl(), |d| d.text_right())
                         .child(title.to_uppercase()),
                 )
-                .child(div().id("bar-pop-list").flex().flex_col().gap(px(2.)).max_h(px(280.)).overflow_y_scroll().children(rows))
+                .child(
+                    div()
+                        .id("bar-pop-list")
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .max_h(px(280.))
+                        .overflow_y_scroll()
+                        .children(rows),
+                )
                 .into_any_element(),
         ))
     }
@@ -679,7 +908,9 @@ impl OverlayView {
             .on_click(move |_, _, cx| ov.update(cx, |o, cx| o.set_open(false, cx)))
             .child(Icon::new(L::Undo2).size(px(17.)))
             .child(t("Back to the game").into_owned())
-            .child(keycap(super::win::key_label(&o.config.overlay_key).to_string()))
+            .child(keycap(
+                super::win::key_label(&o.config.overlay_key).to_string(),
+            ))
             .into_any_element()
     }
 
@@ -699,18 +930,22 @@ impl OverlayView {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(fg2())
                     .child(Icon::new(L::Pin).size(px(14.)).text_color(accent()))
-                    .child(t("Drag a part to move it. Pinned parts stay over the game.").into_owned()),
+                    .child(
+                        t("Drag a part to move it. Pinned parts stay over the game.").into_owned(),
+                    ),
             )
             .into_any_element()
     }
 
     pub(super) fn pic(url: Option<&String>, name: &str, size: f32, ring: bool) -> AnyElement {
         let inner: AnyElement = match url {
-            Some(u) => img(SharedString::from(crate::ui::avatar::with_default_avatar(u.clone())))
-                .size(px(size))
-                .rounded_full()
-                .object_fit(ObjectFit::Cover)
-                .into_any_element(),
+            Some(u) => img(SharedString::from(crate::ui::avatar::with_default_avatar(
+                u.clone(),
+            )))
+            .size(px(size))
+            .rounded_full()
+            .object_fit(ObjectFit::Cover)
+            .into_any_element(),
             None => div()
                 .text_size(px(size * 0.42))
                 .font_weight(FontWeight::BOLD)
@@ -723,11 +958,24 @@ impl OverlayView {
             .size(px(size + 4.))
             .rounded_full()
             .border_2()
-            .border_color(if ring { green() } else { gpui::transparent_black() })
+            .border_color(if ring {
+                green()
+            } else {
+                gpui::transparent_black()
+            })
             .flex()
             .items_center()
             .justify_center()
-            .child(div().size(px(size)).rounded_full().bg(raised()).flex().items_center().justify_center().child(inner))
+            .child(
+                div()
+                    .size(px(size))
+                    .rounded_full()
+                    .bg(raised())
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(inner),
+            )
             .into_any_element()
     }
 
@@ -740,7 +988,8 @@ impl OverlayView {
     fn voice(&self, o: &Overlay, open: bool, end: bool) -> Option<AnyElement> {
         let c = &o.config;
         if !o.snap.in_call {
-            return open.then(|| empty_note(L::Headphones, t("You are not in a call").into_owned()));
+            return open
+                .then(|| empty_note(L::Headphones, t("You are not in a call").into_owned()));
         }
         let mut list: Vec<&Person> = o.snap.people.iter().collect();
         if !open {
@@ -768,11 +1017,13 @@ impl OverlayView {
                 .rounded(px(10.))
                 .when(open && !me, |d| {
                     let name = p.name.clone();
-                    d.cursor_pointer().hover(|d| d.bg(raised())).on_click(move |ev, _, cx| {
-                        // their volume for you (the overlay page's `#volume`)
-                        let _ = &state;
-                        open_volume(id.clone(), name.clone(), ev.position(), cx);
-                    })
+                    d.cursor_pointer()
+                        .hover(|d| d.bg(raised()))
+                        .on_click(move |ev, _, cx| {
+                            // their volume for you (the overlay page's `#volume`)
+                            let _ = &state;
+                            open_volume(id.clone(), name.clone(), ev.position(), cx);
+                        })
                 })
                 // over the game, whoever is quiet steps back a little
                 .when(!open && !p.speaking, |d| d.opacity(0.78))
@@ -806,9 +1057,16 @@ impl OverlayView {
             // closed: how to answer
             let key = super::win::key_label(&o.config.overlay_key);
             let hint = (!open && !t.channel.is_empty()).then(|| {
-                let text = if o.config.overlay_click { "Click here or press {0} to reply" } else { "Press {0} to reply" };
+                let text = if o.config.overlay_click {
+                    "Click here or press {0} to reply"
+                } else {
+                    "Press {0} to reply"
+                };
                 // "Shift+`" ends in signs of no direction: kept together
-                crate::ui::dir_text::says_line(crate::ui::tf(text, &[crate::ui::arg(format!("\u{2066}{key}\u{2069}"))]))
+                crate::ui::dir_text::says_line(crate::ui::tf(
+                    text,
+                    &[crate::ui::arg(format!("\u{2066}{key}\u{2069}"))],
+                ))
             });
             let clickable = open || o.config.overlay_click;
             let card = plate(if open { raised() } else { surface() })
@@ -821,7 +1079,9 @@ impl OverlayView {
                 .px(px(12.))
                 .py(px(11.))
                 .when(clickable, |d| {
-                    d.cursor_pointer().hover(|d| d.bg(raised_hover())).on_click(move |_, _, cx| ov.update(cx, |o, cx| o.answer(id, cx)))
+                    d.cursor_pointer()
+                        .hover(|d| d.bg(raised_hover()))
+                        .on_click(move |_, _, cx| ov.update(cx, |o, cx| o.answer(id, cx)))
                 })
                 .child(Self::pic(t.avatar.as_ref(), &t.title, 36., false))
                 .child(
@@ -829,9 +1089,30 @@ impl OverlayView {
                         .flex_1()
                         .min_w_0()
                         .when(is_rtl(), |d| d.text_right())
-                        .child(div().text_size(px(13.)).font_weight(FontWeight::BOLD).text_color(fg()).truncate().child(t.title.clone()))
-                        .child(div().text_size(px(12.5)).text_color(fg2()).text_ellipsis().line_clamp(2).child(t.body.clone()))
-                        .children(hint.map(|h| div().mt(px(5.)).text_size(px(11.)).text_color(fg3()).truncate().child(h))),
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(fg())
+                                .truncate()
+                                .child(t.title.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(fg2())
+                                .text_ellipsis()
+                                .line_clamp(2)
+                                .child(t.body.clone()),
+                        )
+                        .children(hint.map(|h| {
+                            div()
+                                .mt(px(5.))
+                                .text_size(px(11.))
+                                .text_color(fg3())
+                                .truncate()
+                                .child(h)
+                        })),
                 );
             // it slides in from the side of the screen it stands at
             let from = if end { 18. } else { -18. };
@@ -853,9 +1134,12 @@ impl OverlayView {
                 .gap(px(6.))
                 .children(rows)
                 .child(
-                    gpui::canvas(move |b, window, _| area.set(Some((b, window.scale_factor()))), |_, _, _, _| {})
-                        .absolute()
-                        .inset_0(),
+                    gpui::canvas(
+                        move |b, window, _| area.set(Some((b, window.scale_factor()))),
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
                 )
                 .into_any_element(),
         )
@@ -864,7 +1148,12 @@ impl OverlayView {
     /// What you play (the activity of `activity.rs`)
     fn activity(&self, o: &Overlay, open: bool, cx: &gpui::App) -> Option<AnyElement> {
         let Some((name, secs, icon)) = o.activity(cx) else {
-            return open.then(|| empty_note(L::Gamepad2, t("Detecting now: nothing running").into_owned()));
+            return open.then(|| {
+                empty_note(
+                    L::Gamepad2,
+                    t("Detecting now: nothing running").into_owned(),
+                )
+            });
         };
         let elapsed = super::game::clock(secs);
         Some(
@@ -885,12 +1174,24 @@ impl OverlayView {
                     div()
                         .absolute()
                         .top(px(-16.))
-                        .map(|d| if is_rtl() { d.left(px(-22.)) } else { d.right(px(-22.)) })
+                        .map(|d| {
+                            if is_rtl() {
+                                d.left(px(-22.))
+                            } else {
+                                d.right(px(-22.))
+                            }
+                        })
                         .opacity(0.12)
                         .child(img(i).size(px(124.)).object_fit(ObjectFit::Contain))
                 }))
                 .when(is_rtl(), |d| d.text_right())
-                .child(div().text_size(px(11.)).font_weight(FontWeight::BOLD).text_color(fg2()).child(zrzur_i18n::t_ctx("activity", "Playing").into_owned())) // (lane sweep) the web msgid has the "activity" context
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(fg2())
+                        .child(zrzur_i18n::t_ctx("activity", "Playing").into_owned()),
+                ) // (lane sweep) the web msgid has the "activity" context
                 .child(
                     hrow()
                         .gap(px(10.))
@@ -903,14 +1204,23 @@ impl OverlayView {
                                 .text_color(fg2())
                                 // the game's own picture; none: the bare pad, no tile (Maher 2026-12-15)
                                 .map(|d| match icon {
-                                    Some(i) => d.child(img(i).size(px(44.)).object_fit(ObjectFit::Contain)),
+                                    Some(i) => {
+                                        d.child(img(i).size(px(44.)).object_fit(ObjectFit::Contain))
+                                    }
                                     None => d.child(Icon::new(L::Gamepad2).size(px(24.))),
                                 }),
                         )
                         .child(
                             div()
                                 .min_w_0()
-                                .child(div().text_size(px(13.5)).font_weight(FontWeight::BOLD).text_color(fg()).truncate().child(name))
+                                .child(
+                                    div()
+                                        .text_size(px(13.5))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(fg())
+                                        .truncate()
+                                        .child(name),
+                                )
                                 .child(
                                     hrow()
                                         .gap(px(4.))
@@ -943,23 +1253,37 @@ impl OverlayView {
         let (title, server, empty) = {
             let st = state.read(cx);
             let (title, server) = match st.store.channels.get(&ch) {
-                Some(zrzur_core::models::Channel::TextChannel { name, server, .. }) => (name.clone(), Some(server.clone())),
+                Some(zrzur_core::models::Channel::TextChannel { name, server, .. }) => {
+                    (name.clone(), Some(server.clone()))
+                }
                 Some(zrzur_core::models::Channel::Group { name, .. }) => (name.clone(), None),
                 // a direct message: the other person, not the call's room
                 Some(zrzur_core::models::Channel::DirectMessage { recipients, .. }) => {
-                    let other = recipients.iter().find(|r| Some(*r) != st.store.me.as_ref()).cloned().unwrap_or_default();
+                    let other = recipients
+                        .iter()
+                        .find(|r| Some(*r) != st.store.me.as_ref())
+                        .cloned()
+                        .unwrap_or_default();
                     (st.store.display_name(&other, None), None)
                 }
                 _ => (call_name, None),
             };
-            (title, server, st.store.messages.get(&ch).is_none_or(|m| m.by_id.is_empty()))
+            (
+                title,
+                server,
+                st.store
+                    .messages
+                    .get(&ch)
+                    .is_none_or(|m| m.by_id.is_empty()),
+            )
         };
         if empty && !open {
             return None;
         }
         if self.input_channel.as_deref() != Some(ch.as_str()) {
             let ph = crate::ui::tf("Message {0}", &[crate::ui::arg(&title)]).to_string();
-            self.input.update(cx, |s, cx| s.set_placeholder(ph, window, cx));
+            self.input
+                .update(cx, |s, cx| s.set_placeholder(ph, window, cx));
             self.input_channel = Some(ch.clone());
             self.scroll.scroll_to_bottom();
             if open {
@@ -972,14 +1296,26 @@ impl OverlayView {
             .store
             .messages
             .get(&ch)
-            .map(|m| m.by_id.values().rev().take(40).collect::<Vec<_>>().into_iter().rev().collect())
+            .map(|m| {
+                m.by_id
+                    .values()
+                    .rev()
+                    .take(40)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect()
+            })
             .unwrap_or_default();
         let me = st.store.me.clone();
         let mut last_author: Option<&str> = None;
         let mut rows: Vec<AnyElement> = Vec::new();
         for m in &msgs {
             // names and emoji read as words, a file or picture says so
-            let mut text = zrzur_core::notify::markdown_to_text(&st.store, m.content.as_deref().unwrap_or_default());
+            let mut text = zrzur_core::notify::markdown_to_text(
+                &st.store,
+                m.content.as_deref().unwrap_or_default(),
+            );
             for f in m.attachments.iter().flatten() {
                 if !text.is_empty() {
                     text.push('\n');
@@ -1005,7 +1341,12 @@ impl OverlayView {
                     .child(if cont {
                         div().w(px(36.)).flex_none().into_any_element()
                     } else {
-                        Self::pic(crate::ui::avatar::message_avatar(st, m, server.as_deref()).as_ref(), &name, 32., false)
+                        Self::pic(
+                            crate::ui::avatar::message_avatar(st, m, server.as_deref()).as_ref(),
+                            &name,
+                            32.,
+                            false,
+                        )
                     })
                     .child(
                         div()
@@ -1028,7 +1369,14 @@ impl OverlayView {
             );
         }
         if rows.is_empty() {
-            rows.push(div().p(px(12.)).text_size(px(12.)).text_color(fg3()).child(t("No messages yet").into_owned()).into_any_element());
+            rows.push(
+                div()
+                    .p(px(12.))
+                    .text_size(px(12.))
+                    .text_color(fg3())
+                    .child(t("No messages yet").into_owned())
+                    .into_any_element(),
+            );
         }
         let back = {
             let o = self.overlay.read(cx);
@@ -1036,56 +1384,60 @@ impl OverlayView {
         };
         let name = title.clone();
         let body = div()
-                .flex()
-                .flex_col()
-                .w(px(380.))
-                .h(px(height))
-                .rounded(px(if open { 10. } else { ROUND }))
-                .bg(if open { tk().bg_app.opacity(0.55) } else { surface() })
-                .overflow_hidden()
-                .when(!open, |d| {
-                    d.child(
-                        div()
-                            .w_full()
-                            .px(px(14.))
-                            .pt(px(10.))
-                            .pb(px(6.))
-                            .truncate()
-                            .when(is_rtl(), |d| d.text_right())
-                            .font_weight(FontWeight::BOLD)
-                            .text_size(px(13.))
-                            .child(title),
-                    )
-                })
-                .child(
+            .flex()
+            .flex_col()
+            .w(px(380.))
+            .h(px(height))
+            .rounded(px(if open { 10. } else { ROUND }))
+            .bg(if open {
+                tk().bg_app.opacity(0.55)
+            } else {
+                surface()
+            })
+            .overflow_hidden()
+            .when(!open, |d| {
+                d.child(
                     div()
-                        .id("messages")
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .track_scroll(&self.scroll)
-                        .px(px(10.))
-                        .py(px(8.))
-                        .flex()
-                        .flex_col()
-                        .children(rows),
+                        .w_full()
+                        .px(px(14.))
+                        .pt(px(10.))
+                        .pb(px(6.))
+                        .truncate()
+                        .when(is_rtl(), |d| d.text_right())
+                        .font_weight(FontWeight::BOLD)
+                        .text_size(px(13.))
+                        .child(title),
                 )
-                .when(open, |d| {
-                    d.child(
-                        div().px(px(10.)).pb(px(10.)).child(
-                            div()
-                                .rounded(px(10.))
-                                .bg(tk().field_bg)
-                                .border_1()
-                                .border_color(tk().field_border)
-                                .px(px(12.))
-                                .py(px(6.))
-                                .text_color(fg())
-                                .child(Input::new(&self.input).appearance(false)),
-                        ),
-                    )
-                })
-                .into_any_element();
+            })
+            .child(
+                div()
+                    .id("messages")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .px(px(10.))
+                    .py(px(8.))
+                    .flex()
+                    .flex_col()
+                    .children(rows),
+            )
+            .when(open, |d| {
+                d.child(
+                    div().px(px(10.)).pb(px(10.)).child(
+                        div()
+                            .rounded(px(10.))
+                            .bg(tk().field_bg)
+                            .border_1()
+                            .border_color(tk().field_border)
+                            .px(px(12.))
+                            .py(px(6.))
+                            .text_color(fg())
+                            .child(Input::new(&self.input).appearance(false)),
+                    ),
+                )
+            })
+            .into_any_element();
         Some((body, name, back))
     }
 }
@@ -1116,7 +1468,11 @@ impl Render for OverlayView {
         if self.want_focus && overlay.read(cx).open {
             self.want_focus = false;
             // the chat's line, or the overlay itself (Esc works either way)
-            let f = if overlay.read(cx).chat_target().is_some() { self.input.read(cx).focus_handle(cx) } else { self.focus.clone() };
+            let f = if overlay.read(cx).chat_target().is_some() {
+                self.input.read(cx).focus_handle(cx)
+            } else {
+                self.focus.clone()
+            };
             f.focus(window, cx);
         }
         let o = overlay.read(cx);
@@ -1162,7 +1518,10 @@ impl Render for OverlayView {
             );
         }
         let chat_info = (o.open || o.config.widget("chat").pinned)
-            .then(|| o.chat_target().map(|ch| (ch, o.snap.call_name.clone(), o.state().clone())))
+            .then(|| {
+                o.chat_target()
+                    .map(|ch| (ch, o.snap.call_name.clone(), o.state().clone()))
+            })
             .flatten();
         let mut widgets: Vec<AnyElement> = Vec::new();
         for (name, r) in &rects {
@@ -1188,8 +1547,25 @@ impl Render for OverlayView {
             && let Some((_, r)) = rects.iter().find(|(n, _)| *n == "chat")
         {
             let wd = overlay.read(cx).config.widget("chat");
-            if let Some((body, title, back)) = self.chat(ch, call_name, state, open, super::config::chat_height(w, h), window, cx) {
-                widgets.push(self.frame("chat", *r, (w, h), wd.pinned, wd.opacity, open, Some((title, back)), body));
+            if let Some((body, title, back)) = self.chat(
+                ch,
+                call_name,
+                state,
+                open,
+                super::config::chat_height(w, h),
+                window,
+                cx,
+            ) {
+                widgets.push(self.frame(
+                    "chat",
+                    *r,
+                    (w, h),
+                    wd.pinned,
+                    wd.opacity,
+                    open,
+                    Some((title, back)),
+                    body,
+                ));
             }
         }
         let o = overlay.read(cx);
@@ -1212,10 +1588,34 @@ impl Render for OverlayView {
                 let (_, _, gx, gy) = self.dragged_to(&d, (w, h));
                 let ink = accent().opacity(0.85);
                 root = root
-                    .children(gx.map(|x| div().absolute().top_0().left(px(x)).w(px(1.)).h_full().bg(ink)))
-                    .children(gy.map(|y| div().absolute().left_0().top(px(y)).h(px(1.)).w_full().bg(ink)));
+                    .children(gx.map(|x| {
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(px(x))
+                            .w(px(1.))
+                            .h_full()
+                            .bg(ink)
+                    }))
+                    .children(gy.map(|y| {
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top(px(y))
+                            .h(px(1.))
+                            .w_full()
+                            .bg(ink)
+                    }));
             }
-            root = root.child(div().absolute().top(px(20.)).right(px(22.)).child(self.exit(o))).child(self.hint());
+            root = root
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(20.))
+                        .right(px(22.))
+                        .child(self.exit(o)),
+                )
+                .child(self.hint());
         }
         root
     }
@@ -1266,22 +1666,40 @@ impl OverlayView {
             tool("chat-back".into(), fg2())
                 .tooltip(crate::ui::kit::tooltip::tooltip(t("Back").into_owned()))
                 .on_click(move |_, _, cx| ov.update(cx, |o, cx| o.chat_of_call(cx)))
-                .child(Icon::new(if is_rtl() { L::ArrowRight } else { L::ArrowLeft }).size(px(15.)))
+                .child(
+                    Icon::new(if is_rtl() {
+                        L::ArrowRight
+                    } else {
+                        L::ArrowLeft
+                    })
+                    .size(px(15.)),
+                )
         });
         let in_app = chat.is_some().then(|| {
             let ov = self.overlay.clone();
             tool("chat-open".into(), fg3())
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Open Zrzur").into_owned()))
+                .tooltip(crate::ui::kit::tooltip::tooltip(
+                    t("Open Zrzur").into_owned(),
+                ))
                 .on_click(move |_, _, cx| ov.update(cx, |o, cx| o.open_app(cx)))
                 .child(Icon::new(L::ExternalLink).size(px(14.)))
         });
         let ov = self.overlay.clone();
-        let pin = tool(format!("pin-{name}"), if pinned { tk().accent_bright } else { fg3() })
-            .tooltip(move |window, cx| {
-                crate::ui::kit::tooltip::tooltip(if pinned { t("Unpin") } else { t("Pin") }.into_owned())(window, cx)
+        let pin = tool(
+            format!("pin-{name}"),
+            if pinned { tk().accent_bright } else { fg3() },
+        )
+        .tooltip(move |window, cx| {
+            crate::ui::kit::tooltip::tooltip(
+                if pinned { t("Unpin") } else { t("Pin") }.into_owned(),
+            )(window, cx)
+        })
+        .on_click(move |_, _, cx| {
+            ov.update(cx, |o, cx| {
+                o.change(|c| c.change_widget(name, |w| w.pinned = !w.pinned), cx)
             })
-            .on_click(move |_, _, cx| ov.update(cx, |o, cx| o.change(|c| c.change_widget(name, |w| w.pinned = !w.pinned), cx)))
-            .child(Icon::new(L::Pin).size(px(14.)));
+        })
+        .child(Icon::new(L::Pin).size(px(14.)));
         let ov = self.overlay.clone();
         let gear_id = SharedString::from(format!("overlay-gear-{name}"));
         let gear = tool(format!("gear-{name}"), fg3())
@@ -1289,13 +1707,22 @@ impl OverlayView {
                 d.tooltip(crate::ui::kit::tooltip::tooltip(t("Settings").into_owned()))
             })
             .on_click(move |_, window, cx| {
-                let Some(v) = ov.read(cx).view.clone() else { return };
+                let Some(v) = ov.read(cx).view.clone() else {
+                    return;
+                };
                 v.update(cx, |v, cx| v.toggle_menu(name, window, cx));
             })
             // (lane fixQ) the settings gear turns on hover, as every gear does
-            .child(crate::ui::kit::alive::layer(gear_id.clone(), crate::ui::kit::alive::GEAR, |pose| {
-                Icon::new(L::Settings).size(px(14.)).transform(pose.transformation()).into_any_element()
-            }))
+            .child(crate::ui::kit::alive::layer(
+                gear_id.clone(),
+                crate::ui::kit::alive::GEAR,
+                |pose| {
+                    Icon::new(L::Settings)
+                        .size(px(14.))
+                        .transform(pose.transformation())
+                        .into_any_element()
+                },
+            ))
             .child(crate::ui::kit::alive::sensor(gear_id));
         let head = hrow()
             .id(SharedString::from(format!("head-{name}")))
@@ -1322,7 +1749,14 @@ impl OverlayView {
             .child(pin)
             .child(gear);
         let boxed = open && !is_bar;
-        let outer = if boxed { plate(surface()) } else { div().rounded(px(ROUND)).border_1().border_color(gpui::transparent_black()) };
+        let outer = if boxed {
+            plate(surface())
+        } else {
+            div()
+                .rounded(px(ROUND))
+                .border_1()
+                .border_color(gpui::transparent_black())
+        };
         let widget = outer
             .id(SharedString::from(format!("widget-{name}")))
             .absolute()
@@ -1333,7 +1767,11 @@ impl OverlayView {
                     d.left(px(x)).top(px(y))
                 }
                 None => {
-                    let d = if r.end { d.right(px(screen.0 - r.x - r.w)) } else { d.left(px(r.x)) };
+                    let d = if r.end {
+                        d.right(px(screen.0 - r.x - r.w))
+                    } else {
+                        d.left(px(r.x))
+                    };
                     if r.up {
                         d.bottom(px(screen.1 - r.y - r.h))
                     } else {
@@ -1349,7 +1787,9 @@ impl OverlayView {
             .when(open, |d| d.occlude())
             .when(dragging, |d| d.border_color(accent()))
             .when(boxed, |d| d.child(head))
-            .when(open && is_bar, |d| d.on_mouse_down(MouseButton::Left, grab(name, rx, ry)))
+            .when(open && is_bar, |d| {
+                d.on_mouse_down(MouseButton::Left, grab(name, rx, ry))
+            })
             // the first drawing only measures it
             .when(!known, |d| d.opacity(0.))
             .child(
@@ -1357,9 +1797,14 @@ impl OverlayView {
                 gpui::canvas(
                     move |b, window, _| {
                         let head = if open || is_bar { 0. } else { HEAD };
-                        let now = (f32::from(b.size.width) + 2., f32::from(b.size.height) + 2. + head);
+                        let now = (
+                            f32::from(b.size.width) + 2.,
+                            f32::from(b.size.height) + 2. + head,
+                        );
                         let was = sizes.borrow_mut().insert(name, now);
-                        if was.is_none_or(|w| (w.0 - now.0).abs() > 0.5 || (w.1 - now.1).abs() > 0.5) {
+                        if was
+                            .is_none_or(|w| (w.0 - now.0).abs() > 0.5 || (w.1 - now.1).abs() > 0.5)
+                        {
                             window.on_next_frame(|window, _| window.refresh());
                         }
                     },
@@ -1372,7 +1817,13 @@ impl OverlayView {
                 div()
                     .flex()
                     .flex_col()
-                    .map(|d| if r.end { d.items_end() } else { d.items_start() })
+                    .map(|d| {
+                        if r.end {
+                            d.items_end()
+                        } else {
+                            d.items_start()
+                        }
+                    })
                     .opacity(if open { 1. } else { opacity })
                     .child(body),
             );
@@ -1390,13 +1841,25 @@ impl OverlayView {
 }
 
 /// Start dragging a widget by its label (open)
-fn grab(name: &'static str, rx: f32, ry: f32) -> impl Fn(&gpui::MouseDownEvent, &mut Window, &mut gpui::App) + 'static {
+fn grab(
+    name: &'static str,
+    rx: f32,
+    ry: f32,
+) -> impl Fn(&gpui::MouseDownEvent, &mut Window, &mut gpui::App) + 'static {
     move |ev, _window, cx| {
         let Some(o) = super::get(cx) else { return };
-        let Some(v) = o.read(cx).view.clone() else { return };
+        let Some(v) = o.read(cx).view.clone() else {
+            return;
+        };
         let grab = gpui::point(ev.position.x - px(rx), ev.position.y - px(ry));
         v.update(cx, |v, cx| {
-            v.drag = Some(Drag { name, grab, from: ev.position, at: ev.position, moved: false });
+            v.drag = Some(Drag {
+                name,
+                grab,
+                from: ev.position,
+                at: ev.position,
+                moved: false,
+            });
             cx.notify();
         });
     }
@@ -1405,10 +1868,20 @@ fn grab(name: &'static str, rx: f32, ry: f32) -> impl Fn(&gpui::MouseDownEvent, 
 /// Open someone's volume next to the mouse
 pub(super) fn open_volume(id: String, name: String, at: Point<Pixels>, cx: &mut gpui::App) {
     let Some(o) = super::get(cx) else { return };
-    let Some(v) = o.read(cx).view.clone() else { return };
-    let now = crate::voice::get(cx).map(|v| v.read(cx).volume(&id)).unwrap_or(1.);
+    let Some(v) = o.read(cx).view.clone() else {
+        return;
+    };
+    let now = crate::voice::get(cx)
+        .map(|v| v.read(cx).volume(&id))
+        .unwrap_or(1.);
     v.update(cx, |v, cx| {
-        let slider = cx.new(|_| SliderState::new().min(0.).max(200.).step(5.).default_value((now * 100.).round()));
+        let slider = cx.new(|_| {
+            SliderState::new()
+                .min(0.)
+                .max(200.)
+                .step(5.)
+                .default_value((now * 100.).round())
+        });
         let who = id.clone();
         let sub = cx.subscribe(&slider, move |_, _, ev: &SliderEvent, cx| {
             if let SliderEvent::Change(val) = ev {
@@ -1427,17 +1900,32 @@ impl OverlayView {
     /// Where a held widget is, wholly on the screen and at a near line (the
     /// margins, the middle, another widget's edge), with those lines
     fn dragged_to(&self, d: &Drag, (w, h): (f32, f32)) -> (f32, f32, Option<f32>, Option<f32>) {
-        let (ww, wh) = self.sizes.borrow().get(d.name).copied().unwrap_or((60., 40.));
+        let (ww, wh) = self
+            .sizes
+            .borrow()
+            .get(d.name)
+            .copied()
+            .unwrap_or((60., 40.));
         let at = |v: Pixels, max: f32| f32::from(v).clamp(0., max.max(0.));
         let (x, y) = (at(d.at.x - d.grab.x, w - ww), at(d.at.y - d.grab.y, h - wh));
         let last = self.last.borrow();
         let others = |f: fn(&super::config::Rect) -> (f32, f32)| -> Vec<(f32, f32)> {
             let sizes = self.sizes.borrow();
-            last.iter().filter(|(n, _)| *n != d.name && sizes.contains_key(n)).map(|(_, r)| f(r)).collect()
+            last.iter()
+                .filter(|(n, _)| *n != d.name && sizes.contains_key(n))
+                .map(|(_, r)| f(r))
+                .collect()
         };
-        let (sx, sy) =
-            (super::config::snap(x, ww, w, &others(|r| (r.x, r.w))), super::config::snap(y, wh, h, &others(|r| (r.y, r.h))));
-        (sx.map_or(x, |s| s.0), sy.map_or(y, |s| s.0), sx.map(|s| s.1), sy.map(|s| s.1))
+        let (sx, sy) = (
+            super::config::snap(x, ww, w, &others(|r| (r.x, r.w))),
+            super::config::snap(y, wh, h, &others(|r| (r.y, r.h))),
+        );
+        (
+            sx.map_or(x, |s| s.0),
+            sy.map_or(y, |s| s.0),
+            sx.map(|s| s.1),
+            sy.map(|s| s.1),
+        )
     }
 
     /// The mouse of a held widget, wherever it is: the widget under it
@@ -1509,7 +1997,12 @@ impl OverlayView {
         .into_any_element()
     }
 
-    pub(super) fn toggle_menu(&mut self, name: &'static str, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn toggle_menu(
+        &mut self,
+        name: &'static str,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.volume = None;
         self.pop = None;
         if self.menu.as_ref().is_some_and(|(n, ..)| *n == name) {
@@ -1518,12 +2011,20 @@ impl OverlayView {
             return;
         }
         let now = self.overlay.read(cx).config.widget(name).opacity;
-        let slider = cx.new(|_| SliderState::new().min(20.).max(100.).step(5.).default_value((now * 100.).round()));
+        let slider = cx.new(|_| {
+            SliderState::new()
+                .min(20.)
+                .max(100.)
+                .step(5.)
+                .default_value((now * 100.).round())
+        });
         let ov = self.overlay.clone();
         let sub = cx.subscribe(&slider, move |_, _, ev: &SliderEvent, cx| {
             if let SliderEvent::Change(val) = ev {
                 let op = (val.start() / 100.).clamp(0.2, 1.);
-                ov.update(cx, |o, cx| o.change(|c| c.change_widget(name, |w| w.opacity = op), cx));
+                ov.update(cx, |o, cx| {
+                    o.change(|c| c.change_widget(name, |w| w.opacity = op), cx)
+                });
             }
         });
         self.menu = Some((name, slider, sub));
@@ -1533,41 +2034,71 @@ impl OverlayView {
     /// The gear's menu (`drawMenu`): the voice list's choices, new
     /// messages on or off, the video size, the opacity (not the chat), and
     /// everything back to its usual place
-    fn widget_menu(&self, o: &Overlay, rects: &[(&'static str, super::config::Rect)], (sw, sh): (f32, f32), cx: &gpui::App) -> Option<AnyElement> {
+    fn widget_menu(
+        &self,
+        o: &Overlay,
+        rects: &[(&'static str, super::config::Rect)],
+        (sw, sh): (f32, f32),
+        cx: &gpui::App,
+    ) -> Option<AnyElement> {
         let (name, slider, _) = self.menu.as_ref()?;
         let name: &'static str = name;
         let r = rects.iter().find(|(n, _)| *n == name)?.1;
         let c = &o.config;
         let ov = self.overlay.clone();
         let palette = crate::ui::colors(cx);
-        let check = |id: &'static str, label: String, on: bool, f: fn(&mut super::config::OverlayConfig)| {
+        let check = |id: &'static str,
+                     label: String,
+                     on: bool,
+                     f: fn(&mut super::config::OverlayConfig)| {
             let ov = ov.clone();
             hrow()
                 .w_full()
                 .gap(px(8.))
                 .py(px(2.))
-                .child(div().flex_1().min_w_0().when(is_rtl(), |d| d.text_right()).child(label))
-                .child(crate::ui::settings::parts::toggle(&palette, id, on, move |_, _, cx| ov.update(cx, |o, cx| o.change(f, cx))))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .when(is_rtl(), |d| d.text_right())
+                        .child(label),
+                )
+                .child(crate::ui::settings::parts::toggle(
+                    &palette,
+                    id,
+                    on,
+                    move |_, _, cx| ov.update(cx, |o, cx| o.change(f, cx)),
+                ))
                 .into_any_element()
         };
-        let seg = |items: Vec<(u8, String)>, now: u8, set: std::rc::Rc<dyn Fn(u8, &mut gpui::App)>| {
-            hrow().w_full().gap(px(4.)).children(items.into_iter().map(move |(v, label)| {
-                let set = set.clone();
-                div()
-                    .id(SharedString::from(format!("seg-{v}")))
-                    .flex_1()
-                    .px(px(8.))
-                    .py(px(4.))
-                    .rounded(px(6.))
-                    .text_center()
-                    .bg(if v == now { accent() } else { raised() })
-                    .text_color(if v == now { gpui::white() } else { fg2() })
-                    .cursor_pointer()
-                    .on_click(move |_, _, cx| set(v, cx))
-                    .child(label)
-            }))
+        let seg =
+            |items: Vec<(u8, String)>, now: u8, set: std::rc::Rc<dyn Fn(u8, &mut gpui::App)>| {
+                hrow()
+                    .w_full()
+                    .gap(px(4.))
+                    .children(items.into_iter().map(move |(v, label)| {
+                        let set = set.clone();
+                        div()
+                            .id(SharedString::from(format!("seg-{v}")))
+                            .flex_1()
+                            .px(px(8.))
+                            .py(px(4.))
+                            .rounded(px(6.))
+                            .text_center()
+                            .bg(if v == now { accent() } else { raised() })
+                            .text_color(if v == now { gpui::white() } else { fg2() })
+                            .cursor_pointer()
+                            .on_click(move |_, _, cx| set(v, cx))
+                            .child(label)
+                    }))
+            };
+        let caption = |text: String| {
+            div()
+                .text_size(px(11.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(fg3())
+                .child(text.to_uppercase())
         };
-        let caption = |text: String| div().text_size(px(11.)).font_weight(FontWeight::BOLD).text_color(fg3()).child(text.to_uppercase());
         let mut menu = div()
             .id("widget-menu")
             .absolute()
@@ -1576,10 +2107,26 @@ impl OverlayView {
             .left(px({
                 let (after, before) = (r.x + r.w + 8., r.x - 258.);
                 let fits = |x: f32| x >= 8. && x + 258. <= sw;
-                let (first, second) = if r.end { (before, after) } else { (after, before) };
-                if fits(first) { first } else if fits(second) { second } else { (sw - 258.).max(0.) }
+                let (first, second) = if r.end {
+                    (before, after)
+                } else {
+                    (after, before)
+                };
+                if fits(first) {
+                    first
+                } else if fits(second) {
+                    second
+                } else {
+                    (sw - 258.).max(0.)
+                }
             }))
-            .map(|d| if r.up { d.bottom(px((sh - r.y - r.h).max(8.))) } else { d.top(px(r.y.min(sh - 290.).max(8.))) })
+            .map(|d| {
+                if r.up {
+                    d.bottom(px((sh - r.y - r.h).max(8.)))
+                } else {
+                    d.top(px(r.y.min(sh - 290.).max(8.)))
+                }
+            })
             .w(px(250.))
             .p(px(12.))
             .flex()
@@ -1594,32 +2141,58 @@ impl OverlayView {
             .text_color(fg())
             .when(is_rtl(), |d| d.items_end())
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(div().font_weight(FontWeight::BOLD).text_size(px(13.)).child(label_of(name)));
+            .child(
+                div()
+                    .font_weight(FontWeight::BOLD)
+                    .text_size(px(13.))
+                    .child(label_of(name)),
+            );
         if name == "voice" {
             let ov2 = ov.clone();
             menu = menu
                 .child(caption(t("Names").into_owned()))
                 .child(seg(
-                    vec![(0, t("Always").into_owned()), (1, t("While speaking").into_owned()), (2, t("Never").into_owned())],
+                    vec![
+                        (0, t("Always").into_owned()),
+                        (1, t("While speaking").into_owned()),
+                        (2, t("Never").into_owned()),
+                    ],
                     c.overlay_names,
-                    std::rc::Rc::new(move |v, cx| ov2.update(cx, |o, cx| o.change(|c| c.overlay_names = v, cx))),
+                    std::rc::Rc::new(move |v, cx| {
+                        ov2.update(cx, |o, cx| o.change(|c| c.overlay_names = v, cx))
+                    }),
                 ))
-                .child(check("m-speaking", t("Only who is speaking").into_owned(), c.overlay_speaking_only, |c| {
-                    c.overlay_speaking_only = !c.overlay_speaking_only
-                }))
-                .child(check("m-big", t("Large pictures").into_owned(), c.overlay_big_avatars, |c| c.overlay_big_avatars = !c.overlay_big_avatars));
+                .child(check(
+                    "m-speaking",
+                    t("Only who is speaking").into_owned(),
+                    c.overlay_speaking_only,
+                    |c| c.overlay_speaking_only = !c.overlay_speaking_only,
+                ))
+                .child(check(
+                    "m-big",
+                    t("Large pictures").into_owned(),
+                    c.overlay_big_avatars,
+                    |c| c.overlay_big_avatars = !c.overlay_big_avatars,
+                ));
         }
         if name == "notifications" {
-            menu = menu.child(check("m-notes", t("New messages over the game").into_owned(), c.overlay_notifications, |c| {
-                c.overlay_notifications = !c.overlay_notifications
-            }));
+            menu = menu.child(check(
+                "m-notes",
+                t("New messages over the game").into_owned(),
+                c.overlay_notifications,
+                |c| c.overlay_notifications = !c.overlay_notifications,
+            ));
         }
         if name == "video" || name == "streams" {
             let ov2 = ov.clone();
             menu = menu.child(caption(t("Size").into_owned())).child(seg(
                 vec![(0, t("Medium").into_owned()), (1, t("Large").into_owned())],
                 c.widget(name).size,
-                std::rc::Rc::new(move |v, cx| ov2.update(cx, |o, cx| o.change(|c| c.change_widget(name, |w| w.size = v), cx))),
+                std::rc::Rc::new(move |v, cx| {
+                    ov2.update(cx, |o, cx| {
+                        o.change(|c| c.change_widget(name, |w| w.size = v), cx)
+                    })
+                }),
             ));
         }
         if name != "chat" {
@@ -1630,8 +2203,19 @@ impl OverlayView {
                     .w_full()
                     .gap(px(8.))
                     .child(Icon::new(L::Eye).size(px(14.)).text_color(fg2()))
-                    .child(div().flex_1().min_w_0().px(px(6.)).child(Slider::new(slider)))
-                    .child(div().w(px(40.)).text_color(fg2()).child(format!("\u{2066}{pct} %\u{2069}"))),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .px(px(6.))
+                            .child(Slider::new(slider)),
+                    )
+                    .child(
+                        div()
+                            .w(px(40.))
+                            .text_color(fg2())
+                            .child(format!("\u{2066}{pct} %\u{2069}")),
+                    ),
             );
         }
         let ov3 = ov.clone();
@@ -1644,7 +2228,11 @@ impl OverlayView {
                 .cursor_pointer()
                 .text_color(fg2())
                 .hover(|d| d.bg(raised_hover()).text_color(fg()))
-                .on_click(move |_, _, cx| ov3.update(cx, |o, cx| o.change(|c| c.moved_back(&super::config::WIDGETS), cx)))
+                .on_click(move |_, _, cx| {
+                    ov3.update(cx, |o, cx| {
+                        o.change(|c| c.moved_back(&super::config::WIDGETS), cx)
+                    })
+                })
                 .child(t("Reset").into_owned()),
         );
         Some(menu.into_any_element())
@@ -1653,7 +2241,9 @@ impl OverlayView {
     /// Someone's volume (`#volume`): their name, "Volume" and the percentage, the slider
     fn volume_pop(&self, (sw, sh): (f32, f32), cx: &gpui::App) -> Option<AnyElement> {
         let (id, name, at, slider, _) = self.volume.as_ref()?;
-        let now = crate::voice::get(cx).map(|v| v.read(cx).volume(id)).unwrap_or(1.);
+        let now = crate::voice::get(cx)
+            .map(|v| v.read(cx).volume(id))
+            .unwrap_or(1.);
         Some(
             div()
                 .id("volume-pop")
@@ -1673,7 +2263,13 @@ impl OverlayView {
                 .occlude()
                 .text_color(fg())
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(div().font_weight(FontWeight::BOLD).truncate().when(is_rtl(), |d| d.text_right()).child(name.clone()))
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .truncate()
+                        .when(is_rtl(), |d| d.text_right())
+                        .child(name.clone()),
+                )
                 .child(
                     hrow()
                         .justify_between()
@@ -1698,12 +2294,22 @@ impl OverlayView {
         let (w, h) = super::config::video_tile(name, big);
         let voice = crate::voice::get(cx)?;
         let v = voice.read(cx);
-        let src = if screens { zrzur_voice::VideoSource::Screen } else { zrzur_voice::VideoSource::Camera };
+        let src = if screens {
+            zrzur_voice::VideoSource::Screen
+        } else {
+            zrzur_voice::VideoSource::Camera
+        };
         let tiles: Vec<AnyElement> = o
             .snap
             .people
             .iter()
-            .filter(|p| if screens { p.live && !p.me && (open || o.watching.contains(&p.id)) } else { p.camera })
+            .filter(|p| {
+                if screens {
+                    p.live && !p.me && (open || o.watching.contains(&p.id))
+                } else {
+                    p.camera
+                }
+            })
             .take(if screens { 2 } else { 4 })
             .map(|p| {
                 let watched = !screens || o.watching.contains(&p.id);
@@ -1718,9 +2324,21 @@ impl OverlayView {
             })
             .collect();
         if tiles.is_empty() {
-            return open.then(|| empty_note(if screens { L::Monitor } else { L::Video }, t("Nothing right now.").into_owned()));
+            return open.then(|| {
+                empty_note(
+                    if screens { L::Monitor } else { L::Video },
+                    t("Nothing right now.").into_owned(),
+                )
+            });
         }
-        Some(div().flex().flex_col().gap(px(6.)).children(tiles).into_any_element())
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .children(tiles)
+                .into_any_element(),
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1753,7 +2371,11 @@ impl OverlayView {
         };
         let quiet = o.snap.quiet.contains(&p.id);
         let waiting = picture.is_none();
-        let ground: Hsla = if waiting { surface() } else { rgb(0x000000).into() };
+        let ground: Hsla = if waiting {
+            surface()
+        } else {
+            rgb(0x000000).into()
+        };
         div()
             .relative()
             .w(px(w))
@@ -1761,32 +2383,45 @@ impl OverlayView {
             .rounded(px(8.))
             .overflow_hidden()
             .bg(ground)
-            .when(p.speaking && !screen, |d| d.border_2().border_color(green()))
-            .when_some(picture, |d, i| d.child(img(i).size_full().rounded(px(8.)).object_fit(ObjectFit::Contain)))
-            .when(waiting, |d| {
-                d.flex().flex_col().items_center().justify_center().child(if screen && !watched {
-                    // not received until asked for
-                    let (ov, id) = (ov.clone(), id.clone());
-                    hrow()
-                        .id(SharedString::from(format!("watch-{id}")))
-                        .gap(px(6.))
-                        .h(px(34.))
-                        .px(px(14.))
+            .when(p.speaking && !screen, |d| {
+                d.border_2().border_color(green())
+            })
+            .when_some(picture, |d, i| {
+                d.child(
+                    img(i)
+                        .size_full()
                         .rounded(px(8.))
-                        .bg(raised())
-                        .text_color(fg())
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::BOLD)
-                        .cursor_pointer()
-                        .hover(|d| d.bg(raised_hover()))
-                        .active(|d| d.opacity(0.8))
-                        .on_click(move |_, _, cx| ov.update(cx, |o, cx| o.watch(&id, cx)))
-                        .child(t("Watch").into_owned())
-                        .child(Icon::new(L::Eye).size(px(16.)))
-                        .into_any_element()
-                } else {
-                    Self::pic(p.avatar.as_ref(), &p.name, 48., false)
-                })
+                        .object_fit(ObjectFit::Contain),
+                )
+            })
+            .when(waiting, |d| {
+                d.flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .child(if screen && !watched {
+                        // not received until asked for
+                        let (ov, id) = (ov.clone(), id.clone());
+                        hrow()
+                            .id(SharedString::from(format!("watch-{id}")))
+                            .gap(px(6.))
+                            .h(px(34.))
+                            .px(px(14.))
+                            .rounded(px(8.))
+                            .bg(raised())
+                            .text_color(fg())
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::BOLD)
+                            .cursor_pointer()
+                            .hover(|d| d.bg(raised_hover()))
+                            .active(|d| d.opacity(0.8))
+                            .on_click(move |_, _, cx| ov.update(cx, |o, cx| o.watch(&id, cx)))
+                            .child(t("Watch").into_owned())
+                            .child(Icon::new(L::Eye).size(px(16.)))
+                            .into_any_element()
+                    } else {
+                        Self::pic(p.avatar.as_ref(), &p.name, 48., false)
+                    })
             })
             .when(screen, |d| {
                 d.child(
@@ -1827,7 +2462,12 @@ impl OverlayView {
                         .child(small(
                             format!("sound-{id}"),
                             if quiet { L::VolumeX } else { L::Volume2 },
-                            if quiet { t("Unmute stream sound") } else { t("Mute stream sound") }.into_owned(),
+                            if quiet {
+                                t("Unmute stream sound")
+                            } else {
+                                t("Mute stream sound")
+                            }
+                            .into_owned(),
                             std::rc::Rc::new(move |cx| crate::voice::toggle_stream_sound(&id2, cx)),
                         ))
                         .child(small(
@@ -1859,9 +2499,15 @@ pub(super) fn name_tag(p: &Person, size: f32, end: bool, plain: bool) -> gpui::D
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(if p.speaking { gpui::white() } else { fg() })
         .child(div().min_w_0().truncate().child(p.name.clone()))
-        .when(p.muted, |d| d.child(Icon::new(L::MicOff).size(px(13.)).text_color(red())))
-        .when(p.deafened, |d| d.child(Icon::new(L::HeadphoneOff).size(px(13.)).text_color(red())))
-        .when(p.camera, |d| d.child(Icon::new(L::Video).size(px(13.)).text_color(fg2())))
+        .when(p.muted, |d| {
+            d.child(Icon::new(L::MicOff).size(px(13.)).text_color(red()))
+        })
+        .when(p.deafened, |d| {
+            d.child(Icon::new(L::HeadphoneOff).size(px(13.)).text_color(red()))
+        })
+        .when(p.camera, |d| {
+            d.child(Icon::new(L::Video).size(px(13.)).text_color(fg2()))
+        })
         .when(p.live, |d| d.child(live_badge()))
 }
 

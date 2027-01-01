@@ -16,9 +16,9 @@
 use crate::ui::side::Side as _;
 use chrono::{DateTime, Utc};
 use gpui::{
-    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, WeakEntity, Window, div, img,
-    prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, ClipboardItem, Context, Entity, FontWeight, InteractiveElement,
+    IntoElement, ObjectFit, ParentElement, Render, SharedString, StatefulInteractiveElement,
+    Styled, StyledImage, WeakEntity, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::v_flex;
@@ -37,11 +37,17 @@ use crate::state::AppState;
 /// The app's own address (`eventAppOrigin`): the configured app, never an
 /// upstream site.
 pub fn app_origin(s: &AppState) -> String {
-    let configured = s.config.as_ref().map(|c| c.app.trim_end_matches('/').to_owned()).filter(|a| {
-        let lower = a.to_ascii_lowercase();
-        (lower.starts_with("https://") || lower.starts_with("http://"))
-            && !["stoat.chat", "revolt.chat"].iter().any(|d| lower.contains(d))
-    });
+    let configured = s
+        .config
+        .as_ref()
+        .map(|c| c.app.trim_end_matches('/').to_owned())
+        .filter(|a| {
+            let lower = a.to_ascii_lowercase();
+            (lower.starts_with("https://") || lower.starts_with("http://"))
+                && !["stoat.chat", "revolt.chat"]
+                    .iter()
+                    .any(|d| lower.contains(d))
+        });
     // (fixP) Zrzur's own links go out as own_links.rs builds them (zrzur.cc
     // first); only another instance's app keeps its own address
     match configured {
@@ -70,7 +76,11 @@ pub fn link_of_event(s: &AppState, v: &Value) -> String {
     if let Some(l) = v.get("link").and_then(|l| share_link(&origin, l)) {
         return l;
     }
-    format!("{origin}/server/{}/events/{}", js(v, "server").unwrap_or_default(), js(v, "_id").unwrap_or_default())
+    format!(
+        "{origin}/server/{}/events/{}",
+        js(v, "server").unwrap_or_default(),
+        js(v, "_id").unwrap_or_default()
+    )
 }
 
 // ------------------------------------------------------------ calendar file
@@ -149,9 +159,23 @@ pub fn event_ics(v: &Value, place: Option<&str>, url: &str) -> String {
         format!("DTSTART:{}", utc_stamp(start)),
         format!("DTEND:{}", utc_stamp(end)),
     ];
-    lines.push(format!("SUMMARY:{}", ics_text(js(v, "title").unwrap_or_default())));
-    let description: Vec<&str> = [js(v, "description").map(str::trim).filter(|d| !d.is_empty()), Some(url)].into_iter().flatten().collect();
-    lines.push(format!("DESCRIPTION:{}", ics_text(&description.join("\n\n"))));
+    lines.push(format!(
+        "SUMMARY:{}",
+        ics_text(js(v, "title").unwrap_or_default())
+    ));
+    let description: Vec<&str> = [
+        js(v, "description")
+            .map(str::trim)
+            .filter(|d| !d.is_empty()),
+        Some(url),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    lines.push(format!(
+        "DESCRIPTION:{}",
+        ics_text(&description.join("\n\n"))
+    ));
     if let Some(p) = place.filter(|p| !p.is_empty()) {
         lines.push(format!("LOCATION:{}", ics_text(p)));
     }
@@ -164,7 +188,12 @@ pub fn event_ics(v: &Value, place: Option<&str>, url: &str) -> String {
     }
     lines.push("END:VEVENT".to_owned());
     lines.push("END:VCALENDAR".to_owned());
-    lines.iter().map(|l| fold(l)).collect::<Vec<_>>().join("\r\n") + "\r\n"
+    lines
+        .iter()
+        .map(|l| fold(l))
+        .collect::<Vec<_>>()
+        .join("\r\n")
+        + "\r\n"
 }
 
 /// `icsFileName`: a file name every system takes.
@@ -173,7 +202,10 @@ pub fn ics_file_name(title: &str) -> String {
     let mut clean = String::new();
     let mut gap = false;
     for c in normal.chars() {
-        if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') || (c as u32) < 0x20 || c.is_whitespace() {
+        if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+            || (c as u32) < 0x20
+            || c.is_whitespace()
+        {
             gap = true;
         } else {
             if gap && !clean.is_empty() {
@@ -214,11 +246,22 @@ pub fn save_ics(v: &Value, place: Option<String>, url: String, cx: &mut App) {
 /// `radius`: its frame's corners (GPUI clips children square; lane detailA).
 pub fn event_cover(s: &AppState, v: &Value, radius: f32) -> AnyElement {
     let id = js(v, "_id").unwrap_or_default();
-    match v.get("cover").and_then(|c| kit::file_url_of(s, c, "event_covers")) {
-        Some(url) => img(url).size_full().rounded(gpui::px(radius)).object_fit(ObjectFit::Cover).bg(tok::bg_input()).into_any_element(),
-        None => crate::ui::modals::events::drawn_cover(crate::ui::modals::events::cover_kind_for(id), true)
+    match v
+        .get("cover")
+        .and_then(|c| kit::file_url_of(s, c, "event_covers"))
+    {
+        Some(url) => img(url)
+            .size_full()
             .rounded(gpui::px(radius))
+            .object_fit(ObjectFit::Cover)
+            .bg(tok::bg_input())
             .into_any_element(),
+        None => crate::ui::modals::events::drawn_cover(
+            crate::ui::modals::events::cover_kind_for(id),
+            true,
+        )
+        .rounded(gpui::px(radius))
+        .into_any_element(),
     }
 }
 
@@ -267,21 +310,42 @@ pub struct EventPeople {
 
 fn counts_key(v: &Value) -> String {
     let c = v.get("counts");
-    let n = |k: &str| c.and_then(|c| c.get(k)).and_then(Value::as_u64).unwrap_or(0);
-    format!("{}:{}:{}:{}:{}", n("going"), n("waiting"), n("maybe"), n("not_going"), events::status(v))
+    let n = |k: &str| {
+        c.and_then(|c| c.get(k))
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+    };
+    format!(
+        "{}:{}:{}:{}:{}",
+        n("going"),
+        n("waiting"),
+        n("maybe"),
+        n("not_going"),
+        events::status(v)
+    )
 }
 
 fn attendee_name(a: &Value) -> String {
     let u = a.get("user");
-    u.and_then(|u| js(u, "display_name")).or_else(|| u.and_then(|u| js(u, "username"))).unwrap_or_default().to_owned()
+    u.and_then(|u| js(u, "display_name"))
+        .or_else(|| u.and_then(|u| js(u, "username")))
+        .unwrap_or_default()
+        .to_owned()
 }
 
 impl EventPeople {
-    pub fn new(state: Entity<AppState>, server: String, id: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        server: String,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let store = events::shared_store(cx);
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
         let reason = cx.new(|cx| InputState::new(window, cx).placeholder(t("Reason").into_owned()));
-        cx.subscribe(&reason, |_, _, _: &InputEvent, cx| cx.notify()).detach();
+        cx.subscribe(&reason, |_, _, _: &InputEvent, cx| cx.notify())
+            .detach();
         Self {
             state,
             store,
@@ -318,42 +382,64 @@ impl EventPeople {
         let reason = (!reason.is_empty()).then_some(reason);
         let filter = self.filter;
         let st = self.state.clone();
-        let Some(api) = self.state.read(cx).api.clone() else { return };
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let r = flat(crate::runtime::run(async move { api.event_attendees(&server, &event, answer, after.as_deref(), reason).await }).await);
-            let _ = this.update(cx, |this, cx| {
-                if mine != this.request {
-                    return;
-                }
-                this.loading = false;
-                match r {
-                    Ok(page) => {
-                        this.needs_reason = false;
-                        let list: Vec<Value> = page.get("attendees").and_then(Value::as_array).cloned().unwrap_or_default();
-                        st.update(cx, |s, _| {
-                            for a in &list {
-                                if let Some(u) = a.get("user") {
-                                    kit::keep_users(s, &json!({ "users": [u] }));
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
+        cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                let r = flat(
+                    crate::runtime::run(async move {
+                        api.event_attendees(&server, &event, answer, after.as_deref(), reason)
+                            .await
+                    })
+                    .await,
+                );
+                let _ = this.update(cx, |this, cx| {
+                    if mine != this.request {
+                        return;
+                    }
+                    this.loading = false;
+                    match r {
+                        Ok(page) => {
+                            this.needs_reason = false;
+                            let list: Vec<Value> = page
+                                .get("attendees")
+                                .and_then(Value::as_array)
+                                .cloned()
+                                .unwrap_or_default();
+                            st.update(cx, |s, _| {
+                                for a in &list {
+                                    if let Some(u) = a.get("user") {
+                                        kit::keep_users(s, &json!({ "users": [u] }));
+                                    }
                                 }
+                            });
+                            let mut all = if more {
+                                std::mem::take(&mut this.people)
+                            } else {
+                                vec![]
+                            };
+                            all.extend(list);
+                            if filter == Filter::Waiting {
+                                all.sort_by(|a, b| {
+                                    js(a, "since")
+                                        .unwrap_or_default()
+                                        .cmp(js(b, "since").unwrap_or_default())
+                                });
                             }
-                        });
-                        let mut all = if more { std::mem::take(&mut this.people) } else { vec![] };
-                        all.extend(list);
-                        if filter == Filter::Waiting {
-                            all.sort_by(|a, b| js(a, "since").unwrap_or_default().cmp(js(b, "since").unwrap_or_default()));
+                            this.people = all;
+                            this.next = js(&page, "next").map(str::to_owned);
                         }
-                        this.people = all;
-                        this.next = js(&page, "next").map(str::to_owned);
+                        Err((Some(kind), _)) if kind == "ServerEventReasonRequired" => {
+                            this.needs_reason = true;
+                            this.people.clear();
+                        }
+                        Err((_, e)) => this.error = Some(e),
                     }
-                    Err((Some(kind), _)) if kind == "ServerEventReasonRequired" => {
-                        this.needs_reason = true;
-                        this.people.clear();
-                    }
-                    Err((_, e)) => this.error = Some(e),
-                }
-                cx.notify();
-            });
-        })
+                    cx.notify();
+                });
+            },
+        )
         .detach();
     }
 
@@ -361,46 +447,70 @@ impl EventPeople {
         if self.acting.is_some() {
             return;
         }
-        let user = attendee.get("user").and_then(|u| js(u, "_id")).unwrap_or_default().to_owned();
+        let user = attendee
+            .get("user")
+            .and_then(|u| js(u, "_id"))
+            .unwrap_or_default()
+            .to_owned();
         self.acting = Some(user.clone());
         self.error = None;
         let (server, event, who) = (self.server.clone(), self.id.clone(), user.clone());
-        let Some(api) = self.state.read(cx).api.clone() else { return };
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
         cx.notify();
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let r = flat(crate::runtime::run(async move {
-                let action = if seat { EventAction::Seat { user: who, over_capacity: over } } else { EventAction::Unseat(who) };
-                api.event_action(&server, &event, &action).await
-            })
-            .await);
-            let _ = this.update(cx, |this, cx| {
-                this.acting = None;
-                match r {
-                    Ok(event) => {
-                        this.over_limit = None;
-                        if seat && event.get("_id").is_some() {
-                            this.store.update(cx, |s, cx| {
-                                s.put(event, None, None);
-                                cx.notify();
-                            });
+        cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                let r = flat(
+                    crate::runtime::run(async move {
+                        let action = if seat {
+                            EventAction::Seat {
+                                user: who,
+                                over_capacity: over,
+                            }
+                        } else {
+                            EventAction::Unseat(who)
+                        };
+                        api.event_action(&server, &event, &action).await
+                    })
+                    .await,
+                );
+                let _ = this.update(cx, |this, cx| {
+                    this.acting = None;
+                    match r {
+                        Ok(event) => {
+                            this.over_limit = None;
+                            if seat && event.get("_id").is_some() {
+                                this.store.update(cx, |s, cx| {
+                                    s.put(event, None, None);
+                                    cx.notify();
+                                });
+                            }
+                            this.load(false, cx);
                         }
-                        this.load(false, cx);
+                        Err((Some(kind), _)) if kind == "ServerEventOverCapacity" => {
+                            this.over_limit = Some(attendee)
+                        }
+                        Err((_, e)) => this.error = Some(e),
                     }
-                    Err((Some(kind), _)) if kind == "ServerEventOverCapacity" => this.over_limit = Some(attendee),
-                    Err((_, e)) => this.error = Some(e),
-                }
-                cx.notify();
-            });
-        })
+                    cx.notify();
+                });
+            },
+        )
         .detach();
     }
 
     fn load_stats(&mut self, cx: &mut Context<Self>) {
         let (server, event) = (self.server.clone(), self.id.clone());
-        kit::load(&self.state, cx, move |api| async move { api.event_stats(&server, &event).await }, |this: &mut Self, r, cx| {
-            this.stats = Some(r);
-            cx.notify();
-        });
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.event_stats(&server, &event).await },
+            |this: &mut Self, r, cx| {
+                this.stats = Some(r);
+                cx.notify();
+            },
+        );
     }
 
     /// `People`: the answers as tabs with their counts, then the people.
@@ -413,14 +523,31 @@ impl EventPeople {
         }
         let this = cx.entity().downgrade();
         let counts = v.get("counts");
-        let n = |k: &str| counts.and_then(|c| c.get(k)).and_then(Value::as_u64).unwrap_or(0);
-        let mut filters = vec![(Filter::Going, t_ctx("event answer", "Going").into_owned(), n("going"))];
+        let n = |k: &str| {
+            counts
+                .and_then(|c| c.get(k))
+                .and_then(Value::as_u64)
+                .unwrap_or(0)
+        };
+        let mut filters = vec![(
+            Filter::Going,
+            t_ctx("event answer", "Going").into_owned(),
+            n("going"),
+        )];
         if n("waiting") > 0 || self.filter == Filter::Waiting {
             filters.push((Filter::Waiting, t("Waiting").into_owned(), n("waiting")));
         }
-        filters.push((Filter::Maybe, t_ctx("event answer", "Maybe").into_owned(), n("maybe")));
+        filters.push((
+            Filter::Maybe,
+            t_ctx("event answer", "Maybe").into_owned(),
+            n("maybe"),
+        ));
         if organiser {
-            filters.push((Filter::NotGoing, t_ctx("event answer", "Can't go").into_owned(), n("not_going")));
+            filters.push((
+                Filter::NotGoing,
+                t_ctx("event answer", "Can't go").into_owned(),
+                n("not_going"),
+            ));
         }
         let mut tabs = hrow().flex_wrap().gap(px(6.));
         for (f, label, count) in filters {
@@ -437,8 +564,16 @@ impl EventPeople {
                     .cursor_pointer()
                     .text_size(px(13.))
                     .border_1()
-                    .when(active, |d| d.bg(tok::accent().opacity(0.16)).border_color(tok::accent()).text_color(tok::fg_primary()))
-                    .when(!active, |d| d.border_color(tok::border_soft()).text_color(tok::fg_secondary()).hover(|d| d.bg(tok::nav_hover())))
+                    .when(active, |d| {
+                        d.bg(tok::accent().opacity(0.16))
+                            .border_color(tok::accent())
+                            .text_color(tok::fg_primary())
+                    })
+                    .when(!active, |d| {
+                        d.border_color(tok::border_soft())
+                            .text_color(tok::fg_secondary())
+                            .hover(|d| d.bg(tok::nav_hover()))
+                    })
                     .on_click(move |_, _, cx| {
                         let _ = this.update(cx, |v, cx| {
                             v.filter = f;
@@ -511,9 +646,17 @@ impl EventPeople {
         let s = self.state.read(cx);
         let mut list = v_flex();
         for (i, a) in self.people.iter().enumerate() {
-            let user = a.get("user").and_then(|u| js(u, "_id")).unwrap_or_default().to_owned();
+            let user = a
+                .get("user")
+                .and_then(|u| js(u, "_id"))
+                .unwrap_or_default()
+                .to_owned();
             let known = s.store.display_name(&user, Some(&self.server));
-            let name = if known.is_empty() || known == user { attendee_name(a) } else { known };
+            let name = if known.is_empty() || known == user {
+                attendee_name(a)
+            } else {
+                known
+            };
             // no picture of their own: the default one, as everywhere else
             let url = a
                 .get("user")
@@ -526,22 +669,34 @@ impl EventPeople {
                 if self.filter == Filter::Waiting {
                     let (this, a) = (this.clone(), a.clone());
                     actions = actions.child(
-                        parts::icon_button(&p, SharedString::from(format!("event-person-seat-{user}")), L::Ticket, "", Variant::Text)
-                            .when(busy, |d| d.opacity(0.5))
-                            .on_click(move |_, _, cx| {
-                                let a = a.clone();
-                                let _ = this.update(cx, |v, cx| v.change(a, true, false, cx));
-                            }),
+                        parts::icon_button(
+                            &p,
+                            SharedString::from(format!("event-person-seat-{user}")),
+                            L::Ticket,
+                            "",
+                            Variant::Text,
+                        )
+                        .when(busy, |d| d.opacity(0.5))
+                        .on_click(move |_, _, cx| {
+                            let a = a.clone();
+                            let _ = this.update(cx, |v, cx| v.change(a, true, false, cx));
+                        }),
                     );
                 }
                 let (this, a) = (this.clone(), a.clone());
                 actions = actions.child(
-                    parts::icon_button(&p, SharedString::from(format!("event-person-remove-{user}")), L::UserMinus, "", Variant::Text)
-                        .when(busy, |d| d.opacity(0.5))
-                        .on_click(move |_, _, cx| {
-                            let a = a.clone();
-                            let _ = this.update(cx, |v, cx| v.change(a, false, false, cx));
-                        }),
+                    parts::icon_button(
+                        &p,
+                        SharedString::from(format!("event-person-remove-{user}")),
+                        L::UserMinus,
+                        "",
+                        Variant::Text,
+                    )
+                    .when(busy, |d| d.opacity(0.5))
+                    .on_click(move |_, _, cx| {
+                        let a = a.clone();
+                        let _ = this.update(cx, |v, cx| v.change(a, false, false, cx));
+                    }),
                 );
             }
             list = list.child(
@@ -552,35 +707,62 @@ impl EventPeople {
                     .py(px(8.))
                     .border_t_1()
                     .border_color(tok::border_subtle())
-                    .child(crate::ui::people::opens_profile(
-                        SharedString::from(format!("event-person-{user}")),
-                        &self.state,
-                        &user,
-                        Some(&self.server),
-                        hrow()
-                            .gap(px(12.))
-                            .items_center()
-                            .child(crate::ui::avatar::avatar(url, 36., &p, None))
-                            .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(kit::auto_dir(&name).text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()))
-                            .when(self.filter == Filter::Waiting, |d| {
-                                d.child(div().text_size(px(12.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says_line(crate::ui::tf("Number {0} in line", &[(i + 1).into()]))))
-                            }),
-                    ),
-                    ).flex_1())
+                    .child(
+                        crate::ui::people::opens_profile(
+                            SharedString::from(format!("event-person-{user}")),
+                            &self.state,
+                            &user,
+                            Some(&self.server),
+                            hrow()
+                                .gap(px(12.))
+                                .items_center()
+                                .child(crate::ui::avatar::avatar(url, 36., &p, None))
+                                .child(
+                                    v_flex()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(
+                                            kit::auto_dir(&name)
+                                                .text_size(px(14.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(tok::fg_primary()),
+                                        )
+                                        .when(self.filter == Filter::Waiting, |d| {
+                                            d.child(
+                                                div()
+                                                    .text_size(px(12.))
+                                                    .text_color(tok::fg_secondary())
+                                                    .child(crate::ui::dir_text::says_line(
+                                                        crate::ui::tf(
+                                                            "Number {0} in line",
+                                                            &[(i + 1).into()],
+                                                        ),
+                                                    )),
+                                            )
+                                        }),
+                                ),
+                        )
+                        .flex_1(),
+                    )
                     .child(actions),
             );
         }
         let more = self.next.is_some().then(|| {
             let this = this.clone();
-            row("event-people-more", t("Show more").into_owned()).icon(L::ChevronDown).on_click(move |_, cx| {
-                let _ = this.update(cx, |v, cx| v.load(true, cx));
-            })
+            row("event-people-more", t("Show more").into_owned())
+                .icon(L::ChevronDown)
+                .on_click(move |_, cx| {
+                    let _ = this.update(cx, |v, cx| v.load(true, cx));
+                })
         });
-        let error = self.error.clone().map(|e| div().px(px(16.)).py(px(8.)).text_size(px(13.)).text_color(tok::danger()).child(e));
+        let error = self.error.clone().map(|e| {
+            div()
+                .px(px(16.))
+                .py(px(8.))
+                .text_size(px(13.))
+                .text_color(tok::danger())
+                .child(e)
+        });
         let mut sec = section(String::new()).child(panel).child(list);
         if let Some(m) = more {
             sec = sec.row(m);
@@ -596,29 +778,55 @@ impl EventPeople {
             self.stats_key = Some(key);
             self.load_stats(cx);
         }
-        let value = |s: String| div().text_size(px(15.)).font_weight(FontWeight(650.)).text_color(tok::fg_primary()).child(s);
+        let value = |s: String| {
+            div()
+                .text_size(px(15.))
+                .font_weight(FontWeight(650.))
+                .text_color(tok::fg_primary())
+                .child(s)
+        };
         match &self.stats {
             Some(Ok(now)) if now.get("counts").is_some() => {
                 let c = &now["counts"];
                 let n = |k: &str| c.get(k).and_then(Value::as_u64).unwrap_or(0);
                 let answered = n("going") + n("maybe") + n("not_going") + n("waiting");
-                let capacity = now.get("capacity").and_then(Value::as_u64).filter(|c| *c > 0);
+                let capacity = now
+                    .get("capacity")
+                    .and_then(Value::as_u64)
+                    .filter(|c| *c > 0);
                 let mut rows: Vec<Row> = vec![
-                    row("event-stats-answered", t("Answers").into_owned()).icon_el(kit::icon("chat-circle", 20., tok::icon_neutral())).control(value(answered.to_string())),
-                    row("event-stats-going", t_ctx("event answer", "Going").into_owned()).icon(L::Hand).control(value(n("going").to_string())),
+                    row("event-stats-answered", t("Answers").into_owned())
+                        .icon_el(kit::icon("chat-circle", 20., tok::icon_neutral()))
+                        .control(value(answered.to_string())),
+                    row(
+                        "event-stats-going",
+                        t_ctx("event answer", "Going").into_owned(),
+                    )
+                    .icon(L::Hand)
+                    .control(value(n("going").to_string())),
                 ];
                 if let Some(cap) = capacity {
                     let fill = ((n("going") as f64 / cap as f64) * 100.).round() as u64;
-                    rows.push(row("event-stats-fill", t("Seats taken").into_owned()).icon_el(kit::icon("users-three", 20., tok::icon_neutral())).control(value(format!("{fill}%"))));
+                    rows.push(
+                        row("event-stats-fill", t("Seats taken").into_owned())
+                            .icon_el(kit::icon("users-three", 20., tok::icon_neutral()))
+                            .control(value(format!("{fill}%"))),
+                    );
                 }
                 if n("waiting") > 0 {
-                    rows.push(row("event-stats-waiting", t("Waiting").into_owned()).icon(L::Clock).control(value(n("waiting").to_string())));
+                    rows.push(
+                        row("event-stats-waiting", t("Waiting").into_owned())
+                            .icon(L::Clock)
+                            .control(value(n("waiting").to_string())),
+                    );
                 }
                 if let Some(present) = now.get("present_at_start").filter(|x| !x.is_null()) {
                     rows.push(
                         row("event-stats-voice", t("In voice at the start").into_owned())
                             .icon(L::Volume2)
-                            .description(t("Only the number is kept, never who it was.").into_owned())
+                            .description(
+                                t("Only the number is kept, never who it was.").into_owned(),
+                            )
                             .control(value(present.as_u64().unwrap_or(0).to_string())),
                     );
                 }
@@ -631,7 +839,11 @@ impl EventPeople {
                             .skip(skip)
                             .map(|d| {
                                 let g = |k: &str| d.get(k).and_then(Value::as_u64).unwrap_or(0);
-                                (js(d, "day").unwrap_or_default().to_owned(), g("going") + g("maybe") + g("not_going"), g("going"))
+                                (
+                                    js(d, "day").unwrap_or_default().to_owned(),
+                                    g("going") + g("maybe") + g("not_going"),
+                                    g("going"),
+                                )
                             })
                             .collect()
                     })
@@ -639,18 +851,52 @@ impl EventPeople {
                 let most = days.iter().map(|d| d.1).max().unwrap_or(1).max(1);
                 let mut sec = section(t_ctx("scheduled events", "Numbers").into_owned()).rows(rows);
                 if !days.is_empty() {
-                    let mut chart = v_flex().p(px(16.)).gap(px(6.)).child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_secondary()).child(t("Answers by day").into_owned()));
+                    let mut chart = v_flex().p(px(16.)).gap(px(6.)).child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(tok::fg_secondary())
+                            .child(t("Answers by day").into_owned()),
+                    );
                     for (day, total, _) in days {
-                        let label = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").map(|d| day_label(d)).unwrap_or(day);
+                        let label = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d")
+                            .map(|d| day_label(d))
+                            .unwrap_or(day);
                         let width = ((total as f32 / most as f32) * 100.).max(4.);
                         chart = chart.child(
                             hrow()
                                 .gap(px(8.))
                                 .items_center()
                                 .text_size(px(12.))
-                                .child(div().w(px(56.)).flex_none().text_color(tok::fg_muted()).child(label))
-                                .child(div().from_start().flex_1().h(px(8.)).rounded(px(4.)).bg(tok::border_subtle()).child(div().h_full().w(gpui::relative(width / 100.)).rounded(px(4.)).bg(tok::accent())))
-                                .child(div().w(px(28.)).flex_none().font_weight(FontWeight::BOLD).child(total.to_string())),
+                                .child(
+                                    div()
+                                        .w(px(56.))
+                                        .flex_none()
+                                        .text_color(tok::fg_muted())
+                                        .child(label),
+                                )
+                                .child(
+                                    div()
+                                        .from_start()
+                                        .flex_1()
+                                        .h(px(8.))
+                                        .rounded(px(4.))
+                                        .bg(tok::border_subtle())
+                                        .child(
+                                            div()
+                                                .h_full()
+                                                .w(gpui::relative(width / 100.))
+                                                .rounded(px(4.))
+                                                .bg(tok::accent()),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(28.))
+                                        .flex_none()
+                                        .font_weight(FontWeight::BOLD)
+                                        .child(total.to_string()),
+                                ),
                         );
                     }
                     sec = sec.child(chart);
@@ -665,14 +911,33 @@ impl EventPeople {
                             .p(px(16.))
                             .gap(px(8.))
                             .items_on_start()
-                            .child(div().text_size(px(13.)).text_color(tok::danger()).child(e.clone()))
-                            .child(parts::button(&p, "event-stats-retry", t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                                let _ = this.update(cx, |v, cx| v.load_stats(cx));
-                            })),
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .text_color(tok::danger())
+                                    .child(e.clone()),
+                            )
+                            .child(
+                                parts::button(
+                                    &p,
+                                    "event-stats-retry",
+                                    t("Try again").into_owned(),
+                                    Variant::Tonal,
+                                )
+                                .on_click(move |_, _, cx| {
+                                    let _ = this.update(cx, |v, cx| v.load_stats(cx));
+                                }),
+                            ),
                     )
                     .render(&p)
             }
-            _ => section(t_ctx("scheduled events", "Numbers").into_owned()).child(div().p(px(16.)).child(super::note(t("Loading the numbers…").into_owned()))).render(&p),
+            _ => section(t_ctx("scheduled events", "Numbers").into_owned())
+                .child(
+                    div()
+                        .p(px(16.))
+                        .child(super::note(t("Loading the numbers…").into_owned())),
+                )
+                .render(&p),
         }
     }
 }
@@ -680,9 +945,15 @@ impl EventPeople {
 impl Render for EventPeople {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = crate::ui::colors(cx);
-        let Some(v) = self.store.read(cx).get(&self.id).cloned() else { return div().into_any_element() };
+        let Some(v) = self.store.read(cx).get(&self.id).cloned() else {
+            return div().into_any_element();
+        };
         let s = self.state.read(cx);
-        let organiser = self.store.read(cx).is_organiser(&self.id).unwrap_or_else(|| events::can_manage_events(s, &self.server));
+        let organiser = self
+            .store
+            .read(cx)
+            .is_organiser(&self.id)
+            .unwrap_or_else(|| events::can_manage_events(s, &self.server));
         let mine = self.store.read(cx).answer_of(&self.id).cloned();
         let status = events::status(&v);
         let upcoming = status == "Scheduled" || status == "Active";
@@ -690,25 +961,55 @@ impl Render for EventPeople {
         let removed = v.get("people_removed_at").is_some_and(|x| !x.is_null());
         let list_mode = js(&v, "attendee_list").unwrap_or("Everyone");
         let names_shown = !removed
-            && (organiser || list_mode == "Everyone" || (list_mode == "Participants" && mine.as_ref().is_some_and(|m| m.answer != "NotGoing")));
-        let title = if upcoming || draft { t("Who is coming") } else { t("Who came") };
+            && (organiser
+                || list_mode == "Everyone"
+                || (list_mode == "Participants"
+                    && mine.as_ref().is_some_and(|m| m.answer != "NotGoing")));
+        let title = if upcoming || draft {
+            t("Who is coming")
+        } else {
+            t("Who came")
+        };
         let people = if removed {
             section(title.into_owned())
-                .child(div().p(px(16.)).child(super::note(t("The names were removed 12 months after the event. The numbers stay.").into_owned())))
+                .child(
+                    div().p(px(16.)).child(super::note(
+                        t("The names were removed 12 months after the event. The numbers stay.")
+                            .into_owned(),
+                    )),
+                )
                 .render(&p)
         } else if !names_shown {
-            let text = if list_mode == "Participants" { t("Only the people taking part see the names.") } else { t("Only the organisers see the names.") };
-            section(title.into_owned()).child(div().p(px(16.)).child(super::note(text.into_owned()))).render(&p)
+            let text = if list_mode == "Participants" {
+                t("Only the people taking part see the names.")
+            } else {
+                t("Only the organisers see the names.")
+            };
+            section(title.into_owned())
+                .child(div().p(px(16.)).child(super::note(text.into_owned())))
+                .render(&p)
         } else {
             let inner = self.render_people(&v, organiser, cx);
             v_flex()
                 .gap(px(8.))
-                .child(div().px(px(4.)).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_secondary()).child(title.into_owned()))
+                .child(
+                    div()
+                        .px(px(4.))
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(tok::fg_secondary())
+                        .child(title.into_owned()),
+                )
                 .child(inner)
                 .into_any_element()
         };
         let stats = (organiser && !draft).then(|| self.render_stats(&v, cx));
-        v_flex().w_full().gap(px(24.)).child(people).children(stats).into_any_element()
+        v_flex()
+            .w_full()
+            .gap(px(24.))
+            .child(people)
+            .children(stats)
+            .into_any_element()
     }
 }
 
@@ -733,10 +1034,17 @@ pub struct EventShare {
 }
 
 impl EventShare {
-    pub fn new(state: Entity<AppState>, server: String, id: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        server: String,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let store = events::shared_store(cx);
         cx.observe(&store, |_, _, cx| cx.notify()).detach();
-        let name = cx.new(|cx| InputState::new(window, cx).placeholder(t("Name in the link").into_owned()));
+        let name = cx
+            .new(|cx| InputState::new(window, cx).placeholder(t("Name in the link").into_owned()));
         cx.subscribe(&name, |this: &mut Self, _, ev: &InputEvent, cx| {
             if matches!(ev, InputEvent::Change) {
                 this.name_typed = true;
@@ -773,29 +1081,38 @@ impl EventShare {
         self.busy = true;
         self.error = None;
         cx.notify();
-        let Some(api) = self.state.read(cx).api.clone() else { return };
+        let Some(api) = self.state.read(cx).api.clone() else {
+            return;
+        };
         let (server, event) = (self.server.clone(), self.id.clone());
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            let r = flat(crate::runtime::run(async move { api.event_action(&server, &event, &action).await }).await);
-            let _ = this.update(cx, |this, cx| {
-                this.busy = false;
-                match r {
-                    Ok(event) => {
-                        if event.get("_id").is_some() && event.get("title").is_some() {
-                            this.store.update(cx, |s, cx| {
-                                s.put(event, None, Some(true));
-                                cx.notify();
-                            });
+        cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                let r = flat(
+                    crate::runtime::run(
+                        async move { api.event_action(&server, &event, &action).await },
+                    )
+                    .await,
+                );
+                let _ = this.update(cx, |this, cx| {
+                    this.busy = false;
+                    match r {
+                        Ok(event) => {
+                            if event.get("_id").is_some() && event.get("title").is_some() {
+                                this.store.update(cx, |s, cx| {
+                                    s.put(event, None, Some(true));
+                                    cx.notify();
+                                });
+                            }
+                            if reload_invitations {
+                                this.load_invitations(cx);
+                            }
                         }
-                        if reload_invitations {
-                            this.load_invitations(cx);
-                        }
+                        Err((_, e)) => this.error = Some(e),
                     }
-                    Err((_, e)) => this.error = Some(e),
-                }
-                cx.notify();
-            });
-        })
+                    cx.notify();
+                });
+            },
+        )
         .detach();
     }
 
@@ -806,28 +1123,44 @@ impl EventShare {
     fn load_invitations(&mut self, cx: &mut Context<Self>) {
         self.invitations_asked = true;
         let (server, event) = (self.server.clone(), self.id.clone());
-        kit::load(&self.state, cx, move |api| async move { api.event_invitations(&server, &event).await }, |this: &mut Self, r, cx| {
-            match r {
-                Ok(v) => this.invitations = Some(v.get("invitations").and_then(Value::as_array).cloned().unwrap_or_default()),
-                Err(e) => this.error = Some(e),
-            }
-            cx.notify();
-        });
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.event_invitations(&server, &event).await },
+            |this: &mut Self, r, cx| {
+                match r {
+                    Ok(v) => {
+                        this.invitations = Some(
+                            v.get("invitations")
+                                .and_then(Value::as_array)
+                                .cloned()
+                                .unwrap_or_default(),
+                        )
+                    }
+                    Err(e) => this.error = Some(e),
+                }
+                cx.notify();
+            },
+        );
     }
 
     fn copy(&mut self, key: String, text: String, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
         self.copied = Some(key.clone());
         cx.notify();
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(std::time::Duration::from_millis(2500)).await;
-            let _ = this.update(cx, |this, cx| {
-                if this.copied.as_deref() == Some(key.as_str()) {
-                    this.copied = None;
-                    cx.notify();
-                }
-            });
-        })
+        cx.spawn(
+            async move |this: WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(2500))
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    if this.copied.as_deref() == Some(key.as_str()) {
+                        this.copied = None;
+                        cx.notify();
+                    }
+                });
+            },
+        )
         .detach();
     }
 
@@ -840,7 +1173,9 @@ impl EventShare {
 impl Render for EventShare {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = crate::ui::colors(cx);
-        let Some(v) = self.store.read(cx).get(&self.id).cloned() else { return div().into_any_element() };
+        let Some(v) = self.store.read(cx).get(&self.id).cloned() else {
+            return div().into_any_element();
+        };
         let base = self.base(cx);
         let this = cx.entity().downgrade();
         let link = v.get("link").filter(|l| l.is_object()).cloned();
@@ -848,7 +1183,12 @@ impl Render for EventShare {
         if invited_only && !self.invitations_asked {
             self.load_invitations(cx);
         }
-        let public_allowed = self.state.read(cx).config.as_ref().is_some_and(|c| c.feature("server_event_public_links"));
+        let public_allowed = self
+            .state
+            .read(cx)
+            .config
+            .as_ref()
+            .is_some_and(|c| c.feature("server_event_public_links"));
 
         let mut sharing = section(t_ctx("scheduled events", "Sharing").into_owned());
         match &link {
@@ -871,7 +1211,8 @@ impl Render for EventShare {
                 let url = share_link(&base, l).unwrap_or_default();
                 let saved_name = js(l, "name").unwrap_or_default().to_owned();
                 if !self.name_typed && self.name.read(cx).value().as_ref() != saved_name.as_str() {
-                    self.name.update(cx, |s, cx| s.set_value(saved_name.clone(), window, cx));
+                    self.name
+                        .update(cx, |s, cx| s.set_value(saved_name.clone(), window, cx));
                     self.name_typed = false;
                 }
                 let typed = self.name.read(cx).value().to_string();
@@ -886,32 +1227,67 @@ impl Render for EventShare {
                             hrow()
                                 .gap(px(8.))
                                 .items_center()
-                                .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().font_family(crate::ui::reading::code_font()).text_size(px(13.)).child(url.clone()))
                                 .child(
-                                    parts::icon_button(&p, "event-link-copy", L::Copy, if copied { t("Copied") } else { t_ctx("scheduled events", "Copy") }.into_owned(), Variant::Text)
-                                        .on_click(move |_, _, cx| {
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .whitespace_nowrap()
+                                        .font_family(crate::ui::reading::code_font())
+                                        .text_size(px(13.))
+                                        .child(url.clone()),
+                                )
+                                .child(
+                                    parts::icon_button(
+                                        &p,
+                                        "event-link-copy",
+                                        L::Copy,
+                                        if copied {
+                                            t("Copied")
+                                        } else {
+                                            t_ctx("scheduled events", "Copy")
+                                        }
+                                        .into_owned(),
+                                        Variant::Text,
+                                    )
+                                    .on_click(
+                                        move |_, _, cx| {
                                             let url = url.clone();
-                                            let _ = t1.update(cx, |v, cx| v.copy("link".into(), url, cx));
-                                        }),
+                                            let _ = t1
+                                                .update(cx, |v, cx| v.copy("link".into(), url, cx));
+                                        },
+                                    ),
                                 ),
                         )
                         .child(
                             hrow()
                                 .gap(px(8.))
                                 .items_center()
-                                .child(div().flex_1().child(crate::ui::kit::TextField::new("event-link-name", &self.name)))
+                                .child(div().flex_1().child(crate::ui::kit::TextField::new(
+                                    "event-link-name",
+                                    &self.name,
+                                )))
                                 .child(
-                                    parts::button(&p, "event-link-name-save", t_ctx("scheduled events", "Save").into_owned(), Variant::Tonal)
-                                        .when(!can_save, |d| d.opacity(0.5))
-                                        .on_click(move |_, _, cx| {
+                                    parts::button(
+                                        &p,
+                                        "event-link-name-save",
+                                        t_ctx("scheduled events", "Save").into_owned(),
+                                        Variant::Tonal,
+                                    )
+                                    .when(!can_save, |d| d.opacity(0.5))
+                                    .on_click(
+                                        move |_, _, cx| {
                                             if can_save {
-                                                let typed: String = typed.chars().take(40).collect();
+                                                let typed: String =
+                                                    typed.chars().take(40).collect();
                                                 let _ = t2.update(cx, |v, cx| {
                                                     v.name_typed = false;
                                                     v.set_link(json!({ "name": typed }), cx)
                                                 });
                                             }
-                                        }),
+                                        },
+                                    ),
                                 ),
                         ),
                 );
@@ -948,45 +1324,74 @@ impl Render for EventShare {
             use crate::ui::kit::select::{Select, SelectOption};
             let list = self.invitations.clone().unwrap_or_default();
             let full = list.len() >= 10;
-            let mut sec = section(t("Invitation links").into_owned()).description(t("A member of the server who opens one joins the invited people.").into_owned());
+            let mut sec = section(t("Invitation links").into_owned()).description(
+                t("A member of the server who opens one joins the invited people.").into_owned(),
+            );
             for inv in &list {
                 let code = js(inv, "code").unwrap_or_default().to_owned();
                 let url = invitation_link(&base, &code);
                 let uses = inv.get("uses").and_then(Value::as_u64).unwrap_or(0);
-                let mut desc = match inv.get("max_uses").and_then(Value::as_u64).filter(|m| *m > 0) {
+                let mut desc = match inv
+                    .get("max_uses")
+                    .and_then(Value::as_u64)
+                    .filter(|m| *m > 0)
+                {
                     Some(max) => crate::ui::tf("Used {0} of {1}", &[uses.into(), max.into()]),
-                    None => crate::ui::tf("{0, plural, one {Used # time} other {Used # times}}", &[uses.into()]),
+                    None => crate::ui::tf(
+                        "{0, plural, one {Used # time} other {Used # times}}",
+                        &[uses.into()],
+                    ),
                 };
                 if let Some(u) = Self::until(inv) {
-                    desc = format!("{desc} · {}", crate::ui::tf("until {0}", &[u.as_str().into()]));
+                    desc = format!(
+                        "{desc} · {}",
+                        crate::ui::tf("until {0}", &[u.as_str().into()])
+                    );
                 }
                 let (t1, t2) = (this.clone(), this.clone());
                 let (c1, u1) = (code.clone(), url.clone());
                 let copied = self.copied.as_deref() == Some(code.as_str());
                 sec = sec.row(
-                    row(SharedString::from(format!("event-invitation-{code}")), url.clone())
-                        .icon(L::Link)
-                        .description(desc)
-                        .control(
-                            hrow()
-                                .gap(px(4.))
-                                .child(parts::icon_button(&p, SharedString::from(format!("event-invitation-copy-{code}")), if copied { L::Check } else { L::Copy }, "", Variant::Text).on_click(
-                                    move |_, _, cx| {
-                                        let (c, u) = (c1.clone(), u1.clone());
-                                        let _ = t1.update(cx, |v, cx| v.copy(c, u, cx));
-                                    },
-                                ))
-                                .child(parts::icon_button(&p, SharedString::from(format!("event-invitation-remove-{code}")), L::Trash, "", Variant::Text).on_click(
-                                    move |_, _, cx| {
-                                        let gone = code.clone();
-                                        let _ = t2.update(cx, |v, cx| {
-                                            if !v.busy {
-                                                v.act(EventAction::RemoveInvitation(gone), true, cx)
-                                            }
-                                        });
-                                    },
-                                )),
-                        ),
+                    row(
+                        SharedString::from(format!("event-invitation-{code}")),
+                        url.clone(),
+                    )
+                    .icon(L::Link)
+                    .description(desc)
+                    .control(
+                        hrow()
+                            .gap(px(4.))
+                            .child(
+                                parts::icon_button(
+                                    &p,
+                                    SharedString::from(format!("event-invitation-copy-{code}")),
+                                    if copied { L::Check } else { L::Copy },
+                                    "",
+                                    Variant::Text,
+                                )
+                                .on_click(move |_, _, cx| {
+                                    let (c, u) = (c1.clone(), u1.clone());
+                                    let _ = t1.update(cx, |v, cx| v.copy(c, u, cx));
+                                }),
+                            )
+                            .child(
+                                parts::icon_button(
+                                    &p,
+                                    SharedString::from(format!("event-invitation-remove-{code}")),
+                                    L::Trash,
+                                    "",
+                                    Variant::Text,
+                                )
+                                .on_click(move |_, _, cx| {
+                                    let gone = code.clone();
+                                    let _ = t2.update(cx, |v, cx| {
+                                        if !v.busy {
+                                            v.act(EventAction::RemoveInvitation(gone), true, cx)
+                                        }
+                                    });
+                                }),
+                            ),
+                    ),
                 );
             }
             let (tu, te, tm) = (this.clone(), this.clone(), this.clone());
@@ -1039,34 +1444,55 @@ impl Render for EventShare {
                             .child(div().flex_1().child(uses))
                             .child(div().flex_1().child(expires))
                             .child(
-                                parts::icon_button(&p, "event-invitation-make", L::Plus, t("New invitation link").into_owned(), Variant::Tonal)
-                                    .when(disabled, |d| d.opacity(0.5))
-                                    .on_click(move |_, _, cx| {
-                                        if disabled {
-                                            return;
-                                        }
-                                        let mut body = json!({});
-                                        if let Ok(n) = u.parse::<u64>()
-                                            && n > 0
-                                        {
-                                            body["max_uses"] = json!(n);
-                                        }
-                                        if let Ok(n) = e.parse::<u64>()
-                                            && n > 0
-                                        {
-                                            body["expires_in"] = json!(n);
-                                        }
-                                        let _ = tm.update(cx, |v, cx| v.act(EventAction::CreateInvitation(body), true, cx));
-                                    }),
+                                parts::icon_button(
+                                    &p,
+                                    "event-invitation-make",
+                                    L::Plus,
+                                    t("New invitation link").into_owned(),
+                                    Variant::Tonal,
+                                )
+                                .when(disabled, |d| d.opacity(0.5))
+                                .on_click(move |_, _, cx| {
+                                    if disabled {
+                                        return;
+                                    }
+                                    let mut body = json!({});
+                                    if let Ok(n) = u.parse::<u64>()
+                                        && n > 0
+                                    {
+                                        body["max_uses"] = json!(n);
+                                    }
+                                    if let Ok(n) = e.parse::<u64>()
+                                        && n > 0
+                                    {
+                                        body["expires_in"] = json!(n);
+                                    }
+                                    let _ = tm.update(cx, |v, cx| {
+                                        v.act(EventAction::CreateInvitation(body), true, cx)
+                                    });
+                                }),
                             ),
                     )
-                    .when(full, |d| d.child(super::note(t("An event has at most 10 invitation links.").into_owned()))),
+                    .when(full, |d| {
+                        d.child(super::note(
+                            t("An event has at most 10 invitation links.").into_owned(),
+                        ))
+                    }),
             )
             .render(&p)
         });
 
-        let error = self.error.clone().map(|e| div().text_size(px(13.)).text_color(tok::danger()).child(e));
-        v_flex().w_full().gap(px(24.)).child(sharing.render(&p)).children(invitations).children(error).into_any_element()
+        let error = self
+            .error
+            .clone()
+            .map(|e| div().text_size(px(13.)).text_color(tok::danger()).child(e));
+        v_flex()
+            .w_full()
+            .gap(px(24.))
+            .child(sharing.render(&p))
+            .children(invitations)
+            .children(error)
+            .into_any_element()
     }
 }
 
@@ -1089,11 +1515,18 @@ fn day_label(d: chrono::NaiveDate) -> String {
     if zrzur_i18n::locale().code() == "zh-Hans" {
         return d.format("%-m月%-d日").to_string();
     }
-    events::fmt(d.and_hms_opt(12, 0, 0).map(|t| t.and_utc().timestamp_millis()).unwrap_or_default(), "%-d %b")
+    events::fmt(
+        d.and_hms_opt(12, 0, 0)
+            .map(|t| t.and_utc().timestamp_millis())
+            .unwrap_or_default(),
+        "%-d %b",
+    )
 }
 
 /// A request run on the runtime: the value, or the error's type and text.
-fn flat(r: anyhow::Result<Result<Value, zrzur_core::ApiError>>) -> Result<Value, (Option<String>, String)> {
+fn flat(
+    r: anyhow::Result<Result<Value, zrzur_core::ApiError>>,
+) -> Result<Value, (Option<String>, String)> {
     match r {
         Ok(Ok(v)) => Ok(v),
         Ok(Err(e)) => Err((e.kind(), e.to_string())),

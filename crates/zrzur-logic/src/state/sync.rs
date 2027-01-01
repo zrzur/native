@@ -95,7 +95,14 @@ impl Sync {
 
     /// `merge(ts, key, data)`. `data` is the JSON string from the server;
     /// malformed data is ignored (the web throws and drops it).
-    pub fn merge(&mut self, ts: i64, key: &str, data: &str, target: &mut impl SyncTarget, now_ms: i64) {
+    pub fn merge(
+        &mut self,
+        ts: i64,
+        key: &str,
+        data: &str,
+        target: &mut impl SyncTarget,
+        now_ms: i64,
+    ) {
         let Ok(blob) = serde_json::from_str::<Value>(data) else {
             log::warn!("sync: malformed value for {key}");
             return;
@@ -115,7 +122,9 @@ impl Sync {
     /// `initialSync`: the response of `/sync/settings/fetch` (each value
     /// `[timestamp, json string]`).
     pub fn initial_sync(&mut self, response: &Value, target: &mut impl SyncTarget, now_ms: i64) {
-        let Some(map) = response.as_object() else { return };
+        let Some(map) = response.as_object() else {
+            return;
+        };
         for (key, pair) in map {
             if let Some((ts, data)) = pair_of(pair) {
                 self.merge(ts, key, data, target, now_ms);
@@ -125,7 +134,9 @@ impl Sync {
 
     /// `consumeEvent`: a `UserSettingsUpdate` event's `update`.
     pub fn consume_event(&mut self, update: &Value, target: &mut impl SyncTarget, now_ms: i64) {
-        let Some(map) = update.as_object() else { return };
+        let Some(map) = update.as_object() else {
+            return;
+        };
         for (key, pair) in map {
             if is_synced(key)
                 && let Some((ts, data)) = pair_of(pair)
@@ -153,7 +164,11 @@ impl Sync {
     /// `save()`, first half: the body for `/sync/settings/set?timestamp=ts`
     /// (values are JSON strings), with the revisions moved to `now_ms` and the
     /// queue emptied. Send it with `Api::set_settings(&body, Some(now_ms))`.
-    pub fn take_payload(&mut self, target: &impl SyncTarget, now_ms: i64) -> serde_json::Map<String, Value> {
+    pub fn take_payload(
+        &mut self,
+        target: &impl SyncTarget,
+        now_ms: i64,
+    ) -> serde_json::Map<String, Value> {
         let keys: Vec<String> = std::mem::take(&mut self.queue).into_iter().collect();
         let mut body = serde_json::Map::new();
         for key in keys {

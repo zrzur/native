@@ -9,9 +9,9 @@ use gpui_kit_assets::IconName as L;
 use zrzur_i18n::{Locale, t};
 
 use super::parts::{self, SelectItem, row, section, select, untitled};
-use crate::ui::kit;
 use crate::state::AppState;
 use crate::ui::colors;
+use crate::ui::kit;
 
 pub struct LanguagePage {
     state: Entity<AppState>,
@@ -21,7 +21,11 @@ pub struct LanguagePage {
 
 impl LanguagePage {
     pub fn new(state: Entity<AppState>, _cx: &mut Context<Self>) -> Self {
-        Self { state, date: 0, time: 0 }
+        Self {
+            state,
+            date: 0,
+            time: 0,
+        }
     }
 }
 
@@ -62,7 +66,10 @@ fn flag_image(l: Locale) -> std::sync::Arc<gpui::Image> {
                     ),
                     None => ARAB_LEAGUE.to_owned(),
                 };
-                Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, svg.into_bytes()))
+                Arc::new(gpui::Image::from_bytes(
+                    gpui::ImageFormat::Svg,
+                    svg.into_bytes(),
+                ))
             })
             .collect()
     });
@@ -78,8 +85,21 @@ fn marker(_p: &crate::theme::Palette, l: Locale) -> impl IntoElement {
         .h(px(18.))
         .rounded(px(4.))
         .overflow_hidden()
-        .child(gpui::img(flag_image(l)).absolute().inset_0().size_full().rounded(px(4.)))
-        .child(div().absolute().inset_0().rounded(px(4.)).border_1().border_color(gpui::hsla(0., 0., 1., 0.12)))
+        .child(
+            gpui::img(flag_image(l))
+                .absolute()
+                .inset_0()
+                .size_full()
+                .rounded(px(4.)),
+        )
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(gpui::hsla(0., 0., 1., 0.12)),
+        )
 }
 
 impl Render for LanguagePage {
@@ -103,46 +123,92 @@ impl Render for LanguagePage {
                 }
             });
 
-        let lang = untitled().description(t("Untranslated text falls back to English.")).child(picker);
+        let lang = untitled()
+            .description(t("Untranslated text falls back to English."))
+            .child(picker);
 
         // `PickDateTime`
-        let dates = [t("Default").into_owned(), format!("{} (DD/MM/YYYY)", t("Day first")), format!("{} (MM/DD/YYYY)", t("Month first")), format!("{} (YYYY-MM-DD)", t("ISO 8601"))];
-        let times = [t("Default").into_owned(), format!("13:00 · {}", t("24-hour")), format!("1:00 PM · {}", t("12-hour"))];
+        let dates = [
+            t("Default").into_owned(),
+            format!("{} (DD/MM/YYYY)", t("Day first")),
+            format!("{} (MM/DD/YYYY)", t("Month first")),
+            format!("{} (YYYY-MM-DD)", t("ISO 8601")),
+        ];
+        let times = [
+            t("Default").into_owned(),
+            format!("13:00 · {}", t("24-hour")),
+            format!("1:00 PM · {}", t("12-hour")),
+        ];
         let page = cx.entity();
         let page2 = cx.entity();
         let d_value = dates[self.date].clone();
         let t_value = times[self.time].clone();
         let dt = section(t("Date and time"))
-            .row(row("lang-date", t("Date format")).icon(L::Calendar).control(select(&p, "lang-date-s", d_value, 240., move |mut menu, _, _| {
-                for (i, label) in dates.iter().enumerate() {
-                    let page = page.clone();
-                    menu = menu.item(SelectItem::new(label.clone()).on_click(move |_, _, cx| page.update(cx, |this, cx| {
-                        this.date = i;
-                        cx.notify();
-                    })));
-                }
-                menu
-            })))
-            .row(row("lang-time", t("Time format")).icon(L::Clock).control(select(&p, "lang-time-s", t_value, 240., move |mut menu, _, _| {
-                for (i, label) in times.iter().enumerate() {
-                    let page = page2.clone();
-                    menu = menu.item(SelectItem::new(label.clone()).on_click(move |_, _, cx| page.update(cx, |this, cx| {
-                        this.time = i;
-                        cx.notify();
-                    })));
-                }
-                menu
-            })));
+            .row(
+                row("lang-date", t("Date format"))
+                    .icon(L::Calendar)
+                    .control(select(
+                        &p,
+                        "lang-date-s",
+                        d_value,
+                        240.,
+                        move |mut menu, _, _| {
+                            for (i, label) in dates.iter().enumerate() {
+                                let page = page.clone();
+                                menu = menu.item(SelectItem::new(label.clone()).on_click(
+                                    move |_, _, cx| {
+                                        page.update(cx, |this, cx| {
+                                            this.date = i;
+                                            cx.notify();
+                                        })
+                                    },
+                                ));
+                            }
+                            menu
+                        },
+                    )),
+            )
+            .row(
+                row("lang-time", t("Time format"))
+                    .icon(L::Clock)
+                    .control(select(
+                        &p,
+                        "lang-time-s",
+                        t_value,
+                        240.,
+                        move |mut menu, _, _| {
+                            for (i, label) in times.iter().enumerate() {
+                                let page = page2.clone();
+                                menu = menu.item(SelectItem::new(label.clone()).on_click(
+                                    move |_, _, cx| {
+                                        page.update(cx, |this, cx| {
+                                            this.time = i;
+                                            cx.notify();
+                                        })
+                                    },
+                                ));
+                            }
+                            menu
+                        },
+                    )),
+            );
 
         let contribute = untitled().row(
             row("lang-contribute", t("Contribute a language"))
                 .icon(L::Languages)
                 .description(t("Help translate Zrzur into an existing or new language"))
                 .navigational()
-                .control(Icon::new(L::SquareArrowOutUpRight).size(px(16.)).text_color(parts::icon_muted()))
+                .control(
+                    Icon::new(L::SquareArrowOutUpRight)
+                        .size(px(16.))
+                        .text_color(parts::icon_muted()),
+                )
                 .on_click(|_, cx| cx.open_url("https://zrzur.com/translate")),
         );
 
-        parts::page().child(lang.render(&p)).child(dt.render(&p)).child(contribute.render(&p))
+        parts::page()
+            .child(lang.render(&p))
+            .child(dt.render(&p))
+            .child(contribute.render(&p))
     }
 }

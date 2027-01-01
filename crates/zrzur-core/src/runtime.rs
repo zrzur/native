@@ -19,9 +19,9 @@ pub fn runtime() -> &'static tokio::runtime::Runtime {
             // (perf) API, gateway, pictures, e2ee and voice signalling share these:
             // two made a picture wait behind a large JSON answer
             .worker_threads(3)
-        // (27.0.1 RAM) three workers keep pictures from waiting behind JSON;
-        // blocking jobs (files, DNS) get a small pool that ends when idle
-        .max_blocking_threads(8)
+            // (27.0.1 RAM) three workers keep pictures from waiting behind JSON;
+            // blocking jobs (files, DNS) get a small pool that ends when idle
+            .max_blocking_threads(8)
             .thread_name("zrzur-core")
             .enable_all()
             .build()

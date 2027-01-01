@@ -3,7 +3,10 @@
 
 use std::rc::Rc;
 
-use gpui::{App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Window, div, px};
+use gpui::{
+    App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+};
 use gpui_component::{Icon, v_flex};
 use gpui_kit_assets::IconName as L;
 use zrzur_core::room_app::{RoomAppOwned, RoomAppProof};
@@ -29,7 +32,15 @@ pub struct Proof {
     done: OnOwned,
 }
 
-pub(super) fn open(state: &Entity<AppState>, bot: &str, host: &str, proof: &str, done: OnOwned, window: &mut Window, cx: &mut App) {
+pub(super) fn open(
+    state: &Entity<AppState>,
+    bot: &str,
+    host: &str,
+    proof: &str,
+    done: OnOwned,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let view = cx.new(|_| Proof {
         state: state.clone(),
         bot: bot.to_owned(),
@@ -80,7 +91,13 @@ impl Proof {
     }
 
     /// A name over a value that is copied with a press
-    fn value(&self, id: &'static str, label: String, value: String, cx: &mut Context<Self>) -> gpui::Div {
+    fn value(
+        &self,
+        id: &'static str,
+        label: String,
+        value: String,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let p = colors(cx);
         let done = self.copied == Some(id);
         let hover = crate::ui::settings::parts::field_border_hover();
@@ -111,8 +128,22 @@ impl Proof {
                     this.copied = Some(id);
                     cx.notify();
                 }))
-                .child(div().flex_1().min_w_0().text_left().font_family(crate::ui::reading::code_font()).text_size(px(13.)).line_height(px(18.)).text_color(p.fg_primary).child(value))
-                .child(Icon::new(if done { L::Check } else { L::Copy }).size(px(16.)).text_color(if done { p.fg_primary } else { p.fg_muted })),
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_left()
+                        .font_family(crate::ui::reading::code_font())
+                        .text_size(px(13.))
+                        .line_height(px(18.))
+                        .text_color(p.fg_primary)
+                        .child(value),
+                )
+                .child(
+                    Icon::new(if done { L::Check } else { L::Copy })
+                        .size(px(16.))
+                        .text_color(if done { p.fg_primary } else { p.fg_muted }),
+                ),
         )
     }
 }
@@ -126,7 +157,13 @@ impl Render for Proof {
             &p,
             "room-app-proof",
             self.method,
-            vec![(RoomAppProof::Dns, t("A DNS TXT record").into_owned()), (RoomAppProof::Website, t("A file on the website").into_owned())],
+            vec![
+                (RoomAppProof::Dns, t("A DNS TXT record").into_owned()),
+                (
+                    RoomAppProof::Website,
+                    t("A file on the website").into_owned(),
+                ),
+            ],
             move |m, _, cx| {
                 let _ = pick.update(cx, |this, cx| {
                     (this.method, this.error) = (m, None);
@@ -135,22 +172,49 @@ impl Render for Proof {
             },
         );
         let first = match self.method {
-            RoomAppProof::Dns => self.value("proof-name", t("Name of the record").into_owned(), format!("_zrzur-verification.{}", self.host), cx),
-            RoomAppProof::Website => {
-                self.value("proof-name", t("Address of the file").into_owned(), format!("https://{}/.well-known/zrzur-verification.txt", self.host), cx)
-            }
+            RoomAppProof::Dns => self.value(
+                "proof-name",
+                t("Name of the record").into_owned(),
+                format!("_zrzur-verification.{}", self.host),
+                cx,
+            ),
+            RoomAppProof::Website => self.value(
+                "proof-name",
+                t("Address of the file").into_owned(),
+                format!("https://{}/.well-known/zrzur-verification.txt", self.host),
+                cx,
+            ),
         };
-        let second = self.value("proof-value", t("What it says").into_owned(), self.proof.clone(), cx);
+        let second = self.value(
+            "proof-value",
+            t("What it says").into_owned(),
+            self.proof.clone(),
+            cx,
+        );
         Frame::new("room-app-proof")
             .title(t("Is this address yours?").into_owned())
-            .description(t_args("Put this line at {0}. It can stay there.", &[("0", self.host.clone().into())]))
+            .description(t_args(
+                "Put this line at {0}. It can stay there.",
+                &[("0", self.host.clone().into())],
+            ))
             .show_close(false)
             .actions_at_end()
             .error(self.error.clone())
             .action(Action::cancel())
-            .action(Action::new(t("Check now").into_owned()).loading(self.busy).on_click(move |window, cx| {
-                let _ = me.update(cx, |this, cx| this.check(window, cx));
-            }))
-            .child(v_flex().w_full().gap(px(16.)).child(tabs).child(first).child(second))
+            .action(
+                Action::new(t("Check now").into_owned())
+                    .loading(self.busy)
+                    .on_click(move |window, cx| {
+                        let _ = me.update(cx, |this, cx| this.check(window, cx));
+                    }),
+            )
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(px(16.))
+                    .child(tabs)
+                    .child(first)
+                    .child(second),
+            )
     }
 }

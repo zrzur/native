@@ -16,9 +16,9 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, AsyncApp, Entity, FontWeight, Hsla, Image, ImageFormat, Img, InteractiveElement, IntoElement,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder, px,
-    relative,
+    AnyElement, App, AsyncApp, Entity, FontWeight, Hsla, Image, ImageFormat, Img,
+    InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, img, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
@@ -116,7 +116,11 @@ pub fn poll_winners(poll: &v0::Poll) -> Vec<u32> {
     if most == 0 {
         return vec![];
     }
-    poll.answers.iter().filter(|a| a.count == most).map(|a| a.id).collect()
+    poll.answers
+        .iter()
+        .filter(|a| a.count == most)
+        .map(|a| a.id)
+        .collect()
 }
 
 /// Whole percentages per answer that add up to 100 (largest remainder).
@@ -132,7 +136,11 @@ pub fn poll_percents(poll: &v0::Poll) -> Vec<u32> {
         .collect();
     let mut floors: Vec<u32> = exact.iter().map(|v| v.floor() as u32).collect();
     let mut left = 100i64 - floors.iter().map(|&f| f as i64).sum::<i64>();
-    let mut order: Vec<(usize, f64)> = exact.iter().enumerate().map(|(i, v)| (i, v - v.floor())).collect();
+    let mut order: Vec<(usize, f64)> = exact
+        .iter()
+        .enumerate()
+        .map(|(i, v)| (i, v - v.floor()))
+        .collect();
     order.sort_by(|a, b| {
         b.1.partial_cmp(&a.1)
             .unwrap_or(std::cmp::Ordering::Equal)
@@ -178,7 +186,10 @@ pub fn can_end_poll(author: bool, manage: bool, closed: bool) -> bool {
 
 /// "N votes" (`plural(n, { one: "# vote", other: "# votes" })`).
 pub fn votes_text(n: u32) -> String {
-    tf("{0, plural, one {# vote} other {# votes}}", &[(n as u64).into()])
+    tf(
+        "{0, plural, one {# vote} other {# votes}}",
+        &[(n as u64).into()],
+    )
 }
 
 /// The label of a poll duration in hours.
@@ -197,7 +208,9 @@ pub fn duration_label(hours: u32) -> String {
 
 /// "6 days left": whole days, then hours, then minutes.
 fn left_text(poll: &v0::Poll) -> String {
-    let left = (poll.expires_at.to_unix_timestamp_ms() - chrono::Utc::now().timestamp_millis()).max(0) / 1000;
+    let left = (poll.expires_at.to_unix_timestamp_ms() - chrono::Utc::now().timestamp_millis())
+        .max(0)
+        / 1000;
     // a minute of slack: a poll just posted for 24 hours says a day, not 23 hours
     let time = if left < 3600 - 60 {
         zrzur_i18n::t_args(
@@ -247,13 +260,22 @@ pub fn web_icon(name: &str, size: f32, color: Hsla) -> Img {
         ("medal", include_str!("../../assets/hugeicons/medal.svg")),
         ("poll", include_str!("../../assets/hugeicons/poll.svg")),
         ("check", include_str!("../../assets/hugeicons/check.svg")),
-        ("caret-up", include_str!("../../assets/hugeicons/caret-up.svg")),
-        ("caret-down", include_str!("../../assets/hugeicons/caret-down.svg")),
+        (
+            "caret-up",
+            include_str!("../../assets/hugeicons/caret-up.svg"),
+        ),
+        (
+            "caret-down",
+            include_str!("../../assets/hugeicons/caret-down.svg"),
+        ),
         ("x", include_str!("../../assets/hugeicons/x.svg")),
         ("plus", include_str!("../../assets/hugeicons/plus.svg")),
         // (lane dnd) the answers' bin and drag handle
         ("trash", include_str!("../../assets/hugeicons/trash.svg")),
-        ("dots-six-vertical", include_str!("../../assets/hugeicons/dots-six-vertical.svg")),
+        (
+            "dots-six-vertical",
+            include_str!("../../assets/hugeicons/dots-six-vertical.svg"),
+        ),
     ];
     thread_local! {
         static CACHE: RefCell<HashMap<String, Arc<Image>>> = RefCell::new(HashMap::new());
@@ -323,7 +345,14 @@ fn box_border() -> Hsla {
 
 /// A message's poll in the store.
 pub fn find_poll(state: &AppState, channel: &str, message: &str) -> Option<v0::Poll> {
-    state.store.messages.get(channel)?.by_id.get(message)?.poll.clone()
+    state
+        .store
+        .messages
+        .get(channel)?
+        .by_id
+        .get(message)?
+        .poll
+        .clone()
 }
 
 /// Puts a poll the server sent back into the store.
@@ -361,13 +390,25 @@ fn ui(cx: &mut App) -> &mut PollUi {
 /// Development builds (lane features, `feat-vote <channel> <message|last>
 /// <answer>`): the same as pressing an answer of a poll card.
 #[cfg(debug_assertions)]
-pub fn dev_press(state: &Entity<AppState>, channel: &str, message: &str, answer: u32, cx: &mut App) {
+pub fn dev_press(
+    state: &Entity<AppState>,
+    channel: &str,
+    message: &str,
+    answer: u32,
+    cx: &mut App,
+) {
     let message = if message == "last" {
         let s = state.read(cx);
         s.store
             .messages
             .get(channel)
-            .and_then(|c| c.by_id.iter().rev().find(|(_, m)| m.poll.is_some()).map(|(id, _)| id.clone()))
+            .and_then(|c| {
+                c.by_id
+                    .iter()
+                    .rev()
+                    .find(|(_, m)| m.poll.is_some())
+                    .map(|(id, _)| id.clone())
+            })
             .unwrap_or_default()
     } else {
         message.to_owned()
@@ -389,7 +430,11 @@ fn send(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut App) {
     };
     let mine = poll.me.clone().unwrap_or_default();
     let vote = mine.is_empty();
-    let answers = if vote { ui(cx).chosen.get(message).cloned().unwrap_or_default() } else { mine };
+    let answers = if vote {
+        ui(cx).chosen.get(message).cloned().unwrap_or_default()
+    } else {
+        mine
+    };
     if answers.is_empty() {
         return;
     }
@@ -402,7 +447,11 @@ fn send(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut App) {
         // stays, and shows as it is
         let mut last = None;
         for answer in answers {
-            let done = if vote { api.vote_poll(&ch, &msg, answer).await } else { api.unvote_poll(&ch, &msg, answer).await };
+            let done = if vote {
+                api.vote_poll(&ch, &msg, answer).await
+            } else {
+                api.unvote_poll(&ch, &msg, answer).await
+            };
             match done {
                 Ok(poll) => last = Some(poll),
                 Err(e) => return (last, Some(crate::errors::error_text(&e))),
@@ -442,14 +491,21 @@ fn send(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut App) {
 
 /// The poll card of a message, or nothing when it has no poll. For the
 /// message list: `crate::ui::poll::render(&self.state, &channel, &id, cx)`.
-pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut App) -> Option<AnyElement> {
+pub fn render(
+    state: &Entity<AppState>,
+    channel: &str,
+    message: &str,
+    cx: &mut App,
+) -> Option<AnyElement> {
     let s = state.read(cx);
     let poll = find_poll(s, channel, message)?;
     let p = colors(cx);
     let u = cx.try_global::<PollUi>();
     let busy = u.is_some_and(|u| u.busy.contains(message));
     let error = u.and_then(|u| u.error.get(message).cloned());
-    let chosen = u.and_then(|u| u.chosen.get(message).cloned()).unwrap_or_default();
+    let chosen = u
+        .and_then(|u| u.chosen.get(message).cloned())
+        .unwrap_or_default();
     let asked = u.is_some_and(|u| u.results.contains(message));
     let closed = poll_closed(&poll);
     let total = poll_total(&poll);
@@ -515,7 +571,9 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
                     .when(!picked, move |d| d.hover(move |d| d.border_color(strong)))
                     .when(!busy, |d| {
                         d.on_click(move |_, _, cx| {
-                            ui(cx).chosen.insert(msg.clone(), choose(&before, id, multiple));
+                            ui(cx)
+                                .chosen
+                                .insert(msg.clone(), choose(&before, id, multiple));
                             ui(cx).error.remove(&msg);
                             st.update(cx, |_, cx| cx.notify());
                         })
@@ -523,10 +581,17 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
             })
             .when_some(answer.emoji.as_ref(), |d, e| d.child(emoji(s, e, 24.)))
             .child(
-                div().flex_1().min_w_0().font_weight(FontWeight::SEMIBOLD).child(crate::ui::bidi_text::BidiText::new(
-                    SharedString::from(format!("poll-a-{message}-{id}")),
-                    SharedString::from(answer.text.clone()),
-                ).align(crate::ui::side::of_text())),
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(
+                        crate::ui::bidi_text::BidiText::new(
+                            SharedString::from(format!("poll-a-{message}-{id}")),
+                            SharedString::from(answer.text.clone()),
+                        )
+                        .align(crate::ui::side::of_text()),
+                    ),
             )
             .when(results, |d| {
                 d.child(
@@ -538,15 +603,27 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
                         .text_color(p.fg_secondary)
                         .child(votes_text(answer.count)),
                 )
-                .child(div().flex_none().text_size(px(16.)).font_weight(FontWeight::BOLD).child(format!("{share}%")))
-                .when(marked, |d| d.child(web_icon(if won { "medal" } else { "check" }, 20., ink)))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(16.))
+                        .font_weight(FontWeight::BOLD)
+                        .child(format!("{share}%")),
+                )
+                .when(marked, |d| {
+                    d.child(web_icon(if won { "medal" } else { "check" }, 20., ink))
+                })
             })
             .when(!results, |d| d.child(mark(picked, multiple, p.accent)));
         answers = answers.child(row);
     }
 
     // "12 votes · 6 days left"; a press on the number shows who voted
-    let after = if closed { zrzur_i18n::t_ctx("poll", "Poll closed").into_owned() } else { left_text(&poll) };
+    let after = if closed {
+        zrzur_i18n::t_ctx("poll", "Poll closed").into_owned()
+    } else {
+        left_text(&poll)
+    };
     let (st, ch, msg) = (state.clone(), channel.to_owned(), message.to_owned());
     let status = crate::ui::kit::hrow()
         .flex_1()
@@ -564,7 +641,9 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
                 .when(total > 0, |d| {
                     d.cursor_pointer()
                         .hover(|d| d.underline())
-                        .tooltip(crate::ui::kit::tooltip::tooltip(t("See who voted").into_owned()))
+                        .tooltip(crate::ui::kit::tooltip::tooltip(
+                            t("See who voted").into_owned(),
+                        ))
                         .on_click(move |_, window: &mut Window, cx| {
                             crate::ui::modals::poll::open_poll_voters(window, cx, &st, &ch, &msg);
                         })
@@ -573,7 +652,8 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
         .child(div().child("·"))
         .child(div().child(after))
         .when(!closed && !can_vote, |d| {
-            d.child(div().child("·")).child(div().child(t("You can't vote in this channel").into_owned()))
+            d.child(div().child("·"))
+                .child(div().child(t("You can't vote in this channel").into_owned()))
         });
 
     use crate::ui::panels::{Size, Variant, button};
@@ -581,7 +661,11 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
     let look = move |on: bool| {
         move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
             let u = ui(cx);
-            if on { u.results.insert(msg.clone()) } else { u.results.remove(&msg) };
+            if on {
+                u.results.insert(msg.clone())
+            } else {
+                u.results.remove(&msg)
+            };
             st.update(cx, |_, cx| cx.notify());
         }
     };
@@ -589,21 +673,45 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
     let go = move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| send(&st, &ch, &msg, cx);
     let bid = |part: &str| SharedString::from(format!("poll-{part}-{message}"));
     let buttons = can_vote.then(|| {
-        let row = crate::ui::kit::hrow().flex_none().items_center().gap(px(8.));
+        let row = crate::ui::kit::hrow()
+            .flex_none()
+            .items_center()
+            .gap(px(8.));
         if voted {
-            row.child(button(bid("remove"), Variant::Text, Size::Sm, busy, t("Remove vote").into_owned(), go))
+            row.child(button(
+                bid("remove"),
+                Variant::Text,
+                Size::Sm,
+                busy,
+                t("Remove vote").into_owned(),
+                go,
+            ))
         } else if asked {
-            row.child(button(bid("back"), Variant::Text, Size::Sm, false, t("Back to voting").into_owned(), look(false)))
+            row.child(button(
+                bid("back"),
+                Variant::Text,
+                Size::Sm,
+                false,
+                t("Back to voting").into_owned(),
+                look(false),
+            ))
         } else {
-            row.child(button(bid("results"), Variant::Text, Size::Sm, false, t("Show results").into_owned(), look(true)))
-                .child(button(
-                    bid("vote"),
-                    Variant::Filled,
-                    Size::Sm,
-                    busy || chosen.is_empty(),
-                    zrzur_i18n::t_ctx("poll button", "Vote").into_owned(),
-                    go,
-                ))
+            row.child(button(
+                bid("results"),
+                Variant::Text,
+                Size::Sm,
+                false,
+                t("Show results").into_owned(),
+                look(true),
+            ))
+            .child(button(
+                bid("vote"),
+                Variant::Filled,
+                Size::Sm,
+                busy || chosen.is_empty(),
+                zrzur_i18n::t_ctx("poll button", "Vote").into_owned(),
+                go,
+            ))
         }
     });
 
@@ -625,26 +733,47 @@ pub fn render(state: &Entity<AppState>, channel: &str, message: &str, cx: &mut A
                     .line_height(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(p.fg_primary)
-                    .child(crate::ui::bidi_text::BidiText::new(
-                        SharedString::from(format!("poll-q-{message}")),
-                        SharedString::from(poll.question.clone()),
-                    ).align(crate::ui::side::of_text())),
+                    .child(
+                        crate::ui::bidi_text::BidiText::new(
+                            SharedString::from(format!("poll-q-{message}")),
+                            SharedString::from(poll.question.clone()),
+                        )
+                        .align(crate::ui::side::of_text()),
+                    ),
             )
             .when(!closed, |d| {
                 d.child(
-                    crate::ui::kit::hrow().w_full().text_size(px(14.)).line_height(px(18.)).text_color(p.fg_muted).child(if multiple {
-                        t("Choose one or more answers").into_owned()
-                    } else {
-                        t("Choose one answer").into_owned()
-                    }),
+                    crate::ui::kit::hrow()
+                        .w_full()
+                        .text_size(px(14.))
+                        .line_height(px(18.))
+                        .text_color(p.fg_muted)
+                        .child(if multiple {
+                            t("Choose one or more answers").into_owned()
+                        } else {
+                            t("Choose one answer").into_owned()
+                        }),
                 )
             })
             .child(answers)
             .child(
-                crate::ui::kit::hrow().w_full().min_h(px(32.)).flex_wrap().items_center().gap(px(8.)).child(status).children(buttons),
+                crate::ui::kit::hrow()
+                    .w_full()
+                    .min_h(px(32.))
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(status)
+                    .children(buttons),
             )
             .when_some(error, |d, e| {
-                d.child(crate::ui::kit::hrow().w_full().text_size(px(13.)).text_color(p.error).child(e))
+                d.child(
+                    crate::ui::kit::hrow()
+                        .w_full()
+                        .text_size(px(13.))
+                        .text_color(p.error)
+                        .child(e),
+                )
             })
             .into_any_element(),
     )
@@ -665,8 +794,12 @@ fn mark(on: bool, multiple: bool, accent: Hsla) -> impl IntoElement {
         .rounded(px(if multiple { 6. } else { 12. }))
         .border_2()
         .border_color(if on { accent } else { border_strong() })
-        .when(on && multiple, |d| d.bg(accent).child(web_icon("check", 16., gpui::white())))
-        .when(on && !multiple, |d| d.child(div().size(px(12.)).rounded(px(6.)).bg(accent)))
+        .when(on && multiple, |d| {
+            d.bg(accent).child(web_icon("check", 16., gpui::white()))
+        })
+        .when(on && !multiple, |d| {
+            d.child(div().size(px(12.)).rounded(px(6.)).bg(accent))
+        })
 }
 
 #[cfg(test)]
@@ -698,7 +831,10 @@ mod tests {
 
     #[test]
     fn problems() {
-        assert_eq!(draft_problem("", &[a("x"), a("y")]), Some(Problem::Question));
+        assert_eq!(
+            draft_problem("", &[a("x"), a("y")]),
+            Some(Problem::Question)
+        );
         assert_eq!(draft_problem("q", &[a("x"), a("")]), Some(Problem::Answers));
         assert_eq!(draft_problem("q", &[a("x"), a(" X ")]), Some(Problem::Same));
         assert_eq!(

@@ -32,12 +32,12 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, BoxShadow, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement, Pixels, Point, ScrollWheelEvent, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, Window, anchored, deferred, div, img, point, prelude::FluentBuilder,
-    px,
+    AnyElement, App, BoxShadow, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, ParentElement, Pixels,
+    Point, ScrollWheelEvent, SharedString, StatefulInteractiveElement, Styled, StyledImage, Window,
+    anchored, deferred, div, img, point, prelude::FluentBuilder, px,
 };
-use gpui_component::{v_flex};
+use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
@@ -81,7 +81,11 @@ pub struct Viewer {
 
 impl fmt::Debug for Viewer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Viewer").field("url", &self.url).field("name", &self.name).field("kind", &self.kind).finish()
+        f.debug_struct("Viewer")
+            .field("url", &self.url)
+            .field("name", &self.name)
+            .field("kind", &self.kind)
+            .finish()
     }
 }
 
@@ -109,7 +113,13 @@ impl Viewer {
 
     /// `openModal({ type: "image_viewer", embed })`: `shown` is the proxied
     /// picture, `link` the embed's own address.
-    pub fn embed(shown: String, link: String, width: f32, height: f32, channel: Option<&str>) -> Self {
+    pub fn embed(
+        shown: String,
+        link: String,
+        width: f32,
+        height: f32,
+        channel: Option<&str>,
+    ) -> Self {
         Self {
             url: shown,
             width,
@@ -123,8 +133,17 @@ impl Viewer {
     }
 
     /// `openModal({ type: "image_viewer", gif })`
-    pub fn gif(shown: String, link: String, width: f32, height: f32, channel: Option<&str>) -> Self {
-        Self { kind: ViewerKind::Gif, ..Self::embed(shown, link, width, height, channel) }
+    pub fn gif(
+        shown: String,
+        link: String,
+        width: f32,
+        height: f32,
+        channel: Option<&str>,
+    ) -> Self {
+        Self {
+            kind: ViewerKind::Gif,
+            ..Self::embed(shown, link, width, height, channel)
+        }
     }
 }
 
@@ -166,7 +185,17 @@ struct Pz {
 
 impl Pz {
     fn new(key: &str) -> Self {
-        Self { key: key.to_owned(), scale: 1., x: 0., y: 0., base: (0., 0.), drag: None, moved: false, opened: Instant::now(), closing: None }
+        Self {
+            key: key.to_owned(),
+            scale: 1.,
+            x: 0.,
+            y: 0.,
+            base: (0., 0.),
+            drag: None,
+            moved: false,
+            opened: Instant::now(),
+            closing: None,
+        }
     }
 }
 
@@ -186,17 +215,29 @@ fn held(pan: f32, drawn: f32) -> f32 {
 
 /// Zoom by `factor` with the point `at` (from the window's middle) staying
 /// where it is: the new scale and pan
-fn zoomed(scale: f32, pan: (f32, f32), base: (f32, f32), factor: f32, at: (f32, f32)) -> (f32, (f32, f32)) {
+fn zoomed(
+    scale: f32,
+    pan: (f32, f32),
+    base: (f32, f32),
+    factor: f32,
+    at: (f32, f32),
+) -> (f32, (f32, f32)) {
     let new = (scale * factor).clamp(MIN_SCALE, MAX_SCALE);
     let k = new / scale;
     let along = |pan: f32, at: f32, base: f32| held(at - (at - pan) * k, base * new);
-    (new, (along(pan.0, at.0, base.0), along(pan.1, at.1, base.1)))
+    (
+        new,
+        (along(pan.0, at.0, base.0), along(pan.1, at.1, base.1)),
+    )
 }
 
 /// `at` from the window's middle; the middle itself for buttons and keys
 fn from_middle(at: Point<Pixels>, window: &Window) -> (f32, f32) {
     let size = window.viewport_size();
-    (f32::from(at.x) - f32::from(size.width) / 2., f32::from(at.y) - f32::from(size.height) / 2.)
+    (
+        f32::from(at.x) - f32::from(size.width) / 2.,
+        f32::from(at.y) - f32::from(size.height) / 2.,
+    )
 }
 
 fn zoom_at(factor: f32, at: (f32, f32), window: &mut Window) {
@@ -229,9 +270,19 @@ fn nudge(dx: f32, dy: f32, window: &mut Window) {
 #[cfg(debug_assertions)]
 pub fn dev(what: &str, window: &mut Window) {
     if what == "state" {
-        return with_pz(|p| log::info!("viewer-test-state scale={:.3} x={:.1} y={:.1}", p.scale, p.x, p.y));
+        return with_pz(|p| {
+            log::info!(
+                "viewer-test-state scale={:.3} x={:.1} y={:.1}",
+                p.scale,
+                p.x,
+                p.y
+            )
+        });
     }
-    let v: Vec<f32> = what.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+    let v: Vec<f32> = what
+        .split_whitespace()
+        .filter_map(|x| x.parse().ok())
+        .collect();
     match v[..] {
         [factor] => zoom_by(factor, window),
         [factor, x, y] => zoom_at(factor, (x, y), window),
@@ -329,8 +380,13 @@ fn render_at(
     // its own size, at most the window less 40 across and 144 down
     let room_w = (vw - 40.).max(40.);
     let room_h = (vh - 144.).max(40.);
-    let fit = (room_w / viewer.width.max(1.)).min(room_h / viewer.height.max(1.)).min(1.);
-    let base = ((viewer.width * fit).max(40.), (viewer.height * fit).max(40.));
+    let fit = (room_w / viewer.width.max(1.))
+        .min(room_h / viewer.height.max(1.))
+        .min(1.);
+    let base = (
+        (viewer.width * fit).max(40.),
+        (viewer.height * fit).max(40.),
+    );
     with_pz(|pz| pz.base = base);
     let (w, h) = (base.0 * scale * grow, base.1 * scale * grow);
     let (left, top) = ((vw - w) / 2. + pan_x, (vh - h) / 2. + pan_y);
@@ -358,8 +414,19 @@ fn render_at(
                 v_flex()
                     .max_w(px(420.))
                     .px(px(4.))
-                    .child(div().truncate().text_size(px(14.)).font_weight(gpui::FontWeight::SEMIBOLD).child(viewer.name.clone()))
-                    .child(div().text_size(px(12.)).text_color(p.fg_muted).child(viewer.size.clone())),
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(14.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(viewer.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(p.fg_muted)
+                            .child(viewer.size.clone()),
+                    ),
             )
             .into_any_element()
     } else {
@@ -367,29 +434,40 @@ fn render_at(
     };
 
     let original = viewer.original.clone();
-    let link = viewer.link.clone().filter(|_| viewer.kind != ViewerKind::File);
-    let tools = card("image-viewer-tools")
-        .child(tool("image-viewer-zoom-out", L::ZoomOut).on_click(|_, window, _| zoom_by((-STEP).exp(), window)))
-        .child(tool("image-viewer-zoom-in", L::ZoomIn).on_click(|_, window, _| zoom_by(STEP.exp(), window)))
-        .when(viewer.kind == ViewerKind::File, |d| {
-            d.child(
-                tool("image-viewer-download", L::Download)
-                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Download").into_owned()))
-                    .on_click(move |_, window, cx| super::link_open::open_file_link(&original, window, cx)),
+    let link = viewer
+        .link
+        .clone()
+        .filter(|_| viewer.kind != ViewerKind::File);
+    let tools =
+        card("image-viewer-tools")
+            .child(
+                tool("image-viewer-zoom-out", L::ZoomOut)
+                    .on_click(|_, window, _| zoom_by((-STEP).exp(), window)),
             )
-        })
-        .when_some(link, |d, link| {
-            // `<a target="_blank">`: through the link warning like any link
-            d.child(
-                tool("image-viewer-open", L::ExternalLink)
-                    .on_click(move |_, window, cx| super::link_open::open_user_link(&link, &link, window, cx)),
+            .child(
+                tool("image-viewer-zoom-in", L::ZoomIn)
+                    .on_click(|_, window, _| zoom_by(STEP.exp(), window)),
             )
-        })
-        .child(
-            tool("image-viewer-close", L::X)
-                .tooltip(crate::ui::kit::tooltip::tooltip(t("Close").into_owned()))
-                .on_click(move |_, window, cx| close_animated(&c_button, window, cx)),
-        );
+            .when(viewer.kind == ViewerKind::File, |d| {
+                d.child(
+                    tool("image-viewer-download", L::Download)
+                        .tooltip(crate::ui::kit::tooltip::tooltip(t("Download").into_owned()))
+                        .on_click(move |_, window, cx| {
+                            super::link_open::open_file_link(&original, window, cx)
+                        }),
+                )
+            })
+            .when_some(link, |d, link| {
+                // `<a target="_blank">`: through the link warning like any link
+                d.child(tool("image-viewer-open", L::ExternalLink).on_click(
+                    move |_, window, cx| super::link_open::open_user_link(&link, &link, window, cx),
+                ))
+            })
+            .child(
+                tool("image-viewer-close", L::X)
+                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Close").into_owned()))
+                    .on_click(move |_, window, cx| close_animated(&c_button, window, cx)),
+            );
 
     let menu = viewer.menu.clone();
     let channel = viewer.channel.clone().unwrap_or_default();
@@ -409,7 +487,11 @@ fn render_at(
             spread_radius: px(0.),
             inset: false,
         }])
-        .cursor(if with_pz(|p| p.drag.is_some()) { gpui::CursorStyle::ClosedHand } else { gpui::CursorStyle::OpenHand })
+        .cursor(if with_pz(|p| p.drag.is_some()) {
+            gpui::CursorStyle::ClosedHand
+        } else {
+            gpui::CursorStyle::OpenHand
+        })
         .on_click(|ev, window, cx| {
             cx.stop_propagation();
             // the end of a drag; taken here, or the next click beside the
@@ -431,13 +513,27 @@ fn render_at(
                 p.moved = false;
             });
         })
-        .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
-            cx.stop_propagation();
-            let Some(state) = super::link_open::app_state(cx) else { return };
-            let target = MessageMenuTarget { channel: channel.clone(), file: menu.clone(), ..Default::default() };
-            crate::ui::menus::open_message_menu(&state, target, ev.position, window, cx);
-        })
-        .child(img(SharedString::from(viewer.url.clone())).size_full().rounded(px(10.)).object_fit(ObjectFit::Contain));
+        .on_mouse_down(
+            MouseButton::Right,
+            move |ev: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                let Some(state) = super::link_open::app_state(cx) else {
+                    return;
+                };
+                let target = MessageMenuTarget {
+                    channel: channel.clone(),
+                    file: menu.clone(),
+                    ..Default::default()
+                };
+                crate::ui::menus::open_message_menu(&state, target, ev.position, window, cx);
+            },
+        )
+        .child(
+            img(SharedString::from(viewer.url.clone()))
+                .size_full()
+                .rounded(px(10.))
+                .object_fit(ObjectFit::Contain),
+        );
 
     deferred(
         anchored().position(point(px(0.), px(0.))).child(
@@ -488,12 +584,17 @@ fn render_at(
                 })
                 .on_mouse_move(|ev: &MouseMoveEvent, window, _| {
                     let changed = with_pz(|p| {
-                        let Some((from, x, y)) = p.drag else { return false };
+                        let Some((from, x, y)) = p.drag else {
+                            return false;
+                        };
                         if ev.pressed_button != Some(MouseButton::Left) {
                             p.drag = None;
                             return false;
                         }
-                        let (dx, dy) = (f32::from(ev.position.x - from.x), f32::from(ev.position.y - from.y));
+                        let (dx, dy) = (
+                            f32::from(ev.position.x - from.x),
+                            f32::from(ev.position.y - from.y),
+                        );
                         if dx.abs() + dy.abs() > 3. {
                             p.moved = true;
                         }
@@ -505,8 +606,12 @@ fn render_at(
                         window.refresh();
                     }
                 })
-                .on_mouse_up(MouseButton::Left, |_: &MouseUpEvent, _, _| with_pz(|p| p.drag = None))
-                .on_mouse_up_out(MouseButton::Left, |_: &MouseUpEvent, _, _| with_pz(|p| p.drag = None))
+                .on_mouse_up(MouseButton::Left, |_: &MouseUpEvent, _, _| {
+                    with_pz(|p| p.drag = None)
+                })
+                .on_mouse_up_out(MouseButton::Left, |_: &MouseUpEvent, _, _| {
+                    with_pz(|p| p.drag = None)
+                })
                 .on_scroll_wheel(|ev: &ScrollWheelEvent, window, _| {
                     // the same step at every scale (a wheel notch is three lines, so about
                     // 100 here: 1.18 times)

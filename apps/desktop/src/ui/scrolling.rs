@@ -90,7 +90,11 @@ pub struct Scrolling {
 
 impl Default for Scrolling {
     fn default() -> Self {
-        Self { speed: Speed::Normal, smooth: false, bars: Bars::Hover }
+        Self {
+            speed: Speed::Normal,
+            smooth: false,
+            bars: Bars::Hover,
+        }
     }
 }
 
@@ -100,7 +104,11 @@ pub const WHEEL_LINE: f32 = 100. / 3.;
 impl Scrolling {
     /// What GPUI is told. Smooth scrolling is off while motion is reduced.
     pub fn feel(&self, reduced_motion: bool) -> gpui::ScrollFeel {
-        gpui::ScrollFeel { line: px(WHEEL_LINE), speed: self.speed.factor(), smooth: self.smooth && !reduced_motion }
+        gpui::ScrollFeel {
+            line: px(WHEEL_LINE),
+            speed: self.speed.factor(),
+            smooth: self.smooth && !reduced_motion,
+        }
     }
 }
 
@@ -113,7 +121,12 @@ fn file() -> std::path::PathBuf {
 /// The settings in effect (read from disk once).
 pub fn get() -> Scrolling {
     let mut guard = NOW.lock().unwrap_or_else(|e| e.into_inner());
-    *guard.get_or_insert_with(|| std::fs::read_to_string(file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default())
+    *guard.get_or_insert_with(|| {
+        std::fs::read_to_string(file())
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    })
 }
 
 /// Saves and applies new settings.
@@ -168,7 +181,12 @@ pub fn list_handle(id: &'static str) -> gpui::UniformListScrollHandle {
     thread_local! {
         static HANDLES: std::cell::RefCell<std::collections::HashMap<&'static str, gpui::UniformListScrollHandle>> = Default::default();
     }
-    HANDLES.with(|h| h.borrow_mut().entry(id).or_insert_with(gpui::UniformListScrollHandle::new).clone())
+    HANDLES.with(|h| {
+        h.borrow_mut()
+            .entry(id)
+            .or_insert_with(gpui::UniformListScrollHandle::new)
+            .clone()
+    })
 }
 
 /// The slim, Discord-like scrollbar: a rounded thumb in the theme's colour,
@@ -194,19 +212,48 @@ pub const LONG_RATIO: f32 = 3.;
 /// at least [`LONG_RATIO`] times the visible height (and really spills past
 /// it, [`gpui_base::MIN_OVERFLOW`]): a shorter list never shows one, whatever
 /// the setting.
-pub fn bar<H: gpui_base::ScrollbarHandle + Clone>(handle: &H, id: impl Into<gpui::ElementId>) -> gpui_base::Scrollbar {
-    let placement =
-        if crate::ui::is_rtl() { gpui_base::ScrollbarPlacement::BottomLeft } else { gpui_base::ScrollbarPlacement::BottomRight };
+pub fn bar<H: gpui_base::ScrollbarHandle + Clone>(
+    handle: &H,
+    id: impl Into<gpui::ElementId>,
+) -> gpui_base::Scrollbar {
+    let placement = if crate::ui::is_rtl() {
+        gpui_base::ScrollbarPlacement::BottomLeft
+    } else {
+        gpui_base::ScrollbarPlacement::BottomRight
+    };
     let round = px(999.);
     let (normal_inset, hover_inset) = (px((TRACK - THUMB) / 2.), px((TRACK - THUMB_HOVER) / 2.));
-    gpui_base::Scrollbar::vertical(handle).id(id).placement(placement).min_content_ratio(LONG_RATIO).styles(|s| {
-        s.track(|t| t.width(px(TRACK)).bg(gpui::transparent_black()))
-            .track_hover(|t| t.width(px(TRACK)).bg(gpui::transparent_black()))
-            .track_active(|t| t.width(px(TRACK)).bg(gpui::transparent_black()).border_color(gpui::transparent_black()))
-            .thumb(|t| t.width(px(THUMB)).inset(normal_inset).radius(round).min_length(px(32.)))
-            .thumb_hover(|t| t.width(px(THUMB_HOVER)).inset(hover_inset).radius(round).min_length(px(32.)))
-            .thumb_active(|t| t.width(px(THUMB_HOVER)).inset(hover_inset).radius(round).min_length(px(32.)))
-    })
+    gpui_base::Scrollbar::vertical(handle)
+        .id(id)
+        .placement(placement)
+        .min_content_ratio(LONG_RATIO)
+        .styles(|s| {
+            s.track(|t| t.width(px(TRACK)).bg(gpui::transparent_black()))
+                .track_hover(|t| t.width(px(TRACK)).bg(gpui::transparent_black()))
+                .track_active(|t| {
+                    t.width(px(TRACK))
+                        .bg(gpui::transparent_black())
+                        .border_color(gpui::transparent_black())
+                })
+                .thumb(|t| {
+                    t.width(px(THUMB))
+                        .inset(normal_inset)
+                        .radius(round)
+                        .min_length(px(32.))
+                })
+                .thumb_hover(|t| {
+                    t.width(px(THUMB_HOVER))
+                        .inset(hover_inset)
+                        .radius(round)
+                        .min_length(px(32.))
+                })
+                .thumb_active(|t| {
+                    t.width(px(THUMB_HOVER))
+                        .inset(hover_inset)
+                        .radius(round)
+                        .min_length(px(32.))
+                })
+        })
 }
 
 #[cfg(test)]
@@ -218,8 +265,16 @@ mod tests {
         let normal = Scrolling::default().feel(false);
         // a notch (3 lines) is 100 px, as in a browser
         assert!((f32::from(normal.line) * 3. * normal.speed - 100.).abs() < 0.01);
-        let slower = Scrolling { speed: Speed::Slower, ..Default::default() }.feel(false);
-        let faster = Scrolling { speed: Speed::Faster, ..Default::default() }.feel(false);
+        let slower = Scrolling {
+            speed: Speed::Slower,
+            ..Default::default()
+        }
+        .feel(false);
+        let faster = Scrolling {
+            speed: Speed::Faster,
+            ..Default::default()
+        }
+        .feel(false);
         assert!(slower.speed < normal.speed && normal.speed < faster.speed);
     }
 
@@ -238,7 +293,10 @@ mod tests {
     #[test]
     fn reduced_motion_turns_smooth_off() {
         // smooth is off by default since 27.0.1; turned on, reduced motion still stops it
-        let s = Scrolling { smooth: true, ..Scrolling::default() };
+        let s = Scrolling {
+            smooth: true,
+            ..Scrolling::default()
+        };
         assert!(!Scrolling::default().smooth);
         assert!(s.feel(false).smooth);
         assert!(!s.feel(true).smooth);
@@ -262,7 +320,9 @@ mod tests {
         }
         assert!((5..=12).contains(&frames), "{frames} frames");
         assert!((moved - 100.).abs() < 1e-3);
-        assert!(gpui::smooth_step(100., Duration::from_millis(50)) > gpui::smooth_step(100., frame));
+        assert!(
+            gpui::smooth_step(100., Duration::from_millis(50)) > gpui::smooth_step(100., frame)
+        );
         // backwards the same
         assert!(gpui::smooth_step(-100., frame) < 0.);
     }
@@ -322,6 +382,12 @@ mod tests {
         }
         assert_eq!(Speed::from_key("warp"), Speed::Normal);
         let old: Scrolling = serde_json::from_str("{\"speed\":\"faster\"}").unwrap();
-        assert_eq!(old, Scrolling { speed: Speed::Faster, ..Default::default() });
+        assert_eq!(
+            old,
+            Scrolling {
+                speed: Speed::Faster,
+                ..Default::default()
+            }
+        );
     }
 }

@@ -5,11 +5,17 @@
 use std::collections::HashMap;
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{AppContext as _, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px};
+use gpui::{
+    AppContext as _, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
-use super::parts::{self, Variant, hrow, row, row_button, section, segmented, slider, slider_value, text, toggle, untitled};
+use super::parts::{
+    self, Variant, hrow, row, row_button, section, segmented, slider, slider_value, text, toggle,
+    untitled,
+};
 use crate::state::{AppState, SettingsTarget};
 use crate::ui::colors;
 
@@ -40,8 +46,17 @@ impl StaticPage {
     pub fn new(state: Entity<AppState>, page: String, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         let flags = HashMap::from([("profile_effects", false), ("name_styles", false)]);
-        let controllers = (page == "keybinds").then(|| cx.new(crate::controls::settings::Rows::new));
-        Self { state, page, flags, choice: HashMap::new(), kb: None, kb_listen: None, controllers }
+        let controllers =
+            (page == "keybinds").then(|| cx.new(crate::controls::settings::Rows::new));
+        Self {
+            state,
+            page,
+            flags,
+            choice: HashMap::new(),
+            kb: None,
+            kb_listen: None,
+            controllers,
+        }
     }
 
     /// A switch that keeps its state in this page.
@@ -58,40 +73,56 @@ impl StaticPage {
         } else if key == "high_contrast" {
             crate::ui::reading::high_contrast(cx)
         } else if let Some(k) = stored {
-            crate::logic::stores().lock().settings.get_bool(k).unwrap_or(false)
+            crate::logic::stores()
+                .lock()
+                .settings
+                .get_bool(k)
+                .unwrap_or(false)
         } else {
             self.flags.get(key).copied().unwrap_or(false)
         };
-        toggle(&p, SharedString::from(format!("sw-{key}")), on, move |v, _, cx| {
-            if key == "save_data" {
-                crate::ui::embeds::set_save_data(v, cx);
-            }
-            if key == "high_contrast" {
-                let size = crate::ui::reading::set_high_contrast(v, state.read(cx).text_size, cx);
-                state.update(cx, |s, cx| s.set_text_size(size, cx));
-                crate::ui::apply_theme(crate::ui::is_rtl(), size, cx);
-            }
-            if let Some(k) = stored {
-                crate::logic::stores().lock().update("settings", |s| {
-                    s.settings.set_bool(k, v);
-                });
-                match key {
-                    "name_styles" => crate::ui::profile::name_style::set_shown(v),
-                    "profile_effects" => crate::ui::profile::looks::set_effects_shown(v),
-                    // the tab bar comes or goes (ui/tabs)
-                    "tabs" => crate::ui::tabs::dev(if v { "on" } else { "off" }, cx),
-                    _ => {}
+        toggle(
+            &p,
+            SharedString::from(format!("sw-{key}")),
+            on,
+            move |v, _, cx| {
+                if key == "save_data" {
+                    crate::ui::embeds::set_save_data(v, cx);
                 }
-                cx.refresh_windows();
-            }
-            page.update(cx, |this, cx| {
-                this.flags.insert(key, v);
-                cx.notify();
-            })
-        })
+                if key == "high_contrast" {
+                    let size =
+                        crate::ui::reading::set_high_contrast(v, state.read(cx).text_size, cx);
+                    state.update(cx, |s, cx| s.set_text_size(size, cx));
+                    crate::ui::apply_theme(crate::ui::is_rtl(), size, cx);
+                }
+                if let Some(k) = stored {
+                    crate::logic::stores().lock().update("settings", |s| {
+                        s.settings.set_bool(k, v);
+                    });
+                    match key {
+                        "name_styles" => crate::ui::profile::name_style::set_shown(v),
+                        "profile_effects" => crate::ui::profile::looks::set_effects_shown(v),
+                        // the tab bar comes or goes (ui/tabs)
+                        "tabs" => crate::ui::tabs::dev(if v { "on" } else { "off" }, cx),
+                        _ => {}
+                    }
+                    cx.refresh_windows();
+                }
+                page.update(cx, |this, cx| {
+                    this.flags.insert(key, v);
+                    cx.notify();
+                })
+            },
+        )
     }
 
-    fn pick(&self, key: &'static str, default: &'static str, options: Vec<(&'static str, &str)>, cx: &mut Context<Self>) -> impl IntoElement {
+    fn pick(
+        &self,
+        key: &'static str,
+        default: &'static str,
+        options: Vec<(&'static str, &str)>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let p = colors(cx);
         let page = cx.entity();
         let value = self.choice.get(key).copied().unwrap_or(default);
@@ -99,7 +130,10 @@ impl StaticPage {
             &p,
             key,
             &value,
-            options.into_iter().map(|(v, l)| (v, SharedString::from(t(l).into_owned()), None)).collect(),
+            options
+                .into_iter()
+                .map(|(v, l)| (v, SharedString::from(t(l).into_owned()), None))
+                .collect(),
             move |v, _, cx| {
                 page.update(cx, |this, cx| {
                     this.choice.insert(key, v);
@@ -111,7 +145,11 @@ impl StaticPage {
 
     fn go(&self, page: &'static str) -> impl Fn(&mut Window, &mut gpui::App) + 'static {
         let st = self.state.clone();
-        move |_, cx| st.update(cx, |s, cx| s.open_settings(SettingsTarget::User(page.into()), cx))
+        move |_, cx| {
+            st.update(cx, |s, cx| {
+                s.open_settings(SettingsTarget::User(page.into()), cx)
+            })
+        }
     }
 
     /// `Encryption.tsx`
@@ -293,10 +331,22 @@ impl StaticPage {
     fn kb_key(&mut self, k: &gpui::Keystroke, cx: &mut Context<Self>) {
         use zrzur_logic::keybinds::gpui_keys::key_like_from_gpui;
         use zrzur_logic::keybinds::keymap::{Platform, mac_of};
-        use zrzur_logic::keybinds::keymap_rules::{CheckOptions, ReadCombo, check_combo, read_combo, set_combo};
-        let Some((id, KbPhase::Recording)) = self.kb.clone() else { return };
+        use zrzur_logic::keybinds::keymap_rules::{
+            CheckOptions, ReadCombo, check_combo, read_combo, set_combo,
+        };
+        let Some((id, KbPhase::Recording)) = self.kb.clone() else {
+            return;
+        };
         let m = &k.modifiers;
-        let Some(like) = key_like_from_gpui(&k.key, k.key_char.as_deref(), m.control, m.alt, m.shift, m.platform, false) else {
+        let Some(like) = key_like_from_gpui(
+            &k.key,
+            k.key_char.as_deref(),
+            m.control,
+            m.alt,
+            m.shift,
+            m.platform,
+            false,
+        ) else {
             return;
         };
         let sys = Platform::current();
@@ -305,8 +355,21 @@ impl StaticPage {
             ReadCombo::Cancel => self.kb_stop(None, cx),
             ReadCombo::Combo(combo) => {
                 let map = crate::logic::keys::keymap();
-                let ptt = crate::logic::stores().lock().keybinds.ptt_key().map(str::to_owned);
-                let check = check_combo(id, &combo, &map, sys, CheckOptions { ptt_key: ptt.as_deref(), types_slash: like.key == "/" });
+                let ptt = crate::logic::stores()
+                    .lock()
+                    .keybinds
+                    .ptt_key()
+                    .map(str::to_owned);
+                let check = check_combo(
+                    id,
+                    &combo,
+                    &map,
+                    sys,
+                    CheckOptions {
+                        ptt_key: ptt.as_deref(),
+                        types_slash: like.key == "/",
+                    },
+                );
                 if let Some(reason) = check.blocked {
                     self.kb_stop(Some((id, KbPhase::Refused { combo, reason })), cx);
                 } else if check.clash.is_some() || check.warn.is_some() {
@@ -340,9 +403,19 @@ impl StaticPage {
         let label = |c: &Combo| combo_label(&combo_keys(c), mac).join(if mac { "" } else { "+" });
         let map = crate::logic::keys::keymap();
         let page = cx.entity();
-        let phase = self.kb.as_ref().filter(|(r, _)| *r == id).map(|(_, ph)| ph.clone());
+        let phase = self
+            .kb
+            .as_ref()
+            .filter(|(r, _)| *r == id)
+            .map(|(_, ph)| ph.clone());
         let recording = matches!(phase, Some(KbPhase::Recording));
-        let line = |s: String, color: gpui::Hsla| div().text_size(px(13.)).line_height(px(18.)).text_color(color).child(s);
+        let line = |s: String, color: gpui::Hsla| {
+            div()
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .text_color(color)
+                .child(s)
+        };
         let mut notes = div().flex().flex_col().gap(px(4.));
         let mut any = false;
         if let Some(d) = description {
@@ -365,17 +438,36 @@ impl StaticPage {
         match &phase {
             None => {}
             Some(KbPhase::Recording) => {
-                notes = notes.child(line(t("Press the new keys. Esc cancels.").into_owned(), p.fg_primary));
+                notes = notes.child(line(
+                    t("Press the new keys. Esc cancels.").into_owned(),
+                    p.fg_primary,
+                ));
                 any = true;
             }
             Some(KbPhase::Refused { combo, reason }) => {
                 let keys = label(combo);
                 let add = if mac { "\u{2318}" } else { "Ctrl" };
                 let msg = match reason {
-                    Blocked::Browser => kb_note("Your browser keeps <0>{keys}</0> for itself. Choose other keys.", &keys, ""),
-                    Blocked::System => kb_note("Your system keeps <0>{keys}</0> for itself. Choose other keys.", &keys, ""),
-                    Blocked::Ptt => kb_note("<0>{keys}</0> is your push-to-talk key. Add {0} or choose another key.", &keys, add),
-                    Blocked::Typing => kb_note("<0>{keys}</0> is needed for typing. Add {0} or use an F key.", &keys, add),
+                    Blocked::Browser => kb_note(
+                        "Your browser keeps <0>{keys}</0> for itself. Choose other keys.",
+                        &keys,
+                        "",
+                    ),
+                    Blocked::System => kb_note(
+                        "Your system keeps <0>{keys}</0> for itself. Choose other keys.",
+                        &keys,
+                        "",
+                    ),
+                    Blocked::Ptt => kb_note(
+                        "<0>{keys}</0> is your push-to-talk key. Add {0} or choose another key.",
+                        &keys,
+                        add,
+                    ),
+                    Blocked::Typing => kb_note(
+                        "<0>{keys}</0> is needed for typing. Add {0} or use an F key.",
+                        &keys,
+                        add,
+                    ),
                 };
                 notes = notes.child(line(msg, p.danger));
                 any = true;
@@ -384,28 +476,55 @@ impl StaticPage {
                 let keys = label(combo);
                 let mut col = div().flex().flex_col().gap(px(8.)).text_color(p.fg_primary);
                 if let Some(other) = check.clash {
-                    col = col.child(kb_note("<0>{keys}</0> is already used for \u{201c}{0}\u{201d}. Swap them?", &keys, &kb_name(other)));
+                    col = col.child(kb_note(
+                        "<0>{keys}</0> is already used for \u{201c}{0}\u{201d}. Swap them?",
+                        &keys,
+                        &kb_name(other),
+                    ));
                 }
                 if check.warn.is_some() {
-                    col = col.child(kb_note("<0>{keys}</0> replaces a browser shortcut while Zrzur is open.", &keys, ""));
+                    col = col.child(kb_note(
+                        "<0>{keys}</0> replaces a browser shortcut while Zrzur is open.",
+                        &keys,
+                        "",
+                    ));
                 }
                 let (combo, check) = (combo.clone(), *check);
                 let pg = page.clone();
-                let yes = row_button(p, SharedString::from(format!("kb-yes-{g}-{i}")), if check.clash.is_some() { t("Swap") } else { t("Use anyway") }, Variant::Filled)
-                    .on_click(move |_, _, cx| {
-                        // `confirm(current)`
-                        let map = crate::logic::keys::keymap();
-                        let sys = Platform::current();
-                        let custom = match check.clash {
-                            Some(other) => swap_shortcuts(&map, id, other, combo.clone(), sys),
-                            None => zrzur_logic::keybinds::keymap_rules::set_combo(&map, id, combo.clone(), sys),
-                        };
-                        kb_save(custom, cx);
-                        pg.update(cx, |this, cx| this.kb_stop(None, cx));
-                    });
+                let yes = row_button(
+                    p,
+                    SharedString::from(format!("kb-yes-{g}-{i}")),
+                    if check.clash.is_some() {
+                        t("Swap")
+                    } else {
+                        t("Use anyway")
+                    },
+                    Variant::Filled,
+                )
+                .on_click(move |_, _, cx| {
+                    // `confirm(current)`
+                    let map = crate::logic::keys::keymap();
+                    let sys = Platform::current();
+                    let custom = match check.clash {
+                        Some(other) => swap_shortcuts(&map, id, other, combo.clone(), sys),
+                        None => zrzur_logic::keybinds::keymap_rules::set_combo(
+                            &map,
+                            id,
+                            combo.clone(),
+                            sys,
+                        ),
+                    };
+                    kb_save(custom, cx);
+                    pg.update(cx, |this, cx| this.kb_stop(None, cx));
+                });
                 let pg = page.clone();
-                let no = row_button(p, SharedString::from(format!("kb-no-{g}-{i}")), t("Cancel"), Variant::Text)
-                    .on_click(move |_, _, cx| pg.update(cx, |this, cx| this.kb_stop(None, cx)));
+                let no = row_button(
+                    p,
+                    SharedString::from(format!("kb-no-{g}-{i}")),
+                    t("Cancel"),
+                    Variant::Text,
+                )
+                .on_click(move |_, _, cx| pg.update(cx, |this, cx| this.kb_stop(None, cx)));
                 col = col.child(hrow().gap(px(8.)).flex_wrap().child(yes).child(no));
                 notes = notes.child(col);
                 any = true;
@@ -422,15 +541,30 @@ impl StaticPage {
             .flex()
             .items_center()
             // its keys end where the fixed shortcuts' keys do
-            .when_else(crate::ui::is_rtl(), |d| d.justify_start().ml(px(-9.)), |d| d.justify_end().mr(px(-9.)))
+            .when_else(
+                crate::ui::is_rtl(),
+                |d| d.justify_start().ml(px(-9.)),
+                |d| d.justify_end().mr(px(-9.)),
+            )
             .rounded(px(8.))
             .border_1()
-            .border_color(if recording { accent } else { gpui::transparent_black() })
+            .border_color(if recording {
+                accent
+            } else {
+                gpui::transparent_black()
+            })
             .cursor_pointer()
             .hover(move |d| d.bg(hover))
             .on_click(move |_, _, cx| pg.update(cx, |this, cx| this.kb_record(id, cx)))
             .child(if recording {
-                text(t("Press keys…").into_owned(), 12., 16., FontWeight::SEMIBOLD, accent).into_any_element()
+                text(
+                    t("Press keys…").into_owned(),
+                    12.,
+                    16.,
+                    FontWeight::SEMIBOLD,
+                    accent,
+                )
+                .into_any_element()
             } else {
                 caps
             });
@@ -438,17 +572,28 @@ impl StaticPage {
         if map.custom.contains(&id) {
             let pg = page.clone();
             control = control.child(
-                parts::toolbar_button(p, SharedString::from(format!("kb-reset-{g}-{i}")), L::RotateCcw, 16.)
-                    .tooltip({
-                        let tip = zrzur_i18n::t_args("Reset {0} to the default", &[("0", crate::ui::arg(t(title).into_owned()))]);
-                        move |w, cx| crate::ui::kit::tooltip::tooltip(tip.clone())(w, cx)
-                    })
-                    .on_click(move |_, _, cx| {
-                        // `resetShortcut`
-                        let custom = zrzur_logic::keybinds::keymap_rules::reset_shortcut(&crate::logic::keys::keymap(), id);
-                        kb_save(custom, cx);
-                        pg.update(cx, |this, cx| this.kb_stop(None, cx));
-                    }),
+                parts::toolbar_button(
+                    p,
+                    SharedString::from(format!("kb-reset-{g}-{i}")),
+                    L::RotateCcw,
+                    16.,
+                )
+                .tooltip({
+                    let tip = zrzur_i18n::t_args(
+                        "Reset {0} to the default",
+                        &[("0", crate::ui::arg(t(title).into_owned()))],
+                    );
+                    move |w, cx| crate::ui::kit::tooltip::tooltip(tip.clone())(w, cx)
+                })
+                .on_click(move |_, _, cx| {
+                    // `resetShortcut`
+                    let custom = zrzur_logic::keybinds::keymap_rules::reset_shortcut(
+                        &crate::logic::keys::keymap(),
+                        id,
+                    );
+                    kb_save(custom, cx);
+                    pg.update(cx, |this, cx| this.kb_stop(None, cx));
+                }),
             );
         }
         control = control.child(button);
@@ -478,7 +623,13 @@ impl StaticPage {
                 .bg(p.field)
                 .border_1()
                 .border_color(parts::field_border())
-                .child(text(k.to_owned(), 12., 16., FontWeight::SEMIBOLD, p.fg_secondary))
+                .child(text(
+                    k.to_owned(),
+                    12.,
+                    16.,
+                    FontWeight::SEMIBOLD,
+                    p.fg_secondary,
+                ))
         };
         let keys = |combos: Vec<Vec<String>>| {
             let mut r = hrow().gap(px(8.)).items_center();
@@ -497,22 +648,39 @@ impl StaticPage {
         };
         let page = cx.entity();
         let reset = untitled().row(
-            row("kb-reset", t("Reset all shortcuts")).icon(L::RotateCcw).control(
-                row_button(&p, "kb-reset-b", t("Reset"), Variant::Tonal).on_click(move |_, _, cx| {
-                    // `resetAllShortcuts`
-                    crate::logic::stores().lock().update("keybinds", |s| s.keybinds.custom.clear());
-                    crate::logic::keys::rebind(cx);
-                    page.update(cx, |_, cx| cx.notify());
-                }),
-            ),
+            row("kb-reset", t("Reset all shortcuts"))
+                .icon(L::RotateCcw)
+                .control(
+                    row_button(&p, "kb-reset-b", t("Reset"), Variant::Tonal).on_click(
+                        move |_, _, cx| {
+                            // `resetAllShortcuts`
+                            crate::logic::stores()
+                                .lock()
+                                .update("keybinds", |s| s.keybinds.custom.clear());
+                            crate::logic::keys::rebind(cx);
+                            page.update(cx, |_, cx| cx.notify());
+                        },
+                    ),
+                ),
         );
-        let mut out = parts::page().child(reset.render(&p)).children(self.controllers.clone());
+        let mut out = parts::page()
+            .child(reset.render(&p))
+            .children(self.controllers.clone());
         for (g, group) in crate::logic::keys::groups(false).into_iter().enumerate() {
             let mut sec = section(t(group.title));
             for (i, r) in group.rows.into_iter().enumerate() {
                 if let Some(id) = r.id {
-                    let caps = keys(vec![combo_label(&combo_keys(map.combo(id)), mac)]).into_any_element();
-                    sec = sec.row(self.shortcut_row(&p, (g, i), id, r.title, r.description, caps, cx));
+                    let caps =
+                        keys(vec![combo_label(&combo_keys(map.combo(id)), mac)]).into_any_element();
+                    sec = sec.row(self.shortcut_row(
+                        &p,
+                        (g, i),
+                        id,
+                        r.title,
+                        r.description,
+                        caps,
+                        cx,
+                    ));
                     continue;
                 }
                 let combos: Vec<Vec<String>> = match r.id {
@@ -524,14 +692,17 @@ impl StaticPage {
                             combo
                                 .iter()
                                 .map(|k| match k {
-                                    KeyCap::Raw(s) => combo_label(&[s.as_str()], mac).pop().unwrap_or_default(),
+                                    KeyCap::Raw(s) => {
+                                        combo_label(&[s.as_str()], mac).pop().unwrap_or_default()
+                                    }
                                     KeyCap::Msgid(m) => t(m).into_owned(),
                                 })
                                 .collect()
                         })
                         .collect(),
                 };
-                let mut line = row(SharedString::from(format!("kb-{g}-{i}")), t(r.title)).control(keys(combos));
+                let mut line = row(SharedString::from(format!("kb-{g}-{i}")), t(r.title))
+                    .control(keys(combos));
                 if let Some(d) = r.description {
                     line = line.description(t(d));
                 }
@@ -550,14 +721,30 @@ impl StaticPage {
             .child(
                 untitled()
                     .description(t("For weak or metered internet."))
-                    .row(row("sd-on", t("On this device")).icon(L::CloudDownload).control(self.switch("save_data", cx)))
+                    .row(
+                        row("sd-on", t("On this device"))
+                            .icon(L::CloudDownload)
+                            .control(self.switch("save_data", cx)),
+                    )
                     .render(&p),
             )
             .child(
                 section(t("What changes while it is on"))
-                    .row(change("sd-gif", L::Film, "GIFs and videos do not load or play until you tap them."))
-                    .row(change("sd-emoji", L::FaceSlightlySmiling, "Animated emoji show still."))
-                    .row(change("sd-camera", L::Video, "Your own camera is sent smaller."))
+                    .row(change(
+                        "sd-gif",
+                        L::Film,
+                        "GIFs and videos do not load or play until you tap them.",
+                    ))
+                    .row(change(
+                        "sd-emoji",
+                        L::FaceSlightlySmiling,
+                        "Animated emoji show still.",
+                    ))
+                    .row(change(
+                        "sd-camera",
+                        L::Video,
+                        "Your own camera is sent smaller.",
+                    ))
                     .render(&p),
             )
     }
@@ -565,9 +752,13 @@ impl StaticPage {
     /// `Advanced.tsx`
     fn advanced(&self, cx: &mut Context<Self>) -> gpui::Div {
         let p = colors(cx);
-        let setting = |key: &'static str, icon: L, title: &str, desc: &str, cx: &mut Context<Self>| {
-            row(SharedString::from(format!("adv-{key}")), t(title)).icon(icon).description(t(desc)).control(self.switch(key, cx))
-        };
+        let setting =
+            |key: &'static str, icon: L, title: &str, desc: &str, cx: &mut Context<Self>| {
+                row(SharedString::from(format!("adv-{key}")), t(title))
+                    .icon(icon)
+                    .description(t(desc))
+                    .control(self.switch(key, cx))
+            };
         let display = section(t("Display"))
             .row(setting("compact_mode", L::List, "Compact mode", "Fit more messages on screen with tighter spacing.", cx))
             .row(setting(
@@ -588,10 +779,20 @@ impl StaticPage {
         // (`isNative`): Ctrl, or ⌘ on a Mac
         let tabs_text = zrzur_i18n::t_args(
             "Keep several channels, conversations and servers open in tabs at the top. {mod}+click opens a place in a new tab, {mod}+T a new tab, Ctrl+Tab the next one and {mod}+1 to 9 a tab by its position. Saved on this device only.",
-            &[("mod", crate::ui::arg(if cfg!(target_os = "macos") { "\u{2318}" } else { "Ctrl" }))],
+            &[(
+                "mod",
+                crate::ui::arg(if cfg!(target_os = "macos") {
+                    "\u{2318}"
+                } else {
+                    "Ctrl"
+                }),
+            )],
         );
         let tabs = section(t("Tabs")).row(
-            row("adv-tabs", t("Tabs")).icon(L::AppWindow).description(tabs_text).control(self.switch("tabs", cx)),
+            row("adv-tabs", t("Tabs"))
+                .icon(L::AppWindow)
+                .description(tabs_text)
+                .control(self.switch("tabs", cx)),
         );
         let features = section(t("New features"))
             .row(setting(
@@ -608,7 +809,13 @@ impl StaticPage {
                 "Open a channel or a tab in a window of its own, for a second screen beside a game.",
                 cx,
             ));
-        let dev = section(t("Developer tools")).row(setting("copy_id", L::Copy, "Show “Copy ID” in context menus", "Copy the ID of a user, message, channel or server.", cx));
+        let dev = section(t("Developer tools")).row(setting(
+            "copy_id",
+            L::Copy,
+            "Show “Copy ID” in context menus",
+            "Copy the ID of a user, message, channel or server.",
+            cx,
+        ));
         // (release 27, B8) the crash log to the team, on a click only
         // (parity/crash_notice.rs `send`, the bug report channel)
         let crash_row = row("adv-crash-send", t("Send crash log")).icon(L::Bug);
@@ -621,7 +828,12 @@ impl StaticPage {
             crash_row.description(t("There is no crash log on this computer."))
         };
         let crash = section(t("Crash reports")).row(crash_row);
-        parts::page().child(display.render(&p)).child(tabs.render(&p)).child(features.render(&p)).child(crash.render(&p)).child(dev.render(&p))
+        parts::page()
+            .child(display.render(&p))
+            .child(tabs.render(&p))
+            .child(features.render(&p))
+            .child(crash.render(&p))
+            .child(dev.render(&p))
     }
 
     /// `support/ContactSupport.tsx`
@@ -680,7 +892,16 @@ impl StaticPage {
         ] {
             page = page.child(
                 section(name)
-                    .row(row(SharedString::from(format!("conn-{name}")), crate::ui::tf("{0} can't be linked on this server yet.", &[crate::ui::arg(name)])).icon(icon))
+                    .row(
+                        row(
+                            SharedString::from(format!("conn-{name}")),
+                            crate::ui::tf(
+                                "{0} can't be linked on this server yet.",
+                                &[crate::ui::arg(name)],
+                            ),
+                        )
+                        .icon(icon),
+                    )
                     .render(p),
             );
         }
@@ -710,7 +931,11 @@ impl Render for StaticPage {
             "activity" => self.empty(&p, L::Activity, "Not shared."),
             "connected-apps" => self.empty(&p, L::Bot, "No apps are connected to your account."),
             "server-profiles" => super::server_profiles::render(&self.state, &p, cx),
-            "badges" => self.empty(&p, L::Award, "No badges yet. Each one below says how to earn it."),
+            "badges" => self.empty(
+                &p,
+                L::Award,
+                "No badges yet. Each one below says how to earn it.",
+            ),
             "stickers" => self.empty(&p, L::Sticker, "No stickers yet"),
             "camera" => self.empty(&p, L::Video, "Camera"),
             "screen" => self.empty(&p, L::MonitorUp, "Screen share"),
@@ -738,7 +963,9 @@ fn store_key(key: &str) -> Option<&'static str> {
 /// (synced like the web's), then bound.
 fn kb_save(custom: zrzur_logic::keybinds::keymap::CustomCombos, cx: &mut gpui::App) {
     let data = zrzur_logic::keybinds::keymap_rules::sync_data(&custom, None);
-    crate::logic::stores().lock().update("keybinds", |s| s.keybinds.set_from_sync(&data));
+    crate::logic::stores()
+        .lock()
+        .update("keybinds", |s| s.keybinds.set_from_sync(&data));
     crate::logic::keys::rebind(cx);
 }
 
@@ -755,7 +982,10 @@ fn kb_name(id: ShortcutId) -> String {
 /// A message with `<0>{keys}</0>` (`<bdi dir="ltr">`): the keys isolated
 /// left to right inside the sentence.
 fn kb_note(msgid: &str, keys: &str, other: &str) -> String {
-    zrzur_i18n::t_args(msgid, &[("keys", crate::ui::arg(keys)), ("0", crate::ui::arg(other))])
-        .replace("<0>", "\u{2066}")
-        .replace("</0>", "\u{2069}")
+    zrzur_i18n::t_args(
+        msgid,
+        &[("keys", crate::ui::arg(keys)), ("0", crate::ui::arg(other))],
+    )
+    .replace("<0>", "\u{2066}")
+    .replace("</0>", "\u{2069}")
 }

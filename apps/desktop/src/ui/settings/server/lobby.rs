@@ -10,8 +10,9 @@ use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement,
+    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Icon, WindowExt as _,
@@ -34,14 +35,20 @@ use crate::ui::settings::parts::{self, Variant, hrow, row, text};
 
 /// `lobbyColour`: only six-digit colours, never arbitrary CSS.
 pub fn lobby_colour(value: &str) -> Option<&str> {
-    let ok = value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit());
+    let ok = value.len() == 7
+        && value.starts_with('#')
+        && value[1..].chars().all(|c| c.is_ascii_hexdigit());
     ok.then_some(value)
 }
 
 fn luminance(hex: &str) -> f64 {
     let part = |i: usize| {
         let n = u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0) as f64 / 255.;
-        if n <= 0.04045 { n / 12.92 } else { ((n + 0.055) / 1.055).powf(2.4) }
+        if n <= 0.04045 {
+            n / 12.92
+        } else {
+            ((n + 0.055) / 1.055).powf(2.4)
+        }
     };
     part(1) * 0.2126 + part(3) * 0.7152 + part(5) * 0.0722
 }
@@ -63,29 +70,64 @@ pub fn lobby_ink(hex: &str) -> &'static str {
 
 fn hex_colour(hex: &str) -> Option<Hsla> {
     let hex = lobby_colour(hex)?;
-    u32::from_str_radix(&hex[1..], 16).ok().map(|v| gpui::rgb(v).into())
+    u32::from_str_radix(&hex[1..], 16)
+        .ok()
+        .map(|v| gpui::rgb(v).into())
 }
 
 // ------------------------------------------------------------- lobbySections.ts
 
 /// `DEFAULT_SECTIONS`: the order when the managers chose none.
-const DEFAULT_SECTIONS: [&str; 8] = ["Start", "News", "About", "Live", "Channels", "Questions", "Newcomers", "Team"];
+const DEFAULT_SECTIONS: [&str; 8] = [
+    "Start",
+    "News",
+    "About",
+    "Live",
+    "Channels",
+    "Questions",
+    "Newcomers",
+    "Team",
+];
 
 /// `SECTION_INFO`: icon, title, line.
 fn section_info(id: &str) -> (L, String, String) {
     let (icon, title, line) = match id {
-        "Start" => (L::ListChecks, t("Start here"), t("Steps for new members that tick themselves off.")),
-        "News" => (L::Megaphone, t("Latest news"), t("The newest message of your announcements.")),
+        "Start" => (
+            L::ListChecks,
+            t("Start here"),
+            t("Steps for new members that tick themselves off."),
+        ),
+        "News" => (
+            L::Megaphone,
+            t("Latest news"),
+            t("The newest message of your announcements."),
+        ),
         "About" => (L::Info, t("About"), t("Your welcome text.")),
-        "Live" => (L::Volume2, t("Live now"), t("Voice rooms with people in them.")),
-        "Channels" => (L::Hash, t("Main channels"), t("Where to talk, with how busy each one is.")),
+        "Live" => (
+            L::Volume2,
+            t("Live now"),
+            t("Voice rooms with people in them."),
+        ),
+        "Channels" => (
+            L::Hash,
+            t("Main channels"),
+            t("Where to talk, with how busy each one is."),
+        ),
         "Questions" => (
             L::CircleQuestionMark,
             t("Questions and answers"),
             t("Answers to what new members ask most."),
         ),
-        "Newcomers" => (L::UserPlus, t("New this week"), t("Who joined in the last seven days.")),
-        _ => (L::Shield, t("Who runs it"), t("The owner and the roles you pick.")),
+        "Newcomers" => (
+            L::UserPlus,
+            t("New this week"),
+            t("Who joined in the last seven days."),
+        ),
+        _ => (
+            L::Shield,
+            t("Who runs it"),
+            t("The owner and the roles you pick."),
+        ),
     };
     (icon, title.into_owned(), line.into_owned())
 }
@@ -261,18 +303,33 @@ fn draft_of(lobby: Option<&v0::ServerLobby>) -> Draft {
             .map(|l| {
                 l.actions
                     .iter()
-                    .map(|a| (a.emoji.clone().unwrap_or_default(), a.label.clone(), a.channel.clone()))
+                    .map(|a| {
+                        (
+                            a.emoji.clone().unwrap_or_default(),
+                            a.label.clone(),
+                            a.channel.clone(),
+                        )
+                    })
                     .collect()
             })
             .unwrap_or_default(),
         channels: lobby.map(|l| l.channels.clone()).unwrap_or_default(),
         faq: lobby
-            .map(|l| l.faq.iter().map(|q| (q.question.clone(), q.answer.clone())).collect())
+            .map(|l| {
+                l.faq
+                    .iter()
+                    .map(|q| (q.question.clone(), q.answer.clone()))
+                    .collect()
+            })
             .unwrap_or_default(),
         staff_roles: lobby.map(|l| l.staff_roles.clone()).unwrap_or_default(),
         sections,
-        news_channel: lobby.and_then(|l| l.news_channel.clone()).unwrap_or_default(),
-        intro_channel: lobby.and_then(|l| l.intro_channel.clone()).unwrap_or_default(),
+        news_channel: lobby
+            .and_then(|l| l.news_channel.clone())
+            .unwrap_or_default(),
+        intro_channel: lobby
+            .and_then(|l| l.intro_channel.clone())
+            .unwrap_or_default(),
     }
 }
 
@@ -328,11 +385,20 @@ fn stored(s: &AppState, server: &str) -> Option<v0::ServerLobby> {
 }
 
 impl LobbyPage {
-    pub fn new(state: Entity<AppState>, server: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        server: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let saved = draft_of(stored(state.read(cx), &server).as_ref());
-        let tagline = cx.new(|cx| InputState::new(window, cx).placeholder(t("Where people who love games meet").into_owned()));
+        let tagline = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t("Where people who love games meet").into_owned())
+        });
         let about = cx.new(|cx| {
-            TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
                 .auto_grow(4, 16)
                 .placeholder(t("What happens here, and how to take part.").into_owned())
         });
@@ -341,7 +407,8 @@ impl LobbyPage {
         let colours: Vec<Entity<InputState>> = COLOUR_KEYS
             .iter()
             .map(|_| {
-                let input = cx.new(|cx| InputState::new(window, cx).placeholder(t("Automatic").into_owned()));
+                let input = cx
+                    .new(|cx| InputState::new(window, cx).placeholder(t("Automatic").into_owned()));
                 cx.observe(&input, |_, _, cx| cx.notify()).detach();
                 input
             })
@@ -382,46 +449,52 @@ impl LobbyPage {
         // debug: `lobby-switch`, `lobby-save`, `lobby-reset`, `lobby-open`,
         // `lobby-preset <0-4>`, `lobby-tagline <text>`, `lobby-colour <key> <#hex>`,
         // `lobby-add-button`, `lobby-add-question`, `lobby-section <i> up|down|toggle`
-        cx.subscribe_in(&state, window, |this, _, ev: &crate::state::StateEvent, window, cx| {
-            if let crate::state::StateEvent::Dev(cmd) = ev {
-                let arg = cmd.arg.clone();
-                match cmd.name.as_str() {
-                    "lobby-switch" => this.switch_lobby(cx),
-                    "lobby-save" => {
-                        this.save(false, cx);
-                    }
-                    "lobby-reset" => this.reset(window, cx),
-                    "lobby-open" => this.save(true, cx),
-                    "lobby-preset" => this.preset(arg.parse().unwrap_or(0), window, cx),
-                    "lobby-tagline" => this.tagline.update(cx, |i, cx| i.set_value(arg, window, cx)),
-                    "lobby-colour" => {
-                        let mut it = arg.split_whitespace();
-                        if let (Some(key), value) = (it.next(), it.next().unwrap_or("")) {
-                            if let Some(i) = COLOUR_KEYS.iter().position(|k| *k == key) {
-                                this.set_colour(i, value.to_owned(), window, cx);
-                            }
+        cx.subscribe_in(
+            &state,
+            window,
+            |this, _, ev: &crate::state::StateEvent, window, cx| {
+                if let crate::state::StateEvent::Dev(cmd) = ev {
+                    let arg = cmd.arg.clone();
+                    match cmd.name.as_str() {
+                        "lobby-switch" => this.switch_lobby(cx),
+                        "lobby-save" => {
+                            this.save(false, cx);
                         }
-                    }
-                    "lobby-add-button" => this.add_action(window, cx),
-                    "lobby-add-question" => this.add_question(window, cx),
-                    "lobby-section" => {
-                        let mut it = arg.split_whitespace();
-                        let i: usize = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
-                        match it.next().unwrap_or("toggle") {
-                            "up" => move_item(&mut this.sections, i, i as isize - 1),
-                            "down" => move_item(&mut this.sections, i, i as isize + 1),
-                            _ => {
-                                if let Some(s) = this.sections.get_mut(i) {
-                                    s.1 = !s.1;
+                        "lobby-reset" => this.reset(window, cx),
+                        "lobby-open" => this.save(true, cx),
+                        "lobby-preset" => this.preset(arg.parse().unwrap_or(0), window, cx),
+                        "lobby-tagline" => this
+                            .tagline
+                            .update(cx, |i, cx| i.set_value(arg, window, cx)),
+                        "lobby-colour" => {
+                            let mut it = arg.split_whitespace();
+                            if let (Some(key), value) = (it.next(), it.next().unwrap_or("")) {
+                                if let Some(i) = COLOUR_KEYS.iter().position(|k| *k == key) {
+                                    this.set_colour(i, value.to_owned(), window, cx);
                                 }
                             }
                         }
-                        cx.notify();
+                        "lobby-add-button" => this.add_action(window, cx),
+                        "lobby-add-question" => this.add_question(window, cx),
+                        "lobby-section" => {
+                            let mut it = arg.split_whitespace();
+                            let i: usize = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                            match it.next().unwrap_or("toggle") {
+                                "up" => move_item(&mut this.sections, i, i as isize - 1),
+                                "down" => move_item(&mut this.sections, i, i as isize + 1),
+                                _ => {
+                                    if let Some(s) = this.sections.get_mut(i) {
+                                        s.1 = !s.1;
+                                    }
+                                }
+                            }
+                            cx.notify();
+                        }
+                        _ => {}
                     }
-                    _ => {}
                 }
-            }
-        })
+            },
+        )
         .detach();
         this
     }
@@ -429,8 +502,10 @@ impl LobbyPage {
     /// Puts a draft into the fields.
     fn load(&mut self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) {
         let (tagline, about) = (d.tagline.clone(), d.about.clone());
-        self.tagline.update(cx, |i, cx| i.set_value(tagline, window, cx));
-        self.about.update(cx, |i, cx| i.set_value(about, window, cx));
+        self.tagline
+            .update(cx, |i, cx| i.set_value(tagline, window, cx));
+        self.about
+            .update(cx, |i, cx| i.set_value(about, window, cx));
         let a = &d.appearance;
         let values = [
             Some(d.accent.clone()),
@@ -448,7 +523,11 @@ impl LobbyPage {
             .iter()
             .map(|(e, l, c)| self.action_inputs(e, l, c.clone(), window, cx))
             .collect();
-        self.faq = d.faq.iter().map(|(q, a)| self.faq_inputs(q, a, window, cx)).collect();
+        self.faq = d
+            .faq
+            .iter()
+            .map(|(q, a)| self.faq_inputs(q, a, window, cx))
+            .collect();
         self.channels = d.channels.clone();
         self.staff_roles = d.staff_roles.clone();
         self.sections = d.sections.clone();
@@ -456,8 +535,19 @@ impl LobbyPage {
         self.intro_channel = d.intro_channel.clone();
     }
 
-    fn action_inputs(&self, emoji: &str, label: &str, channel: String, window: &mut Window, cx: &mut Context<Self>) -> ActionInputs {
-        let emoji = cx.new(|cx| InputState::new(window, cx).placeholder("👋").default_value(emoji.to_owned()));
+    fn action_inputs(
+        &self,
+        emoji: &str,
+        label: &str,
+        channel: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> ActionInputs {
+        let emoji = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("👋")
+                .default_value(emoji.to_owned())
+        });
         let label = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder(t("Say hi").into_owned())
@@ -465,16 +555,31 @@ impl LobbyPage {
         });
         cx.observe(&emoji, |_, _, cx| cx.notify()).detach();
         cx.observe(&label, |_, _, cx| cx.notify()).detach();
-        ActionInputs { emoji, label, channel }
+        ActionInputs {
+            emoji,
+            label,
+            channel,
+        }
     }
 
-    fn faq_inputs(&self, question: &str, answer: &str, window: &mut Window, cx: &mut Context<Self>) -> FaqInputs {
+    fn faq_inputs(
+        &self,
+        question: &str,
+        answer: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> FaqInputs {
         let question = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder(t("How do I get a role?").into_owned())
                 .default_value(question.to_owned())
         });
-        let answer = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).auto_grow(2, 12).default_value(answer.to_owned()));
+        let answer = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
+                .auto_grow(2, 12)
+                .default_value(answer.to_owned())
+        });
         cx.observe(&question, |_, _, cx| cx.notify()).detach();
         cx.observe(&answer, |_, _, cx| cx.notify()).detach();
         FaqInputs { question, answer }
@@ -512,7 +617,12 @@ impl LobbyPage {
             faq: self
                 .faq
                 .iter()
-                .map(|q| (q.question.read(cx).value().to_string(), q.answer.read(cx).value().to_string()))
+                .map(|q| {
+                    (
+                        q.question.read(cx).value().to_string(),
+                        q.answer.read(cx).value().to_string(),
+                    )
+                })
                 .collect(),
             staff_roles: self.staff_roles.clone(),
             sections: self.sections.clone(),
@@ -531,21 +641,40 @@ impl LobbyPage {
             a.surface.as_ref(),
             a.text.as_ref(),
         ];
-        if colours.iter().flatten().any(|c| !c.is_empty() && lobby_colour(c).is_none()) {
+        if colours
+            .iter()
+            .flatten()
+            .any(|c| !c.is_empty() && lobby_colour(c).is_none())
+        {
             return Some(t("Use a six-digit colour such as #E0195F.").into_owned());
         }
         let bg = a.background.as_deref().filter(|c| !c.is_empty());
         let surface = a.surface.as_deref().filter(|c| !c.is_empty());
-        let text = a.text.as_deref().filter(|c| !c.is_empty()).or(bg.map(lobby_ink));
+        let text = a
+            .text
+            .as_deref()
+            .filter(|c| !c.is_empty())
+            .or(bg.map(lobby_ink));
         if let Some(text) = text
-            && [bg, surface].into_iter().flatten().any(|c| lobby_contrast(text, c) < 4.5)
+            && [bg, surface]
+                .into_iter()
+                .flatten()
+                .any(|c| lobby_contrast(text, c) < 4.5)
         {
-            return Some(t("Choose text and background colours with at least 4.5:1 contrast.").into_owned());
+            return Some(
+                t("Choose text and background colours with at least 4.5:1 contrast.").into_owned(),
+            );
         }
-        if d.actions.iter().any(|(_, l, c)| l.trim().is_empty() || c.is_empty()) {
+        if d.actions
+            .iter()
+            .any(|(_, l, c)| l.trim().is_empty() || c.is_empty())
+        {
             return Some(t("Complete every button label and channel.").into_owned());
         }
-        if d.faq.iter().any(|(q, a)| q.trim().is_empty() || a.trim().is_empty()) {
+        if d.faq
+            .iter()
+            .any(|(q, a)| q.trim().is_empty() || a.trim().is_empty())
+        {
             return Some(t("Complete every question and answer.").into_owned());
         }
         None
@@ -577,8 +706,14 @@ impl LobbyPage {
         }
         let stored = stored(self.state.read(cx), &self.server);
         // the stored lobby keeps what this page does not edit (onboarding)
-        let mut lobby = serde_json::to_value(stored.clone().unwrap_or_default()).unwrap_or_else(|_| json!({}));
-        let on: Vec<String> = d.sections.iter().filter(|s| s.1).map(|s| s.0.clone()).collect();
+        let mut lobby =
+            serde_json::to_value(stored.clone().unwrap_or_default()).unwrap_or_else(|_| json!({}));
+        let on: Vec<String> = d
+            .sections
+            .iter()
+            .filter(|s| s.1)
+            .map(|s| s.0.clone())
+            .collect();
         let set = |lobby: &mut Value, key: &str, v: Option<Value>| {
             if let Some(map) = lobby.as_object_mut() {
                 match v {
@@ -592,11 +727,23 @@ impl LobbyPage {
             }
         };
         let text_opt = |s: &str| (!s.trim().is_empty()).then(|| Value::String(s.trim().to_owned()));
-        set(&mut lobby, "enabled", Some(json!(stored.as_ref().is_some_and(|l| l.enabled))));
+        set(
+            &mut lobby,
+            "enabled",
+            Some(json!(stored.as_ref().is_some_and(|l| l.enabled))),
+        );
         set(&mut lobby, "tagline", text_opt(&d.tagline));
         set(&mut lobby, "about", text_opt(&d.about));
-        set(&mut lobby, "accent", (!d.accent.is_empty()).then(|| json!(d.accent)));
-        set(&mut lobby, "appearance", serde_json::to_value(&d.appearance).ok());
+        set(
+            &mut lobby,
+            "accent",
+            (!d.accent.is_empty()).then(|| json!(d.accent)),
+        );
+        set(
+            &mut lobby,
+            "appearance",
+            serde_json::to_value(&d.appearance).ok(),
+        );
         set(&mut lobby, "hide_sections", Some(json!(on.is_empty())));
         let actions: Vec<Value> = d
             .actions
@@ -621,8 +768,15 @@ impl LobbyPage {
         set(&mut lobby, "faq", Some(json!(faq)));
         set(&mut lobby, "staff_roles", Some(json!(d.staff_roles)));
         // the default order with nothing hidden is stored as "default"
-        let default = on.iter().map(String::as_str).eq(DEFAULT_SECTIONS.iter().copied());
-        set(&mut lobby, "sections", Some(if default { json!([]) } else { json!(on) }));
+        let default = on
+            .iter()
+            .map(String::as_str)
+            .eq(DEFAULT_SECTIONS.iter().copied());
+        set(
+            &mut lobby,
+            "sections",
+            Some(if default { json!([]) } else { json!(on) }),
+        );
         set(
             &mut lobby,
             "news_channel",
@@ -675,19 +829,26 @@ impl LobbyPage {
         }
         let stored = stored(self.state.read(cx), &self.server);
         let next = !stored.as_ref().is_some_and(|l| l.enabled);
-        let mut lobby = serde_json::to_value(stored.unwrap_or_default()).unwrap_or_else(|_| json!({}));
+        let mut lobby =
+            serde_json::to_value(stored.unwrap_or_default()).unwrap_or_else(|_| json!({}));
         lobby["enabled"] = json!(next);
         self.switching = true;
         self.error = None;
         cx.notify();
         let server = self.server.clone();
-        edit_server(&self.state, cx, &server, json!({ "lobby": lobby }), |this: &mut Self, r, cx| {
-            this.switching = false;
-            if let Err(e) = r {
-                this.error = Some(e);
-            }
-            cx.notify();
-        });
+        edit_server(
+            &self.state,
+            cx,
+            &server,
+            json!({ "lobby": lobby }),
+            |this: &mut Self, r, cx| {
+                this.switching = false;
+                if let Err(e) = r {
+                    this.error = Some(e);
+                }
+                cx.notify();
+            },
+        );
     }
 
     fn set_colour(&mut self, i: usize, value: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -713,7 +874,9 @@ impl LobbyPage {
     }
 
     fn add_action(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let first = text_channels(self.state.read(cx), &self.server).first().map(|c| c.0.clone());
+        let first = text_channels(self.state.read(cx), &self.server)
+            .first()
+            .map(|c| c.0.clone());
         if self.actions.len() >= 3 {
             return;
         }
@@ -750,17 +913,29 @@ fn stored_of(this: &LobbyPage, cx: &App) -> Option<v0::ServerLobby> {
 // ------------------------------------------------------------- small parts
 
 /// The settings' quiet icon button (colour only; dimmed when disabled).
-fn tool(p: &Palette, id: SharedString, icon: L, disabled: bool, on_click: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+fn tool(
+    p: &Palette,
+    id: SharedString,
+    icon: L,
+    disabled: bool,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
     let b = parts::toolbar_button(p, id, icon, 18.).size(px(32.));
     if disabled {
         b.opacity(0.35).into_any_element()
     } else {
-        b.on_click(move |_, w, cx| on_click(w, cx)).into_any_element()
+        b.on_click(move |_, w, cx| on_click(w, cx))
+            .into_any_element()
     }
 }
 
 /// `AddButton`: dashed, 44 high.
-fn add_button(p: &Palette, id: &'static str, label: String, on_click: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+fn add_button(
+    p: &Palette,
+    id: &'static str,
+    label: String,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
     let (hover, hover_fg) = (p.hover, p.fg_primary);
     hrow()
         .id(id)
@@ -804,7 +979,9 @@ fn chip(
         .text_size(px(14.))
         .cursor_pointer()
         .when(pressed, |d| {
-            d.border_color(p.accent).bg(p.accent.opacity(0.16)).text_color(p.fg_primary)
+            d.border_color(p.accent)
+                .bg(p.accent.opacity(0.16))
+                .text_color(p.fg_primary)
         })
         .when(!pressed, |d| {
             d.border_color(parts::border_subtle())
@@ -821,7 +998,13 @@ fn labelled(p: &Palette, label: String, control: AnyElement) -> gpui::Div {
     v_flex()
         .gap(px(8.))
         .min_w_0()
-        .child(start(text(label, 12., 16., FontWeight::BOLD, p.fg_secondary)))
+        .child(start(text(
+            label,
+            12.,
+            16.,
+            FontWeight::BOLD,
+            p.fg_secondary,
+        )))
         .child(control)
 }
 
@@ -859,15 +1042,23 @@ fn textarea(
                         d.child(
                             div()
                                 .text_size(px(12.))
-                                .text_color(if len * 10 >= max * 9 { p.warning } else { p.fg_muted })
+                                .text_color(if len * 10 >= max * 9 {
+                                    p.warning
+                                } else {
+                                    p.fg_muted
+                                })
                                 .child(format!("{len}/{max}")),
                         )
                     }),
             )
         })
-        .child(
-            crate::ui::kit::text_field::textarea_field(id, input, crate::ui::kit::text_field::FieldLook::default().height(64.), window, cx),
-        )
+        .child(crate::ui::kit::text_field::textarea_field(
+            id,
+            input,
+            crate::ui::kit::text_field::FieldLook::default().height(64.),
+            window,
+            cx,
+        ))
 }
 
 // ------------------------------------------------------------- render
@@ -929,7 +1120,11 @@ impl LobbyPage {
     fn head(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let on = stored(self.state.read(cx), &self.server).is_some_and(|l| l.enabled);
         let switching = self.switching;
-        let (a, b, c) = (cx.entity().downgrade(), cx.entity().downgrade(), cx.entity().downgrade());
+        let (a, b, c) = (
+            cx.entity().downgrade(),
+            cx.entity().downgrade(),
+            cx.entity().downgrade(),
+        );
         parts::untitled()
             .description(t("The first page of your server: what it is about, what to do first and who runs it.").into_owned())
             .row(
@@ -960,8 +1155,13 @@ impl LobbyPage {
         let app_theme = accent.is_empty()
             && (0..COLOUR_KEYS.len()).all(|i| self.colour_value(i, cx).is_empty())
             && self.appearance == v0::LobbyAppearance::default();
-        let mut grid = crate::ui::home_kit::cells(if crate::ui::screens::phone() { 2 } else { 4 }, 12., 12.);
-        let theme = |id: SharedString, swatch: gpui::Background, label: String, pressed: bool, f: Box<dyn Fn(&mut Window, &mut App)>| {
+        let mut grid =
+            crate::ui::home_kit::cells(if crate::ui::screens::phone() { 2 } else { 4 }, 12., 12.);
+        let theme = |id: SharedString,
+                     swatch: gpui::Background,
+                     label: String,
+                     pressed: bool,
+                     f: Box<dyn Fn(&mut Window, &mut App)>| {
             let hover_bg = p.fg_primary.opacity(0.06);
             let hover_border = p.fg_primary.opacity(0.18);
             v_flex()
@@ -972,7 +1172,9 @@ impl LobbyPage {
                 .rounded(px(12.))
                 .border_1()
                 .cursor_pointer()
-                .when(pressed, |d| d.border_color(p.accent).bg(p.accent.opacity(0.10)))
+                .when(pressed, |d| {
+                    d.border_color(p.accent).bg(p.accent.opacity(0.10))
+                })
                 .when(!pressed, |d| {
                     d.border_color(parts::border_subtle())
                         .bg(crate::ui::modals::frame::box_bg()) // (lane sweep) real surface, not a pale wash
@@ -1019,7 +1221,11 @@ impl LobbyPage {
             ));
         }
         let page = cx.entity().downgrade();
-        let app = linear_gradient(135., linear_color_stop(gpui::rgb(0x0A0B12), 0.), linear_color_stop(p.accent, 1.));
+        let app = linear_gradient(
+            135.,
+            linear_color_stop(gpui::rgb(0x0A0B12), 0.),
+            linear_color_stop(p.accent, 1.),
+        );
         grid = grid.child(theme(
             "lobby-preset-app".into(),
             app,
@@ -1030,7 +1236,10 @@ impl LobbyPage {
             }),
         ));
         parts::section(t("Design").into_owned())
-            .description(t("Make the lobby yours. Everything here shows in the lobby after saving.").into_owned())
+            .description(
+                t("Make the lobby yours. Everything here shows in the lobby after saving.")
+                    .into_owned(),
+            )
             .child(grid.done().p(px(16.)))
             .render(p)
     }
@@ -1042,7 +1251,8 @@ impl LobbyPage {
         let phone = crate::ui::screens::phone();
         for (i, key) in COLOUR_KEYS.iter().enumerate() {
             let value = self.colour_value(i, cx);
-            let swatch = hex_colour(&value).unwrap_or_else(|| gpui::rgb(colour_fallback(key)).into());
+            let swatch =
+                hex_colour(&value).unwrap_or_else(|| gpui::rgb(colour_fallback(key)).into());
             let label = colour_label(key);
             let page = cx.entity().downgrade();
             let page2 = cx.entity().downgrade();
@@ -1058,7 +1268,11 @@ impl LobbyPage {
                 .rounded(px(crate::ui::kit::shape::field()))
                 .bg(p.field)
                 .border_1()
-                .border_color(if focus { p.accent.opacity(0.45) } else { parts::field_border() })
+                .border_color(if focus {
+                    p.accent.opacity(0.45)
+                } else {
+                    parts::field_border()
+                })
                 .text_size(px(13.))
                 .text_color(p.fg_primary)
                 .child(Input::new(&self.colours[i]).appearance(false).w_full());
@@ -1085,7 +1299,13 @@ impl LobbyPage {
                     })
                     .child(start(
                         div()
-                            .map(|d| if phone { d.w_full().flex_none() } else { d.flex_1() })
+                            .map(|d| {
+                                if phone {
+                                    d.w_full().flex_none()
+                                } else {
+                                    d.flex_1()
+                                }
+                            })
                             .min_w_0()
                             .text_size(px(14.))
                             .font_weight(FontWeight::MEDIUM)
@@ -1104,9 +1324,21 @@ impl LobbyPage {
                             .cursor_pointer()
                             .on_click(move |_, window, cx| {
                                 let page = page.clone();
-                                open_picker(window, cx, title.clone(), move |colour, window, cx| {
-                                    let _ = page.update(cx, |this, cx| this.set_colour(i, colour.unwrap_or_default(), window, cx));
-                                });
+                                open_picker(
+                                    window,
+                                    cx,
+                                    title.clone(),
+                                    move |colour, window, cx| {
+                                        let _ = page.update(cx, |this, cx| {
+                                            this.set_colour(
+                                                i,
+                                                colour.unwrap_or_default(),
+                                                window,
+                                                cx,
+                                            )
+                                        });
+                                    },
+                                );
                             }),
                     )
                     .child(hex)
@@ -1116,13 +1348,16 @@ impl LobbyPage {
                         L::RotateCcw,
                         value.is_empty(),
                         move |w, cx| {
-                            let _ = page2.update(cx, |this, cx| this.set_colour(i, String::new(), w, cx));
+                            let _ = page2
+                                .update(cx, |this, cx| this.set_colour(i, String::new(), w, cx));
                         },
                     )),
             );
         }
         parts::section(t("Colours").into_owned())
-            .description(t("Empty fields follow the theme. Text keeps 4.5:1 contrast.").into_owned())
+            .description(
+                t("Empty fields follow the theme. Text keeps 4.5:1 contrast.").into_owned(),
+            )
             .child(body)
             .render(p)
     }
@@ -1135,24 +1370,42 @@ impl LobbyPage {
                       options: Vec<(&'static str, String)>,
                       set: fn(&mut v0::LobbyAppearance, &str),
                       cx: &mut Context<Self>| {
-            let shown = options.iter().find(|o| o.0 == value).map(|o| o.1.clone()).unwrap_or_default();
+            let shown = options
+                .iter()
+                .find(|o| o.0 == value)
+                .map(|o| o.1.clone())
+                .unwrap_or_default();
             let page = cx.entity().downgrade();
             parts::select(p, id, shown, 220., move |mut menu, _, _| {
                 for (v, label) in options.clone() {
                     let page = page.clone();
-                    menu = menu.item(SelectItem::new(label).checked(v == value).on_click(move |_, _, cx| {
-                        let _ = page.update(cx, |this, cx| {
-                            set(&mut this.appearance, v);
-                            cx.notify();
-                        });
-                    }));
+                    menu = menu.item(SelectItem::new(label).checked(v == value).on_click(
+                        move |_, _, cx| {
+                            let _ = page.update(cx, |this, cx| {
+                                set(&mut this.appearance, v);
+                                cx.notify();
+                            });
+                        },
+                    ));
                 }
                 menu
             })
         };
-        let layout = a.layout.as_ref().map(name).unwrap_or_else(|| "Split".into());
-        let density = a.density.as_ref().map(name).unwrap_or_else(|| "Comfortable".into());
-        let banner = a.banner_mode.as_ref().map(name).unwrap_or_else(|| "Server".into());
+        let layout = a
+            .layout
+            .as_ref()
+            .map(name)
+            .unwrap_or_else(|| "Split".into());
+        let density = a
+            .density
+            .as_ref()
+            .map(name)
+            .unwrap_or_else(|| "Comfortable".into());
+        let banner = a
+            .banner_mode
+            .as_ref()
+            .map(name)
+            .unwrap_or_else(|| "Server".into());
         let layout_sel = select(
             "lobby-layout",
             layout,
@@ -1210,7 +1463,9 @@ impl LobbyPage {
     fn sizes(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let mut body = v_flex().w_full();
         for (i, (key, min, max, fallback, unit)) in RANGES.into_iter().enumerate() {
-            let value = range_get(&self.appearance, key).unwrap_or(fallback).clamp(min, max);
+            let value = range_get(&self.appearance, key)
+                .unwrap_or(fallback)
+                .clamp(min, max);
             let fraction = (value - min) as f32 / (max - min) as f32;
             let page = cx.entity().downgrade();
             body = body.child(
@@ -1258,7 +1513,9 @@ impl LobbyPage {
                     .child(parts::slider_value(p, format!("{value}{unit}"))),
             );
         }
-        parts::section(t("Sizes").into_owned()).child(body).render(p)
+        parts::section(t("Sizes").into_owned())
+            .child(body)
+            .render(p)
     }
 
     /// `LobbyAppearanceEditor`: Shown in the lobby.
@@ -1371,7 +1628,11 @@ impl LobbyPage {
                         window,
                         cx,
                     )))
-                    .child(div().flex_none().child(labelled(p, t("Opens").into_owned(), opens)))
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(labelled(p, t("Opens").into_owned(), opens)),
+                    )
                     .child(div().pb(px(4.)).child(tool(
                         p,
                         SharedString::from(format!("lobby-action-remove-{i}")),
@@ -1390,9 +1651,14 @@ impl LobbyPage {
         }
         if self.actions.len() < 3 && !text_channels(self.state.read(cx), &self.server).is_empty() {
             let page = cx.entity().downgrade();
-            panel = panel.child(add_button(p, "lobby-add-button", t("Add a button").into_owned(), move |w, cx| {
-                let _ = page.update(cx, |this, cx| this.add_action(w, cx));
-            }));
+            panel = panel.child(add_button(
+                p,
+                "lobby-add-button",
+                t("Add a button").into_owned(),
+                move |w, cx| {
+                    let _ = page.update(cx, |this, cx| this.add_action(w, cx));
+                },
+            ));
         }
         parts::section(t("Buttons").into_owned())
             .description(
@@ -1411,7 +1677,11 @@ impl LobbyPage {
         let n = self.sections.len();
         for (i, (id, on)) in self.sections.iter().enumerate() {
             let (icon, title, line) = section_info(id);
-            let (up, down, flip) = (cx.entity().downgrade(), cx.entity().downgrade(), cx.entity().downgrade());
+            let (up, down, flip) = (
+                cx.entity().downgrade(),
+                cx.entity().downgrade(),
+                cx.entity().downgrade(),
+            );
             let tools = hrow()
                 .gap(px(4.))
                 .items_center()
@@ -1564,7 +1834,11 @@ impl LobbyPage {
         let mut panel = layout::form_panel();
         let n = self.faq.len();
         for (i, q) in self.faq.iter().enumerate() {
-            let (up, down, rm) = (cx.entity().downgrade(), cx.entity().downgrade(), cx.entity().downgrade());
+            let (up, down, rm) = (
+                cx.entity().downgrade(),
+                cx.entity().downgrade(),
+                cx.entity().downgrade(),
+            );
             let head = hrow()
                 .w_full()
                 .items_center()
@@ -1673,7 +1947,11 @@ impl LobbyPage {
         let mut chips = hrow().flex_wrap().gap(px(8.));
         for (rid, role) in super::channel::ordered_roles(self.state.read(cx), &self.server) {
             let pressed = self.staff_roles.contains(&rid);
-            let dot = role.colour.as_deref().and_then(crate::ui::chat::css_colour).unwrap_or(p.fg_muted);
+            let dot = role
+                .colour
+                .as_deref()
+                .and_then(crate::ui::chat::css_colour)
+                .unwrap_or(p.fg_muted);
             let content = hrow()
                 .gap(px(6.))
                 .items_center()
@@ -1738,7 +2016,11 @@ impl Render for LobbyPage {
         let (a, b) = (cx.entity().downgrade(), cx.entity().downgrade());
         let bar = SaveBar::new(dirty)
             .saving(self.saving)
-            .error(if dirty { validation.clone().or(self.error.clone()) } else { None })
+            .error(if dirty {
+                validation.clone().or(self.error.clone())
+            } else {
+                None
+            })
             .can_save(validation.is_none())
             .render(
                 &p,
@@ -1757,7 +2039,12 @@ impl Render for LobbyPage {
 // ------------------------------------------------------------- colour picker
 
 /// The `ColourPicker` dialog: the palette and "Default"; Done closes it.
-fn open_picker(window: &mut Window, cx: &mut App, title: String, on_pick: impl Fn(Option<String>, &mut Window, &mut App) + 'static) {
+fn open_picker(
+    window: &mut Window,
+    cx: &mut App,
+    title: String,
+    on_pick: impl Fn(Option<String>, &mut Window, &mut App) + 'static,
+) {
     let on_pick: Rc<dyn Fn(Option<String>, &mut Window, &mut App)> = Rc::new(on_pick);
     // MotionPresence area "modals": follows the Animations switch
     let motion_entrance = crate::ui::kit::presence::dialog_entrance(cx);
@@ -1785,34 +2072,60 @@ fn open_picker(window: &mut Window, cx: &mut App, title: String, on_pick: impl F
             grid = grid.child(r);
         }
         let f = on_pick.clone();
-        let default = parts::button(&p, "lobby-pick-default", t("Default").into_owned(), Variant::Outlined).on_click(move |_, w, cx| {
+        let default = parts::button(
+            &p,
+            "lobby-pick-default",
+            t("Default").into_owned(),
+            Variant::Outlined,
+        )
+        .on_click(move |_, w, cx| {
             f(None, w, cx);
             w.close_dialog(cx);
         });
-        let done = parts::button(&p, "lobby-pick-done", t("Done").into_owned(), Variant::Filled).on_click(|_, w, cx| w.close_dialog(cx));
+        let done = parts::button(
+            &p,
+            "lobby-pick-done",
+            t("Done").into_owned(),
+            Variant::Filled,
+        )
+        .on_click(|_, w, cx| w.close_dialog(cx));
         // (lane kit, review item 2) the web Dialog surface, in the theme in effect
-        crate::ui::modals::frame::shell(dialog.w(px(380.)).p_0().close_button(false), cx)
-            .child(
-                v_flex()
-                    .p(px(24.))
-                    .gap(px(16.))
-                    .child(start(text(title.clone(), 24., 32., FontWeight::BOLD, p.fg_primary)))
-                    .child(grid)
-                    .child(hrow().map(crate::ui::kit::justify_row_end).gap(px(8.)).child(default).child(done)),
-            )
+        crate::ui::modals::frame::shell(dialog.w(px(380.)).p_0().close_button(false), cx).child(
+            v_flex()
+                .p(px(24.))
+                .gap(px(16.))
+                .child(start(text(
+                    title.clone(),
+                    24.,
+                    32.,
+                    FontWeight::BOLD,
+                    p.fg_primary,
+                )))
+                .child(grid)
+                .child(
+                    hrow()
+                        .map(crate::ui::kit::justify_row_end)
+                        .gap(px(8.))
+                        .child(default)
+                        .child(done),
+                ),
+        )
     });
 }
 
 /// `COLOUR_PALETTE` (the `ColourPicker`'s swatches).
 const PALETTE: [[&str; 11]; 3] = [
     [
-        "#fca5a5", "#fdba74", "#fcd34d", "#86efac", "#6ee7b7", "#67e8f9", "#93c5fd", "#c4b5fd", "#f0abfc", "#f9a8d4", "#cbd5e1",
+        "#fca5a5", "#fdba74", "#fcd34d", "#86efac", "#6ee7b7", "#67e8f9", "#93c5fd", "#c4b5fd",
+        "#f0abfc", "#f9a8d4", "#cbd5e1",
     ],
     [
-        "#ef4444", "#f97316", "#eab308", "#22c55e", "#10b981", "#06b6d4", "#3b82f6", "#8b5cf6", "#d946ef", "#ec4899", "#64748b",
+        "#ef4444", "#f97316", "#eab308", "#22c55e", "#10b981", "#06b6d4", "#3b82f6", "#8b5cf6",
+        "#d946ef", "#ec4899", "#64748b",
     ],
     [
-        "#991b1b", "#9a3412", "#854d0e", "#166534", "#065f46", "#155e75", "#1e40af", "#5b21b6", "#86198f", "#9d174d", "#334155",
+        "#991b1b", "#9a3412", "#854d0e", "#166534", "#065f46", "#155e75", "#1e40af", "#5b21b6",
+        "#86198f", "#9d174d", "#334155",
     ],
 ];
 

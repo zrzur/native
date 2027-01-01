@@ -31,7 +31,10 @@ impl StoreKind for Experiments {
 
     fn default_value() -> Self {
         Self {
-            enabled: DEFAULT_EXPERIMENTS.iter().map(|s| (*s).to_owned()).collect(),
+            enabled: DEFAULT_EXPERIMENTS
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect(),
             safe_mode: false,
         }
     }
@@ -106,7 +109,8 @@ mod tests {
 
     #[test]
     fn nothing_available_and_safe_mode_resets() {
-        let e = Experiments::clean(&json!({"enabled": ["gif_picker", "plugins"], "safeMode": true}));
+        let e =
+            Experiments::clean(&json!({"enabled": ["gif_picker", "plugins"], "safeMode": true}));
         assert_eq!(e, Experiments::default_value());
         let mut e = e;
         e.enable("plugins", false);

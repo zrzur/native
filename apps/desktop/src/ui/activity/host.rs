@@ -18,16 +18,27 @@ use gpui::{Bounds, Hitbox, MouseDownEvent, Pixels, Window, px};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::*;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, WAIT_OBJECT_0};
-use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, RGN_AND, RGN_DIFF, SetWindowRgn};
-use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
-use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess, WaitForSingleObject,
+use windows::Win32::Graphics::Gdi::{
+    CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, RGN_AND, RGN_DIFF, SetWindowRgn,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetAsyncKeyState, GetFocus, SetFocus, VK_ESCAPE, VK_F, VK_F11, VK_RETURN};
+use windows::Win32::System::ProcessStatus::{
+    GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+};
+use windows::Win32::System::Threading::{
+    OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    TerminateProcess, WaitForSingleObject,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    EnableWindow, GetAsyncKeyState, GetFocus, SetFocus, VK_ESCAPE, VK_F, VK_F11, VK_RETURN,
+};
 use windows::Win32::UI::Shell::SHCreateMemStream;
-use windows::Win32::UI::WindowsAndMessaging::{HWND_TOP, IsChild, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, GetForegroundWindow, GetWindowRect, SetWindowPos};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, IsIconic, IsWindowVisible, IsZoomed, WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
+    GW_HWNDPREV, GWL_EXSTYLE, GetWindow, GetWindowLongPtrW, IsIconic, IsWindowVisible, IsZoomed,
+    WS_EX_LAYERED, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TRANSPARENT,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetWindowRect, HWND_TOP, IsChild, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SetWindowPos,
 };
 use windows_core::{BOOL, HSTRING, Interface as _, PWSTR};
 
@@ -70,10 +81,20 @@ const o={capture:true,passive:true};addEventListener('pointerover',look,o);addEv
 /// the whole screen it goes by our own button.
 fn first_script(page: &Page) -> String {
     // our own way to hear the mouse has no acceleration at all
-    let mouse = if super::pane::own_mouse() { "{const r=Element.prototype.requestPointerLock;Element.prototype.requestPointerLock=function(){return R(r,this,[])}}" } else { "" };
-    let (wide, full) = if matches!(page, Page::Remote { .. }) { ("R(inner,window,[])>420", super::full::FIRST) } else { ("false", "") };
+    let mouse = if super::pane::own_mouse() {
+        "{const r=Element.prototype.requestPointerLock;Element.prototype.requestPointerLock=function(){return R(r,this,[])}}"
+    } else {
+        ""
+    };
+    let (wide, full) = if matches!(page, Page::Remote { .. }) {
+        ("R(inner,window,[])>420", super::full::FIRST)
+    } else {
+        ("false", "")
+    };
     // kept before the page runs: it may replace all of these, also `call`
-    format!("(()=>{{const R=Reflect.apply,got=(o,k)=>(Object.getOwnPropertyDescriptor(o,k)||{{}}).get||(()=>0),inner=got(window,'innerWidth');let fast=false;const wide=()=>{wide};{FIRST};{full}{mouse}}})()")
+    format!(
+        "(()=>{{const R=Reflect.apply,got=(o,k)=>(Object.getOwnPropertyDescriptor(o,k)||{{}}).get||(()=>0),inner=got(window,'innerWidth');let fast=false;const wide=()=>{wide};{FIRST};{full}{mouse}}})()"
+    )
 }
 
 use super::pane::{Pane, Start};
@@ -86,7 +107,12 @@ pub enum Page {
     Remote { start: String, origin: String },
     /// A page made here and served from memory; `hosts` are the names it may
     /// reach (`*.example.com` for all below).
-    Own { address: String, html: String, csp: String, hosts: Vec<String> },
+    Own {
+        address: String,
+        html: String,
+        csp: String,
+        hosts: Vec<String>,
+    },
 }
 
 /// One of `hosts` (exactly, or below a `*.` one).
@@ -94,7 +120,9 @@ pub fn known_host(address: &str, hosts: &[String]) -> bool {
     let host = host_of(address);
     !host.is_empty()
         && hosts.iter().any(|h| match h.strip_prefix("*.") {
-            Some(below) => host == below || host.strip_suffix(below).is_some_and(|r| r.ends_with('.')),
+            Some(below) => {
+                host == below || host.strip_suffix(below).is_some_and(|r| r.ends_with('.'))
+            }
             None => host == *h,
         })
 }
@@ -110,7 +138,9 @@ impl Page {
     fn may_be_at(&self, to: &str) -> bool {
         to == "about:blank"
             || match self {
-                Page::Remote { start, origin } => to == start || to == format!("{origin}/.zrzur/frame"),
+                Page::Remote { start, origin } => {
+                    to == start || to == format!("{origin}/.zrzur/frame")
+                }
                 Page::Own { address, .. } => to == address,
             }
     }
@@ -118,7 +148,10 @@ impl Page {
     fn may_frame(&self, to: &str) -> bool {
         to.starts_with("about:")
             || match self {
-                Page::Remote { origin, .. } => to.strip_prefix("blob:").unwrap_or(to).starts_with(&format!("{origin}/")),
+                Page::Remote { origin, .. } => to
+                    .strip_prefix("blob:")
+                    .unwrap_or(to)
+                    .starts_with(&format!("{origin}/")),
                 Page::Own { hosts, .. } => to.starts_with("https://") && known_host(to, hosts),
             }
     }
@@ -134,7 +167,10 @@ impl Page {
             Page::Own { hosts, .. } => hosts,
         };
         // a name that is not plain is left out, so it does not resolve at all
-        for h in names.iter().filter(|h| plain_host(h.strip_prefix("*.").unwrap_or(h))) {
+        for h in names
+            .iter()
+            .filter(|h| plain_host(h.strip_prefix("*.").unwrap_or(h)))
+        {
             rules += &format!(" , EXCLUDE {h}");
             if let Some(below) = h.strip_prefix("*.") {
                 rules += &format!(" , EXCLUDE {below}");
@@ -180,12 +216,29 @@ struct Seen {
 }
 
 /// The page's window
-fn pane(parent: isize, folder: &Path, page: &std::rc::Rc<Page>, tell: &UnboundedSender<Ev>) -> anyhow::Result<Pane> {
+fn pane(
+    parent: isize,
+    folder: &Path,
+    page: &std::rc::Rc<Page>,
+    tell: &UnboundedSender<Ev>,
+) -> anyhow::Result<Pane> {
     const DARK: (u8, u8, u8) = (13, 14, 23);
     // the engine would stop drawing under other windows, for the
     // others too: that is decided here ([`covered`])
-    let args = page.browser_args().replace("--disable-features=", "--disable-features=CalculateNativeWinOcclusion,");
-    let pane = Pane::new(parent, Start { folder, args, background: DARK, at: (AWAY, 0, 800, 500) }).context("web view")?;
+    let args = page.browser_args().replace(
+        "--disable-features=",
+        "--disable-features=CalculateNativeWinOcclusion,",
+    );
+    let pane = Pane::new(
+        parent,
+        Start {
+            folder,
+            args,
+            background: DARK,
+            at: (AWAY, 0, 800, 500),
+        },
+    )
+    .context("web view")?;
     guarded(&pane, page, tell).context("protections")?;
     Ok(pane)
 }
@@ -201,47 +254,63 @@ fn stays(page: &Page, to: &str) -> bool {
 /// The page's first script, no developer tools,
 /// no zoom, no menus, no filling in, no downloads, no windows, and no other
 /// place than its own.
-fn guarded(pane: &Pane, page: &std::rc::Rc<Page>, tell: &UnboundedSender<Ev>) -> anyhow::Result<()> {
+fn guarded(
+    pane: &Pane,
+    page: &std::rc::Rc<Page>,
+    tell: &UnboundedSender<Ev>,
+) -> anyhow::Result<()> {
     let core = pane.core();
     unsafe {
         let s = core.Settings()?;
         s.SetAreDefaultContextMenusEnabled(false)?;
         s.SetIsZoomControlEnabled(false)?;
         s.SetAreDevToolsEnabled(false)?;
-        s.cast::<ICoreWebView2Settings3>()?.SetAreBrowserAcceleratorKeysEnabled(false)?;
-        s.cast::<ICoreWebView2Settings4>()?.SetIsGeneralAutofillEnabled(false)?;
-        s.cast::<ICoreWebView2Settings5>()?.SetIsPinchZoomEnabled(false)?;
-        s.cast::<ICoreWebView2Settings6>()?.SetIsSwipeNavigationEnabled(false)?;
+        s.cast::<ICoreWebView2Settings3>()?
+            .SetAreBrowserAcceleratorKeysEnabled(false)?;
+        s.cast::<ICoreWebView2Settings4>()?
+            .SetIsGeneralAutofillEnabled(false)?;
+        s.cast::<ICoreWebView2Settings5>()?
+            .SetIsPinchZoomEnabled(false)?;
+        s.cast::<ICoreWebView2Settings6>()?
+            .SetIsSwipeNavigationEnabled(false)?;
         let mut token = 0i64;
         let nav = page.clone();
         core.add_NavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(move |_, a: Option<ICoreWebView2NavigationStartingEventArgs>| {
-                a.map_or(Ok(()), |a| a.SetCancel(!stays(&nav, &read(|p| a.Uri(p)))))
-            })),
+            &NavigationStartingEventHandler::create(Box::new(
+                move |_, a: Option<ICoreWebView2NavigationStartingEventArgs>| {
+                    a.map_or(Ok(()), |a| a.SetCancel(!stays(&nav, &read(|p| a.Uri(p)))))
+                },
+            )),
             &mut token,
         )?;
         let links = tell.clone();
         core.add_NewWindowRequested(
-            &NewWindowRequestedEventHandler::create(Box::new(move |_, a: Option<ICoreWebView2NewWindowRequestedEventArgs>| {
-                let Some(a) = a else { return Ok(()) };
-                a.SetHandled(true)?;
-                let _ = links.unbounded_send(Ev::Link(read(|p| a.Uri(p))));
-                Ok(())
-            })),
+            &NewWindowRequestedEventHandler::create(Box::new(
+                move |_, a: Option<ICoreWebView2NewWindowRequestedEventArgs>| {
+                    let Some(a) = a else { return Ok(()) };
+                    a.SetHandled(true)?;
+                    let _ = links.unbounded_send(Ev::Link(read(|p| a.Uri(p))));
+                    Ok(())
+                },
+            )),
             &mut token,
         )?;
         core.cast::<ICoreWebView2_4>()?.add_DownloadStarting(
-            &DownloadStartingEventHandler::create(Box::new(|_, a: Option<ICoreWebView2DownloadStartingEventArgs>| {
-                let Some(a) = a else { return Ok(()) };
-                a.SetHandled(true)?;
-                a.SetCancel(true)
-            })),
+            &DownloadStartingEventHandler::create(Box::new(
+                |_, a: Option<ICoreWebView2DownloadStartingEventArgs>| {
+                    let Some(a) = a else { return Ok(()) };
+                    a.SetHandled(true)?;
+                    a.SetCancel(true)
+                },
+            )),
             &mut token,
         )?;
     }
     let (to, first) = (core.clone(), HSTRING::from(first_script(page)));
     AddScriptToExecuteOnDocumentCreatedCompletedHandler::wait_for_async_operation(
-        Box::new(move |done| unsafe { to.AddScriptToExecuteOnDocumentCreated(&first, &done) }.map_err(Into::into)),
+        Box::new(move |done| {
+            unsafe { to.AddScriptToExecuteOnDocumentCreated(&first, &done) }.map_err(Into::into)
+        }),
         Box::new(|e, _| e),
     )
     .map_err(|e| anyhow!("first script: {e:?}"))
@@ -287,7 +356,8 @@ thread_local! {
 /// The engine's main version, or None without one.
 fn engine() -> Option<u32> {
     let mut v = PWSTR::null();
-    unsafe { GetAvailableCoreWebView2BrowserVersionString(windows_core::PCWSTR::null(), &mut v) }.ok()?;
+    unsafe { GetAvailableCoreWebView2BrowserVersionString(windows_core::PCWSTR::null(), &mut v) }
+        .ok()?;
     if v.is_null() {
         return None;
     }
@@ -304,7 +374,11 @@ impl Drop for Raw {
 
 pub(super) fn read(f: impl FnOnce(*mut PWSTR) -> windows_core::Result<()>) -> String {
     let mut s = PWSTR::null();
-    if f(&mut s).is_ok() && !s.is_null() { take_pwstr(s) } else { String::new() }
+    if f(&mut s).is_ok() && !s.is_null() {
+        take_pwstr(s)
+    } else {
+        String::new()
+    }
 }
 
 pub fn is_open() -> bool {
@@ -313,7 +387,9 @@ pub fn is_open() -> bool {
 
 fn alive(pid: u32) -> bool {
     unsafe {
-        let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) else { return false };
+        let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) else {
+            return false;
+        };
         let running = WaitForSingleObject(h, 0) != WAIT_OBJECT_0;
         let _ = CloseHandle(h);
         running
@@ -323,7 +399,10 @@ fn alive(pid: u32) -> bool {
 /// Folders left by a run that ended hard: `<pid>-<time>` of nobody.
 fn sweep(all: &Path) {
     for e in std::fs::read_dir(all).into_iter().flatten().flatten() {
-        let pid = e.file_name().to_str().and_then(|n| n.split_once('-')?.0.parse::<u32>().ok());
+        let pid = e
+            .file_name()
+            .to_str()
+            .and_then(|n| n.split_once('-')?.0.parse::<u32>().ok());
         if pid.is_some_and(|p| p != std::process::id() && !alive(p)) {
             let _ = std::fs::remove_dir_all(e.path());
         }
@@ -375,7 +454,12 @@ pub fn is_starting() -> bool {
 
 /// Starts the engine and opens the page. `owner`: whose files may be kept for
 /// the next start (`cache.rs`); the engine itself keeps nothing.
-pub fn open(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: UnboundedSender<Ev>) -> anyhow::Result<()> {
+pub fn open(
+    parent: isize,
+    page: Page,
+    owner: Option<super::cache::Owner>,
+    tell: UnboundedSender<Ev>,
+) -> anyhow::Result<()> {
     if STARTING.replace(true) {
         return Err(anyhow!("another one is starting"));
     }
@@ -384,21 +468,35 @@ pub fn open(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell:
     r
 }
 
-fn start(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: UnboundedSender<Ev>) -> anyhow::Result<()> {
+fn start(
+    parent: isize,
+    page: Page,
+    owner: Option<super::cache::Owner>,
+    tell: UnboundedSender<Ev>,
+) -> anyhow::Result<()> {
     close(false);
     if engine().is_none_or(|v| v < OLDEST_ENGINE) {
         return Err(anyhow!("engine"));
     }
     let all = all_folders();
     sweep(&all);
-    let folder = all.join(format!("{}-{}", std::process::id(), std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis())));
+    let folder = all.join(format!(
+        "{}-{}",
+        std::process::id(),
+        std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis())
+    ));
     std::fs::create_dir_all(&folder).context("data folder")?;
     let mut tidy = Tidy(Some(folder.clone()));
     // `<input type=file>` opens no box of Windows; the page hears "cancel".
     // (Page.setInterceptFileChooserDialog ends with the page's first reload.)
     let settings = folder.join("EBWebView");
     std::fs::create_dir_all(&settings)
-        .and_then(|()| std::fs::write(settings.join("Local State"), r#"{"select_file_dialogs":{"allowed":false}}"#))
+        .and_then(|()| {
+            std::fs::write(
+                settings.join("Local State"),
+                r#"{"select_file_dialogs":{"allowed":false}}"#,
+            )
+        })
         .context("engine settings")?;
     let page = std::rc::Rc::new(page);
     let first = page.first().to_owned();
@@ -413,50 +511,64 @@ fn start(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: Un
         s.SetAreDefaultScriptDialogsEnabled(false)?;
         s.SetIsStatusBarEnabled(false)?;
         s.SetIsBuiltInErrorPageEnabled(false)?;
-        s.cast::<ICoreWebView2Settings4>()?.SetIsPasswordAutosaveEnabled(false)?;
+        s.cast::<ICoreWebView2Settings4>()?
+            .SetIsPasswordAutosaveEnabled(false)?;
         // the engine keeps less for later, only what the page needs now
-        core.cast::<ICoreWebView2_19>()?.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW)?;
+        core.cast::<ICoreWebView2_19>()?
+            .SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW)?;
         core.BrowserProcessId(&mut pid)?;
         let mut token = 0i64;
         core.add_PermissionRequested(
-            &PermissionRequestedEventHandler::create(Box::new(|_, a: Option<ICoreWebView2PermissionRequestedEventArgs>| {
-                if let Some(a) = a {
-                    a.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
-                }
-                Ok(())
-            })),
+            &PermissionRequestedEventHandler::create(Box::new(
+                |_, a: Option<ICoreWebView2PermissionRequestedEventArgs>| {
+                    if let Some(a) = a {
+                        a.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                    }
+                    Ok(())
+                },
+            )),
             &mut token,
         )?;
         let frames = page.clone();
         core.add_FrameNavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(move |_, a: Option<ICoreWebView2NavigationStartingEventArgs>| {
-                if let Some(a) = a
-                    && !frames.may_frame(&read(|p| a.Uri(p)))
-                {
-                    log::warn!("activity: stopped a frame");
-                    a.SetCancel(true)?;
-                }
-                Ok(())
-            })),
+            &NavigationStartingEventHandler::create(Box::new(
+                move |_, a: Option<ICoreWebView2NavigationStartingEventArgs>| {
+                    if let Some(a) = a
+                        && !frames.may_frame(&read(|p| a.Uri(p)))
+                    {
+                        log::warn!("activity: stopped a frame");
+                        a.SetCancel(true)?;
+                    }
+                    Ok(())
+                },
+            )),
             &mut token,
         )?;
         // other programs, password boxes and pictures of the screen: never
-        core.cast::<ICoreWebView2_18>()?.add_LaunchingExternalUriScheme(
-            &LaunchingExternalUriSchemeEventHandler::create(Box::new(|_, a: Option<ICoreWebView2LaunchingExternalUriSchemeEventArgs>| {
-                a.map_or(Ok(()), |a| a.SetCancel(true))
-            })),
-            &mut token,
-        )?;
-        core.cast::<ICoreWebView2_10>()?.add_BasicAuthenticationRequested(
-            &BasicAuthenticationRequestedEventHandler::create(Box::new(|_, a: Option<ICoreWebView2BasicAuthenticationRequestedEventArgs>| {
-                a.map_or(Ok(()), |a| a.SetCancel(true))
-            })),
-            &mut token,
-        )?;
+        core.cast::<ICoreWebView2_18>()?
+            .add_LaunchingExternalUriScheme(
+                &LaunchingExternalUriSchemeEventHandler::create(Box::new(
+                    |_, a: Option<ICoreWebView2LaunchingExternalUriSchemeEventArgs>| {
+                        a.map_or(Ok(()), |a| a.SetCancel(true))
+                    },
+                )),
+                &mut token,
+            )?;
+        core.cast::<ICoreWebView2_10>()?
+            .add_BasicAuthenticationRequested(
+                &BasicAuthenticationRequestedEventHandler::create(Box::new(
+                    |_, a: Option<ICoreWebView2BasicAuthenticationRequestedEventArgs>| {
+                        a.map_or(Ok(()), |a| a.SetCancel(true))
+                    },
+                )),
+                &mut token,
+            )?;
         core.cast::<ICoreWebView2_27>()?.add_ScreenCaptureStarting(
-            &ScreenCaptureStartingEventHandler::create(Box::new(|_, a: Option<ICoreWebView2ScreenCaptureStartingEventArgs>| {
-                a.map_or(Ok(()), |a| a.SetCancel(true))
-            })),
+            &ScreenCaptureStartingEventHandler::create(Box::new(
+                |_, a: Option<ICoreWebView2ScreenCaptureStartingEventArgs>| {
+                    a.map_or(Ok(()), |a| a.SetCancel(true))
+                },
+            )),
             &mut token,
         )?;
         // a driven test run plays nothing aloud, videos too
@@ -483,33 +595,39 @@ fn start(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: Un
         // it does not answer
         let (t, page_window) = (tell.clone(), view.hwnd().0 as isize);
         control.add_AcceleratorKeyPressed(
-            &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, a: Option<ICoreWebView2AcceleratorKeyPressedEventArgs>| {
-                let Some(a) = a else { return Ok(()) };
-                let (mut kind, mut key, mut how) = (COREWEBVIEW2_KEY_EVENT_KIND::default(), 0u32, COREWEBVIEW2_PHYSICAL_KEY_STATUS::default());
-                a.KeyEventKind(&mut kind)?;
-                a.VirtualKey(&mut key)?;
-                a.PhysicalKeyStatus(&mut how)?;
-                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
-                    return Ok(());
-                }
-                let first = !how.WasKeyDown.as_bool();
-                let what = match key as u16 {
-                    k if k == VK_F11.0 => Ev::Full,
-                    k if k == VK_ESCAPE.0 && super::pane::locked(HWND(page_window as _)) => {
-                        if first {
-                            let _ = t.unbounded_send(Ev::Freed);
-                        }
+            &AcceleratorKeyPressedEventHandler::create(Box::new(
+                move |_, a: Option<ICoreWebView2AcceleratorKeyPressedEventArgs>| {
+                    let Some(a) = a else { return Ok(()) };
+                    let (mut kind, mut key, mut how) = (
+                        COREWEBVIEW2_KEY_EVENT_KIND::default(),
+                        0u32,
+                        COREWEBVIEW2_PHYSICAL_KEY_STATUS::default(),
+                    );
+                    a.KeyEventKind(&mut kind)?;
+                    a.VirtualKey(&mut key)?;
+                    a.PhysicalKeyStatus(&mut how)?;
+                    if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
                         return Ok(());
                     }
-                    k if k == VK_ESCAPE.0 && super::full::on() => Ev::Leave,
-                    _ => return Ok(()),
-                };
-                a.SetHandled(true)?;
-                if first {
-                    let _ = t.unbounded_send(what);
-                }
-                Ok(())
-            })),
+                    let first = !how.WasKeyDown.as_bool();
+                    let what = match key as u16 {
+                        k if k == VK_F11.0 => Ev::Full,
+                        k if k == VK_ESCAPE.0 && super::pane::locked(HWND(page_window as _)) => {
+                            if first {
+                                let _ = t.unbounded_send(Ev::Freed);
+                            }
+                            return Ok(());
+                        }
+                        k if k == VK_ESCAPE.0 && super::full::on() => Ev::Leave,
+                        _ => return Ok(()),
+                    };
+                    a.SetHandled(true)?;
+                    if first {
+                        let _ = t.unbounded_send(what);
+                    }
+                    Ok(())
+                },
+            )),
             &mut token,
         )?;
         let t = tell.clone();
@@ -529,60 +647,72 @@ fn start(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: Un
         let t = tell.clone();
         let gate = RefCell::new(super::bridge::Gate::default());
         core.add_WebMessageReceived(
-            &WebMessageReceivedEventHandler::create(Box::new(move |_, a: Option<ICoreWebView2WebMessageReceivedEventArgs>| {
-                let Some(a) = a else { return Ok(()) };
-                // text only; anything else is not ours
-                let mut raw = PWSTR::null();
-                if a.TryGetWebMessageAsString(&mut raw).is_err() || raw.is_null() {
-                    return Ok(());
-                }
-                // looked at in the engine's own copy, freed either way
-                let raw = Raw(raw);
-                match gate.borrow_mut().pass(raw.0.len(), || raw.0.to_string().unwrap_or_default()) {
-                    Ok(Some(m)) => drop(t.unbounded_send(Ev::Message(m))),
-                    Ok(None) => {}
-                    Err(()) => stopped(&t, "flood"),
-                }
-                Ok(())
-            })),
+            &WebMessageReceivedEventHandler::create(Box::new(
+                move |_, a: Option<ICoreWebView2WebMessageReceivedEventArgs>| {
+                    let Some(a) = a else { return Ok(()) };
+                    // text only; anything else is not ours
+                    let mut raw = PWSTR::null();
+                    if a.TryGetWebMessageAsString(&mut raw).is_err() || raw.is_null() {
+                        return Ok(());
+                    }
+                    // looked at in the engine's own copy, freed either way
+                    let raw = Raw(raw);
+                    match gate
+                        .borrow_mut()
+                        .pass(raw.0.len(), || raw.0.to_string().unwrap_or_default())
+                    {
+                        Ok(Some(m)) => drop(t.unbounded_send(Ev::Message(m))),
+                        Ok(None) => {}
+                        Err(()) => stopped(&t, "flood"),
+                    }
+                    Ok(())
+                },
+            )),
             &mut token,
         )?;
         let t = tell.clone();
         core.add_NavigationCompleted(
-            &NavigationCompletedEventHandler::create(Box::new(move |c: Option<ICoreWebView2>, a: Option<ICoreWebView2NavigationCompletedEventArgs>| {
-                if c.is_some_and(|c| read(|p| c.Source(p)) == "about:blank") {
-                    return Ok(());
-                }
-                let mut ok = BOOL::default();
-                if let Some(a) = a {
-                    a.IsSuccess(&mut ok)?;
-                }
-                if ok.as_bool() {
-                    let _ = t.unbounded_send(Ev::Loaded);
-                } else {
-                    stopped(&t, "down");
-                }
-                Ok(())
-            })),
+            &NavigationCompletedEventHandler::create(Box::new(
+                move |c: Option<ICoreWebView2>,
+                      a: Option<ICoreWebView2NavigationCompletedEventArgs>| {
+                    if c.is_some_and(|c| read(|p| c.Source(p)) == "about:blank") {
+                        return Ok(());
+                    }
+                    let mut ok = BOOL::default();
+                    if let Some(a) = a {
+                        a.IsSuccess(&mut ok)?;
+                    }
+                    if ok.as_bool() {
+                        let _ = t.unbounded_send(Ev::Loaded);
+                    } else {
+                        stopped(&t, "down");
+                    }
+                    Ok(())
+                },
+            )),
             &mut token,
         )?;
         // our frame around the activity's page comes also when its server is
         // down: then the page in it is one line of the service's
         if let Page::Remote { origin, .. } = &*page {
             let (origin, t) = (origin.clone(), tell.clone());
-            core.cast::<ICoreWebView2_2>()?.add_WebResourceResponseReceived(
-                &WebResourceResponseReceivedEventHandler::create(Box::new(move |_, a: Option<ICoreWebView2WebResourceResponseReceivedEventArgs>| {
-                    let Some(a) = a else { return Ok(()) };
-                    let (request, answer) = (a.Request()?, a.Response()?);
-                    let mut status = 0;
-                    answer.StatusCode(&mut status)?;
-                    if status >= 500 && is_down(&origin, &read(|p| request.Uri(p)), status) {
-                        stopped(&t, "down");
-                    }
-                    Ok(())
-                })),
-                &mut token,
-            )?;
+            core.cast::<ICoreWebView2_2>()?
+                .add_WebResourceResponseReceived(
+                    &WebResourceResponseReceivedEventHandler::create(Box::new(
+                        move |_, a: Option<ICoreWebView2WebResourceResponseReceivedEventArgs>| {
+                            let Some(a) = a else { return Ok(()) };
+                            let (request, answer) = (a.Request()?, a.Response()?);
+                            let mut status = 0;
+                            answer.StatusCode(&mut status)?;
+                            if status >= 500 && is_down(&origin, &read(|p| request.Uri(p)), status)
+                            {
+                                stopped(&t, "down");
+                            }
+                            Ok(())
+                        },
+                    )),
+                    &mut token,
+                )?;
         }
         // our own page: every request to its host is answered here
         if let Page::Own { address, .. } = &*page {
@@ -615,7 +745,28 @@ fn start(parent: isize, page: Page, owner: Option<super::cache::Owner>, tell: Un
     let mut procs = HashMap::new();
     hold(&mut procs, pid);
     unsafe { view.core().Navigate(&HSTRING::from(&first)) }.context("page")?;
-    let live = Live { view, env, parent, home: parent, still: false, tell, procs, folder, engine: pid, gone: Default::default(), painted: false, covered: false, shown: false, loaded: false, rect: (0, 0, 0, 0), region: vec![], ground: [0; 3], over: 0, focused: false, _lists: super::lists::Watch::new(pid) };
+    let live = Live {
+        view,
+        env,
+        parent,
+        home: parent,
+        still: false,
+        tell,
+        procs,
+        folder,
+        engine: pid,
+        gone: Default::default(),
+        painted: false,
+        covered: false,
+        shown: false,
+        loaded: false,
+        rect: (0, 0, 0, 0),
+        region: vec![],
+        ground: [0; 3],
+        over: 0,
+        focused: false,
+        _lists: super::lists::Watch::new(pid),
+    };
     super::mouse::page_is(live.view.hwnd().0 as isize, parent);
     LIVE.with(|l| *l.borrow_mut() = Some(live));
     tidy.0 = None;
@@ -629,7 +780,10 @@ thread_local! {
 
 /// The activity's page itself (not one of its files) could not be had
 fn is_down(origin: &str, address: &str, status: i32) -> bool {
-    (500..600).contains(&status) && address.strip_prefix(origin).is_some_and(|rest| rest.starts_with("/?frame_id="))
+    (500..600).contains(&status)
+        && address
+            .strip_prefix(origin)
+            .is_some_and(|rest| rest.starts_with("/?frame_id="))
 }
 
 /// The page or its engine is no good any more: the app hears it, and the
@@ -678,7 +832,13 @@ fn look() -> Option<Look> {
             l.focused = on;
         }
         let front = unsafe { GetForegroundWindow() }.0 as isize == l.parent;
-        Some(Look { loaded: l.loaded, shown: l.shown, still: l.still, front, focused: l.focused })
+        Some(Look {
+            loaded: l.loaded,
+            shown: l.shown,
+            still: l.still,
+            front,
+            focused: l.focused,
+        })
     })
 }
 
@@ -703,7 +863,10 @@ pub fn may_ask() -> bool {
 pub fn in_sight() -> bool {
     look().is_some_and(|l| {
         #[cfg(debug_assertions)]
-        let l = Look { front: dev::FRONT.get().unwrap_or(l.front), ..l };
+        let l = Look {
+            front: dev::FRONT.get().unwrap_or(l.front),
+            ..l
+        };
         allows(Look { focused: true, ..l })
     })
 }
@@ -723,7 +886,10 @@ pub(super) fn place_on_screen() -> Option<(i32, i32, i32, i32)> {
 /// When the person pressed in the page last, the mouse or (now) one of the two
 /// keys games use for it: F and Enter. Other keys are held while playing.
 pub fn pressed() -> Option<Instant> {
-    if [VK_F, VK_RETURN].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0) {
+    if [VK_F, VK_RETURN]
+        .iter()
+        .any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
+    {
         return Some(Instant::now());
     }
     LIVE.with(|l| l.try_borrow().ok()?.as_ref()?.view.pressed())
@@ -751,7 +917,11 @@ pub fn loaded() {
 pub fn post(v: &serde_json::Value) {
     LIVE.with(|l| {
         if let Some(l) = l.borrow().as_ref() {
-            let _ = unsafe { l.view.core().PostWebMessageAsJson(&HSTRING::from(v.to_string())) };
+            let _ = unsafe {
+                l.view
+                    .core()
+                    .PostWebMessageAsJson(&HSTRING::from(v.to_string()))
+            };
         }
     });
 }
@@ -759,15 +929,40 @@ pub fn post(v: &serde_json::Value) {
 // ------------------------------------------------------------ its place
 
 /// The page's element was drawn: the page goes there after this frame.
-pub fn seen(bounds: Bounds<Pixels>, hitbox: Hitbox, still: bool, radius: f32, ground: gpui::Hsla, window: &mut Window) {
+pub fn seen(
+    bounds: Bounds<Pixels>,
+    hitbox: Hitbox,
+    still: bool,
+    radius: f32,
+    ground: gpui::Hsla,
+    window: &mut Window,
+) {
     // a press in the app's own content takes the keys back from the page
     window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
         if phase == gpui::DispatchPhase::Capture {
-            cx.defer(|_| LIVE.with(|l| if let Ok(l) = l.try_borrow() && let Some(l) = l.as_ref() { focus_back(l.parent) }));
+            cx.defer(|_| {
+                LIVE.with(|l| {
+                    if let Ok(l) = l.try_borrow()
+                        && let Some(l) = l.as_ref()
+                    {
+                        focus_back(l.parent)
+                    }
+                })
+            });
         }
     });
     let mask = window.content_mask().bounds;
-    SEEN.with(|s| *s.borrow_mut() = Some(Seen { window: crate::overlay::win::hwnd_of(window), still, radius, ground, bounds, mask, hitbox }));
+    SEEN.with(|s| {
+        *s.borrow_mut() = Some(Seen {
+            window: crate::overlay::win::hwnd_of(window),
+            still,
+            radius,
+            ground,
+            bounds,
+            mask,
+            hitbox,
+        })
+    });
     schedule(window);
 }
 
@@ -828,7 +1023,11 @@ pub fn go_home() {
             move_to(l, home);
             if super::full::on() {
                 super::full::forget();
-                let _ = unsafe { l.view.core().PostWebMessageAsJson(&HSTRING::from(super::full::ENDED)) };
+                let _ = unsafe {
+                    l.view
+                        .core()
+                        .PostWebMessageAsJson(&HSTRING::from(super::full::ENDED))
+                };
             }
         }
     });
@@ -845,7 +1044,9 @@ fn place(window: &mut Window, cx: &mut gpui::App) {
     let hwnd = crate::overlay::win::hwnd_of(window);
     SCHEDULED.with(|s| s.borrow_mut().retain(|w| *w != hwnd));
     let scale = window.scale_factor();
-    let seen = SEEN.with(|s| s.borrow_mut().take_if(|s| s.window == hwnd)).filter(|s| s.hitbox.was_drawn(window));
+    let seen = SEEN
+        .with(|s| s.borrow_mut().take_if(|s| s.window == hwnd))
+        .filter(|s| s.hitbox.was_drawn(window));
     let viewport = Bounds::new(gpui::point(px(0.), px(0.)), window.viewport_size());
     let at = seen.and_then(|s| {
         let visible = s.bounds.intersect(&s.mask).intersect(&viewport);
@@ -853,11 +1054,16 @@ fn place(window: &mut Window, cx: &mut gpui::App) {
         let mut cuts = s.hitbox.covered_in(visible, window);
         cuts.retain(|(b, _)| *b != own);
         let covered: f32 = cuts.iter().map(|(b, _)| area(&b.intersect(&visible))).sum();
-        (area(&visible) >= 1. && covered < area(&visible) * MOSTLY_COVERED).then_some((s.bounds, visible, cuts, s.still, s.radius, s.ground))
+        (area(&visible) >= 1. && covered < area(&visible) * MOSTLY_COVERED)
+            .then_some((s.bounds, visible, cuts, s.still, s.radius, s.ground))
     });
     LIVE.with(|l| {
-        let Ok(mut l) = l.try_borrow_mut() else { return };
-        let Some(l) = l.as_mut().filter(|l| l.loaded) else { return };
+        let Ok(mut l) = l.try_borrow_mut() else {
+            return;
+        };
+        let Some(l) = l.as_mut().filter(|l| l.loaded) else {
+            return;
+        };
         l.view.moved();
         // the app draws again: the page too, at once
         if l.covered {
@@ -881,38 +1087,71 @@ fn place(window: &mut Window, cx: &mut gpui::App) {
             return;
         };
         let p = |v: Pixels| (f32::from(v) * scale).round() as i32;
-        let rect = (p(bounds.origin.x), p(bounds.origin.y), p(bounds.size.width).max(1), p(bounds.size.height).max(1));
+        let rect = (
+            p(bounds.origin.x),
+            p(bounds.origin.y),
+            p(bounds.size.width).max(1),
+            p(bounds.size.height).max(1),
+        );
         if rect != l.rect {
             l.rect = rect;
             l.region.clear();
             l.view.place(rect);
             unsafe {
-                let _ = SetWindowPos(l.view.hwnd(), Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                let _ = SetWindowPos(
+                    l.view.hwnd(),
+                    Some(HWND_TOP),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
             }
         }
         let local = |b: &Bounds<Pixels>| {
             let (x, y) = (p(b.origin.x) - rect.0, p(b.origin.y) - rect.1);
-            (x, y, p(b.origin.x + b.size.width) - rect.0, p(b.origin.y + b.size.height) - rect.1)
+            (
+                x,
+                y,
+                p(b.origin.x + b.size.width) - rect.0,
+                p(b.origin.y + b.size.height) - rect.1,
+            )
         };
         let r = (radius * scale).round() as i32;
         // the first one: what is seen of the page, and its corners
         let mut region = vec![(local(&visible), r * 2)];
-        region.extend(cuts.iter().map(|(b, r)| (local(b), (f32::from(*r) * scale).round() as i32 * 2)));
+        region.extend(
+            cuts.iter()
+                .map(|(b, r)| (local(b), (f32::from(*r) * scale).round() as i32 * 2)),
+        );
         let bytes = |c: gpui::Hsla| {
             let c = gpui::Rgba::from(c);
             [c.r, c.g, c.b].map(|x| (x * 255.).round() as u8)
         };
         let ground = bytes(ground);
         // the outermost line of a menu, or our line over the whole screen
-        let edge = bytes(if super::full::on() { crate::ui::frame::tok::bg_raised() } else { crate::ui::menus::edge() });
+        let edge = bytes(if super::full::on() {
+            crate::ui::frame::tok::bg_raised()
+        } else {
+            crate::ui::menus::edge()
+        });
         if region != l.region || ground != l.ground {
             l.ground = ground;
             // smooth corners where the system can: a window's own shape has steps
-            let boxes: Vec<_> = region[1..].iter().filter(|(_, d)| *d > 0).map(|&(b, d)| (b, d / 2)).collect();
+            let boxes: Vec<_> = region[1..]
+                .iter()
+                .filter(|(_, d)| *d > 0)
+                .map(|&(b, d)| (b, d / 2))
+                .collect();
             let smooth = l.view.round(r, ground.into(), &boxes, edge.into());
             let d = if smooth { 0 } else { r * 2 };
             unsafe {
-                let shape = if d > 0 { CreateRoundRectRgn(0, 0, rect.2 + 1, rect.3 + 1, d, d) } else { CreateRectRgn(0, 0, rect.2, rect.3) };
+                let shape = if d > 0 {
+                    CreateRoundRectRgn(0, 0, rect.2 + 1, rect.3 + 1, d, d)
+                } else {
+                    CreateRectRgn(0, 0, rect.2, rect.3)
+                };
                 let (x0, y0, x1, y1) = region[0].0;
                 let clip = CreateRectRgn(x0, y0, x1, y1);
                 CombineRgn(Some(shape), Some(shape), Some(clip), RGN_AND);
@@ -920,7 +1159,11 @@ fn place(window: &mut Window, cx: &mut gpui::App) {
                 for &((x0, y0, x1, y1), d) in &region[1..] {
                     // only what the box covers wholly: its edge is drawn by the page's side
                     let d = if smooth && d > 0 { d + 6 } else { d };
-                    let cut = if d > 0 { CreateRoundRectRgn(x0, y0, x1 + 1, y1 + 1, d, d) } else { CreateRectRgn(x0, y0, x1, y1) };
+                    let cut = if d > 0 {
+                        CreateRoundRectRgn(x0, y0, x1 + 1, y1 + 1, d, d)
+                    } else {
+                        CreateRectRgn(x0, y0, x1, y1)
+                    };
                     CombineRgn(Some(shape), Some(shape), Some(cut), RGN_DIFF);
                     let _ = DeleteObject(cut.into());
                 }
@@ -959,9 +1202,15 @@ fn hold(procs: &mut HashMap<u32, isize>, pid: u32) {
 
 fn private_bytes(pid: u32) -> u64 {
     unsafe {
-        let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return 0 };
-        let mut c = PROCESS_MEMORY_COUNTERS_EX { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32, ..Default::default() };
-        let ok = GetProcessMemoryInfo(h, (&raw mut c).cast::<PROCESS_MEMORY_COUNTERS>(), c.cb).is_ok();
+        let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return 0;
+        };
+        let mut c = PROCESS_MEMORY_COUNTERS_EX {
+            cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+            ..Default::default()
+        };
+        let ok =
+            GetProcessMemoryInfo(h, (&raw mut c).cast::<PROCESS_MEMORY_COUNTERS>(), c.cb).is_ok();
         let _ = CloseHandle(h);
         if ok { c.PrivateUsage as u64 } else { 0 }
     }
@@ -970,7 +1219,12 @@ fn private_bytes(pid: u32) -> u64 {
 /// All processes of this engine, by its own list.
 fn pids(env: &ICoreWebView2Environment) -> Vec<u32> {
     unsafe {
-        let Ok(list) = env.cast::<ICoreWebView2Environment8>().and_then(|e| e.GetProcessInfos()) else { return vec![] };
+        let Ok(list) = env
+            .cast::<ICoreWebView2Environment8>()
+            .and_then(|e| e.GetProcessInfos())
+        else {
+            return vec![];
+        };
         let mut n = 0;
         let _ = list.Count(&mut n);
         (0..n)
@@ -986,7 +1240,10 @@ fn pids(env: &ICoreWebView2Environment) -> Vec<u32> {
 /// A computer with little memory gets the smaller limit.
 pub fn small_computer() -> bool {
     use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    let mut m = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
     unsafe { GlobalMemoryStatusEx(&mut m) }.is_ok() && m.ullTotalPhys <= 9 << 30
 }
 
@@ -1022,7 +1279,10 @@ pub fn guard(limit: u64) -> Duration {
 
 /// Can the page alone be shown to others?
 pub fn can_take() -> bool {
-    LIVE.with(|l| l.try_borrow().is_ok_and(|l| l.as_ref().is_some_and(|l| l.loaded)))
+    LIVE.with(|l| {
+        l.try_borrow()
+            .is_ok_and(|l| l.as_ref().is_some_and(|l| l.loaded))
+    })
 }
 
 /// Pictures of the page alone, and the process whose sound is the page's
@@ -1030,7 +1290,11 @@ pub fn take() -> Option<(super::take::Take, u32)> {
     LIVE.with(|l| {
         let mut l = l.try_borrow_mut().ok()?;
         let l = l.as_mut().filter(|l| l.loaded)?;
-        let take = l.view.take(l.gone.clone()).inspect_err(|e| log::warn!("activity picture: {e}")).ok()?;
+        let take = l
+            .view
+            .take(l.gone.clone())
+            .inspect_err(|e| log::warn!("activity picture: {e}"))
+            .ok()?;
         paint(l);
         Some((take, l.engine))
     })
@@ -1053,7 +1317,8 @@ fn paint(l: &mut Live) {
 impl Live {
     /// The engine draws what is seen here or taken for others, nothing else
     fn show(&self) {
-        self.view.show(self.shown, self.painted || self.shown && !self.covered);
+        self.view
+            .show(self.shown, self.painted || self.shown && !self.covered);
     }
 }
 
@@ -1076,13 +1341,22 @@ fn covered(window: isize) -> bool {
         let mut over = GetWindow(own, GW_HWNDPREV).ok();
         // a bound, should the order change under our hands
         for _ in 0..2000 {
-            let Some(h) = over.filter(|_| !empty) else { break };
+            let Some(h) = over.filter(|_| !empty) else {
+                break;
+            };
             over = GetWindow(h, GW_HWNDPREV).ok();
             let mut cloaked = 0u32;
             let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, (&raw mut cloaked).cast(), 4);
             // one that may be looked through covers nothing
-            let through = GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOREDIRECTIONBITMAP.0) != 0;
-            if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || cloaked != 0 || through || GetWindowRect(h, &mut r).is_err() {
+            let through = GetWindowLongPtrW(h, GWL_EXSTYLE) as u32
+                & (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0 | WS_EX_NOREDIRECTIONBITMAP.0)
+                != 0;
+            if !IsWindowVisible(h).as_bool()
+                || IsIconic(h).as_bool()
+                || cloaked != 0
+                || through
+                || GetWindowRect(h, &mut r).is_err()
+            {
                 continue;
             }
             // without the thin unseen edge of a window's frame
@@ -1103,13 +1377,22 @@ fn covered(window: isize) -> bool {
 pub fn close(wait: bool) {
     super::mouse::over();
     super::kept::over();
-    let Some(mut l) = LIVE.with(|l| l.borrow_mut().take()) else { return };
+    let Some(mut l) = LIVE.with(|l| l.borrow_mut().take()) else {
+        return;
+    };
     for pid in pids(&l.env) {
         hold(&mut l.procs, pid);
     }
     l.gone.store(true, std::sync::atomic::Ordering::Relaxed);
     let start = Instant::now();
-    let Live { view, env, parent, procs, folder, .. } = l;
+    let Live {
+        view,
+        env,
+        parent,
+        procs,
+        folder,
+        ..
+    } = l;
     view.show(false, false);
     drop(view);
     drop(env);
@@ -1119,7 +1402,9 @@ pub fn close(wait: bool) {
         let mut forced = 0;
         for h in procs.into_values().map(|h| HANDLE(h as _)) {
             unsafe {
-                let left = deadline.saturating_duration_since(Instant::now()).as_millis() as u32;
+                let left = deadline
+                    .saturating_duration_since(Instant::now())
+                    .as_millis() as u32;
                 if WaitForSingleObject(h, left) != WAIT_OBJECT_0 {
                     forced += 1;
                     let _ = TerminateProcess(h, 1);
@@ -1128,7 +1413,10 @@ pub fn close(wait: bool) {
                 let _ = CloseHandle(h);
             }
         }
-        log::info!("activity: the engine is gone after {:?}, {forced} processes ended by force", start.elapsed());
+        log::info!(
+            "activity: the engine is gone after {:?}, {forced} processes ended by force",
+            start.elapsed()
+        );
         remove(&folder);
     };
     if wait {
@@ -1145,7 +1433,9 @@ pub mod dev {
     use super::*;
 
     pub fn turn(by: &str) {
-        let by = by.split_once(' ').and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
+        let by = by
+            .split_once(' ')
+            .and_then(|(x, y)| Some((x.parse().ok()?, y.parse().ok()?)));
         LIVE.with(|l| {
             if let (Some(l), Some(by)) = (l.borrow().as_ref(), by) {
                 l.view.turned(by);
@@ -1185,7 +1475,12 @@ pub mod dev {
     pub fn aloud() {
         LIVE.with(|l| {
             if let Some(l) = l.borrow().as_ref() {
-                let _ = unsafe { l.view.core().cast::<ICoreWebView2_8>().and_then(|c| c.SetIsMuted(false)) };
+                let _ = unsafe {
+                    l.view
+                        .core()
+                        .cast::<ICoreWebView2_8>()
+                        .and_then(|c| c.SetIsMuted(false))
+                };
             }
         });
     }
@@ -1197,7 +1492,12 @@ pub mod dev {
         let mut i = rest.splitn(3, ' ');
         let mut n = || i.next().and_then(|v| v.parse().ok()).unwrap_or(0);
         let (x, y) = (n(), n());
-        pane(|p| log::info!("activity js: drop {:?}", p.drop_text(x, y, i.next().unwrap_or("text"))));
+        pane(|p| {
+            log::info!(
+                "activity js: drop {:?}",
+                p.drop_text(x, y, i.next().unwrap_or("text"))
+            )
+        });
     }
 
     pub fn run(js: &str) {
@@ -1216,24 +1516,47 @@ pub mod dev {
             if let Some(l) = l.borrow().as_ref() {
                 let core = l.view.core();
                 for k in ["mousePressed", "mouseReleased"] {
-                    let event = format!(r#"{{"type":"{k}","x":{x},"y":{y},"button":"left","clickCount":1}}"#);
-                    let _ = unsafe { core.CallDevToolsProtocolMethod(&HSTRING::from("Input.dispatchMouseEvent"), &HSTRING::from(event), None) };
+                    let event = format!(
+                        r#"{{"type":"{k}","x":{x},"y":{y},"button":"left","clickCount":1}}"#
+                    );
+                    let _ = unsafe {
+                        core.CallDevToolsProtocolMethod(
+                            &HSTRING::from("Input.dispatchMouseEvent"),
+                            &HSTRING::from(event),
+                            None,
+                        )
+                    };
                 }
             }
         });
     }
     pub fn capture(path: &str) {
-        use windows::Win32::{System::Com::{STGM_CREATE, STGM_READWRITE}, UI::Shell::SHCreateStreamOnFileEx};
+        use windows::Win32::{
+            System::Com::{STGM_CREATE, STGM_READWRITE},
+            UI::Shell::SHCreateStreamOnFileEx,
+        };
         LIVE.with(|l| {
             if let Some(l) = l.borrow().as_ref() {
                 unsafe {
                     let core = l.view.core();
-                    let Ok(s) = SHCreateStreamOnFileEx(&HSTRING::from(path), (STGM_CREATE | STGM_READWRITE).0, 0, true, None) else { return };
+                    let Ok(s) = SHCreateStreamOnFileEx(
+                        &HSTRING::from(path),
+                        (STGM_CREATE | STGM_READWRITE).0,
+                        0,
+                        true,
+                        None,
+                    ) else {
+                        return;
+                    };
                     let done = CapturePreviewCompletedHandler::create(Box::new(|r| {
                         log::info!("activity: captured {r:?}");
                         Ok(())
                     }));
-                    let _ = core.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &s, &done);
+                    let _ = core.CapturePreview(
+                        COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+                        &s,
+                        &done,
+                    );
                 }
             }
         });
@@ -1248,10 +1571,26 @@ mod tests {
     /// original in its hands, or say what a type is called
     #[test]
     fn nothing_the_page_may_replace_is_called_later() {
-        let page = Page::Remote { start: "https://a.example/s".into(), origin: "https://a.example".into() };
+        let page = Page::Remote {
+            start: "https://a.example/s".into(),
+            origin: "https://a.example".into(),
+        };
         let script = first_script(&page);
-        assert!(script.starts_with("(()=>{const R=Reflect.apply,") && script.contains("R(L,t,[])!=='downloadurl'"));
-        for later in [".call(", ".apply(", ".toLowerCase(", ".composedPath(", "Date.now(", "Math.max(", "Math.floor(", "innerWidth>", "!document.pointerLockElement"] {
+        assert!(
+            script.starts_with("(()=>{const R=Reflect.apply,")
+                && script.contains("R(L,t,[])!=='downloadurl'")
+        );
+        for later in [
+            ".call(",
+            ".apply(",
+            ".toLowerCase(",
+            ".composedPath(",
+            "Date.now(",
+            "Math.max(",
+            "Math.floor(",
+            "innerWidth>",
+            "!document.pointerLockElement",
+        ] {
             assert!(!script.contains(later), "{later}");
         }
         // one missing word of the engine does not take the rest with it
@@ -1264,22 +1603,49 @@ mod tests {
     #[test]
     fn a_server_that_does_not_answer_ends_it_a_missing_file_does_not() {
         let o = "https://a.example";
-        assert!(is_down(o, "https://a.example/?frame_id=1&instance_id=2", 502) && is_down(o, "https://a.example/?frame_id=1", 503));
-        for (address, status) in [("https://a.example/?frame_id=1", 200), ("https://a.example/?frame_id=1", 404), ("https://a.example/game.js", 502), ("https://a.example/api?frame_id=1", 500), ("https://b.example/?frame_id=1", 502)] {
+        assert!(
+            is_down(o, "https://a.example/?frame_id=1&instance_id=2", 502)
+                && is_down(o, "https://a.example/?frame_id=1", 503)
+        );
+        for (address, status) in [
+            ("https://a.example/?frame_id=1", 200),
+            ("https://a.example/?frame_id=1", 404),
+            ("https://a.example/game.js", 502),
+            ("https://a.example/api?frame_id=1", 500),
+            ("https://b.example/?frame_id=1", 502),
+        ] {
             assert!(!is_down(o, address, status), "{address} {status}");
         }
     }
 
     #[test]
     fn a_box_only_for_a_page_the_person_is_in() {
-        let all = Look { loaded: true, shown: true, still: false, front: true, focused: true };
+        let all = Look {
+            loaded: true,
+            shown: true,
+            still: false,
+            front: true,
+            focused: true,
+        };
         assert!(allows(all));
         for no in [
-            Look { loaded: false, ..all },
-            Look { shown: false, ..all },
+            Look {
+                loaded: false,
+                ..all
+            },
+            Look {
+                shown: false,
+                ..all
+            },
             Look { still: true, ..all },
-            Look { front: false, ..all },
-            Look { focused: false, ..all },
+            Look {
+                front: false,
+                ..all
+            },
+            Look {
+                focused: false,
+                ..all
+            },
         ] {
             assert!(!allows(no), "{no:?}");
         }
@@ -1288,28 +1654,79 @@ mod tests {
     #[test]
     fn hosts() {
         let hosts = ["*.youtube.com".to_owned(), "files.example".to_owned()];
-        for good in ["https://www.youtube.com/x", "https://youtube.com/", "https://files.example:8080/a"] {
+        for good in [
+            "https://www.youtube.com/x",
+            "https://youtube.com/",
+            "https://files.example:8080/a",
+        ] {
             assert!(known_host(good, &hosts), "{good}");
         }
-        for bad in ["https://notyoutube.com/", "https://youtube.com.evil.example/", "https://x.files.example/", "https://a@files.example/", "https://www.youtube.com:x@evil.example/", "https://evil.example\\@youtube.com/", "files.example", ""] {
+        for bad in [
+            "https://notyoutube.com/",
+            "https://youtube.com.evil.example/",
+            "https://x.files.example/",
+            "https://a@files.example/",
+            "https://www.youtube.com:x@evil.example/",
+            "https://evil.example\\@youtube.com/",
+            "files.example",
+            "",
+        ] {
             assert!(!known_host(bad, &hosts), "{bad}");
         }
     }
 
     #[test]
     fn a_page_stays_at_its_place() {
-        let p = Page::Remote { start: "https://draw.a.example/.zrzur/start?ticket=x".into(), origin: "https://draw.a.example".into() };
-        assert!(p.may_be_at("https://draw.a.example/.zrzur/frame") && !p.may_be_at("https://draw.a.example/"));
-        assert!(p.may_frame("https://draw.a.example/?x=1") && p.may_frame("blob:https://draw.a.example/1"));
-        assert!(!p.may_frame("https://draw.a.example.evil/") && !p.may_frame("file:///C:/x") && !p.may_frame("data:text/html,x"));
-        assert!(p.browser_args().contains("MAP * ~NOTFOUND , EXCLUDE draw.a.example\""));
-        assert!(p.browser_args().contains("--autoplay-policy=no-user-gesture-required"));
+        let p = Page::Remote {
+            start: "https://draw.a.example/.zrzur/start?ticket=x".into(),
+            origin: "https://draw.a.example".into(),
+        };
+        assert!(
+            p.may_be_at("https://draw.a.example/.zrzur/frame")
+                && !p.may_be_at("https://draw.a.example/")
+        );
+        assert!(
+            p.may_frame("https://draw.a.example/?x=1")
+                && p.may_frame("blob:https://draw.a.example/1")
+        );
+        assert!(
+            !p.may_frame("https://draw.a.example.evil/")
+                && !p.may_frame("file:///C:/x")
+                && !p.may_frame("data:text/html,x")
+        );
+        assert!(
+            p.browser_args()
+                .contains("MAP * ~NOTFOUND , EXCLUDE draw.a.example\"")
+        );
+        assert!(
+            p.browser_args()
+                .contains("--autoplay-policy=no-user-gesture-required")
+        );
         // nothing in an address adds to the engine's start line
-        for bad in ["https://a,exclude*.example/.zrzur/start", "https://x\" --no-sandbox \"/.zrzur/start", "https://a:b@c.example/"] {
-            let p = Page::Remote { start: bad.into(), origin: String::new() };
-            assert!(p.browser_args().contains("\"MAP * ~NOTFOUND\""), "{}", p.browser_args());
+        for bad in [
+            "https://a,exclude*.example/.zrzur/start",
+            "https://x\" --no-sandbox \"/.zrzur/start",
+            "https://a:b@c.example/",
+        ] {
+            let p = Page::Remote {
+                start: bad.into(),
+                origin: String::new(),
+            };
+            assert!(
+                p.browser_args().contains("\"MAP * ~NOTFOUND\""),
+                "{}",
+                p.browser_args()
+            );
         }
-        let p = Page::Own { address: "https://a.example/".into(), html: String::new(), csp: String::new(), hosts: vec!["*.b.example".into(), "c;d,e".into()] };
-        assert!(p.browser_args().contains("\"MAP * ~NOTFOUND , EXCLUDE *.b.example , EXCLUDE b.example\""));
+        let p = Page::Own {
+            address: "https://a.example/".into(),
+            html: String::new(),
+            csp: String::new(),
+            hosts: vec!["*.b.example".into(), "c;d,e".into()],
+        };
+        assert!(
+            p.browser_args()
+                .contains("\"MAP * ~NOTFOUND , EXCLUDE *.b.example , EXCLUDE b.example\"")
+        );
     }
 }

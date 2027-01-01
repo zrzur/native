@@ -5,8 +5,9 @@
 //! blocks one by one stays in the web's studio.
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, EventEmitter, FontWeight, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, EventEmitter, FontWeight, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState, TextareaState},
@@ -63,12 +64,22 @@ impl Studio {
     ) -> Self {
         let content = content.map(|c| {
             let input = cx.new(|cx| {
-                InputState::new(window, cx).default_value(c).placeholder(t("Plain text above (optional, mentions work here)").into_owned())
+                InputState::new(window, cx)
+                    .default_value(c)
+                    .placeholder(t("Plain text above (optional, mentions work here)").into_owned())
             });
             Self::follow(&input, cx);
             input
         });
-        let mut this = Self { id: id.into(), place, kinds, has_bot, content, blocks: Value::Null, leaves: vec![] };
+        let mut this = Self {
+            id: id.into(),
+            place,
+            kinds,
+            has_bot,
+            content,
+            blocks: Value::Null,
+            leaves: vec![],
+        };
         this.set_blocks(blocks, false, window, cx);
         this
     }
@@ -89,13 +100,31 @@ impl Studio {
         for (i, b) in list.iter().enumerate() {
             let at = format!("{base}/{i}");
             match b["type"].as_str() {
-                Some("Text") => out.push((format!("{at}/content"), t("Text").into_owned(), 4000, true, b["content"].as_str().unwrap_or_default().into())),
+                Some("Text") => out.push((
+                    format!("{at}/content"),
+                    t("Text").into_owned(),
+                    4000,
+                    true,
+                    b["content"].as_str().unwrap_or_default().into(),
+                )),
                 Some("Section") => {
                     for (j, s) in b["text"].as_array().into_iter().flatten().enumerate() {
-                        out.push((format!("{at}/text/{j}"), t("Text").into_owned(), 4000, true, s.as_str().unwrap_or_default().into()));
+                        out.push((
+                            format!("{at}/text/{j}"),
+                            t("Text").into_owned(),
+                            4000,
+                            true,
+                            s.as_str().unwrap_or_default().into(),
+                        ));
                     }
                     if b["button"]["type"] == "Button" {
-                        out.push((format!("{at}/button/label"), t("Words on the button").into_owned(), 80, false, b["button"]["label"].as_str().unwrap_or_default().into()));
+                        out.push((
+                            format!("{at}/button/label"),
+                            t("Words on the button").into_owned(),
+                            80,
+                            false,
+                            b["button"]["label"].as_str().unwrap_or_default().into(),
+                        ));
                     }
                 }
                 Some("ActionRow") => {
@@ -105,12 +134,32 @@ impl Studio {
                         match c["type"].as_str() {
                             Some("Button") => {
                                 n += 1;
-                                out.push((format!("{cat}/label"), tf("Button {0}", &[(n as i64).into()]), 80, false, c["label"].as_str().unwrap_or_default().into()));
+                                out.push((
+                                    format!("{cat}/label"),
+                                    tf("Button {0}", &[(n as i64).into()]),
+                                    80,
+                                    false,
+                                    c["label"].as_str().unwrap_or_default().into(),
+                                ));
                             }
                             Some("StringSelect") => {
-                                out.push((format!("{cat}/placeholder"), t("Words in the closed menu").into_owned(), 150, false, c["placeholder"].as_str().unwrap_or_default().into()));
-                                for (k, o) in c["options"].as_array().into_iter().flatten().enumerate() {
-                                    out.push((format!("{cat}/options/{k}/label"), tf("Choice {0}", &[((k + 1) as i64).into()]), 100, false, o["label"].as_str().unwrap_or_default().into()));
+                                out.push((
+                                    format!("{cat}/placeholder"),
+                                    t("Words in the closed menu").into_owned(),
+                                    150,
+                                    false,
+                                    c["placeholder"].as_str().unwrap_or_default().into(),
+                                ));
+                                for (k, o) in
+                                    c["options"].as_array().into_iter().flatten().enumerate()
+                                {
+                                    out.push((
+                                        format!("{cat}/options/{k}/label"),
+                                        tf("Choice {0}", &[((k + 1) as i64).into()]),
+                                        100,
+                                        false,
+                                        o["label"].as_str().unwrap_or_default().into(),
+                                    ));
                                 }
                             }
                             _ => {}
@@ -124,14 +173,24 @@ impl Studio {
     }
 
     /// A new design (a template): its words get fields of their own.
-    pub fn set_blocks(&mut self, blocks: Value, emit: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_blocks(
+        &mut self,
+        blocks: Value,
+        emit: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut found = vec![];
         Self::walk(&blocks, "", &mut found);
         self.leaves = found
             .into_iter()
             .map(|(pointer, label, max, area, value)| {
                 let input = if area {
-                    let e = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 8).default_value(value));
+                    let e = cx.new(|cx| {
+                        TextareaState::new(window, cx)
+                            .auto_grow(1, 8)
+                            .default_value(value)
+                    });
                     Self::follow(&e, cx);
                     LeafInput::Area(e)
                 } else {
@@ -139,7 +198,12 @@ impl Studio {
                     Self::follow(&e, cx);
                     LeafInput::Line(e)
                 };
-                Leaf { pointer, label, max, input }
+                Leaf {
+                    pointer,
+                    label,
+                    max,
+                    input,
+                }
             })
             .collect();
         self.blocks = blocks;
@@ -161,7 +225,11 @@ impl Studio {
                 *slot = Value::String(v);
             }
         }
-        let content = self.content.as_ref().map(|c| c.read(cx).value().to_string()).unwrap_or_default();
+        let content = self
+            .content
+            .as_ref()
+            .map(|c| c.read(cx).value().to_string())
+            .unwrap_or_default();
         (content, blocks)
     }
 
@@ -196,11 +264,14 @@ fn control(p: &Palette, c: &Value) -> AnyElement {
                 Some("Success") => (p.success, gpui::white()),
                 _ => (p.field, p.fg_primary),
             };
-            let words = [c["emoji"].as_str().unwrap_or_default(), c["label"].as_str().unwrap_or_default()]
-                .into_iter()
-                .filter(|s| !s.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ");
+            let words = [
+                c["emoji"].as_str().unwrap_or_default(),
+                c["label"].as_str().unwrap_or_default(),
+            ]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
             div()
                 .flex_none()
                 .h(px(32.))
@@ -222,7 +293,13 @@ fn control(p: &Palette, c: &Value) -> AnyElement {
             .border_color(parts::field_border())
             .flex()
             .items_center()
-            .child(text(c["placeholder"].as_str().unwrap_or_default().to_owned(), 14., 20., FontWeight::NORMAL, p.fg_muted))
+            .child(text(
+                c["placeholder"].as_str().unwrap_or_default().to_owned(),
+                14.,
+                20.,
+                FontWeight::NORMAL,
+                p.fg_muted,
+            ))
             .into_any_element(),
     }
 }
@@ -250,7 +327,9 @@ fn preview(p: &Palette, blocks: &Value) -> Vec<AnyElement> {
                     div()
                         .w_full()
                         .py(px(if large { 8. } else { 2. }))
-                        .when(b["divider"].as_bool() != Some(false), |d| d.child(div().w_full().h(px(1.)).bg(parts::border_subtle())))
+                        .when(b["divider"].as_bool() != Some(false), |d| {
+                            d.child(div().w_full().h(px(1.)).bg(parts::border_subtle()))
+                        })
                         .into_any_element(),
                 );
             }
@@ -262,7 +341,10 @@ fn preview(p: &Palette, blocks: &Value) -> Vec<AnyElement> {
                 out.push(row.into_any_element());
             }
             Some("Container") => {
-                let accent = b["accent"].as_str().and_then(crate::ui::chat::css_colour).unwrap_or(p.accent);
+                let accent = b["accent"]
+                    .as_str()
+                    .and_then(crate::ui::chat::css_colour)
+                    .unwrap_or(p.accent);
                 let rtl = crate::ui::is_rtl();
                 // 14 px in from the 4 px stripe
                 let inner = v_flex()
@@ -303,23 +385,53 @@ impl Render for Studio {
         for (i, tpl) in templates(self.place, &self.kinds).into_iter().enumerate() {
             let blocks = tpl.blocks;
             starts = starts.child(
-                parts::button(&p, SharedString::from(format!("{id}-tpl-{i}")), tpl.name, Variant::Tonal)
-                    .h(px(32.))
-                    .on_click(cx.listener(move |this, _, w, cx| this.set_blocks(blocks.clone(), true, w, cx))),
+                parts::button(
+                    &p,
+                    SharedString::from(format!("{id}-tpl-{i}")),
+                    tpl.name,
+                    Variant::Tonal,
+                )
+                .h(px(32.))
+                .on_click(
+                    cx.listener(move |this, _, w, cx| this.set_blocks(blocks.clone(), true, w, cx)),
+                ),
             );
         }
         let mut editor = v_flex()
             .w_full()
             .gap(px(12.))
-            .child(start(text(t("Start from").into_owned(), 12., 16., FontWeight::BOLD, p.fg_secondary)))
+            .child(start(text(
+                t("Start from").into_owned(),
+                12.,
+                16.,
+                FontWeight::BOLD,
+                p.fg_secondary,
+            )))
             .child(starts);
         if let Some(c) = &self.content {
-            editor = editor.child(field(&p, SharedString::from(format!("{id}-content")), None, c, Some(2000), window, cx));
+            editor = editor.child(field(
+                &p,
+                SharedString::from(format!("{id}-content")),
+                None,
+                c,
+                Some(2000),
+                window,
+                cx,
+            ));
         }
         for (i, leaf) in self.leaves.iter().enumerate() {
             let fid = SharedString::from(format!("{id}-leaf-{i}"));
             editor = editor.child(match &leaf.input {
-                LeafInput::Line(e) => field(&p, fid, Some(leaf.label.clone().into()), e, Some(leaf.max), window, cx).into_any_element(),
+                LeafInput::Line(e) => field(
+                    &p,
+                    fid,
+                    Some(leaf.label.clone().into()),
+                    e,
+                    Some(leaf.max),
+                    window,
+                    cx,
+                )
+                .into_any_element(),
                 LeafInput::Area(e) => area(&p, fid, leaf.label.clone(), e, leaf.max, window, cx),
             });
         }
@@ -329,7 +441,13 @@ impl Render for Studio {
         let look = v_flex()
             .w_full()
             .gap(px(8.))
-            .child(start(text(t("As members will see it").into_owned(), 12., 16., FontWeight::BOLD, p.fg_secondary)))
+            .child(start(text(
+                t("As members will see it").into_owned(),
+                12.,
+                16.,
+                FontWeight::BOLD,
+                p.fg_secondary,
+            )))
             .child(
                 v_flex()
                     .w_full()
@@ -339,16 +457,34 @@ impl Render for Studio {
                     .bg(p.bg_chat)
                     .border_1()
                     .border_color(parts::border_subtle())
-                    .when(empty, |d| d.child(helper(&p, t("Add a block or start from a template.").into_owned())))
+                    .when(empty, |d| {
+                        d.child(helper(
+                            &p,
+                            t("Add a block or start from a template.").into_owned(),
+                        ))
+                    })
                     .children(shown),
             );
         let issues = self.issues(cx);
-        v_flex().w_full().gap(px(16.)).child(editor).child(look).children(issues.into_iter().map(|s| error_text(&p, s)))
+        v_flex()
+            .w_full()
+            .gap(px(16.))
+            .child(editor)
+            .child(look)
+            .children(issues.into_iter().map(|s| error_text(&p, s)))
     }
 }
 
 /// A multi-line field with its label and counter (`TextField autosize`).
-pub(super) fn area(p: &Palette, id: SharedString, label: String, input: &Entity<TextareaState>, max: usize, window: &Window, cx: &App) -> AnyElement {
+pub(super) fn area(
+    p: &Palette,
+    id: SharedString,
+    label: String,
+    input: &Entity<TextareaState>,
+    max: usize,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     use gpui::Focusable as _;
     let focus = input.read(cx).focus_handle(cx).is_focused(window);
     let len = input.read(cx).value().chars().count();
@@ -359,11 +495,27 @@ pub(super) fn area(p: &Palette, id: SharedString, label: String, input: &Entity<
             hrow()
                 .w_full()
                 .justify_between()
-                .child(text(label, 13., 20., FontWeight::SEMIBOLD, if focus { p.fg_primary } else { p.fg_secondary }))
-                .child(text(format!("{len}/{max}"), 12., 16., FontWeight::NORMAL, if len > max { p.danger } else { p.fg_muted })),
+                .child(text(
+                    label,
+                    13.,
+                    20.,
+                    FontWeight::SEMIBOLD,
+                    if focus { p.fg_primary } else { p.fg_secondary },
+                ))
+                .child(text(
+                    format!("{len}/{max}"),
+                    12.,
+                    16.,
+                    FontWeight::NORMAL,
+                    if len > max { p.danger } else { p.fg_muted },
+                )),
         )
-        .child(
-            crate::ui::kit::text_field::textarea_field(id, input, crate::ui::kit::text_field::FieldLook::default(), window, cx),
-        )
+        .child(crate::ui::kit::text_field::textarea_field(
+            id,
+            input,
+            crate::ui::kit::text_field::FieldLook::default(),
+            window,
+            cx,
+        ))
         .into_any_element()
 }

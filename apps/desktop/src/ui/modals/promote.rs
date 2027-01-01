@@ -6,12 +6,11 @@
 //! `billingCheckout.ts`, `billingErrors.ts` and `billing.ts` (`purchase`,
 //! `formatPrice`, `newOrderKey`, `isProviderUrl`).
 
-
 use crate::ui::side::Side as _;
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
-    Render, SharedString, StatefulInteractiveElement, Styled, Window, div, linear_color_stop, linear_gradient,
-    prelude::FluentBuilder, px, relative,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, Hsla, InteractiveElement,
+    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
+    div, linear_color_stop, linear_gradient, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{Icon, WindowExt as _, v_flex};
 use gpui_kit_assets::IconName as L;
@@ -22,8 +21,10 @@ use zrzur_i18n::{t, t_args};
 use super::frame::{self, Size};
 use super::plus::new_order_key;
 use crate::state::{AppState, SettingsTarget};
+use crate::ui::kit::icon::{
+    DrawnTone, FeatherTone, drawn_feather_turned, feather_field, feather_icon,
+};
 use crate::ui::settings::parts::{self, hrow};
-use crate::ui::kit::icon::{DrawnTone, FeatherTone, drawn_feather_turned, feather_field, feather_icon};
 use crate::ui::{arg, colors, is_rtl, tf};
 
 // ------------------------------------------------------------- the data
@@ -158,11 +159,17 @@ fn is_provider_url(url: &str) -> bool {
 /// `formatPrice`: minor units as `Intl.NumberFormat(locale, { style:
 /// "currency" })` writes them (shared with the Feather pages).
 fn format_price(minor: i64, currency: &str) -> String {
-    zrzur_logic::client::billing::format_price(minor as f64, currency, Some(zrzur_i18n::locale().code()))
+    zrzur_logic::client::billing::format_price(
+        minor as f64,
+        currency,
+        Some(zrzur_i18n::locale().code()),
+    )
 }
 
 fn unix_of(iso: &str) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(iso).ok().map(|d| d.timestamp())
+    chrono::DateTime::parse_from_rfc3339(iso)
+        .ok()
+        .map(|d| d.timestamp())
 }
 
 /// dayjs `LL`: a long date.
@@ -205,7 +212,9 @@ impl Failure {
     }
     fn api(e: &zrzur_core::ApiError) -> Self {
         let raw = match e {
-            zrzur_core::ApiError::Server { error, .. } => serde_json::to_value(error).unwrap_or(Value::Null),
+            zrzur_core::ApiError::Server { error, .. } => {
+                serde_json::to_value(error).unwrap_or(Value::Null)
+            }
             _ => Value::Null,
         };
         let kind = raw.get("type").and_then(|v| v.as_str()).map(str::to_owned);
@@ -219,7 +228,11 @@ impl Failure {
 
 /// `useBillingError`: a billing API error as a sentence.
 fn describe(f: &Failure, bot: bool) -> String {
-    let field = f.raw.get("error").and_then(|v| v.as_str()).unwrap_or_default();
+    let field = f
+        .raw
+        .get("error")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default();
     let s = match f.kind.as_deref() {
         Some("FeatureDisabled") => {
             if f.raw.get("feature").and_then(|v| v.as_str()) == Some("billing_checkout") {
@@ -228,10 +241,12 @@ fn describe(f: &Failure, bot: bool) -> String {
                 t("Purchases aren't available right now.")
             }
         }
-        Some("ProxyError") => {
-            t("The payment provider couldn't be reached. Nothing was charged; try again in a moment.")
+        Some("ProxyError") => t(
+            "The payment provider couldn't be reached. Nothing was charged; try again in a moment.",
+        ),
+        Some("BadCheckout") => {
+            t("The payment page address looked wrong, so it wasn't opened. Try again.")
         }
-        Some("BadCheckout") => t("The payment page address looked wrong, so it wasn't opened. Try again."),
         Some("NotFound") => t("That couldn't be found. It may have changed, try again."),
         Some("InvalidOperation") => t("That can't be done right now."),
         Some("IsBot") => t("Bots can't have Feather."),
@@ -239,9 +254,9 @@ fn describe(f: &Failure, bot: bool) -> String {
         Some("Blocked") => t("You can't send a gift to this person."),
         Some("TooManySupercharges") => t("You have as many Wings as one member can hold."),
         Some("GiftCodeUsed") => t("This gift link was redeemed already, or refunded."),
-        Some("PromotionSlotsFull") => {
-            t("Every place is taken and the line is too long right now. Nothing was charged. Try again later.")
-        }
+        Some("PromotionSlotsFull") => t(
+            "Every place is taken and the line is too long right now. Nothing was charged. Try again later.",
+        ),
         Some("NotOnDiscover") => {
             if bot {
                 t("This bot has to be public and listed on Discover first.")
@@ -268,7 +283,9 @@ fn describe(f: &Failure, bot: bool) -> String {
             "note is too long" => t("The gift note is too long. Keep it under 200 characters."),
             _ => t("Something in the purchase wasn't accepted. Check it and try again."),
         },
-        Some("Refunded") => t("Payment went through but this couldn't be delivered any more, so it was refunded."),
+        Some("Refunded") => {
+            t("Payment went through but this couldn't be delivered any more, so it was refunded.")
+        }
         Some("ConsentNeeded") => t("Tick the box to start right away, then try again."),
         Some("OrderCancelled") => t("This purchase was cancelled. Start it again."),
         Some("TooManyBotCreations") if !f.message.is_empty() => return f.message.clone(),
@@ -353,7 +370,11 @@ fn notice(p: &crate::theme::Palette, tone: Tone, icon: L, body: impl NoticeBody)
     let (bg, border, icon_color) = match tone {
         Tone::Plain => (frame::box_bg(), frame::box_border(), p.fg_muted),
         Tone::Test => (frame::box_bg(), frame::box_border(), p.warning),
-        Tone::Warn => (parts::rgba(237, 66, 69, 0.09), parts::rgba(237, 66, 69, 0.25), p.danger),
+        Tone::Warn => (
+            parts::rgba(237, 66, 69, 0.09),
+            parts::rgba(237, 66, 69, 0.25),
+            p.danger,
+        ),
         Tone::Ok => (
             parts::rgba(59, 165, 93, 0.10),
             parts::rgba(59, 165, 93, 0.30),
@@ -372,19 +393,18 @@ fn notice(p: &crate::theme::Palette, tone: Tone, icon: L, body: impl NoticeBody)
         .text_size(px(13.))
         .line_height(px(19.))
         .text_color(p.fg_primary)
-        .child(
-            div()
-                .flex_none()
-                .mt(px(2.))
-                .map(|d| {
-                    // (lane sweep, Maher: status = small dot, no circled check)
-                    if matches!(icon, L::CircleCheck) {
-                        d.size(px(16.)).flex().items_center().justify_center().child(div().size(px(6.)).rounded_full().bg(icon_color))
-                    } else {
-                        d.child(Icon::new(icon).size(px(16.)).text_color(icon_color))
-                    }
-                }),
-        )
+        .child(div().flex_none().mt(px(2.)).map(|d| {
+            // (lane sweep, Maher: status = small dot, no circled check)
+            if matches!(icon, L::CircleCheck) {
+                d.size(px(16.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(div().size(px(6.)).rounded_full().bg(icon_color))
+            } else {
+                d.child(Icon::new(icon).size(px(16.)).text_color(icon_color))
+            }
+        }))
         .child(div().flex_1().min_w_0().child(body.into_body()))
 }
 
@@ -420,7 +440,11 @@ fn price_line(p: &crate::theme::Palette, price: String, per: String) -> impl Int
 }
 
 /// `PromoteButton`: 36 high, the promotion colour, white 14/700.
-fn promote_button(id: impl Into<gpui::ElementId>, label: String, disabled: bool) -> gpui::Stateful<gpui::Div> {
+fn promote_button(
+    id: impl Into<gpui::ElementId>,
+    label: String,
+    disabled: bool,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex_none()
@@ -460,7 +484,10 @@ fn link_button(
 }
 
 fn small(p: &crate::theme::Palette, s: String) -> gpui::Div {
-    div().text_size(px(11.)).text_color(p.fg_secondary).child(say(s))
+    div()
+        .text_size(px(11.))
+        .text_color(p.fg_secondary)
+        .child(say(s))
 }
 
 // ------------------------------------------------------------- the view
@@ -479,7 +506,10 @@ pub fn open_promote_server(
             bot: false,
             id: srv.id.clone(),
             name: srv.name.clone(),
-            icon: srv.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f)),
+            icon: srv
+                .icon
+                .as_ref()
+                .and_then(|f| crate::ui::avatar::file_url(s, f)),
         }
     };
     Some(open_promote(window, cx, state, target))
@@ -518,7 +548,12 @@ pub struct PromoteServer {
 }
 
 impl PromoteServer {
-    fn new(state: Entity<AppState>, target: PromoteTarget, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        state: Entity<AppState>,
+        target: PromoteTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut this = Self {
             state,
             target,
@@ -593,9 +628,13 @@ impl PromoteServer {
                             this.status = Some(s);
                             this.load_error = None;
                         }
-                        Err(_) => this.load_error = Some(describe(&Failure::of(""), this.target.bot)),
+                        Err(_) => {
+                            this.load_error = Some(describe(&Failure::of(""), this.target.bot))
+                        }
                     },
-                    Ok(Err(e)) => this.load_error = Some(describe(&Failure::api(&e), this.target.bot)),
+                    Ok(Err(e)) => {
+                        this.load_error = Some(describe(&Failure::api(&e), this.target.bot))
+                    }
                     Err(_) => this.load_error = Some(describe(&Failure::of(""), this.target.bot)),
                 }
                 cx.notify();
@@ -616,14 +655,24 @@ impl PromoteServer {
                     let mut names: Vec<String> = plans
                         .get("providers")
                         .and_then(|v| v.as_array())
-                        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str().map(str::to_owned))
+                                .collect()
+                        })
                         .unwrap_or_default();
                     if names.is_empty()
-                        && let Some(one) = plans.get("provider").and_then(|v| v.as_str()).filter(|s| !s.is_empty())
+                        && let Some(one) = plans
+                            .get("provider")
+                            .and_then(|v| v.as_str())
+                            .filter(|s| !s.is_empty())
                     {
                         names.push(one.to_owned());
                     }
-                    this.providers = names.into_iter().filter(|n| n == "stripe" || n == "paypal").collect();
+                    this.providers = names
+                        .into_iter()
+                        .filter(|n| n == "stripe" || n == "paypal")
+                        .collect();
                     this.checkout_open = plans
                         .get("checkout_available")
                         .and_then(|v| v.as_bool())
@@ -653,7 +702,8 @@ impl PromoteServer {
     }
     /// can't be bought: no places on sale, or the line is longer than buyers may wait
     fn closed_tier(s: &Status, tier: &Offer) -> bool {
-        s.boost.as_ref().map(|b| b.kind.as_str()) != Some(tier.kind.as_str()) && (tier.capacity == 0 || tier.too_long)
+        s.boost.as_ref().map(|b| b.kind.as_str()) != Some(tier.kind.as_str())
+            && (tier.capacity == 0 || tier.too_long)
     }
     fn closed_top_row(s: &Status) -> bool {
         !Self::in_top_row(s) && (s.promoted_slots == 0 || s.promoted_too_long)
@@ -682,7 +732,14 @@ impl PromoteServer {
         }
     }
 
-    fn choose(&mut self, kind: &str, amount: i64, queued: bool, days: Option<i64>, starts_at: Option<String>) {
+    fn choose(
+        &mut self,
+        kind: &str,
+        amount: i64,
+        queued: bool,
+        days: Option<i64>,
+        starts_at: Option<String>,
+    ) {
         // the box is ticked for one purchase at a time: a new choice asks again
         self.consent = false;
         let starts = later(starts_at.as_deref());
@@ -699,7 +756,9 @@ impl PromoteServer {
 
     /// `confirm` with `useStartPurchase` and `purchase`.
     fn confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(next) = self.pending.clone() else { return };
+        let Some(next) = self.pending.clone() else {
+            return;
+        };
         let Some(api) = self.state.read(cx).api.clone() else {
             return;
         };
@@ -710,7 +769,9 @@ impl PromoteServer {
         let product = match (self.target.bot, next.kind.as_str()) {
             (true, "Promoted") => json!({ "type": "BotPromoted", "bot": id, "days": next.days }),
             (true, kind) => json!({ "type": "BotBoost", "bot": id, "kind": kind }),
-            (false, "Promoted") => json!({ "type": "DiscoverPromoted", "server": id, "days": next.days }),
+            (false, "Promoted") => {
+                json!({ "type": "DiscoverPromoted", "server": id, "days": next.days })
+            }
             (false, kind) => json!({ "type": "DiscoverBoost", "server": id, "kind": kind }),
         };
         let provider = self.method();
@@ -872,11 +933,20 @@ impl Render for PromoteServer {
             // clipped to its own corners (a rounded box round an image left
             // the image square).
             .child({
-                let radius = if bot { 24. } else { f32::from(crate::ui::frame::server_radius(48.)) };
+                let radius = if bot {
+                    24.
+                } else {
+                    f32::from(crate::ui::frame::server_radius(48.))
+                };
                 let pic = if bot {
                     crate::ui::frame::round_icon(self.target.icon.clone(), &self.target.name, 48.)
                 } else {
-                    crate::ui::frame::server_icon_on(self.target.icon.clone(), &self.target.name, 48., p.field)
+                    crate::ui::frame::server_icon_on(
+                        self.target.icon.clone(),
+                        &self.target.name,
+                        48.,
+                        p.field,
+                    )
                 };
                 div()
                     .flex_none()
@@ -907,8 +977,15 @@ impl Render for PromoteServer {
                     ),
             );
 
-        let title = if bot { t("Promote your bot") } else { t("Promote your server") }.into_owned();
-        let max_h = (f32::from(_window.viewport_size().height) - 96.).min(640.).max(160.);
+        let title = if bot {
+            t("Promote your bot")
+        } else {
+            t("Promote your server")
+        }
+        .into_owned();
+        let max_h = (f32::from(_window.viewport_size().height) - 96.)
+            .min(640.)
+            .max(160.);
         let frame = |body: gpui::Div| {
             v_flex()
                 .id("promote")
@@ -969,11 +1046,7 @@ impl Render for PromoteServer {
         let busy = self.busy;
         let can_buy = Self::can_buy(&s);
         let price = |minor: i64| format_price(minor, &s.currency);
-        let mut body = v_flex()
-            .gap(px(12.))
-            .pt(px(18.))
-            .px(px(20.))
-            .pb(px(22.));
+        let mut body = v_flex().gap(px(12.)).pt(px(18.)).px(px(20.)).pb(px(22.));
 
         if let Some(e) = &self.error {
             body = body.child(notice(&p, Tone::Warn, L::CircleAlert, e.clone()));
@@ -983,7 +1056,8 @@ impl Render for PromoteServer {
                 &p,
                 Tone::Test,
                 L::Info,
-                t("Purchases aren't open yet. Nothing can be bought or charged right now.").into_owned(),
+                t("Purchases aren't open yet. Nothing can be bought or charged right now.")
+                    .into_owned(),
             ));
         }
         if s.test_mode {
@@ -1035,7 +1109,14 @@ impl Render for PromoteServer {
                                     });
                                 }
                             })
-                            .child(Icon::new(if is_rtl() { L::ChevronLeft } else { L::ChevronRight }).size(px(14.))),
+                            .child(
+                                Icon::new(if is_rtl() {
+                                    L::ChevronLeft
+                                } else {
+                                    L::ChevronRight
+                                })
+                                .size(px(14.)),
+                            ),
                         )
                     }),
             ));
@@ -1058,7 +1139,10 @@ impl Render for PromoteServer {
                     &[arg(name.clone())],
                 )
             } else {
-                tf("{0} is on. It may take a moment to show.", &[arg(name.clone())])
+                tf(
+                    "{0} is on. It may take a moment to show.",
+                    &[arg(name.clone())],
+                )
             };
             body = body.child(notice(&p, Tone::Ok, L::CircleCheck, text));
         }
@@ -1098,7 +1182,9 @@ impl Render for PromoteServer {
                     &[arg(left.to_string()), arg(tier.capacity.to_string())],
                 )
             };
-            let starts = (!closed && !active).then(|| later(tier.starts_at.as_deref())).flatten();
+            let starts = (!closed && !active)
+                .then(|| later(tier.starts_at.as_deref()))
+                .flatten();
             let fill = (tier.taken as f32 / tier.capacity.max(1) as f32).min(1.);
             let buy_off = !can_buy || busy || closed;
             let buy_label = if active {
@@ -1125,42 +1211,52 @@ impl Render for PromoteServer {
                     // `Fan`: one, two or three of Zrzur's drawn crimson
                     // feathers, fanned a little, drawn left to right always
                     let count = feathers(&tier.kind);
-                    let drawn = h_row_ltr()
-                        .items_end()
-                        .h(px(36.))
-                        .children((0..count).map(move |i| {
-                            let (deg, lift) = match (count, i) {
-                                (2, 0) => (-10., 0.),
-                                (2, _) => (8., 0.),
-                                (3, 0) => (-16., 0.),
-                                (3, 1) => (0., -4.),
-                                (3, _) => (14., 0.),
-                                _ => (0., 0.),
-                            };
-                            div()
-                                .mx(px(-3.))
-                                .relative()
-                                .top(px(lift))
-                                .child(drawn_feather_turned(DrawnTone::Crimson, 30., deg, Some((3., 6., 0.45))))
-                        }));
+                    let drawn =
+                        h_row_ltr()
+                            .items_end()
+                            .h(px(36.))
+                            .children((0..count).map(move |i| {
+                                let (deg, lift) = match (count, i) {
+                                    (2, 0) => (-10., 0.),
+                                    (2, _) => (8., 0.),
+                                    (3, 0) => (-16., 0.),
+                                    (3, 1) => (0., -4.),
+                                    (3, _) => (14., 0.),
+                                    _ => (0., 0.),
+                                };
+                                div().mx(px(-3.)).relative().top(px(lift)).child(
+                                    drawn_feather_turned(
+                                        DrawnTone::Crimson,
+                                        30.,
+                                        deg,
+                                        Some((3., 6., 0.45)),
+                                    ),
+                                )
+                            }));
                     // the pill across from the feathers: beside the name it
                     // was cut in the longer languages
-                    hrow().w_full().items_start().justify_between().mb(px(10.)).child(drawn).when(popular, |d| {
-                        d.child(
-                            div()
-                                .flex_none()
-                                .px(px(8.))
-                                .py(px(2.))
-                                .rounded(px(6.))
-                                .text_size(px(11.))
-                                .line_height(px(16.))
-                                .font_weight(FontWeight::EXTRA_BOLD)
-                                .text_color(premium())
-                                .bg(premium().opacity(0.14))
-                                .whitespace_nowrap()
-                                .child(t("Recommended").into_owned()),
-                        )
-                    })
+                    hrow()
+                        .w_full()
+                        .items_start()
+                        .justify_between()
+                        .mb(px(10.))
+                        .child(drawn)
+                        .when(popular, |d| {
+                            d.child(
+                                div()
+                                    .flex_none()
+                                    .px(px(8.))
+                                    .py(px(2.))
+                                    .rounded(px(6.))
+                                    .text_size(px(11.))
+                                    .line_height(px(16.))
+                                    .font_weight(FontWeight::EXTRA_BOLD)
+                                    .text_color(premium())
+                                    .bg(premium().opacity(0.14))
+                                    .whitespace_nowrap()
+                                    .child(t("Recommended").into_owned()),
+                            )
+                        })
                 })
                 .child(
                     hrow()
@@ -1179,7 +1275,10 @@ impl Render for PromoteServer {
                         .text_size(px(22.))
                         .font_weight(FontWeight::EXTRA_BOLD)
                         .line_height(px(28.))
-                        .child(crate::ui::dir_text::says_line(tf("Top {0}", &[arg(tier.guarantee.to_string())]))),
+                        .child(crate::ui::dir_text::says_line(tf(
+                            "Top {0}",
+                            &[arg(tier.guarantee.to_string())],
+                        ))),
                 );
             let tier_body = v_flex()
                 .flex_1()
@@ -1195,7 +1294,13 @@ impl Render for PromoteServer {
                                 .rounded_full()
                                 .bg(bg_input())
                                 .overflow_hidden()
-                                .child(div().h_full().w(relative(fill)).rounded_full().bg(premium_gradient())),
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .w(relative(fill))
+                                        .rounded_full()
+                                        .bg(premium_gradient()),
+                                ),
                         )
                         .child(small(&p, places))
                         .when_some(starts, |d, iso| {
@@ -1236,7 +1341,13 @@ impl Render for PromoteServer {
                                 .when(!buy_off && known, |d| {
                                     d.on_click(cx.listener(move |this, _, _, cx| {
                                         let full = this.full_tier(&t2);
-                                        this.choose(&t2.kind, t2.price, full, None, t2.starts_at.clone());
+                                        this.choose(
+                                            &t2.kind,
+                                            t2.price,
+                                            full,
+                                            None,
+                                            t2.starts_at.clone(),
+                                        );
                                         cx.notify();
                                     }))
                                 })
@@ -1244,13 +1355,14 @@ impl Render for PromoteServer {
                         ),
                 )
                 .when(active, |d| {
-                    let ends = s.boost.as_ref().map(|b| date(&b.ends_at)).unwrap_or_default();
-                    d.child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(p.fg_muted)
-                            .child(crate::ui::dir_text::says_line(tf("Running until {0}", &[arg(ends)]))),
-                    )
+                    let ends = s
+                        .boost
+                        .as_ref()
+                        .map(|b| date(&b.ends_at))
+                        .unwrap_or_default();
+                    d.child(div().text_size(px(12.)).text_color(p.fg_muted).child(
+                        crate::ui::dir_text::says_line(tf("Running until {0}", &[arg(ends)])),
+                    ))
                 });
             tiers = tiers.child(
                 v_flex()
@@ -1293,12 +1405,11 @@ impl Render for PromoteServer {
             .text_color(p.fg_secondary);
         for i in 0..s.promoted_slots.max(0) {
             let open = i >= s.promoted_slots - s.promoted_open;
-            slots = slots.child(
-                div()
-                    .size(px(10.))
-                    .rounded(px(3.))
-                    .bg(if open { premium() } else { border_strong() }),
-            );
+            slots = slots.child(div().size(px(10.)).rounded(px(3.)).bg(if open {
+                premium()
+            } else {
+                border_strong()
+            }));
         }
         slots = slots.child(
             div()
@@ -1307,7 +1418,10 @@ impl Render for PromoteServer {
                 .whitespace_nowrap()
                 .child(crate::ui::dir_text::says_line(tf(
                     "{0} of {1} open",
-                    &[arg(s.promoted_open.to_string()), arg(s.promoted_slots.to_string())],
+                    &[
+                        arg(s.promoted_open.to_string()),
+                        arg(s.promoted_slots.to_string()),
+                    ],
                 ))),
         );
         let mut section = v_flex()
@@ -1316,7 +1430,11 @@ impl Render for PromoteServer {
             .rounded(px(frame::BOX_RADIUS))
             .bg(frame::box_bg())
             .border_1()
-            .border_color(if in_top { premium() } else { frame::box_border() })
+            .border_color(if in_top {
+                premium()
+            } else {
+                frame::box_border()
+            })
             .when(in_top, |d| d.border_2())
             .child(
                 hrow()
@@ -1379,14 +1497,17 @@ impl Render for PromoteServer {
                         .gap(px(8.))
                         .child(stat(stats.views, t("Views").into_owned()))
                         .child(stat(stats.clicks, t("Clicks").into_owned()))
-                        .child(stat(stats.joins, if bot { t("Adds") } else { t("Joins") }.into_owned())),
+                        .child(stat(
+                            stats.joins,
+                            if bot { t("Adds") } else { t("Joins") }.into_owned(),
+                        )),
                 )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(p.fg_muted)
-                        .child(crate::ui::dir_text::says_line(tf("In the top row until {0}", &[arg(date(&stats.ends_at))]))),
-                );
+                .child(div().text_size(px(12.)).text_color(p.fg_muted).child(
+                    crate::ui::dir_text::says_line(tf(
+                        "In the top row until {0}",
+                        &[arg(date(&stats.ends_at))],
+                    )),
+                ));
         }
         // the footer: where the line stands, the length, the price, the button
         let line_note = if let Some(pos) = s.promoted_position {
@@ -1394,7 +1515,10 @@ impl Render for PromoteServer {
         } else if closed_top {
             Some(t("Full · the line is too long right now").into_owned())
         } else if top_full {
-            Some(tf("Full · {0} waiting", &[arg(s.promoted_waiting.to_string())]))
+            Some(tf(
+                "Full · {0} waiting",
+                &[arg(s.promoted_waiting.to_string())],
+            ))
         } else {
             None
         };
@@ -1411,7 +1535,11 @@ impl Render for PromoteServer {
         } else {
             t("Promote now").into_owned()
         };
-        let mut footer = hrow().flex_wrap().items_center().map(crate::ui::kit::justify_row_end).gap(px(12.));
+        let mut footer = hrow()
+            .flex_wrap()
+            .items_center()
+            .map(crate::ui::kit::justify_row_end)
+            .gap(px(12.));
         if line_note.is_some() || top_starts.is_some() {
             footer = footer.child(
                 v_flex()
@@ -1419,7 +1547,12 @@ impl Render for PromoteServer {
                     .text_size(px(12.))
                     .text_color(p.fg_secondary)
                     .when_some(line_note, |d, n| d.child(n))
-                    .when_some(top_starts, |d, iso| d.child(crate::ui::dir_text::says_line(tf("Starts about {0}", &[arg(date(&iso))])))),
+                    .when_some(top_starts, |d, iso| {
+                        d.child(crate::ui::dir_text::says_line(tf(
+                            "Starts about {0}",
+                            &[arg(date(&iso))],
+                        )))
+                    }),
             );
         }
         if durations.len() > 1 {
@@ -1441,7 +1574,9 @@ impl Render for PromoteServer {
                         })
                         .text_size(px(13.))
                         .text_color(if on { gpui::white() } else { p.fg_primary })
-                        .when(on, |d| d.bg(premium_fill()).font_weight(FontWeight::SEMIBOLD))
+                        .when(on, |d| {
+                            d.bg(premium_fill()).font_weight(FontWeight::SEMIBOLD)
+                        })
                         .when(!busy, |d| d.cursor_pointer())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if !this.busy {
@@ -1472,7 +1607,13 @@ impl Render for PromoteServer {
             .child(
                 promote_button("promote-top-row", top_label, top_off).when(!top_off, |d| {
                     d.on_click(cx.listener(move |this, _, _, cx| {
-                        this.choose("Promoted", top_price, top_full2, Some(top_days), starts_iso.clone());
+                        this.choose(
+                            "Promoted",
+                            top_price,
+                            top_full2,
+                            Some(top_days),
+                            starts_iso.clone(),
+                        );
                         cx.notify();
                     }))
                 }),
@@ -1656,23 +1797,22 @@ impl PromoteServer {
                     .items_center()
                     .gap(px(10.))
                     .child(
-                        link_button(p, "promote-cancel", t("Cancel").into_owned(), busy).on_click(cx.listener(
-                            |this, _, _, cx| {
+                        link_button(p, "promote-cancel", t("Cancel").into_owned(), busy).on_click(
+                            cx.listener(|this, _, _, cx| {
                                 if !this.busy {
                                     this.pending = None;
                                     cx.notify();
                                 }
-                            },
-                        )),
+                            }),
+                        ),
                     )
                     .child(
-                        promote_button("promote-confirm", t("Confirm").into_owned(), busy).on_click(cx.listener(
-                            |this, _, window, cx| {
+                        promote_button("promote-confirm", t("Confirm").into_owned(), busy)
+                            .on_click(cx.listener(|this, _, window, cx| {
                                 if !this.busy {
                                     this.confirm(window, cx)
                                 }
-                            },
-                        )),
+                            })),
                     ),
             )
             .into_any_element()
@@ -1680,7 +1820,13 @@ impl PromoteServer {
 }
 
 /// Development command `modal promote <server|@>` (`@` = the server on screen).
-pub fn dev_open(name: &str, args: &[&str], window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> bool {
+pub fn dev_open(
+    name: &str,
+    args: &[&str],
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> bool {
     if name != "promote" {
         return false;
     }

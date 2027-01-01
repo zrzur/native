@@ -91,7 +91,11 @@ pub fn of_window(id: u64) -> Hear {
 /// `family`: this process, the one that started it, and so on
 #[cfg_attr(not(windows), allow(dead_code))]
 fn choose(pid: u32, family: &[u32]) -> Hear {
-    if pid == 0 || family.contains(&pid) { Hear::AllButUs } else { Hear::Only(pid) }
+    if pid == 0 || family.contains(&pid) {
+        Hear::AllButUs
+    } else {
+        Hear::Only(pid)
+    }
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -116,7 +120,11 @@ mod owner {
     #[link(name = "user32")]
     unsafe extern "system" {
         fn GetWindowThreadProcessId(hwnd: *mut c_void, pid: *mut u32) -> u32;
-        fn EnumChildWindows(hwnd: *mut c_void, each: unsafe extern "system" fn(*mut c_void, isize) -> i32, with: isize) -> i32;
+        fn EnumChildWindows(
+            hwnd: *mut c_void,
+            each: unsafe extern "system" fn(*mut c_void, isize) -> i32,
+            with: isize,
+        ) -> i32;
         fn GetClassNameW(hwnd: *mut c_void, name: *mut u16, len: i32) -> i32;
     }
     #[link(name = "kernel32")]
@@ -158,7 +166,8 @@ mod owner {
         }
         let mut name = [0u16; 64];
         // SAFETY: the length is the buffer's
-        let len = unsafe { GetClassNameW(hwnd, name.as_mut_ptr(), name.len() as i32) }.max(0) as usize;
+        let len =
+            unsafe { GetClassNameW(hwnd, name.as_mut_ptr(), name.len() as i32) }.max(0) as usize;
         if String::from_utf16_lossy(&name[..len]) != "ApplicationFrameWindow" {
             return Some(frame);
         }
@@ -208,9 +217,12 @@ pub async fn start(room: &Room, hear: Hear) -> anyhow::Result<SystemAudio> {
     let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
     {
         let stop = stop.clone();
-        std::thread::Builder::new().name("zrzur-share-audio".into()).spawn(move || capture(hear, stop, tx, ready_tx))?;
+        std::thread::Builder::new()
+            .name("zrzur-share-audio".into())
+            .spawn(move || capture(hear, stop, tx, ready_tx))?;
     }
-    match tokio::task::spawn_blocking(move || ready_rx.recv_timeout(Duration::from_secs(5))).await? {
+    match tokio::task::spawn_blocking(move || ready_rx.recv_timeout(Duration::from_secs(5))).await?
+    {
         Ok(Ok(())) => {}
         Ok(Err(why)) => anyhow::bail!(why),
         Err(_) => {
@@ -218,9 +230,16 @@ pub async fn start(room: &Room, hear: Hear) -> anyhow::Result<SystemAudio> {
             anyhow::bail!("The computer's sound didn't start in time.");
         }
     }
-    let options = AudioSourceOptions { echo_cancellation: false, noise_suppression: false, auto_gain_control: false };
+    let options = AudioSourceOptions {
+        echo_cancellation: false,
+        noise_suppression: false,
+        auto_gain_control: false,
+    };
     let source = NativeAudioSource::new(options, RATE, CHANNELS, 100);
-    let track = LocalAudioTrack::create_audio_track("screen_share_audio", RtcAudioSource::Native(source.clone()));
+    let track = LocalAudioTrack::create_audio_track(
+        "screen_share_audio",
+        RtcAudioSource::Native(source.clone()),
+    );
     // nothing goes out before the encryption is known to be there
     let open = Arc::new(AtomicBool::new(false));
     let may = open.clone();
@@ -241,7 +260,12 @@ pub async fn start(room: &Room, hear: Hear) -> anyhow::Result<SystemAudio> {
             if !may.load(Ordering::Acquire) {
                 continue;
             }
-            let frame = AudioFrame { data: samples.into(), sample_rate: RATE, num_channels: CHANNELS, samples_per_channel: RATE / 100 };
+            let frame = AudioFrame {
+                data: samples.into(),
+                sample_rate: RATE,
+                num_channels: CHANNELS,
+                samples_per_channel: RATE / 100,
+            };
             if let Err(e) = source.capture_frame(&frame).await {
                 log::debug!("share audio: {e}");
             }
@@ -252,12 +276,21 @@ pub async fn start(room: &Room, hear: Hear) -> anyhow::Result<SystemAudio> {
         dtx: false,
         red: false,
         // music and games: room for stereo
-        audio_encoding: Some(AudioEncoding { max_bitrate: 128_000 }),
+        audio_encoding: Some(AudioEncoding {
+            max_bitrate: 128_000,
+        }),
         ..Default::default()
     };
-    match room.local_participant().publish_track(LocalTrack::Audio(track), publish).await {
+    match room
+        .local_participant()
+        .publish_track(LocalTrack::Audio(track), publish)
+        .await
+    {
         // never in the clear in an encrypted call
-        Ok(p) if room.e2ee_manager().enabled() && p.encryption_type() == livekit::e2ee::EncryptionType::None => {
+        Ok(p)
+            if room.e2ee_manager().enabled()
+                && p.encryption_type() == livekit::e2ee::EncryptionType::None =>
+        {
             stop.store(true, Ordering::Relaxed);
             feeder.abort();
             let _ = room.local_participant().unpublish_track(&p.sid()).await;
@@ -265,7 +298,11 @@ pub async fn start(room: &Room, hear: Hear) -> anyhow::Result<SystemAudio> {
         }
         Ok(p) => {
             open.store(true, Ordering::Release);
-            Ok(SystemAudio { stop, sid: p.sid(), feeder })
+            Ok(SystemAudio {
+                stop,
+                sid: p.sid(),
+                feeder,
+            })
         }
         Err(e) => {
             stop.store(true, Ordering::Relaxed);
@@ -276,12 +313,24 @@ pub async fn start(room: &Room, hear: Hear) -> anyhow::Result<SystemAudio> {
 }
 
 #[cfg(not(windows))]
-fn capture(_hear: Hear, _stop: Arc<AtomicBool>, _tx: mpsc::Sender<Vec<i16>>, ready: std::sync::mpsc::SyncSender<Result<(), String>>) {
-    let _ = ready.send(Err("Sharing the computer's sound works on Windows only.".into()));
+fn capture(
+    _hear: Hear,
+    _stop: Arc<AtomicBool>,
+    _tx: mpsc::Sender<Vec<i16>>,
+    ready: std::sync::mpsc::SyncSender<Result<(), String>>,
+) {
+    let _ = ready.send(Err(
+        "Sharing the computer's sound works on Windows only.".into()
+    ));
 }
 
 #[cfg(windows)]
-fn capture(hear: Hear, stop: Arc<AtomicBool>, tx: mpsc::Sender<Vec<i16>>, ready: std::sync::mpsc::SyncSender<Result<(), String>>) {
+fn capture(
+    hear: Hear,
+    stop: Arc<AtomicBool>,
+    tx: mpsc::Sender<Vec<i16>>,
+    ready: std::sync::mpsc::SyncSender<Result<(), String>>,
+) {
     match win::open(hear) {
         Ok(stream) => {
             let _ = ready.send(Ok(()));
@@ -309,7 +358,10 @@ mod win {
     struct Done(std::sync::mpsc::SyncSender<()>);
 
     impl IActivateAudioInterfaceCompletionHandler_Impl for Done_Impl {
-        fn ActivateCompleted(&self, _op: Ref<IActivateAudioInterfaceAsyncOperation>) -> windows::core::Result<()> {
+        fn ActivateCompleted(
+            &self,
+            _op: Ref<IActivateAudioInterfaceAsyncOperation>,
+        ) -> windows::core::Result<()> {
             let _ = self.0.try_send(());
             Ok(())
         }
@@ -324,7 +376,10 @@ mod win {
     /// The process the system is told, and whether it is the one left out
     pub fn target(hear: Hear) -> (u32, PROCESS_LOOPBACK_MODE) {
         match hear {
-            Hear::AllButUs => (std::process::id(), PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE),
+            Hear::AllButUs => (
+                std::process::id(),
+                PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE,
+            ),
             Hear::Only(pid) => (pid, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE),
         }
     }
@@ -355,7 +410,12 @@ mod win {
             }
             let (tx, rx) = std::sync::mpsc::sync_channel(1);
             let handler: IActivateAudioInterfaceCompletionHandler = Done(tx).into();
-            let op = ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, &IAudioClient::IID, Some(&*pv as *const PROPVARIANT), &handler)?;
+            let op = ActivateAudioInterfaceAsync(
+                VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
+                &IAudioClient::IID,
+                Some(&*pv as *const PROPVARIANT),
+                &handler,
+            )?;
             if rx.recv_timeout(Duration::from_secs(5)).is_err() {
                 return Err(E_FAIL.into());
             }
@@ -363,7 +423,9 @@ mod win {
             let mut unknown: Option<IUnknown> = None;
             op.GetActivateResult(&mut hr, &mut unknown)?;
             hr.ok()?;
-            let client: IAudioClient = unknown.ok_or_else(|| windows::core::Error::from(E_FAIL))?.cast()?;
+            let client: IAudioClient = unknown
+                .ok_or_else(|| windows::core::Error::from(E_FAIL))?
+                .cast()?;
             let format = WAVEFORMATEX {
                 wFormatTag: WAVE_FORMAT_PCM as u16,
                 nChannels: CHANNELS as u16,
@@ -375,7 +437,9 @@ mod win {
             };
             client.Initialize(
                 AUDCLNT_SHAREMODE_SHARED,
-                AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
+                AUDCLNT_STREAMFLAGS_LOOPBACK
+                    | AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+                    | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
                 200_000,
                 0,
                 &format,
@@ -385,7 +449,11 @@ mod win {
             client.SetEventHandle(event)?;
             let capture: IAudioCaptureClient = client.GetService()?;
             client.Start()?;
-            Ok(Stream { client, capture, event })
+            Ok(Stream {
+                client,
+                capture,
+                event,
+            })
         }
     }
 
@@ -395,20 +463,29 @@ mod win {
             unsafe {
                 WaitForSingleObject(stream.event, 100);
                 loop {
-                    let Ok(n) = stream.capture.GetNextPacketSize() else { break };
+                    let Ok(n) = stream.capture.GetNextPacketSize() else {
+                        break;
+                    };
                     if n == 0 {
                         break;
                     }
                     let mut data = std::ptr::null_mut();
                     let (mut frames, mut flags) = (0u32, 0u32);
-                    if stream.capture.GetBuffer(&mut data, &mut frames, &mut flags, None, None).is_err() {
+                    if stream
+                        .capture
+                        .GetBuffer(&mut data, &mut frames, &mut flags, None, None)
+                        .is_err()
+                    {
                         break;
                     }
                     let count = frames as usize * CHANNELS as usize;
                     if flags & (AUDCLNT_BUFFERFLAGS_SILENT.0 as u32) != 0 || data.is_null() {
                         pending.extend(std::iter::repeat_n(0i16, count));
                     } else {
-                        pending.extend_from_slice(std::slice::from_raw_parts(data as *const i16, count));
+                        pending.extend_from_slice(std::slice::from_raw_parts(
+                            data as *const i16,
+                            count,
+                        ));
                     }
                     let _ = stream.capture.ReleaseBuffer(frames);
                 }
@@ -433,8 +510,17 @@ mod tests {
 
     #[test]
     fn an_activity_sends_its_own_sound_only() {
-        assert_eq!(win::target(Hear::AllButUs), (std::process::id(), PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE));
-        assert_eq!(win::target(Hear::Only(7)), (7, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE));
+        assert_eq!(
+            win::target(Hear::AllButUs),
+            (
+                std::process::id(),
+                PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE
+            )
+        );
+        assert_eq!(
+            win::target(Hear::Only(7)),
+            (7, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE)
+        );
     }
 }
 

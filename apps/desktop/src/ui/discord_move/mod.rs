@@ -37,7 +37,9 @@ static STARTED: Mutex<Vec<(bool, Option<String>, Instant)>> = Mutex::new(Vec::ne
 
 fn state_of(url: &str) -> Option<String> {
     let u = url::Url::parse(url).ok()?;
-    u.query_pairs().find(|(k, _)| k == "state").map(|(_, v)| v.into_owned())
+    u.query_pairs()
+        .find(|(k, _)| k == "state")
+        .map(|(_, v)| v.into_owned())
 }
 
 /// A Discord page was opened for this step: its return may come now.
@@ -52,7 +54,9 @@ pub fn started(bot: bool, url: &str) {
 fn take_started(bot: bool, link_state: &str) -> bool {
     let mut list = STARTED.lock().unwrap_or_else(|e| e.into_inner());
     list.retain(|(_, _, at)| at.elapsed() < PENDING_FOR);
-    let Some(i) = list.iter().position(|(b, st, _)| *b == bot && !link_state.is_empty() && st.as_deref() == Some(link_state)) else {
+    let Some(i) = list.iter().position(|(b, st, _)| {
+        *b == bot && !link_state.is_empty() && st.as_deref() == Some(link_state)
+    }) else {
         return false;
     };
     list.remove(i);
@@ -72,7 +76,9 @@ pub fn carry_over_open(state: &Entity<AppState>, cx: &App) -> bool {
 
 fn feature(state: &Entity<AppState>, key: &str, cx: &App) -> bool {
     let s = state.read(cx);
-    s.config.as_ref().is_some_and(|c| c.features.get(key).and_then(|v| v.as_bool()) == Some(true))
+    s.config
+        .as_ref()
+        .is_some_and(|c| c.features.get(key).and_then(|v| v.as_bool()) == Some(true))
 }
 
 /// Opens the page (`navigate("/discord-move")`). `into`: an empty server
@@ -84,8 +90,18 @@ pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, into: O
 }
 
 /// A `zrzur://app/discord-move/(bot-)return` link arrived.
-pub fn on_return(state: &Entity<AppState>, bot: bool, query: Vec<(String, String)>, window: &mut Window, cx: &mut App) {
-    let link_state = query.iter().find(|(k, _)| k == "state").map(|(_, v)| v.clone()).unwrap_or_default();
+pub fn on_return(
+    state: &Entity<AppState>,
+    bot: bool,
+    query: Vec<(String, String)>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let link_state = query
+        .iter()
+        .find(|(k, _)| k == "state")
+        .map(|(_, v)| v.clone())
+        .unwrap_or_default();
     // only the return of a sign-in started here, once: a link from a
     // message or a page cannot drive someone's move
     if !take_started(bot, &link_state) {
@@ -108,9 +124,16 @@ pub fn on_return(state: &Entity<AppState>, bot: bool, query: Vec<(String, String
 /// (`moved_from`), for Server settings › Discord.
 pub fn on_gateway(state: &Entity<AppState>, e: &EventV1, cx: &mut App) {
     match e {
-        EventV1::Ready { servers: Some(list), .. } => {
+        EventV1::Ready {
+            servers: Some(list),
+            ..
+        } => {
             let me = state.read(cx).store.me.clone();
-            let owned: Vec<String> = list.iter().filter(|s| Some(&s.owner) == me.as_ref()).map(|s| s.id.clone()).collect();
+            let owned: Vec<String> = list
+                .iter()
+                .filter(|s| Some(&s.owner) == me.as_ref())
+                .map(|s| s.id.clone())
+                .collect();
             learn_moved(state, owned, cx);
         }
         EventV1::ServerCreate { id, server, .. } => {
@@ -119,8 +142,15 @@ pub fn on_gateway(state: &Entity<AppState>, e: &EventV1, cx: &mut App) {
             }
         }
         EventV1::DiscordMoveUpdate { discord_move } => {
-            let Some((view, _)) = flow::current() else { return };
-            let same = view.read(cx).mv.as_ref().is_some_and(|m| m.id == discord_move.id) && !view.read(cx).demo;
+            let Some((view, _)) = flow::current() else {
+                return;
+            };
+            let same = view
+                .read(cx)
+                .mv
+                .as_ref()
+                .is_some_and(|m| m.id == discord_move.id)
+                && !view.read(cx).demo;
             if !same {
                 return;
             }
@@ -133,15 +163,22 @@ pub fn on_gateway(state: &Entity<AppState>, e: &EventV1, cx: &mut App) {
 
 /// `server.movedFrom`, as far as it was read (the vendored `Server` model
 /// has no such field yet)
-static MOVED: Mutex<Option<std::collections::HashMap<String, Option<ServerMovedFrom>>>> = Mutex::new(None);
+static MOVED: Mutex<Option<std::collections::HashMap<String, Option<ServerMovedFrom>>>> =
+    Mutex::new(None);
 
 pub fn moved_from(server: &str) -> Option<ServerMovedFrom> {
-    MOVED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(server).cloned().flatten())
+    MOVED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|m| m.get(server).cloned().flatten())
 }
 
 /// Reads `moved_from` of these servers, then draws again
 pub fn learn_moved(state: &Entity<AppState>, servers: Vec<String>, cx: &mut App) {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     if servers.is_empty() {
         return;
     }
@@ -149,8 +186,14 @@ pub fn learn_moved(state: &Entity<AppState>, servers: Vec<String>, cx: &mut App)
         for server in servers {
             let api = api.clone();
             let id = server.clone();
-            if let Ok(Ok(found)) = crate::runtime::run(async move { api.server_moved_from(&id).await }).await {
-                MOVED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(server, found);
+            if let Ok(Ok(found)) =
+                crate::runtime::run(async move { api.server_moved_from(&id).await }).await
+            {
+                MOVED
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get_or_insert_with(Default::default)
+                    .insert(server, found);
             }
         }
         let _ = cx.update(|cx| cx.refresh_windows());
@@ -178,10 +221,19 @@ pub fn open_discord(url: &str, cx: &mut App) {
 /// `zrzur://` link to the app: `code` (the stand-in's `code-<user>`),
 /// `guild` for the bot step, `deny` for "Cancel" at Discord.
 fn stand_in(arg: &str) {
-    let Some(url) = LAST_URL.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
+    let Some(url) = LAST_URL.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
+        return;
+    };
     let Ok(u) = url::Url::parse(&url) else { return };
-    let get = |k: &str| u.query_pairs().find(|(key, _)| key == k).map(|(_, v)| v.into_owned()).unwrap_or_default();
-    let Ok(mut back) = url::Url::parse(&get("redirect_uri")) else { return };
+    let get = |k: &str| {
+        u.query_pairs()
+            .find(|(key, _)| key == k)
+            .map(|(_, v)| v.into_owned())
+            .unwrap_or_default()
+    };
+    let Ok(mut back) = url::Url::parse(&get("redirect_uri")) else {
+        return;
+    };
     let mut it = arg.split_whitespace();
     let code = it.next().unwrap_or_default().to_owned();
     let guild = it.next().map(str::to_owned);
@@ -220,5 +272,9 @@ pub fn dev(state: &Entity<AppState>, args: &str, window: &mut Window, cx: &mut A
 /// (v1.3) An API time (ISO 8601) as a long date in the person's language
 pub fn long_date(iso: &str) -> Option<String> {
     let at = chrono::DateTime::parse_from_rfc3339(iso).ok()?;
-    Some(crate::ui::time::timestamp(at.timestamp(), zrzur_markdown::TimestampStyle::LongDate).trim().to_owned())
+    Some(
+        crate::ui::time::timestamp(at.timestamp(), zrzur_markdown::TimestampStyle::LongDate)
+            .trim()
+            .to_owned(),
+    )
 }

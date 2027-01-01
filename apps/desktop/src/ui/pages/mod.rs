@@ -7,8 +7,8 @@
 
 pub mod activity_intro;
 pub mod ad_label;
-pub mod art_rule;
 pub mod applications;
+pub mod art_rule;
 pub mod badge_data;
 pub mod badges;
 pub mod browse;
@@ -23,8 +23,8 @@ pub mod event_side;
 pub mod events;
 pub mod game_join_notices;
 pub mod leagues;
-pub mod loading_screen;
 pub mod live_profiles;
+pub mod loading_screen;
 pub mod lobby;
 pub mod official_server_link;
 pub mod perks;
@@ -43,8 +43,9 @@ pub mod tournaments;
 pub mod video;
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 
@@ -154,10 +155,18 @@ impl Pages {
     /// must not lose it.
     fn let_go_except(&mut self, keep: Option<&str>, cx: &mut Context<Self>) {
         let mut typed: Vec<&str> = vec![];
-        if self.applications.as_ref().is_some_and(|p| p.read(cx).has_unsaved(cx)) {
+        if self
+            .applications
+            .as_ref()
+            .is_some_and(|p| p.read(cx).has_unsaved(cx))
+        {
             typed.push("applications");
         }
-        if self.developers.as_ref().is_some_and(|p| p.read(cx).has_unsaved(cx)) {
+        if self
+            .developers
+            .as_ref()
+            .is_some_and(|p| p.read(cx).has_unsaved(cx))
+        {
             typed.push("developers");
         }
         macro_rules! drop_page {
@@ -234,7 +243,10 @@ impl Pages {
                     if parts.is_empty() {
                         parts.push(".");
                     }
-                    fixed = std::iter::once(server.as_str()).chain(parts.iter().skip(1).copied()).collect::<Vec<_>>().join(" ");
+                    fixed = std::iter::once(server.as_str())
+                        .chain(parts.iter().skip(1).copied())
+                        .collect::<Vec<_>>()
+                        .join(" ");
                     fixed.as_str()
                 } else {
                     arg
@@ -264,11 +276,22 @@ impl Pages {
                     Some(id) => Some(id.to_owned()),
                 };
                 if let Some(server) = server {
-                    state.update(cx, |s, cx| s.navigate(Route::ServerEvents { server, event: second }, cx));
+                    state.update(cx, |s, cx| {
+                        s.navigate(
+                            Route::ServerEvents {
+                                server,
+                                event: second,
+                            },
+                            cx,
+                        )
+                    });
                 }
             }
             "events-force" => {
-                events::FORCE_ENABLED.store(first.as_deref() != Some("off"), std::sync::atomic::Ordering::Relaxed);
+                events::FORCE_ENABLED.store(
+                    first.as_deref() != Some("off"),
+                    std::sync::atomic::Ordering::Relaxed,
+                );
                 cx.notify();
             }
             "my-events" => state.update(cx, |s, cx| s.navigate(Route::MyEvents, cx)),
@@ -276,20 +299,42 @@ impl Pages {
             "service-return" => service_return::dev(&state, arg, cx),
             // (lane pagesx) `public-tournament <id>`
             "public-tournament" => {
-                tournaments::public::FORCE.store(second.as_deref() == Some("force"), std::sync::atomic::Ordering::Relaxed);
+                tournaments::public::FORCE.store(
+                    second.as_deref() == Some("force"),
+                    std::sync::atomic::Ordering::Relaxed,
+                );
                 let id = first.clone().unwrap_or_default();
                 state.update(cx, |s, cx| s.navigate(Route::PublicTournament { id }, cx))
             }
             // (lane pagesx) `server-named <name>`: open a server by its name
             "server-named" => state.update(cx, |s, cx| {
-                let id = s.store.servers.values().find(|v| v.name == arg.trim()).map(|v| v.id.clone());
+                let id = s
+                    .store
+                    .servers
+                    .values()
+                    .find(|v| v.name == arg.trim())
+                    .map(|v| v.id.clone());
                 if let Some(id) = id {
                     s.open_server(&id, cx);
                 }
             }),
             // `event-link <name-code>` / `event-invite <code>`
-            "event-link" => state.update(cx, |s, cx| s.navigate(Route::EventLink { path: first.unwrap_or_default() }, cx)),
-            "event-invite" => state.update(cx, |s, cx| s.navigate(Route::EventInvitation { code: first.unwrap_or_default() }, cx)),
+            "event-link" => state.update(cx, |s, cx| {
+                s.navigate(
+                    Route::EventLink {
+                        path: first.unwrap_or_default(),
+                    },
+                    cx,
+                )
+            }),
+            "event-invite" => state.update(cx, |s, cx| {
+                s.navigate(
+                    Route::EventInvitation {
+                        code: first.unwrap_or_default(),
+                    },
+                    cx,
+                )
+            }),
             "badges" => {
                 state.update(cx, |s, cx| s.navigate(Route::Badges, cx));
                 if let Some(b) = first {
@@ -367,29 +412,46 @@ impl Render for Pages {
             _ => None,
         };
         self.let_go_except(keep, cx);
-        if !matches!(&route, Route::PublicTournament { id } if self.public.as_ref().is_some_and(|(p, _)| p == id)) {
+        if !matches!(&route, Route::PublicTournament { id } if self.public.as_ref().is_some_and(|(p, _)| p == id))
+        {
             self.public = None;
         }
         match route {
-            Route::ServerEvents { .. } => shown_page!(self, events, events::EventsPage, _window, cx),
+            Route::ServerEvents { .. } => {
+                shown_page!(self, events, events::EventsPage, _window, cx)
+            }
             Route::MyEvents => shown_page!(self, my_events, events::MyEventsPage, _window, cx),
             Route::Badges => shown_page!(self, badges, badges::BadgeGuide, _window, cx),
-            Route::ServerTournaments { .. } => shown_page!(self, tournaments, tournaments::Page, _window, cx),
+            Route::ServerTournaments { .. } => {
+                shown_page!(self, tournaments, tournaments::Page, _window, cx)
+            }
             Route::Leagues { .. } => shown_page!(self, leagues, leagues::Page, _window, cx),
             Route::Designs { .. } => shown_page!(self, designs, designs::Page, _window, cx),
-            Route::ServerApplications { .. } => shown_page!(self, applications, applications::Page, _window, cx),
+            Route::ServerApplications { .. } => {
+                shown_page!(self, applications, applications::Page, _window, cx)
+            }
             Route::Lobby { .. } => shown_page!(self, lobby, lobby::Page, _window, cx),
-            Route::Developers { .. } => shown_page!(self, developers, developers::Page, _window, cx),
+            Route::Developers { .. } => {
+                shown_page!(self, developers, developers::Page, _window, cx)
+            }
             Route::Browse { .. } => shown_page!(self, browse, browse::Page, _window, cx),
             Route::Video { .. } => shown_page!(self, video, video::Page, _window, cx),
-            Route::EventLink { .. } | Route::EventInvitation { .. } => shown_page!(self, event_link, event_links::LinkPage, _window, cx),
-            Route::ConnectionReturn { .. } => service_return::render(&self.state, _window, cx).into_any_element(),
+            Route::EventLink { .. } | Route::EventInvitation { .. } => {
+                shown_page!(self, event_link, event_links::LinkPage, _window, cx)
+            }
+            Route::ConnectionReturn { .. } => {
+                service_return::render(&self.state, _window, cx).into_any_element()
+            }
             Route::PublicTournament { id } => {
                 let state = self.state.clone();
-                let (_, page) = self.public.get_or_insert_with(|| (id.clone(), tournaments::public::view(&state, &id, cx)));
+                let (_, page) = self.public.get_or_insert_with(|| {
+                    (id.clone(), tournaments::public::view(&state, &id, cx))
+                });
                 page.clone().into_any_element()
             }
-            Route::DiscordMove => crate::ui::discord_move::flow::page(&self.state, _window, cx).into_any_element(),
+            Route::DiscordMove => {
+                crate::ui::discord_move::flow::page(&self.state, _window, cx).into_any_element()
+            }
             _ => div().into_any_element(),
         }
     }
@@ -399,7 +461,12 @@ impl Render for Pages {
 
 /// `Page` of the list pages: the chat background, a column.
 pub fn page() -> gpui::Div {
-    v_flex().flex_1().size_full().min_w_0().bg(tok::bg_page()).text_color(tok::fg_primary())
+    v_flex()
+        .flex_1()
+        .size_full()
+        .min_w_0()
+        .bg(tok::bg_page())
+        .text_color(tok::fg_primary())
 }
 
 /// `Body`: scrolls; a centred column at most 1008 wide, padding 24, gap 24.
@@ -411,7 +478,16 @@ pub fn body(id: &'static str, content: impl IntoElement) -> impl IntoElement {
         .w_full()
         .overflow_y_scroll()
         // at least the whole height: an empty page can stand in the middle
-        .child(v_flex().w_full().min_h_full().max_w(px(1008.)).mx_auto().p(px(24.)).gap(px(24.)).child(content))
+        .child(
+            v_flex()
+                .w_full()
+                .min_h_full()
+                .max_w(px(1008.))
+                .mx_auto()
+                .p(px(24.))
+                .gap(px(24.))
+                .child(content),
+        )
 }
 
 /// `Title` of a list page: the 18/650 heading (the page's icon is drawn by
@@ -437,12 +513,21 @@ pub fn title(_icon_name: &'static str, text: impl Into<SharedString>) -> gpui::D
 
 /// `ListDivider`: 1×20, 4 on both sides, `--z-border-strong`.
 pub fn list_divider() -> gpui::Div {
-    div().flex_none().w(px(1.)).h(px(20.)).mx(px(4.)).bg(tok::border_strong())
+    div()
+        .flex_none()
+        .w(px(1.))
+        .h(px(20.))
+        .mx(px(4.))
+        .bg(tok::border_strong())
 }
 
 /// `ListTab`: 30 high, padding 0 12, radius 8, 14/500; secondary text,
 /// hover 5% of the text colour; the current one raised (`--z-tab-active-bg`).
-pub fn list_tab(id: impl Into<SharedString>, label: impl Into<SharedString>, selected: bool) -> gpui::Stateful<gpui::Div> {
+pub fn list_tab(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    selected: bool,
+) -> gpui::Stateful<gpui::Div> {
     let id: SharedString = id.into();
     hrow()
         .id(id)
@@ -456,8 +541,15 @@ pub fn list_tab(id: impl Into<SharedString>, label: impl Into<SharedString>, sel
         .whitespace_nowrap()
         .text_size(px(14.))
         .font_weight(FontWeight::MEDIUM)
-        .when(selected, |d| d.text_color(tok::fg_primary()).bg(super::settings::parts::tab_active_bg()).shadow(tab_lift()))
-        .when(!selected, |d| d.text_color(tok::fg_secondary()).hover(|d| d.text_color(tok::fg_primary()).bg(tok::fg_5())))
+        .when(selected, |d| {
+            d.text_color(tok::fg_primary())
+                .bg(super::settings::parts::tab_active_bg())
+                .shadow(tab_lift())
+        })
+        .when(!selected, |d| {
+            d.text_color(tok::fg_secondary())
+                .hover(|d| d.text_color(tok::fg_primary()).bg(tok::fg_5()))
+        })
         .child(label.into())
 }
 
@@ -475,7 +567,11 @@ fn tab_lift() -> Vec<gpui::BoxShadow> {
 /// `ListTabs`: a row of tabs, gap 4.
 pub fn list_tabs() -> gpui::Div {
     let row = hrow().min_w_0().flex_1().gap(px(4.)).items_center();
-    if crate::ui::screens::phone() { row.flex_wrap() } else { row.overflow_hidden() }
+    if crate::ui::screens::phone() {
+        row.flex_wrap()
+    } else {
+        row.overflow_hidden()
+    }
 }
 
 /// A page's head with its choices beside the title; in a narrow window they
@@ -512,16 +608,27 @@ pub fn problem_box() -> gpui::Div {
 /// `Note`: 13/20 secondary.
 pub fn note(text: impl Into<SharedString>) -> gpui::Div {
     // a sentence: its own direction, wrapped per line before reordering
-    super::home_kit::start(div().text_size(px(13.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(crate::ui::dir_text::says(text.into().to_string())))
+    super::home_kit::start(
+        div()
+            .text_size(px(13.))
+            .line_height(px(20.))
+            .text_color(tok::fg_secondary())
+            .child(crate::ui::dir_text::says(text.into().to_string())),
+    )
 }
 
 /// `PromoteCta` of `settings/shared/Discoverable.tsx`: megaphone, title and
 /// line, and the Promote button (`promote_server` / `promote_bot`). Shown by
 /// the callers while billing is on and the server or bot is listed.
-pub fn promote_cta(on_promote: impl Fn(&mut Window, &mut gpui::App) + 'static) -> gpui::Stateful<gpui::Div> {
+pub fn promote_cta(
+    on_promote: impl Fn(&mut Window, &mut gpui::App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
     use crate::ui::modals::plus::{premium, premium_fill};
     let fill = premium_fill();
-    let hover = gpui::Hsla { l: (fill.l * 1.06).min(1.), ..fill };
+    let hover = gpui::Hsla {
+        l: (fill.l * 1.06).min(1.),
+        ..fill
+    };
     hrow()
         .id("discover-promote")
         .w_full()
@@ -533,7 +640,12 @@ pub fn promote_cta(on_promote: impl Fn(&mut Window, &mut gpui::App) + 'static) -
         .border_1()
         .border_color(tok::card_border())
         .bg(tok::box_bg())
-        .child(gpui_component::Icon::new(gpui_kit_assets::IconName::Megaphone).flex_none().size(px(20.)).text_color(premium()))
+        .child(
+            gpui_component::Icon::new(gpui_kit_assets::IconName::Megaphone)
+                .flex_none()
+                .size(px(20.))
+                .text_color(premium()),
+        )
         .child(
             v_flex()
                 .flex_1()
@@ -552,7 +664,9 @@ pub fn promote_cta(on_promote: impl Fn(&mut Window, &mut gpui::App) + 'static) -
                         .text_size(px(13.))
                         .line_height(px(18.))
                         .text_color(tok::fg_secondary())
-                        .child(crate::ui::dir_text::says(zrzur_i18n::t("Move it up the list or take a place in the top row."))),
+                        .child(crate::ui::dir_text::says(zrzur_i18n::t(
+                            "Move it up the list or take a place in the top row.",
+                        ))),
                 )),
         )
         .child(
@@ -583,11 +697,23 @@ pub fn skeleton() -> AnyElement {
 }
 
 fn skeleton_still() -> gpui::Div {
-    div().w_full().h(px(112.)).rounded(px(14.)).bg(tok::bg_raised())
+    div()
+        .w_full()
+        .h(px(112.))
+        .rounded(px(14.))
+        .bg(tok::bg_raised())
 }
 
 /// Three skeleton cards (`Grid aria-busy`), gap 14.
 pub fn skeletons() -> AnyElement {
     // `pulse 1.6s ease-in-out infinite` (lane motion)
-    crate::ui::kit::skeleton::pulse(v_flex().w_full().gap(px(14.)).child(skeleton_still()).child(skeleton_still()).child(skeleton_still()), "skeleton-cards")
+    crate::ui::kit::skeleton::pulse(
+        v_flex()
+            .w_full()
+            .gap(px(14.))
+            .child(skeleton_still())
+            .child(skeleton_still())
+            .child(skeleton_still()),
+        "skeleton-cards",
+    )
 }

@@ -10,8 +10,9 @@
 //! `super::team_form`.
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Task, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Task, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -26,11 +27,21 @@ use crate::state::{AppState, Phase, Route, StateEvent};
 const TEAMS_PER_USER: i64 = 3;
 
 /// `REGION_CHOICES`
-pub(crate) const REGIONS: &[&str] = &["All", "Europe", "NorthAmerica", "SouthAmerica", "Mena", "Africa", "Asia", "Oceania"];
+pub(crate) const REGIONS: &[&str] = &[
+    "All",
+    "Europe",
+    "NorthAmerica",
+    "SouthAmerica",
+    "Mena",
+    "Africa",
+    "Asia",
+    "Oceania",
+];
 
 /// `PLAY_LANGUAGES` (`TEAM_LANGUAGES`): the languages a team can play in.
 pub(crate) const PLAY_LANGUAGES: &[&str] = &[
-    "ar", "en", "es", "pt", "fr", "de", "it", "nl", "pl", "ru", "uk", "tr", "fa", "ur", "hi", "id", "vi", "th", "zh", "ja", "ko",
+    "ar", "en", "es", "pt", "fr", "de", "it", "nl", "pl", "ru", "uk", "tr", "fa", "ur", "hi", "id",
+    "vi", "th", "zh", "ja", "ko",
 ];
 
 /// A region's name (`useRegionName`).
@@ -88,7 +99,9 @@ pub(crate) fn team_file(s: &AppState, team: &Value, key: &str, bucket: &str) -> 
 /// A team card's banner (`MyTeams`): the uploaded one while the team's level
 /// allows a banner (`teamLimits(team).banner`), else none (the art is drawn).
 pub(crate) fn card_banner(s: &AppState, team: &Value) -> Option<String> {
-    banner_allowed(team).then(|| team_file(s, team, "banner", "banners")).flatten()
+    banner_allowed(team)
+        .then(|| team_file(s, team, "banner", "banners"))
+        .flatten()
 }
 
 /// Whether a team shows its uploaded banner (`teamLimits(team).banner`).
@@ -111,10 +124,40 @@ fn fake_teams() -> Vec<(Value, String)> {
         t
     };
     vec![
-        (team("DEVTEAM1", "Desert Falcons", "DF", serde_json::json!({ "shape": "hexagon", "symbol": "saker", "colour": "gold", "accent": "night" }), Some("#0f8a7e"), 1), "CoCaptain".into()),
-        (team("DEVTEAM2", "صقور الشمال", "صق", serde_json::json!({ "shape": "round", "symbol": "headset", "colour": "violet" }), Some("#c25a12"), 1), "Member".into()),
+        (
+            team(
+                "DEVTEAM1",
+                "Desert Falcons",
+                "DF",
+                serde_json::json!({ "shape": "hexagon", "symbol": "saker", "colour": "gold", "accent": "night" }),
+                Some("#0f8a7e"),
+                1,
+            ),
+            "CoCaptain".into(),
+        ),
+        (
+            team(
+                "DEVTEAM2",
+                "صقور الشمال",
+                "صق",
+                serde_json::json!({ "shape": "round", "symbol": "headset", "colour": "violet" }),
+                Some("#c25a12"),
+                1,
+            ),
+            "Member".into(),
+        ),
         // below the level: its colour pauses, its own tone shows
-        (team("DEVTEAM3", "Night Owls", "NO", serde_json::json!({ "shape": "royal", "symbol": "moon", "colour": "cobalt", "accent": "silver" }), Some("#12ab34"), 0), "Member".into()),
+        (
+            team(
+                "DEVTEAM3",
+                "Night Owls",
+                "NO",
+                serde_json::json!({ "shape": "royal", "symbol": "moon", "colour": "cobalt", "accent": "silver" }),
+                Some("#12ab34"),
+                0,
+            ),
+            "Member".into(),
+        ),
     ]
 }
 
@@ -196,7 +239,9 @@ pub(crate) fn team_logo(s: &AppState, team: Option<&Value>, size: f32) -> AnyEle
 
 /// `TeamShortTag`: `[TAG]` after the name.
 pub(crate) fn short_tag(team: Option<&Value>) -> Option<AnyElement> {
-    let tag = team.and_then(|t| kit::js(t, "tag")).filter(|t| !t.is_empty())?;
+    let tag = team
+        .and_then(|t| kit::js(t, "tag"))
+        .filter(|t| !t.is_empty())?;
     Some(
         div()
             .flex_none()
@@ -234,12 +279,16 @@ pub struct TeamsView {
 /// Cards to a row in a page this wide, and whether its header has no room for
 /// the two buttons (they get a row of their own)
 fn teams_look(page: f32) -> (u16, bool) {
-    (((page - 48.) / 432.).floor().clamp(1., 2.) as u16, page < 520.)
+    (
+        ((page - 48.) / 432.).floor().clamp(1., 2.) as u16,
+        page < 520.,
+    )
 }
 
 impl TeamsView {
     pub fn new(state: Entity<AppState>, _window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.observe(&state, |this: &mut Self, _, cx| this.ensure_loaded(cx)).detach();
+        cx.observe(&state, |this: &mut Self, _, cx| this.ensure_loaded(cx))
+            .detach();
         cx.subscribe(&state, |this: &mut Self, _, ev: &StateEvent, cx| match ev {
             StateEvent::Dev(d) if d.name == "teams-reload" => this.load(cx),
             // (debug) `teams-fake`: made-up teams with their own crests and
@@ -252,8 +301,14 @@ impl TeamsView {
                 }
             }
             StateEvent::Dev(d) if d.name == "team-event" => {
-                let event = zrzur_core::types::EventV1::TeamMemberUpdate { team: d.arg.trim().to_owned(), user: "dev".into(), member: None };
-                this.state.update(cx, |_, cx| cx.emit(StateEvent::Gateway(std::sync::Arc::new(event))));
+                let event = zrzur_core::types::EventV1::TeamMemberUpdate {
+                    team: d.arg.trim().to_owned(),
+                    user: "dev".into(),
+                    member: None,
+                };
+                this.state.update(cx, |_, cx| {
+                    cx.emit(StateEvent::Gateway(std::sync::Arc::new(event)))
+                });
             }
             // `onTeamEvent`: a team of yours changed, ended, or someone came
             // or went; the list reads it again (a disbanded team leaves at once)
@@ -312,21 +367,34 @@ impl TeamsView {
                 match r {
                     Ok((mine, open)) => {
                         // the role of each: on the team row, or in the members
-                        let roles: Vec<(String, String)> = list_of(&mine, &["members", "memberships"])
-                            .iter()
-                            .filter_map(|m| {
-                                let team = m.get("_id").and_then(|i| kit::js(i, "team")).or_else(|| kit::js(m, "team"))?;
-                                Some((team.to_owned(), kit::js(m, "role").unwrap_or("Member").to_owned()))
-                            })
-                            .collect();
+                        let roles: Vec<(String, String)> =
+                            list_of(&mine, &["members", "memberships"])
+                                .iter()
+                                .filter_map(|m| {
+                                    let team = m
+                                        .get("_id")
+                                        .and_then(|i| kit::js(i, "team"))
+                                        .or_else(|| kit::js(m, "team"))?;
+                                    Some((
+                                        team.to_owned(),
+                                        kit::js(m, "role").unwrap_or("Member").to_owned(),
+                                    ))
+                                })
+                                .collect();
                         let teams = list_of(&mine, &["teams"])
                             .into_iter()
                             .map(|row| {
-                                let team = row.get("team").filter(|t| t.is_object()).cloned().unwrap_or_else(|| row.clone());
+                                let team = row
+                                    .get("team")
+                                    .filter(|t| t.is_object())
+                                    .cloned()
+                                    .unwrap_or_else(|| row.clone());
                                 let id = kit::js(&team, "_id").unwrap_or_default().to_owned();
                                 let role = kit::js(&row, "role")
                                     .map(str::to_owned)
-                                    .or_else(|| roles.iter().find(|(t, _)| *t == id).map(|(_, r)| r.clone()))
+                                    .or_else(|| {
+                                        roles.iter().find(|(t, _)| *t == id).map(|(_, r)| r.clone())
+                                    })
                                     .unwrap_or_else(|| "Member".into());
                                 (team, role)
                             })
@@ -341,7 +409,10 @@ impl TeamsView {
                                 if r.get("team_info").is_none_or(|v| v.is_null()) {
                                     let info = match r.get("team") {
                                         Some(t @ Value::Object(_)) => Some(t.clone()),
-                                        Some(Value::String(id)) => infos.iter().find(|t| kit::js(t, "_id") == Some(id.as_str())).cloned(),
+                                        Some(Value::String(id)) => infos
+                                            .iter()
+                                            .find(|t| kit::js(t, "_id") == Some(id.as_str()))
+                                            .cloned(),
                                         _ => None,
                                     };
                                     if let (Some(info), Some(o)) = (info, r.as_object_mut()) {
@@ -391,7 +462,13 @@ impl TeamsView {
         );
     }
 
-    fn person_row(&self, request: &Value, sub: String, actions: AnyElement, cx: &Context<Self>) -> AnyElement {
+    fn person_row(
+        &self,
+        request: &Value,
+        sub: String,
+        actions: AnyElement,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let s = self.state.read(cx);
         let team = request.get("team_info").filter(|t| t.is_object());
         let name = team
@@ -420,7 +497,12 @@ impl TeamsView {
                             )
                             .children(short_tag(team)),
                     )
-                    .child(kit::start(div().text_size(px(13.)).text_color(tok::fg_muted()).child(sub))),
+                    .child(kit::start(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(tok::fg_muted())
+                            .child(sub),
+                    )),
             )
             .child(actions)
             .into_any_element()
@@ -435,7 +517,12 @@ fn boxed(title: String, body: AnyElement) -> AnyElement {
         .border_1()
         .border_color(tok::card_border())
         .bg(tok::box_bg())
-        .child(kit::start(div().text_size(px(16.)).font_weight(FontWeight::BOLD).child(title)))
+        .child(kit::start(
+            div()
+                .text_size(px(16.))
+                .font_weight(FontWeight::BOLD)
+                .child(title),
+        ))
         .child(body)
         .into_any_element()
 }
@@ -452,7 +539,9 @@ impl TeamsView {
         };
         if let Some(team) = form {
             let st = st.clone();
-            window.defer(cx, move |window, cx| super::team_form::open(window, cx, &st, team));
+            window.defer(cx, move |window, cx| {
+                super::team_form::open(window, cx, &st, team)
+            });
         }
         self.sub = match page.clone() {
             TeamsPage::New => return,
@@ -460,7 +549,10 @@ impl TeamsView {
                 self.load(cx);
                 None
             }
-            TeamsPage::Team(id) | TeamsPage::Wings(id) | TeamsPage::Manage(id) | TeamsPage::Edit(id) => {
+            TeamsPage::Team(id)
+            | TeamsPage::Wings(id)
+            | TeamsPage::Manage(id)
+            | TeamsPage::Edit(id) => {
                 let tab = match &page {
                     TeamsPage::Wings(_) => super::team_page::Tab::Wings,
                     TeamsPage::Manage(_) => super::team_page::Tab::Manage,
@@ -476,7 +568,9 @@ impl TeamsView {
                         });
                         return;
                     }
-                    _ => Some(Sub::Team(cx.new(|cx| super::team_page::TeamPageView::new(st, id, tab, window, cx)))),
+                    _ => Some(Sub::Team(cx.new(|cx| {
+                        super::team_page::TeamPageView::new(st, id, tab, window, cx)
+                    }))),
                 }
             }
         };
@@ -486,7 +580,10 @@ impl TeamsView {
 
 impl Render for TeamsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some((page, fresh)) = cx.try_global::<OpenTeam>().and_then(|o| Some((o.0.clone()?, o.1))) {
+        if let Some((page, fresh)) = cx
+            .try_global::<OpenTeam>()
+            .and_then(|o| Some((o.0.clone()?, o.1)))
+        {
             cx.set_global(OpenTeam(None, false));
             self.show(page, fresh, window, cx);
         }
@@ -505,43 +602,79 @@ impl Render for TeamsView {
         let view = cx.entity();
 
         let st = self.state.clone();
-        let find = parts::button(&p, "teams-find", t("Find a team").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
+        let find = parts::button(
+            &p,
+            "teams-find",
+            t("Find a team").into_owned(),
+            Variant::Tonal,
+        )
+        .on_click(move |_, _, cx| {
             super::discover::open_on(cx, super::discover::Tab::Teams);
             st.update(cx, |s, cx| s.navigate(Route::Discover, cx));
         });
         let st = self.state.clone();
-        let create = parts::button(&p, "teams-create", t("Create a team").into_owned(), Variant::Filled)
-            .when(at_limit, |d| d.opacity(0.5))
-            .on_click(move |_, window, cx| {
-                if !at_limit {
-                    super::team_form::open(window, cx, &st, None);
-                }
-            });
+        let create = parts::button(
+            &p,
+            "teams-create",
+            t("Create a team").into_owned(),
+            Variant::Filled,
+        )
+        .when(at_limit, |d| d.opacity(0.5))
+        .on_click(move |_, window, cx| {
+            if !at_limit {
+                super::team_form::open(window, cx, &st, None);
+            }
+        });
         let header = kit::page_header("users-three")
             .child(kit::header_title(t("Teams").into_owned(), 16.))
             .child(div().flex_1());
-        let (cols, narrow) = teams_look(self.pane.get().unwrap_or(f32::from(window.viewport_size().width) - 332.));
+        let (cols, narrow) = teams_look(
+            self.pane
+                .get()
+                .unwrap_or(f32::from(window.viewport_size().width) - 332.),
+        );
 
-        let mut body = v_flex().w_full().max_w(px(960.)).mx_auto().p(px(24.)).gap(px(24.));
+        let mut body = v_flex()
+            .w_full()
+            .max_w(px(960.))
+            .mx_auto()
+            .p(px(24.))
+            .gap(px(24.));
         let header = if narrow {
-            body = body.child(hrow().w_full().flex_wrap().gap(px(8.)).child(create).child(find));
+            body = body.child(
+                hrow()
+                    .w_full()
+                    .flex_wrap()
+                    .gap(px(8.))
+                    .child(create)
+                    .child(find),
+            );
             header
         } else {
             header.child(find).child(create)
         };
         if let Some(e) = &self.error {
-            body = body.child(kit::start(div().text_size(px(14.)).text_color(tok::danger()).child(e.clone())));
+            body = body.child(kit::start(
+                div()
+                    .text_size(px(14.))
+                    .text_color(tok::danger())
+                    .child(e.clone()),
+            ));
         }
 
         let invites: Vec<&Value> = self
             .requests
             .iter()
-            .filter(|r| kit::js(r, "kind") == Some("Invite") && kit::js(r, "user") == Some(me.as_str()))
+            .filter(|r| {
+                kit::js(r, "kind") == Some("Invite") && kit::js(r, "user") == Some(me.as_str())
+            })
             .collect();
         let applications: Vec<&Value> = self
             .requests
             .iter()
-            .filter(|r| kit::js(r, "kind") == Some("Application") && kit::js(r, "user") == Some(me.as_str()))
+            .filter(|r| {
+                kit::js(r, "kind") == Some("Application") && kit::js(r, "user") == Some(me.as_str())
+            })
             .collect();
         let busy = self.busy.is_some();
 
@@ -605,18 +738,24 @@ impl Render for TeamsView {
                         .font_weight(FontWeight::BOLD)
                         .child(t("Your teams").into_owned()),
                 ))
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .text_color(tok::fg_muted())
-                        .child(crate::ui::dir_text::says_line(super::tf("{0} of {1}", &[kit::n(count), kit::n(TEAMS_PER_USER)]))),
-                ),
+                .child(div().text_size(px(13.)).text_color(tok::fg_muted()).child(
+                    crate::ui::dir_text::says_line(super::tf(
+                        "{0} of {1}",
+                        &[kit::n(count), kit::n(TEAMS_PER_USER)],
+                    )),
+                )),
         );
         mine = match &self.teams {
             None => mine.child(v_flex().items_center().py(px(24.)).child(kit::progress())),
-            Some(list) if list.is_empty() => {
-                mine.child(kit::start(div().py(px(16.)).text_size(px(14.)).text_color(tok::fg_muted()).child(crate::ui::dir_text::says(t("You're not in a team yet. Create one, or find one that is recruiting.")))))
-            }
+            Some(list) if list.is_empty() => mine.child(kit::start(
+                div()
+                    .py(px(16.))
+                    .text_size(px(14.))
+                    .text_color(tok::fg_muted())
+                    .child(crate::ui::dir_text::says(t(
+                        "You're not in a team yet. Create one, or find one that is recruiting.",
+                    ))),
+            )),
             Some(list) => {
                 // large cards, two to a row at most (one on a narrow window)
                 let mut grid = kit::cells(cols as usize, 12., 12.);
@@ -658,7 +797,10 @@ impl Render for TeamsView {
                 let sub = request_status(kit::js(r, "status").unwrap_or("Pending"));
                 list = list.child(self.person_row(r, sub, actions, cx));
             }
-            body = body.child(boxed(t("Applications sent").into_owned(), list.into_any_element()));
+            body = body.child(boxed(
+                t("Applications sent").into_owned(),
+                list.into_any_element(),
+            ));
         }
 
         v_flex()
@@ -668,7 +810,14 @@ impl Render for TeamsView {
             .relative()
             .child(self.pane.probe_for(teams_look))
             .child(header)
-            .child(div().id("teams-scroll").flex_1().min_h_0().overflow_y_scroll().child(body))
+            .child(
+                div()
+                    .id("teams-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(body),
+            )
             .into_any_element()
     }
 }
@@ -682,8 +831,14 @@ impl TeamsView {
         let name = kit::js(team, "name").unwrap_or_default().to_owned();
         // `teamLimits(team).banner`: the banner is a paid look and pauses below its level
         let banner = card_banner(s, team);
-        let members = team.get("member_count").and_then(|m| m.as_i64()).unwrap_or(0);
-        let home = team.get("home").and_then(|h| kit::js(h, "name")).map(str::to_owned);
+        let members = team
+            .get("member_count")
+            .and_then(|m| m.as_i64())
+            .unwrap_or(0);
+        let home = team
+            .get("home")
+            .and_then(|h| kit::js(h, "name"))
+            .map(str::to_owned);
         let tid = id.clone();
         let st = self.state.clone();
         let radius = crate::ui::kit::shape::card();
@@ -697,7 +852,10 @@ impl TeamsView {
             .border_color(tok::card_border())
             .bg(tok::box_bg())
             .cursor_pointer()
-            .hover(|d| d.bg(tok::card_bg_hover()).border_color(tok::border_strong()))
+            .hover(|d| {
+                d.bg(tok::card_bg_hover())
+                    .border_color(tok::border_strong())
+            })
             .on_click(move |_, _, cx| open_team(&st, cx, TeamsPage::Team(tid.clone())))
             .child(
                 // `CardBanner` with `TeamArt`: the uploaded banner, else one
@@ -715,15 +873,17 @@ impl TeamsView {
                     .px(px(16.))
                     .pb(px(16.))
                     // `CardLogo`: the crest over the banner's edge
-                    .child(div().flex_none().mt(px(-36.)).child(super::team_page::crest::team_logo_over_banner(
-                        s,
-                        team,
-                        64.,
-                        18.,
-                        tok::box_bg(),
-                        Some(("team-card", tok::card_bg_hover())),
-                        None,
-                    )))
+                    .child(div().flex_none().mt(px(-36.)).child(
+                        super::team_page::crest::team_logo_over_banner(
+                            s,
+                            team,
+                            64.,
+                            18.,
+                            tok::box_bg(),
+                            Some(("team-card", tok::card_bg_hover())),
+                            None,
+                        ),
+                    ))
                     .child(
                         v_flex()
                             .flex_1()
@@ -754,7 +914,11 @@ impl TeamsView {
                                         div()
                                             .px(px(8.))
                                             .rounded(px(999.))
-                                            .bg(if role == "Captain" { tok::accent_14() } else { tok::slate1() })
+                                            .bg(if role == "Captain" {
+                                                tok::accent_14()
+                                            } else {
+                                                tok::slate1()
+                                            })
                                             .text_color(if role == "Captain" {
                                                 tok::accent_text()
                                             } else {
@@ -765,12 +929,19 @@ impl TeamsView {
                                             .child(role_label(role)),
                                     )
                                     .when(members > 0, |d| {
-                                        d.child(crate::ui::dir_text::says(super::tf("{0, plural, one {# member} other {# members}}", &[kit::n(members)])))
+                                        d.child(crate::ui::dir_text::says(super::tf(
+                                            "{0, plural, one {# member} other {# members}}",
+                                            &[kit::n(members)],
+                                        )))
                                     })
                                     .when_some(home, |d, h| d.child(kit::auto_dir(&h).truncate())),
                             ),
                     )
-                    .child(div().pt(px(24.)).child(icon("caret-right", 18., tok::fg_muted()))),
+                    .child(
+                        div()
+                            .pt(px(24.))
+                            .child(icon("caret-right", 18., tok::fg_muted())),
+                    ),
             )
             // the card's corners stay round over the banner (GPUI clips square)
             .child(super::team_page::crest::corner_mask(
@@ -806,7 +977,11 @@ pub struct TeamsDiscover {
 }
 
 impl TeamsDiscover {
-    pub fn new(state: Entity<AppState>, pane: super::discover::PaneWidth, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        pane: super::discover::PaneWidth,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut this = Self {
             state,
             game: String::new(),
@@ -825,7 +1000,11 @@ impl TeamsDiscover {
             if let StateEvent::Dev(d) = ev
                 && d.name == "teams-language"
             {
-                this.language = if d.arg == "any" { String::new() } else { d.arg.clone() };
+                this.language = if d.arg == "any" {
+                    String::new()
+                } else {
+                    d.arg.clone()
+                };
                 this.load(None, cx);
             }
         })
@@ -853,10 +1032,14 @@ impl TeamsDiscover {
 
     pub fn set_game(&mut self, game: String, cx: &mut Context<Self>) {
         self.game = game;
-        self.timer = Some(cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
-            cx.background_executor().timer(std::time::Duration::from_millis(350)).await;
-            let _ = this.update(cx, |this, cx| this.load(None, cx));
-        }));
+        self.timer = Some(cx.spawn(
+            async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(350))
+                    .await;
+                let _ = this.update(cx, |this, cx| this.load(None, cx));
+            },
+        ));
     }
 
     fn load(&mut self, after: Option<String>, cx: &mut Context<Self>) {
@@ -867,9 +1050,18 @@ impl TeamsDiscover {
             self.loading_more = true;
         }
         let pairs: Vec<(&'static str, Option<String>)> = vec![
-            ("game", (!self.game.trim().is_empty()).then(|| self.game.trim().to_owned())),
-            ("region", (!self.region.is_empty()).then(|| self.region.clone())),
-            ("language", (!self.language.is_empty()).then(|| self.language.clone())),
+            (
+                "game",
+                (!self.game.trim().is_empty()).then(|| self.game.trim().to_owned()),
+            ),
+            (
+                "region",
+                (!self.region.is_empty()).then(|| self.region.clone()),
+            ),
+            (
+                "language",
+                (!self.language.is_empty()).then(|| self.language.clone()),
+            ),
             ("after", after),
         ];
         kit::load(
@@ -891,9 +1083,10 @@ impl TeamsDiscover {
                             all
                         } else {
                             // `recruitingOrder`: featured first
-                            let (mut f, rest): (Vec<Value>, Vec<Value>) = page
-                                .into_iter()
-                                .partition(|t| t.get("featured").and_then(|x| x.as_bool()).unwrap_or(false));
+                            let (mut f, rest): (Vec<Value>, Vec<Value>) =
+                                page.into_iter().partition(|t| {
+                                    t.get("featured").and_then(|x| x.as_bool()).unwrap_or(false)
+                                });
                             f.extend(rest);
                             f
                         };
@@ -925,7 +1118,10 @@ impl TeamsDiscover {
             .collect();
         if pending.iter().any(|r| kit::js(r, "kind") == Some("Invite")) {
             "invited"
-        } else if pending.iter().any(|r| kit::js(r, "kind") == Some("Application")) {
+        } else if pending
+            .iter()
+            .any(|r| kit::js(r, "kind") == Some("Application"))
+        {
             "applied"
         } else {
             "none"
@@ -971,24 +1167,40 @@ impl TeamsDiscover {
             tags: strs("games"),
             category: None,
             language: languages.first().cloned(),
-            count: team.get("member_count").and_then(|m| m.as_i64()).unwrap_or(0),
+            count: team
+                .get("member_count")
+                .and_then(|m| m.as_i64())
+                .unwrap_or(0),
             online: 0,
         };
-        let featured = team.get("featured").and_then(|x| x.as_bool()).unwrap_or(false);
+        let featured = team
+            .get("featured")
+            .and_then(|x| x.as_bool())
+            .unwrap_or(false);
         let recruiting = team
             .get("recruiting")
             .and_then(|r| r.get("open"))
             .and_then(|o| o.as_bool())
             .unwrap_or(false);
         // the banner is a paid look: it pauses below its level
-        let banner = if limits.banner { team_file(s, team, "banner", "banners") } else { None };
-        let region = kit::js(team, "region").filter(|r| !r.is_empty() && *r != "All").map(region_label);
+        let banner = if limits.banner {
+            team_file(s, team, "banner", "banners")
+        } else {
+            None
+        };
+        let region = kit::js(team, "region")
+            .filter(|r| !r.is_empty() && *r != "All")
+            .map(region_label);
 
         // `Meta`: region, then up to three languages
         let meta = (region.is_some() || !languages.is_empty()).then(|| {
             let muted = tok::fg_muted();
             let part = |name: &'static str, text: String| {
-                hrow().gap(px(4.)).items_center().child(icon(name, 14., muted)).child(crate::ui::dir_text::auto_line(text))
+                hrow()
+                    .gap(px(4.))
+                    .items_center()
+                    .child(icon(name, 14., muted))
+                    .child(crate::ui::dir_text::auto_line(text))
             };
             div()
                 .flex()
@@ -1002,17 +1214,29 @@ impl TeamsDiscover {
                 .text_color(muted)
                 .when_some(region, |d, r| d.child(part("globe", r)))
                 .when(!languages.is_empty(), |d| {
-                    let words: Vec<String> = languages.iter().take(3).map(|l| super::discover::language_label(l)).collect();
+                    let words: Vec<String> = languages
+                        .iter()
+                        .take(3)
+                        .map(|l| super::discover::language_label(l))
+                        .collect();
                     d.child(part("translate", words.join(" · ")))
                 })
                 .into_any_element()
         });
         let mut marks = Vec::new();
         if featured {
-            marks.push(super::discover_parts::pill("paid", "seal-check", t("Featured").into_owned()));
+            marks.push(super::discover_parts::pill(
+                "paid",
+                "seal-check",
+                t("Featured").into_owned(),
+            ));
         }
         if recruiting {
-            marks.push(super::discover_parts::pill("", "megaphone", t("Recruiting").into_owned()));
+            marks.push(super::discover_parts::pill(
+                "",
+                "megaphone",
+                t("Recruiting").into_owned(),
+            ));
         }
         let label = match self.standing(team, me) {
             // as on the tag card: you go to it
@@ -1024,7 +1248,9 @@ impl TeamsDiscover {
         let open = {
             let st = self.state.clone();
             let tid = id.clone();
-            std::rc::Rc::new(move |_: &mut Window, cx: &mut App| open_team(&st, cx, TeamsPage::Team(tid.clone())))
+            std::rc::Rc::new(move |_: &mut Window, cx: &mut App| {
+                open_team(&st, cx, TeamsPage::Team(tid.clone()))
+            })
         };
         let press = open.clone();
         let action = super::discover_parts::primary_button(
@@ -1092,11 +1318,19 @@ impl Render for TeamsDiscover {
                     .text_size(px(if phone { 16. } else { 18. }))
                     .line_height(px(24.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if current { tok::fg_primary() } else { tok::fg_muted() })
+                    .text_color(if current {
+                        tok::fg_primary()
+                    } else {
+                        tok::fg_muted()
+                    })
                     .hover(|d| d.text_color(tok::fg_primary()))
                     .on_click(move |_, _, cx| {
                         v.update(cx, |this, cx| {
-                            this.region = if *value == "All" { String::new() } else { (*value).to_owned() };
+                            this.region = if *value == "All" {
+                                String::new()
+                            } else {
+                                (*value).to_owned()
+                            };
                             this.load(None, cx);
                         })
                     })
@@ -1125,15 +1359,24 @@ impl Render for TeamsDiscover {
             }
             Some(list) if list.is_empty() && self.error.is_some() => {
                 out = out.child(kit::start(
-                    div().text_color(tok::danger()).child(self.error.clone().unwrap_or_default()),
+                    div()
+                        .text_color(tok::danger())
+                        .child(self.error.clone().unwrap_or_default()),
                 ));
             }
             Some(list) if list.is_empty() => {
-                let filtered = !self.game.trim().is_empty() || !self.region.is_empty() || !self.language.is_empty();
+                let filtered = !self.game.trim().is_empty()
+                    || !self.region.is_empty()
+                    || !self.language.is_empty();
                 let st = self.state.clone();
-                let create = parts::button(&p, "teams-empty-create", t("Create a team").into_owned(), Variant::Tonal)
-                    .on_click(move |_, window, cx| super::team_form::open(window, cx, &st, None))
-                    .into_any_element();
+                let create = parts::button(
+                    &p,
+                    "teams-empty-create",
+                    t("Create a team").into_owned(),
+                    Variant::Tonal,
+                )
+                .on_click(move |_, window, cx| super::team_form::open(window, cx, &st, None))
+                .into_any_element();
                 // Discover's `Empty`: no box, the icon (32) and the words alone
                 out = out.child(
                     v_flex()
@@ -1165,7 +1408,8 @@ impl Render for TeamsDiscover {
                                 .line_height(px(20.))
                                 .text_color(tok::fg_secondary())
                                 .child(crate::ui::dir_text::says(
-                                    t("Own a server? Make a team for it and recruit players here.").into_owned(),
+                                    t("Own a server? Make a team for it and recruit players here.")
+                                        .into_owned(),
                                 )),
                         )
                         .child(div().mt(px(8.)).child(create)),
@@ -1183,12 +1427,26 @@ impl Render for TeamsDiscover {
                     let vw = self.pane.vw(window);
                     let pad = (vw * 0.03).clamp(16., 40.);
                     let width = (vw - if phone { 0. } else { 72. } - 2. * pad).max(0.);
-                    let cell = if phone { width * 0.85 } else { ((width - 24.) / 4.).max(260.) };
+                    let cell = if phone {
+                        width * 0.85
+                    } else {
+                        ((width - 24.) / 4.).max(260.)
+                    };
                     let mut row = hrow().gap(px(8.)).pb(px(4.));
                     for team in &featured {
-                        row = row.child(div().flex_none().flex().w(px(cell)).child(self.card(team, &me, window, cx)));
+                        row = row.child(
+                            div()
+                                .flex_none()
+                                .flex()
+                                .w(px(cell))
+                                .child(self.card(team, &me, window, cx)),
+                        );
                     }
-                    let strip_row = div().id("discover-teams-strip").w_full().overflow_x_scroll().child(row);
+                    let strip_row = div()
+                        .id("discover-teams-strip")
+                        .w_full()
+                        .overflow_x_scroll()
+                        .child(row);
                     out = out.child(super::discover_parts::section(
                         "seal-check",
                         t("Featured teams").into_owned(),
@@ -1198,10 +1456,9 @@ impl Render for TeamsDiscover {
                 }
                 let mut grid = super::discover_parts::rows(cols);
                 let mut others = 0;
-                for team in list
-                    .iter()
-                    .filter(|t| !strip || !t.get("featured").and_then(|x| x.as_bool()).unwrap_or(false))
-                {
+                for team in list.iter().filter(|t| {
+                    !strip || !t.get("featured").and_then(|x| x.as_bool()).unwrap_or(false)
+                }) {
                     others += 1;
                     grid = grid.child(self.card(team, &me, window, cx));
                 }
@@ -1212,16 +1469,21 @@ impl Render for TeamsDiscover {
                     let v = view.clone();
                     out = out.child(
                         hrow().justify_center().py(px(16.)).child(
-                            parts::button(&p, "teams-more", t("Load more").into_owned(), Variant::Tonal)
-                                .when(self.loading_more, |d| d.opacity(0.5))
-                                .on_click(move |_, _, cx| {
-                                    let next = next.clone();
-                                    v.update(cx, |this, cx| {
-                                        if !this.loading_more {
-                                            this.load(Some(next), cx)
-                                        }
-                                    })
-                                }),
+                            parts::button(
+                                &p,
+                                "teams-more",
+                                t("Load more").into_owned(),
+                                Variant::Tonal,
+                            )
+                            .when(self.loading_more, |d| d.opacity(0.5))
+                            .on_click(move |_, _, cx| {
+                                let next = next.clone();
+                                v.update(cx, |this, cx| {
+                                    if !this.loading_more {
+                                        this.load(Some(next), cx)
+                                    }
+                                })
+                            }),
                         ),
                     );
                 }
@@ -1246,45 +1508,56 @@ impl TeamsDiscover {
         let me = cx.entity().downgrade();
         let current = self.language.clone();
         Select::menu("discover-team-language", label, move |mut menu, _, _| {
-                let options = std::iter::once(String::new()).chain(PLAY_LANGUAGES.iter().map(|c| (*c).to_owned()));
-                for code in options {
-                    let name = if code.is_empty() {
-                        t("Any language").into_owned()
-                    } else {
-                        super::language_names::language_name(&code)
-                    };
-                    let me = me.clone();
-                    let checked = code == current;
-                    menu = menu.item(SelectItem::new(name).checked(checked).on_click(move |_, _, cx| {
+            let options = std::iter::once(String::new())
+                .chain(PLAY_LANGUAGES.iter().map(|c| (*c).to_owned()));
+            for code in options {
+                let name = if code.is_empty() {
+                    t("Any language").into_owned()
+                } else {
+                    super::language_names::language_name(&code)
+                };
+                let me = me.clone();
+                let checked = code == current;
+                menu = menu.item(SelectItem::new(name).checked(checked).on_click(
+                    move |_, _, cx| {
                         let code = code.clone();
                         let _ = me.update(cx, |this, cx| {
                             this.language = code;
                             this.load(None, cx);
                         });
-                    }));
-                }
-                menu
-            })
-            .compact()
-            .menu_min_w(200.)
-            .trigger(move |ts, _, _| {
-                let color = if chosen { tok::fg_primary() } else { tok::fg_muted() };
-                // a word of the `Words` row: 44 high, never cut
-                hrow()
-                    .h(px(44.))
-                    .flex_none()
-                    .whitespace_nowrap()
-                    .gap(px(4.))
-                    .items_center()
-                    .text_size(px(18.))
-                    .line_height(px(24.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(color)
-                    .child(div().flex_none().child(crate::ui::dir_text::says_line(ts.label)))
-                    .child(chevron(ts.open, 16., color))
-                    .into_any_element()
-            })
-            .into_any_element()
+                    },
+                ));
+            }
+            menu
+        })
+        .compact()
+        .menu_min_w(200.)
+        .trigger(move |ts, _, _| {
+            let color = if chosen {
+                tok::fg_primary()
+            } else {
+                tok::fg_muted()
+            };
+            // a word of the `Words` row: 44 high, never cut
+            hrow()
+                .h(px(44.))
+                .flex_none()
+                .whitespace_nowrap()
+                .gap(px(4.))
+                .items_center()
+                .text_size(px(18.))
+                .line_height(px(24.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(color)
+                .child(
+                    div()
+                        .flex_none()
+                        .child(crate::ui::dir_text::says_line(ts.label)),
+                )
+                .child(chevron(ts.open, 16., color))
+                .into_any_element()
+        })
+        .into_any_element()
     }
 }
 
@@ -1347,10 +1620,21 @@ mod look_tests {
         page_team["limits"] = json!({ "team_banner": true, "team_tag_colour": true });
         let page = crest::limits_of(&page_team);
         assert!(card.banner && page.banner);
-        assert_eq!(crest::team_colour(&team, card.tag_colour), crest::team_colour(&team, page.tag_colour));
+        assert_eq!(
+            crest::team_colour(&team, card.tag_colour),
+            crest::team_colour(&team, page.tag_colour)
+        );
         // the crest is read whole, the second colour too
         let c = crest::Crest::from_value(&team["crest"]).unwrap();
-        assert_eq!((c.shape.as_str(), c.symbol.as_str(), c.colour.as_str(), c.accent.as_deref()), ("blade", "headset", "violet", Some("gold")));
+        assert_eq!(
+            (
+                c.shape.as_str(),
+                c.symbol.as_str(),
+                c.colour.as_str(),
+                c.accent.as_deref()
+            ),
+            ("blade", "headset", "violet", Some("gold"))
+        );
     }
 
     #[test]
@@ -1358,11 +1642,17 @@ mod look_tests {
         let mut team = answer_team();
         team["tag_colour"] = json!("#12ab34");
         assert!(banner_allowed(&team));
-        assert_eq!(crest::team_colour(&team, crest::limits_of(&team).tag_colour), crest::hex_colour("#12ab34"));
+        assert_eq!(
+            crest::team_colour(&team, crest::limits_of(&team).tag_colour),
+            crest::hex_colour("#12ab34")
+        );
         // below the level: no banner, and its own tone instead of the colour
         team["perks"] = json!({ "level": 0, "wings": 0, "limits": { "team_banner": false, "team_tag_colour": false } });
         assert!(!banner_allowed(&team));
-        assert_ne!(crest::team_colour(&team, crest::limits_of(&team).tag_colour), crest::hex_colour("#12ab34"));
+        assert_ne!(
+            crest::team_colour(&team, crest::limits_of(&team).tag_colour),
+            crest::hex_colour("#12ab34")
+        );
     }
 
     #[test]
@@ -1370,13 +1660,19 @@ mod look_tests {
         let read = |v: Value| serde_json::from_value::<zrzur_core::types::EventV1>(v).unwrap();
         let mut update = answer_team();
         update["type"] = json!("TeamUpdate");
-        assert_eq!(team_event(&read(update)), Some(TeamEvent::Changed("01M9DT1K29YP85X07ZNR70AX9E".into())));
+        assert_eq!(
+            team_event(&read(update)),
+            Some(TeamEvent::Changed("01M9DT1K29YP85X07ZNR70AX9E".into()))
+        );
         assert_eq!(
             team_event(&read(json!({ "type": "TeamDelete", "id": "T1" }))),
             Some(TeamEvent::Deleted("T1".into()))
         );
         let left = read(json!({ "type": "TeamMemberUpdate", "team": "T2", "user": "U1" }));
-        assert_eq!(team_event(&left).map(|e| e.team().to_owned()), Some("T2".into()));
+        assert_eq!(
+            team_event(&left).map(|e| e.team().to_owned()),
+            Some("T2".into())
+        );
         assert_eq!(team_event(&read(json!({ "type": "Bees" }))), None);
     }
 }

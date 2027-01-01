@@ -79,7 +79,11 @@ mod imp {
 
     fn error(e: windows::core::Error) -> Failure {
         let name = unsafe { WebAuthNGetErrorName(e.code()) };
-        let name = if name.is_null() { String::new() } else { unsafe { name.to_string() }.unwrap_or_default() };
+        let name = if name.is_null() {
+            String::new()
+        } else {
+            unsafe { name.to_string() }.unwrap_or_default()
+        };
         if name.is_empty() {
             Failure::Failed(format!("{:#010x}", e.code().0))
         } else {
@@ -101,7 +105,12 @@ mod imp {
         }
     }
 
-    pub fn get_assertion(hwnd: isize, options: &logic::GetOptions, challenge_b64: &str, origin: &str) -> Result<Assertion, Failure> {
+    pub fn get_assertion(
+        hwnd: isize,
+        options: &logic::GetOptions,
+        challenge_b64: &str,
+        origin: &str,
+    ) -> Result<Assertion, Failure> {
         if !available() {
             return Err(Failure::Unsupported);
         }
@@ -118,7 +127,12 @@ mod imp {
             ..Default::default()
         };
         let answer = unsafe {
-            WebAuthNAuthenticatorGetAssertion(HWND(hwnd as _), PCWSTR(rp.as_ptr()), &data, Some(&opts))
+            WebAuthNAuthenticatorGetAssertion(
+                HWND(hwnd as _),
+                PCWSTR(rp.as_ptr()),
+                &data,
+                Some(&opts),
+            )
         }
         .map_err(error)?;
         if answer.is_null() {
@@ -193,7 +207,10 @@ mod imp {
         let opts = WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS {
             dwVersion: WEBAUTHN_AUTHENTICATOR_MAKE_CREDENTIAL_OPTIONS_VERSION_3,
             dwTimeoutMilliseconds: options.timeout_ms,
-            CredentialList: WEBAUTHN_CREDENTIALS { cCredentials: exclude.len() as u32, pCredentials: exclude.as_mut_ptr() },
+            CredentialList: WEBAUTHN_CREDENTIALS {
+                cCredentials: exclude.len() as u32,
+                pCredentials: exclude.as_mut_ptr(),
+            },
             dwAuthenticatorAttachment: WEBAUTHN_AUTHENTICATOR_ATTACHMENT_ANY,
             // residentKey "required": a passkey that signs in without a name
             bRequireResidentKey: BOOL::from(options.resident_key_required),
@@ -202,7 +219,14 @@ mod imp {
             ..Default::default()
         };
         let answer = unsafe {
-            WebAuthNAuthenticatorMakeCredential(HWND(hwnd as _), &rp, &user, &params, &data, Some(&opts))
+            WebAuthNAuthenticatorMakeCredential(
+                HWND(hwnd as _),
+                &rp,
+                &user,
+                &params,
+                &data,
+                Some(&opts),
+            )
         }
         .map_err(error)?;
         if answer.is_null() {
@@ -228,11 +252,21 @@ mod imp {
         false
     }
 
-    pub fn get_assertion(_: isize, _: &logic::GetOptions, _: &str, _: &str) -> Result<Assertion, Failure> {
+    pub fn get_assertion(
+        _: isize,
+        _: &logic::GetOptions,
+        _: &str,
+        _: &str,
+    ) -> Result<Assertion, Failure> {
         Err(Failure::Unsupported)
     }
 
-    pub fn make_credential(_: isize, _: &logic::CreateOptions, _: &str, _: &str) -> Result<Attestation, Failure> {
+    pub fn make_credential(
+        _: isize,
+        _: &logic::CreateOptions,
+        _: &str,
+        _: &str,
+    ) -> Result<Attestation, Failure> {
         Err(Failure::Unsupported)
     }
 }
@@ -275,6 +309,9 @@ mod tests {
     fn system_errors_read_as_the_web_reads_them() {
         assert_eq!(failure_of("NotAllowedError"), Failure::Cancelled);
         assert_eq!(failure_of("InvalidStateError"), Failure::Exists);
-        assert_eq!(failure_of("NotSupportedError"), Failure::Failed("NotSupportedError".into()));
+        assert_eq!(
+            failure_of("NotSupportedError"),
+            Failure::Failed("NotSupportedError".into())
+        );
     }
 }

@@ -13,8 +13,8 @@
 use std::collections::HashSet;
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, px,
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px,
 };
 use gpui_component::v_flex;
 use zrzur_core::models as v0;
@@ -38,14 +38,26 @@ fn mode(cx: &App) -> Option<Shield> {
 
 /// `mediaShieldFor(message)`: covered only in DMs and groups, never your own
 /// media or a friend's.
-pub fn shield_for(state: &Entity<AppState>, channel: &str, author: &str, cx: &App) -> Option<Shield> {
+pub fn shield_for(
+    state: &Entity<AppState>,
+    channel: &str,
+    author: &str,
+    cx: &App,
+) -> Option<Shield> {
     let mode = mode(cx)?;
     let s = state.read(cx);
-    let dm = matches!(s.store.channels.get(channel), Some(v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. }));
+    let dm = matches!(
+        s.store.channels.get(channel),
+        Some(v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. })
+    );
     if !dm || s.store.me.as_deref() == Some(author) {
         return None;
     }
-    let friend = s.store.users.get(author).is_some_and(|u| u.relationship == v0::RelationshipStatus::Friend);
+    let friend = s
+        .store
+        .users
+        .get(author)
+        .is_some_and(|u| u.relationship == v0::RelationshipStatus::Friend);
     (!friend).then_some(mode)
 }
 
@@ -56,7 +68,15 @@ impl gpui::Global for Shown {}
 
 /// `Shielded`: the media as it is, or under the cover. `key` names this
 /// media (file id); `w`×`h` is the box it fills (`fill`).
-pub fn shielded(key: &str, shield: Option<Shield>, w: f32, h: f32, child: AnyElement, p: &Palette, cx: &App) -> AnyElement {
+pub fn shielded(
+    key: &str,
+    shield: Option<Shield>,
+    w: f32,
+    h: f32,
+    child: AnyElement,
+    p: &Palette,
+    cx: &App,
+) -> AnyElement {
     let Some(shield) = shield else { return child };
     let shown = cx.try_global::<Shown>().is_some_and(|s| s.0.contains(key));
     match shield {
@@ -144,4 +164,3 @@ pub fn shielded(key: &str, shield: Option<Shield>, w: f32, h: f32, child: AnyEle
         }
     }
 }
-

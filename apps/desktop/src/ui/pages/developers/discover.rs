@@ -18,17 +18,17 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName as L;
 use serde_json::{Value, json};
-use zrzur_i18n::{t, t_args};
-use zrzur_core::routes_ui::Op; // (lane infra) the core picks the verb
+use zrzur_core::routes_ui::Op;
+use zrzur_i18n::{t, t_args}; // (lane infra) the core picks the verb
 
 use crate::state::AppState;
 use crate::ui::discover::{BOT_CATEGORIES, category_label, language_label};
 use crate::ui::home_kit::{self as kit, js};
-use crate::ui::settings::server::layout::{SaveBar, box_bg, error_text, start, success};
 use crate::ui::settings::parts::{self, hrow, text};
+use crate::ui::settings::server::layout::{SaveBar, box_bg, error_text, start, success};
 // K34 listing requirements, shared with the server's Discovery page
-use crate::ui::discover_listing as listing;
 use crate::ui::colors;
+use crate::ui::discover_listing as listing;
 
 const MAX_TAGS: usize = 5;
 /// Languages offered for listings (`LANGUAGES`)
@@ -87,7 +87,14 @@ pub struct DiscoverTab {
 }
 
 impl DiscoverTab {
-    pub fn new(state: Entity<AppState>, bot_id: String, bot: Value, user: Value, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        bot_id: String,
+        bot: Value,
+        user: Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let tag_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(t("Add a tag").into_owned()));
         cx.subscribe_in(
@@ -167,16 +174,21 @@ impl DiscoverTab {
     /// `profile`: `user.fetchProfile()`
     fn load_profile(&mut self, cx: &mut Context<Self>) {
         let id = self.bot_id.clone();
-        kit::load(&self.state, cx, move |api| async move { api.profile_json(&id).await }, |this: &mut Self, r, cx| {
-            match r {
-                Ok(v) => {
-                    this.profile = Some(v);
-                    this.profile_failed = false;
+        kit::load(
+            &self.state,
+            cx,
+            move |api| async move { api.profile_json(&id).await },
+            |this: &mut Self, r, cx| {
+                match r {
+                    Ok(v) => {
+                        this.profile = Some(v);
+                        this.profile_failed = false;
+                    }
+                    Err(_) => this.profile_failed = this.profile.is_none(),
                 }
-                Err(_) => this.profile_failed = this.profile.is_none(),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     /// The bot changed on another tab, or this one opens again: the picture,
@@ -447,7 +459,14 @@ fn banner(
                     FontWeight::SEMIBOLD,
                     p.fg_primary,
                 )))
-                .child(start(div().min_w_0().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(super::para(line.into()))))
+                .child(start(
+                    div()
+                        .min_w_0()
+                        .text_size(px(13.))
+                        .line_height(px(18.))
+                        .text_color(p.fg_muted)
+                        .child(super::para(line.into())),
+                ))
                 .when_some(reason, |d, r| {
                     d.child(start(text(
                         t_args("Reason: {0}", &[("0", r.into())]),
@@ -526,14 +545,24 @@ impl Render for DiscoverTab {
                     None,
                 ));
                 let this = cx.entity().downgrade();
-                base = base.child(hrow().child(parts::button(&p, "discover-retry", t("Try again").into_owned(), parts::Variant::Tonal).on_click(move |_, _, cx| {
-                    let _ = this.update(cx, |v, cx| {
-                        v.request = Load::Loading;
-                        v.fetch(cx);
-                        v.load_profile(cx);
-                        cx.notify();
-                    });
-                })));
+                base = base.child(
+                    hrow().child(
+                        parts::button(
+                            &p,
+                            "discover-retry",
+                            t("Try again").into_owned(),
+                            parts::Variant::Tonal,
+                        )
+                        .on_click(move |_, _, cx| {
+                            let _ = this.update(cx, |v, cx| {
+                                v.request = Load::Loading;
+                                v.fetch(cx);
+                                v.load_profile(cx);
+                                cx.notify();
+                            });
+                        }),
+                    ),
+                );
             }
             Load::Ready(stored) => {
                 let reason = stored
@@ -600,13 +629,20 @@ impl Render for DiscoverTab {
             }
         }
         // `PromoteCta`: the way into paid promotion once the listing is approved
-        let listed = self.bot.get("discoverable").and_then(Value::as_bool).unwrap_or(false);
+        let listed = self
+            .bot
+            .get("discoverable")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         if crate::ui::modals::plus::billing_available(cx) && listed {
             let st = self.state.clone();
             let target = crate::ui::modals::promote::PromoteTarget {
                 bot: true,
                 id: self.bot_id.clone(),
-                name: js(&self.user, "display_name").or_else(|| js(&self.user, "username")).unwrap_or(&self.bot_id).to_owned(),
+                name: js(&self.user, "display_name")
+                    .or_else(|| js(&self.user, "username"))
+                    .unwrap_or(&self.bot_id)
+                    .to_owned(),
                 icon: Some(self.avatar_url(cx)),
             };
             base = base.child(crate::ui::pages::promote_cta(move |window, cx| {
@@ -634,8 +670,19 @@ impl Render for DiscoverTab {
             .items_center()
             .gap(px(8.))
             .child(kit::icon("compass", 18., p.fg_secondary))
-            .child(text(t("Discover").into_owned(), 16., 22., FontWeight::SEMIBOLD, p.fg_primary));
-        v_flex().w_full().gap(px(16.)).child(heading).child(base).children(bar)
+            .child(text(
+                t("Discover").into_owned(),
+                16.,
+                22.,
+                FontWeight::SEMIBOLD,
+                p.fg_primary,
+            ));
+        v_flex()
+            .w_full()
+            .gap(px(16.))
+            .child(heading)
+            .child(base)
+            .children(bar)
     }
 }
 
@@ -662,7 +709,16 @@ impl DiscoverTab {
         let have = listing::preview_have(have);
         let complete = have.iter().all(|h| *h);
         let label = |s: String| text(s, 12., 16., FontWeight::SEMIBOLD, p.fg_secondary);
-        let hint = |s: String| start(div().min_w_0().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(super::para(s)));
+        let hint = |s: String| {
+            start(
+                div()
+                    .min_w_0()
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .text_color(p.fg_muted)
+                    .child(super::para(s)),
+            )
+        };
 
         // category
         let mut options = hrow().w_full().flex_wrap().gap(px(8.)).mt(px(4.));
@@ -703,7 +759,15 @@ impl DiscoverTab {
                     .on_click(move |_, _, cx| {
                         pg.update(cx, |this, cx| this.pick_category(id.to_string(), cx))
                     })
-                    .child(kit::icon(icon_name, 17., if active { gpui::white() } else { p.fg_secondary }))
+                    .child(kit::icon(
+                        icon_name,
+                        17.,
+                        if active {
+                            gpui::white()
+                        } else {
+                            p.fg_secondary
+                        },
+                    ))
                     .child(category_label(id)),
             );
         }
@@ -824,7 +888,13 @@ impl DiscoverTab {
                         .flex_none(),
                 )
                 .child(start(
-                    div().flex_1().min_w_0().text_size(px(13.)).line_height(px(19.)).text_color(p.fg_muted).child(super::para(s)),
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(13.))
+                        .line_height(px(19.))
+                        .text_color(p.fg_muted)
+                        .child(super::para(s)),
                 ))
         };
 
@@ -968,7 +1038,10 @@ impl DiscoverTab {
     }
 
     fn public(&self) -> bool {
-        self.bot.get("public").and_then(Value::as_bool).unwrap_or(false)
+        self.bot
+            .get("public")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
     }
 
     fn avatar_url(&self, cx: &gpui::App) -> String {
@@ -986,8 +1059,19 @@ impl DiscoverTab {
         let rtl = crate::ui::is_rtl();
         let s = self.state.read(cx);
         let name = js(&self.user, "username").unwrap_or("").to_owned();
-        let about = self.profile.as_ref().and_then(|v| js(v, "content")).map(str::trim).unwrap_or("").to_owned();
-        let banner = self.profile.as_ref().and_then(|v| v.get("background")).filter(|b| !b.is_null()).and_then(|b| kit::file_url_of(s, b, "backgrounds"));
+        let about = self
+            .profile
+            .as_ref()
+            .and_then(|v| js(v, "content"))
+            .map(str::trim)
+            .unwrap_or("")
+            .to_owned();
+        let banner = self
+            .profile
+            .as_ref()
+            .and_then(|v| v.get("background"))
+            .filter(|b| !b.is_null())
+            .and_then(|b| kit::file_url_of(s, b, "backgrounds"));
         let icon_url = self.avatar_url(cx);
         let picture = div()
             .relative()
@@ -996,8 +1080,25 @@ impl DiscoverTab {
             // (lane detailA) the band takes the card's top corners: GPUI clips square
             .rounded_t(px(crate::ui::kit::shape::card() - 1.))
             .bg(crate::ui::discover_art::sky(&self.bot_id))
-            .child(crate::ui::discover_art::listing_art(true, self.category.as_deref(), &self.bot_id, 0, 0, crate::ui::kit::shape::card() - 1., 0.))
-            .when_some(banner, |d, url| d.child(gpui::img(SharedString::from(url)).absolute().inset_0().size_full().rounded_t(px(crate::ui::kit::shape::card() - 1.)).object_fit(gpui::ObjectFit::Cover)));
+            .child(crate::ui::discover_art::listing_art(
+                true,
+                self.category.as_deref(),
+                &self.bot_id,
+                0,
+                0,
+                crate::ui::kit::shape::card() - 1.,
+                0.,
+            ))
+            .when_some(banner, |d, url| {
+                d.child(
+                    gpui::img(SharedString::from(url))
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .rounded_t(px(crate::ui::kit::shape::card() - 1.))
+                        .object_fit(gpui::ObjectFit::Cover),
+                )
+            });
         let ring = div()
             .absolute()
             .top(px(70.))
@@ -1007,15 +1108,39 @@ impl DiscoverTab {
             .rounded(px(18.))
             .bg(box_bg())
             .child(crate::ui::avatar::avatar(Some(icon_url), 52., p, None));
-        let mut meta = hrow().gap(px(10.)).text_size(px(12.)).line_height(px(16.)).text_color(p.fg_muted);
+        let mut meta = hrow()
+            .gap(px(10.))
+            .text_size(px(12.))
+            .line_height(px(16.))
+            .text_color(p.fg_muted);
         let mut has_meta = false;
-        if let Some(c) = self.category.as_deref().filter(|c| !category_label(c).is_empty()) {
-            let icon_name = BOT_CATEGORIES.iter().find(|(id, _)| *id == c).map(|(_, i)| *i).unwrap_or("squares-four");
-            meta = meta.child(hrow().gap(px(4.)).items_center().child(kit::icon(icon_name, 14., p.fg_muted)).child(category_label(c)));
+        if let Some(c) = self
+            .category
+            .as_deref()
+            .filter(|c| !category_label(c).is_empty())
+        {
+            let icon_name = BOT_CATEGORIES
+                .iter()
+                .find(|(id, _)| *id == c)
+                .map(|(_, i)| *i)
+                .unwrap_or("squares-four");
+            meta = meta.child(
+                hrow()
+                    .gap(px(4.))
+                    .items_center()
+                    .child(kit::icon(icon_name, 14., p.fg_muted))
+                    .child(category_label(c)),
+            );
             has_meta = true;
         }
         if let Some(l) = &self.language {
-            meta = meta.child(hrow().gap(px(4.)).items_center().child(kit::icon("globe", 14., p.fg_muted)).child(language_label(l)));
+            meta = meta.child(
+                hrow()
+                    .gap(px(4.))
+                    .items_center()
+                    .child(kit::icon("globe", 14., p.fg_muted))
+                    .child(language_label(l)),
+            );
             has_meta = true;
         }
         let mut tags = hrow().flex_wrap().gap(px(4.));
@@ -1033,8 +1158,15 @@ impl DiscoverTab {
                     .child(tag.clone()),
             );
         }
-        let count = crate::ui::tf("{0, plural, =0 {Not in any servers yet} one {In # server} other {In # servers}}", &[kit::n(0)]);
-        let featured = self.stored().and_then(|v| v.get("featured")).and_then(Value::as_bool).unwrap_or(false);
+        let count = crate::ui::tf(
+            "{0, plural, =0 {Not in any servers yet} one {In # server} other {In # servers}}",
+            &[kit::n(0)],
+        );
+        let featured = self
+            .stored()
+            .and_then(|v| v.get("featured"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let body = v_flex()
             .flex_1()
             .gap(px(6.))
@@ -1046,15 +1178,34 @@ impl DiscoverTab {
                     .gap(px(6.))
                     .items_center()
                     .min_w_0()
-                    .child(kit::auto_dir(&name).min_w_0().truncate().text_size(px(15.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary))
+                    .child(
+                        kit::auto_dir(&name)
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(15.))
+                            .line_height(px(22.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(p.fg_primary),
+                    )
                     // the one BotLabel the rest of the app draws
                     .child(crate::ui::profile::bot_label(false, false, "discover-card")),
             )
             .when(has_meta, |d| d.child(meta))
             .child(if about.is_empty() {
-                start(div().text_size(px(13.)).line_height(px(20.)).text_color(p.fg_muted).child(kit::says(t("No description yet."))))
+                start(
+                    div()
+                        .text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(p.fg_muted)
+                        .child(kit::says(t("No description yet."))),
+                )
             } else {
-                kit::auto_dir(&about).text_ellipsis().line_clamp(3).text_size(px(13.)).line_height(px(20.)).text_color(p.fg_secondary)
+                kit::auto_dir(&about)
+                    .text_ellipsis()
+                    .line_clamp(3)
+                    .text_size(px(13.))
+                    .line_height(px(20.))
+                    .text_color(p.fg_secondary)
             })
             .when(!self.tags.is_empty(), |d| d.child(tags))
             .child(div().flex_1())
@@ -1075,7 +1226,11 @@ impl DiscoverTab {
             .overflow_hidden()
             .rounded(px(crate::ui::kit::shape::card()))
             .border_1()
-            .border_color(if featured { parts::rgba(224, 25, 95, 0.55) } else { parts::card_border() })
+            .border_color(if featured {
+                parts::rgba(224, 25, 95, 0.55)
+            } else {
+                parts::card_border()
+            })
             .bg(box_bg())
             .shadow(parts::card_lift())
             .child(picture)

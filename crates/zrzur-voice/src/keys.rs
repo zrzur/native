@@ -23,7 +23,13 @@ pub struct Bind {
 impl Bind {
     /// `parseBind`: `None` for an empty or unknown bind.
     pub fn parse(text: &str) -> Option<Bind> {
-        let mut bind = Bind { ctrl: false, alt: false, shift: false, meta: false, code: String::new() };
+        let mut bind = Bind {
+            ctrl: false,
+            alt: false,
+            shift: false,
+            meta: false,
+            code: String::new(),
+        };
         for part in text.split('+').map(str::trim).filter(|p| !p.is_empty()) {
             match part {
                 "Ctrl" | "Control" => bind.ctrl = true,
@@ -33,7 +39,8 @@ impl Bind {
                 code => bind.code = code.to_owned(),
             }
         }
-        (!bind.code.is_empty() && (vk_of(&bind.code).is_some() || mouse_of(&bind.code).is_some())).then_some(bind)
+        (!bind.code.is_empty() && (vk_of(&bind.code).is_some() || mouse_of(&bind.code).is_some()))
+            .then_some(bind)
     }
 }
 
@@ -47,10 +54,18 @@ pub fn vk_of(code: &str) -> Option<u32> {
         let b = c.as_bytes()[0];
         return b.is_ascii_digit().then_some(b as u32);
     }
-    if let Some(c) = code.strip_prefix("Numpad").and_then(|c| c.parse::<u32>().ok()).filter(|n| *n <= 9) {
+    if let Some(c) = code
+        .strip_prefix("Numpad")
+        .and_then(|c| c.parse::<u32>().ok())
+        .filter(|n| *n <= 9)
+    {
         return Some(0x60 + c);
     }
-    if let Some(n) = code.strip_prefix('F').and_then(|n| n.parse::<u32>().ok()).filter(|n| (1..=24).contains(n)) {
+    if let Some(n) = code
+        .strip_prefix('F')
+        .and_then(|n| n.parse::<u32>().ok())
+        .filter(|n| (1..=24).contains(n))
+    {
         return Some(0x6F + n);
     }
     Some(match code {
@@ -113,7 +128,14 @@ struct Table {
 
 impl Table {
     /// A key or button went down or up; `mods` = (ctrl, alt, shift, meta).
-    fn feed(&mut self, vk: Option<u32>, mouse: Option<u8>, down: bool, mods: (bool, bool, bool, bool), away: bool) {
+    fn feed(
+        &mut self,
+        vk: Option<u32>,
+        mouse: Option<u8>,
+        down: bool,
+        mods: (bool, bool, bool, bool),
+        away: bool,
+    ) {
         for (action, bind) in &self.binds {
             let same_key = match (vk, mouse) {
                 (Some(vk), _) => vk_of(&bind.code) == Some(vk),
@@ -149,9 +171,17 @@ static SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(
 /// Starts listening for `binds` (action, bind). `on(action, down, away)`
 /// runs on the hook's thread (`away`: another app's window is in front):
 /// keep it quick (set a flag, send on a channel).
-pub fn start(binds: Vec<(String, Bind)>, on: impl Fn(&str, bool, bool) + Send + 'static) -> anyhow::Result<KeyHook> {
+pub fn start(
+    binds: Vec<(String, Bind)>,
+    on: impl Fn(&str, bool, bool) + Send + 'static,
+) -> anyhow::Result<KeyHook> {
     let serial = SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
-    imp::start(Table { serial, binds, down: HashSet::new(), on: Box::new(on) })
+    imp::start(Table {
+        serial,
+        binds,
+        down: HashSet::new(),
+        on: Box::new(on),
+    })
 }
 
 #[cfg(windows)]
@@ -162,9 +192,10 @@ mod imp {
     use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
     use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, HC_ACTION, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PostThreadMessageW, SetWindowsHookExW,
-        UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_QUIT,
-        WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
+        CallNextHookEx, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, HC_ACTION,
+        KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT, PostThreadMessageW, SetWindowsHookExW,
+        UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_MBUTTONDOWN,
+        WM_MBUTTONUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
     };
 
     /// The one table the hook procedures read (one hook at a time).
@@ -233,23 +264,25 @@ mod imp {
         let serial = table.serial;
         *TABLE.lock() = Some(table);
         let (tx, rx) = std::sync::mpsc::channel::<Result<u32, String>>();
-        std::thread::Builder::new().name("game-keys".into()).spawn(move || unsafe {
-            let keyboard = match SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard), None, 0) {
-                Ok(h) => h,
-                Err(e) => {
-                    let _ = tx.send(Err(e.to_string()));
-                    return;
+        std::thread::Builder::new()
+            .name("game-keys".into())
+            .spawn(move || unsafe {
+                let keyboard = match SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard), None, 0) {
+                    Ok(h) => h,
+                    Err(e) => {
+                        let _ = tx.send(Err(e.to_string()));
+                        return;
+                    }
+                };
+                let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse), None, 0).ok();
+                let _ = tx.send(Ok(GetCurrentThreadId()));
+                let mut msg = MSG::default();
+                while GetMessageW(&mut msg, None, 0, 0).0 > 0 {}
+                let _ = UnhookWindowsHookEx(keyboard);
+                if let Some(m) = mouse {
+                    let _ = UnhookWindowsHookEx(m);
                 }
-            };
-            let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse), None, 0).ok();
-            let _ = tx.send(Ok(GetCurrentThreadId()));
-            let mut msg = MSG::default();
-            while GetMessageW(&mut msg, None, 0, 0).0 > 0 {}
-            let _ = UnhookWindowsHookEx(keyboard);
-            if let Some(m) = mouse {
-                let _ = UnhookWindowsHookEx(m);
-            }
-        })?;
+            })?;
         match rx.recv() {
             Ok(Ok(thread)) => Ok(KeyHook { thread, serial }),
             Ok(Err(e)) => {
@@ -283,25 +316,107 @@ mod imp {
 #[cfg(any(target_os = "macos", test))]
 fn vk_of_mac(key: u16) -> Option<u32> {
     const CODES: &[(u16, &str)] = &[
-        (0x00, "KeyA"), (0x0B, "KeyB"), (0x08, "KeyC"), (0x02, "KeyD"), (0x0E, "KeyE"), (0x03, "KeyF"), (0x05, "KeyG"),
-        (0x04, "KeyH"), (0x22, "KeyI"), (0x26, "KeyJ"), (0x28, "KeyK"), (0x25, "KeyL"), (0x2E, "KeyM"), (0x2D, "KeyN"),
-        (0x1F, "KeyO"), (0x23, "KeyP"), (0x0C, "KeyQ"), (0x0F, "KeyR"), (0x01, "KeyS"), (0x11, "KeyT"), (0x20, "KeyU"),
-        (0x09, "KeyV"), (0x0D, "KeyW"), (0x07, "KeyX"), (0x10, "KeyY"), (0x06, "KeyZ"),
-        (0x1D, "Digit0"), (0x12, "Digit1"), (0x13, "Digit2"), (0x14, "Digit3"), (0x15, "Digit4"), (0x17, "Digit5"),
-        (0x16, "Digit6"), (0x1A, "Digit7"), (0x1C, "Digit8"), (0x19, "Digit9"),
-        (0x52, "Numpad0"), (0x53, "Numpad1"), (0x54, "Numpad2"), (0x55, "Numpad3"), (0x56, "Numpad4"), (0x57, "Numpad5"),
-        (0x58, "Numpad6"), (0x59, "Numpad7"), (0x5B, "Numpad8"), (0x5C, "Numpad9"),
-        (0x43, "NumpadMultiply"), (0x45, "NumpadAdd"), (0x4E, "NumpadSubtract"), (0x41, "NumpadDecimal"), (0x4B, "NumpadDivide"),
-        (0x7A, "F1"), (0x78, "F2"), (0x63, "F3"), (0x76, "F4"), (0x60, "F5"), (0x61, "F6"), (0x62, "F7"), (0x64, "F8"),
-        (0x65, "F9"), (0x6D, "F10"), (0x67, "F11"), (0x6F, "F12"), (0x69, "F13"), (0x6B, "F14"), (0x71, "F15"), (0x6A, "F16"),
-        (0x40, "F17"), (0x4F, "F18"), (0x50, "F19"), (0x5A, "F20"),
-        (0x31, "Space"), (0x30, "Tab"), (0x24, "Enter"), (0x33, "Backspace"), (0x75, "Delete"), (0x72, "Insert"),
-        (0x73, "Home"), (0x77, "End"), (0x74, "PageUp"), (0x79, "PageDown"),
-        (0x7B, "ArrowLeft"), (0x7E, "ArrowUp"), (0x7C, "ArrowRight"), (0x7D, "ArrowDown"),
-        (0x32, "Backquote"), (0x1B, "Minus"), (0x18, "Equal"), (0x21, "BracketLeft"), (0x1E, "BracketRight"),
-        (0x2A, "Backslash"), (0x29, "Semicolon"), (0x27, "Quote"), (0x2B, "Comma"), (0x2F, "Period"), (0x2C, "Slash"),
+        (0x00, "KeyA"),
+        (0x0B, "KeyB"),
+        (0x08, "KeyC"),
+        (0x02, "KeyD"),
+        (0x0E, "KeyE"),
+        (0x03, "KeyF"),
+        (0x05, "KeyG"),
+        (0x04, "KeyH"),
+        (0x22, "KeyI"),
+        (0x26, "KeyJ"),
+        (0x28, "KeyK"),
+        (0x25, "KeyL"),
+        (0x2E, "KeyM"),
+        (0x2D, "KeyN"),
+        (0x1F, "KeyO"),
+        (0x23, "KeyP"),
+        (0x0C, "KeyQ"),
+        (0x0F, "KeyR"),
+        (0x01, "KeyS"),
+        (0x11, "KeyT"),
+        (0x20, "KeyU"),
+        (0x09, "KeyV"),
+        (0x0D, "KeyW"),
+        (0x07, "KeyX"),
+        (0x10, "KeyY"),
+        (0x06, "KeyZ"),
+        (0x1D, "Digit0"),
+        (0x12, "Digit1"),
+        (0x13, "Digit2"),
+        (0x14, "Digit3"),
+        (0x15, "Digit4"),
+        (0x17, "Digit5"),
+        (0x16, "Digit6"),
+        (0x1A, "Digit7"),
+        (0x1C, "Digit8"),
+        (0x19, "Digit9"),
+        (0x52, "Numpad0"),
+        (0x53, "Numpad1"),
+        (0x54, "Numpad2"),
+        (0x55, "Numpad3"),
+        (0x56, "Numpad4"),
+        (0x57, "Numpad5"),
+        (0x58, "Numpad6"),
+        (0x59, "Numpad7"),
+        (0x5B, "Numpad8"),
+        (0x5C, "Numpad9"),
+        (0x43, "NumpadMultiply"),
+        (0x45, "NumpadAdd"),
+        (0x4E, "NumpadSubtract"),
+        (0x41, "NumpadDecimal"),
+        (0x4B, "NumpadDivide"),
+        (0x7A, "F1"),
+        (0x78, "F2"),
+        (0x63, "F3"),
+        (0x76, "F4"),
+        (0x60, "F5"),
+        (0x61, "F6"),
+        (0x62, "F7"),
+        (0x64, "F8"),
+        (0x65, "F9"),
+        (0x6D, "F10"),
+        (0x67, "F11"),
+        (0x6F, "F12"),
+        (0x69, "F13"),
+        (0x6B, "F14"),
+        (0x71, "F15"),
+        (0x6A, "F16"),
+        (0x40, "F17"),
+        (0x4F, "F18"),
+        (0x50, "F19"),
+        (0x5A, "F20"),
+        (0x31, "Space"),
+        (0x30, "Tab"),
+        (0x24, "Enter"),
+        (0x33, "Backspace"),
+        (0x75, "Delete"),
+        (0x72, "Insert"),
+        (0x73, "Home"),
+        (0x77, "End"),
+        (0x74, "PageUp"),
+        (0x79, "PageDown"),
+        (0x7B, "ArrowLeft"),
+        (0x7E, "ArrowUp"),
+        (0x7C, "ArrowRight"),
+        (0x7D, "ArrowDown"),
+        (0x32, "Backquote"),
+        (0x1B, "Minus"),
+        (0x18, "Equal"),
+        (0x21, "BracketLeft"),
+        (0x1E, "BracketRight"),
+        (0x2A, "Backslash"),
+        (0x29, "Semicolon"),
+        (0x27, "Quote"),
+        (0x2B, "Comma"),
+        (0x2F, "Period"),
+        (0x2C, "Slash"),
     ];
-    CODES.iter().find(|(k, _)| *k == key).and_then(|(_, code)| vk_of(code))
+    CODES
+        .iter()
+        .find(|(k, _)| *k == key)
+        .and_then(|(_, code)| vk_of(code))
 }
 
 /// macOS: a listen-only event tap on a thread of its own, which hears the
@@ -312,7 +427,9 @@ fn vk_of_mac(key: u16) -> Option<u32> {
 #[cfg(target_os = "macos")]
 mod imp {
     use super::{KeyHook, Table};
-    use objc2_app_kit::{NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSRunningApplication};
+    use objc2_app_kit::{
+        NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSRunningApplication,
+    };
     use parking_lot::Mutex;
     use std::ffi::c_void;
     use std::ptr::{NonNull, null, null_mut};
@@ -332,7 +449,14 @@ mod imp {
     unsafe extern "C" {
         fn CGPreflightListenEventAccess() -> bool;
         fn CGRequestListenEventAccess() -> bool;
-        fn CGEventTapCreate(tap: u32, place: u32, options: u32, mask: u64, callback: Callback, info: *mut c_void) -> Ref;
+        fn CGEventTapCreate(
+            tap: u32,
+            place: u32,
+            options: u32,
+            mask: u64,
+            callback: Callback,
+            info: *mut c_void,
+        ) -> Ref;
         fn CGEventTapEnable(tap: Ref, on: bool);
         fn CGEventGetIntegerValueField(event: Ref, field: u32) -> i64;
         fn CGEventGetFlags(event: Ref) -> u64;
@@ -383,8 +507,18 @@ mod imp {
     unsafe extern "C" fn tapped(_: Ref, kind: u32, event: Ref, info: *mut c_void) -> Ref {
         unsafe {
             match kind {
-                KEY_DOWN | KEY_UP => heard(Some(CGEventGetIntegerValueField(event, KEYCODE) as u16), None, kind == KEY_DOWN, CGEventGetFlags(event)),
-                OTHER_DOWN | OTHER_UP => heard(None, Some(CGEventGetIntegerValueField(event, BUTTON)), kind == OTHER_DOWN, CGEventGetFlags(event)),
+                KEY_DOWN | KEY_UP => heard(
+                    Some(CGEventGetIntegerValueField(event, KEYCODE) as u16),
+                    None,
+                    kind == KEY_DOWN,
+                    CGEventGetFlags(event),
+                ),
+                OTHER_DOWN | OTHER_UP => heard(
+                    None,
+                    Some(CGEventGetIntegerValueField(event, BUTTON)),
+                    kind == OTHER_DOWN,
+                    CGEventGetFlags(event),
+                ),
                 TIMED_OUT => {
                     let tap = *(info as *const Ref);
                     if !tap.is_null() {
@@ -439,21 +573,30 @@ mod imp {
             }
             let seen = block2::RcBlock::new(|event: NonNull<NSEvent>| -> *mut NSEvent {
                 let e = unsafe { event.as_ref() };
-                let flags = (e.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask).0 as u64;
+                let flags =
+                    (e.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask).0 as u64;
                 // the tap hears these too, once it may
                 if !unsafe { CGPreflightListenEventAccess() } {
                     match e.r#type() {
                         NSEventType::KeyDown => heard(Some(e.keyCode()), None, true, flags),
                         NSEventType::KeyUp => heard(Some(e.keyCode()), None, false, flags),
-                        NSEventType::OtherMouseDown => heard(None, Some(e.buttonNumber() as i64), true, flags),
-                        NSEventType::OtherMouseUp => heard(None, Some(e.buttonNumber() as i64), false, flags),
+                        NSEventType::OtherMouseDown => {
+                            heard(None, Some(e.buttonNumber() as i64), true, flags)
+                        }
+                        NSEventType::OtherMouseUp => {
+                            heard(None, Some(e.buttonNumber() as i64), false, flags)
+                        }
                         _ => {}
                     }
                 }
                 event.as_ptr()
             });
-            let mask = NSEventMask::KeyDown | NSEventMask::KeyUp | NSEventMask::OtherMouseDown | NSEventMask::OtherMouseUp;
-            let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &seen) };
+            let mask = NSEventMask::KeyDown
+                | NSEventMask::KeyUp
+                | NSEventMask::OtherMouseDown
+                | NSEventMask::OtherMouseUp;
+            let monitor =
+                unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &seen) };
             std::mem::forget(monitor);
         });
         while current(serial) && !unsafe { CGPreflightListenEventAccess() } {
@@ -464,18 +607,20 @@ mod imp {
     pub(super) fn start(table: Table) -> anyhow::Result<KeyHook> {
         let serial = table.serial;
         *TABLE.lock() = Some(table);
-        std::thread::Builder::new().name("game-keys".into()).spawn(move || {
-            let _one = LISTENING.lock();
-            if !unsafe { CGPreflightListenEventAccess() } {
-                if !ASKED.swap(true, Ordering::Relaxed) {
-                    unsafe { CGRequestListenEventAccess() };
+        std::thread::Builder::new()
+            .name("game-keys".into())
+            .spawn(move || {
+                let _one = LISTENING.lock();
+                if !unsafe { CGPreflightListenEventAccess() } {
+                    if !ASKED.swap(true, Ordering::Relaxed) {
+                        unsafe { CGRequestListenEventAccess() };
+                    }
+                    here(serial);
                 }
-                here(serial);
-            }
-            if current(serial) && !everywhere(serial) {
-                log::warn!("game keys: macOS gave no event tap");
-            }
-        })?;
+                if current(serial) && !everywhere(serial) {
+                    log::warn!("game keys: macOS gave no event tap");
+                }
+            })?;
         Ok(KeyHook { serial })
     }
 
@@ -528,7 +673,10 @@ mod tests {
         assert!(b.ctrl && b.shift && !b.alt && !b.meta);
         assert_eq!(vk_of(&b.code), Some(0x56));
         assert_eq!(Bind::parse("F13").map(|b| vk_of(&b.code)), Some(Some(0x7C)));
-        assert_eq!(Bind::parse("Mouse4").map(|b| mouse_of(&b.code)), Some(Some(4)));
+        assert_eq!(
+            Bind::parse("Mouse4").map(|b| mouse_of(&b.code)),
+            Some(Some(4))
+        );
         assert!(Bind::parse("").is_none());
         assert!(Bind::parse("Ctrl+Nothing").is_none());
     }
@@ -550,6 +698,9 @@ mod tests {
         t.feed(Some(0x54), None, true, ctrl, false);
         t.feed(Some(0x54), None, true, ctrl, false); // repeat
         t.feed(Some(0x54), None, false, none, false);
-        assert_eq!(*seen.lock().unwrap(), vec![("talk".to_owned(), true), ("talk".to_owned(), false)]);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![("talk".to_owned(), true), ("talk".to_owned(), false)]
+        );
     }
 }

@@ -19,8 +19,9 @@ use chrono::Datelike;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
-    ParentElement, Render, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, FontWeight, InteractiveElement,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState},
@@ -70,7 +71,10 @@ pub fn birth_date_problem(year: &str, month: u32, now: chrono::NaiveDate) -> Opt
     }
     let value: i32 = year.parse().ok()?;
     let this_year = now.year();
-    (value > this_year || this_year - value > OLDEST_AGE || (value == this_year && month > now.month())).then_some(Problem::Range)
+    (value > this_year
+        || this_year - value > OLDEST_AGE
+        || (value == this_year && month > now.month()))
+    .then_some(Problem::Range)
 }
 
 /// The month's name in the app's language (`month: "long"`).
@@ -78,8 +82,20 @@ pub fn month_name(month: u32) -> String {
     use zrzur_i18n::Locale as L;
     // alone, not after a day: chrono's Russian names are "декабря"
     if matches!(zrzur_i18n::locale(), L::Ru) {
-        const RU: [&str; 12] =
-            ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+        const RU: [&str; 12] = [
+            "Январь",
+            "Февраль",
+            "Март",
+            "Апрель",
+            "Май",
+            "Июнь",
+            "Июль",
+            "Август",
+            "Сентябрь",
+            "Октябрь",
+            "Ноябрь",
+            "Декабрь",
+        ];
         return RU[month.clamp(1, 12) as usize - 1].to_owned();
     }
     let locale = match zrzur_i18n::locale() {
@@ -91,7 +107,9 @@ pub fn month_name(month: u32) -> String {
         L::ZhHans => chrono::Locale::zh_CN,
         _ => chrono::Locale::en_GB,
     };
-    chrono::NaiveDate::from_ymd_opt(2000, month.clamp(1, 12), 1).map(|d| d.format_localized("%B", locale).to_string()).unwrap_or_default()
+    chrono::NaiveDate::from_ymd_opt(2000, month.clamp(1, 12), 1)
+        .map(|d| d.format_localized("%B", locale).to_string())
+        .unwrap_or_default()
 }
 
 /// `matchMonth`: the month (0-11) whose name starts with what was typed;
@@ -101,9 +119,15 @@ pub fn match_month(names: &[String], typed: &str, current: usize) -> Option<usiz
     let lower: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
     let chars: Vec<char> = typed.chars().collect();
     let repeat = chars.len() > 1 && chars.iter().all(|c| *c == chars[0]);
-    let needle: String = if repeat { chars[0].to_string() } else { typed.to_owned() };
+    let needle: String = if repeat {
+        chars[0].to_string()
+    } else {
+        typed.to_owned()
+    };
     let first = if repeat || chars.len() == 1 { 1 } else { 0 };
-    (first..=12).map(|step| (current + step) % 12).find(|i| lower[*i].starts_with(&needle))
+    (first..=12)
+        .map(|step| (current + step) % 12)
+        .find(|i| lower[*i].starts_with(&needle))
 }
 
 /// `toBirthMonth`
@@ -148,7 +172,14 @@ impl BirthMonthField {
             cx.notify();
         })
         .detach();
-        Self { month, year, disabled: false, focus: cx.focus_handle(), typed: String::new(), typed_at: Instant::now() }
+        Self {
+            month,
+            year,
+            disabled: false,
+            focus: cx.focus_handle(),
+            typed: String::new(),
+            typed_at: Instant::now(),
+        }
     }
 
     /// `onKeyDown` on the month (the list closed).
@@ -157,9 +188,17 @@ impl BirthMonthField {
             return;
         }
         let k = &ev.keystroke;
-        let current = if self.month == 0 { 0 } else { self.month as usize - 1 };
+        let current = if self.month == 0 {
+            0
+        } else {
+            self.month as usize - 1
+        };
         let next = match k.key.as_str() {
-            "down" => Some(if self.month == 0 { 0 } else { (current + 1).min(11) }),
+            "down" => Some(if self.month == 0 {
+                0
+            } else {
+                (current + 1).min(11)
+            }),
             "up" => Some(current.saturating_sub(1)),
             "home" => Some(0),
             "end" => Some(11),
@@ -167,7 +206,11 @@ impl BirthMonthField {
             "pageup" => Some(current.saturating_sub(4)),
             _ => {
                 let m = &k.modifiers;
-                match k.key_char.as_deref().filter(|c| c.chars().count() == 1 && !m.control && !m.alt && !m.platform) {
+                match k
+                    .key_char
+                    .as_deref()
+                    .filter(|c| c.chars().count() == 1 && !m.control && !m.alt && !m.platform)
+                {
                     Some(c) => {
                         if self.typed_at.elapsed() > Duration::from_millis(600) {
                             self.typed.clear();
@@ -195,12 +238,20 @@ impl BirthMonthField {
     /// (month, year): 0 means not chosen (or not a full year).
     pub fn value(&self, cx: &App) -> (u32, i32) {
         let y = self.year.read(cx).value().to_string();
-        let year = if y.len() == 4 { y.parse().unwrap_or(0) } else { 0 };
+        let year = if y.len() == 4 {
+            y.parse().unwrap_or(0)
+        } else {
+            0
+        };
         (self.month, year)
     }
 
     pub fn problem(&self, cx: &App) -> Option<Problem> {
-        birth_date_problem(&self.year.read(cx).value(), self.month, chrono::Local::now().date_naive())
+        birth_date_problem(
+            &self.year.read(cx).value(),
+            self.month,
+            chrono::Local::now().date_naive(),
+        )
     }
 }
 
@@ -208,20 +259,31 @@ impl Render for BirthMonthField {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let me = cx.entity();
-        let shown = if self.month == 0 { t("Month").into_owned() } else { month_name(self.month) };
+        let shown = if self.month == 0 {
+            t("Month").into_owned()
+        } else {
+            month_name(self.month)
+        };
         let chosen = self.month;
         let month: AnyElement = if self.disabled {
-            div().opacity(0.5).child(parts::select(&p, "birth-month", shown, 200., |m, _, _| m)).into_any_element()
+            div()
+                .opacity(0.5)
+                .child(parts::select(&p, "birth-month", shown, 200., |m, _, _| m))
+                .into_any_element()
         } else {
             parts::select(&p, "birth-month", shown, 200., move |mut menu, _, _| {
                 for m in 1..=12u32 {
                     let me = me.clone();
-                    menu = menu.item(SelectItem::new(month_name(m)).checked(chosen == m).on_click(move |_, _, cx| {
-                        me.update(cx, |this, cx| {
-                            this.month = m;
-                            cx.notify();
-                        });
-                    }));
+                    menu = menu.item(
+                        SelectItem::new(month_name(m))
+                            .checked(chosen == m)
+                            .on_click(move |_, _, cx| {
+                                me.update(cx, |this, cx| {
+                                    this.month = m;
+                                    cx.notify();
+                                });
+                            }),
+                    );
                 }
                 menu
             })
@@ -234,7 +296,9 @@ impl Render for BirthMonthField {
         let year = crate::ui::kit::text_field::field_box(
             "birth-year",
             &self.year,
-            crate::ui::kit::text_field::FieldLook::default().invalid(problem.is_some()).disabled(self.disabled),
+            crate::ui::kit::text_field::FieldLook::default()
+                .invalid(problem.is_some())
+                .disabled(self.disabled),
             true,
             window,
             cx,
@@ -254,17 +318,26 @@ impl Render for BirthMonthField {
                             .id("birth-month-box")
                             .track_focus(&self.focus)
                             .rounded(px(10.))
-                            .when(self.focus.is_focused(window), |d| d.border_1().border_color(p.accent))
-                            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
-                                this.focus.clone().focus(window, cx);
-                                cx.notify();
-                            }))
-                            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| this.on_key(ev, cx)))
+                            .when(self.focus.is_focused(window), |d| {
+                                d.border_1().border_color(p.accent)
+                            })
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, _, window, cx| {
+                                    this.focus.clone().focus(window, cx);
+                                    cx.notify();
+                                }),
+                            )
+                            .on_key_down(
+                                cx.listener(|this, ev: &KeyDownEvent, _, cx| this.on_key(ev, cx)),
+                            )
                             .child(month),
                     )
                     .child(year),
             )
-            .when_some(problem, |d, pr| d.child(start(div().text_size(px(13.)).text_color(p.danger)).child(pr.into_owned())))
+            .when_some(problem, |d, pr| {
+                d.child(start(div().text_size(px(13.)).text_color(p.danger)).child(pr.into_owned()))
+            })
     }
 }
 
@@ -282,15 +355,33 @@ pub struct AgeDialog {
 
 /// Opens the dialog. `current`: the stored `YYYY-MM`, if any; `changed`
 /// gets the saved value.
-pub fn open_age_dialog(state: &Entity<AppState>, current: Option<String>, changed: Rc<dyn Fn(Option<String>, &mut App)>, window: &mut Window, cx: &mut App) {
-    let (year, month) = current.as_deref().and_then(from_birth_month).unwrap_or((0, 0));
+pub fn open_age_dialog(
+    state: &Entity<AppState>,
+    current: Option<String>,
+    changed: Rc<dyn Fn(Option<String>, &mut App)>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let (year, month) = current
+        .as_deref()
+        .and_then(from_birth_month)
+        .unwrap_or((0, 0));
     let state = state.clone();
     let view = cx.new(|cx| {
         let field = cx.new(|cx| BirthMonthField::new(month, year, window, cx));
         cx.observe(&field, |_, _, cx| cx.notify()).detach();
         let password = cx.new(|cx| InputState::new(window, cx).masked(true));
-        cx.subscribe(&password, |_, _, _: &InputEvent, cx| cx.notify()).detach();
-        AgeDialog { state, field, password, has_birth: current.is_some(), busy: false, error: None, changed }
+        cx.subscribe(&password, |_, _, _: &InputEvent, cx| cx.notify())
+            .detach();
+        AgeDialog {
+            state,
+            field,
+            password,
+            has_birth: current.is_some(),
+            busy: false,
+            error: None,
+            changed,
+        }
     });
     frame::open(window, cx, Size::Md, false, view);
 }
@@ -301,7 +392,8 @@ pub fn set_gate_prompt(state: &Entity<AppState>, cx: &mut App) {
     let state = state.clone();
     crate::ui::gates::set_age_prompt(cx, move |window, cx| {
         let st = state.clone();
-        let changed: Rc<dyn Fn(Option<String>, &mut App)> = Rc::new(move |_, cx| crate::ui::gates::refresh_age(&st, cx));
+        let changed: Rc<dyn Fn(Option<String>, &mut App)> =
+            Rc::new(move |_, cx| crate::ui::gates::refresh_age(&st, cx));
         open_age_dialog(&state, None, changed, window, cx);
     });
 }
@@ -366,16 +458,27 @@ impl Render for AgeDialog {
                     ),
             );
         if self.has_birth {
-            body = body.child(crate::ui::modals::kit::field("age-password", &self.password).label(t("Current password").into_owned()).password().disabled(self.busy).render(window, cx));
+            body = body.child(
+                crate::ui::modals::kit::field("age-password", &self.password)
+                    .label(t("Current password").into_owned())
+                    .password()
+                    .disabled(self.busy)
+                    .render(window, cx),
+            );
         }
         Frame::new("age-dialog")
             .title(t("Month and year of birth").into_owned())
             .disabled(self.busy)
             .error(self.error.clone())
             .action(Action::cancel().variant(ActionVariant::Text))
-            .action(Action::new(t("Save").into_owned()).disabled(!ok).loading(self.busy).on_click(move |window, cx| {
-                let _ = w.update(cx, |this, cx| this.save(window, cx));
-            }))
+            .action(
+                Action::new(t("Save").into_owned())
+                    .disabled(!ok)
+                    .loading(self.busy)
+                    .on_click(move |window, cx| {
+                        let _ = w.update(cx, |this, cx| this.save(window, cx));
+                    }),
+            )
             .child(body)
     }
 }
@@ -396,7 +499,23 @@ mod tests {
         assert_eq!(birth_date_problem("1994", 3, now), None);
         assert_eq!(from_birth_month("1994-03"), Some((1994, 3)));
         assert_eq!(to_birth_month(1994, 3), "1994-03");
-        let names: Vec<String> = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].iter().map(|s| s.to_string()).collect();
+        let names: Vec<String> = [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
         assert_eq!(match_month(&names, "j", 0), Some(5));
         assert_eq!(match_month(&names, "jj", 5), Some(6));
         assert_eq!(match_month(&names, "ma", 0), Some(2));

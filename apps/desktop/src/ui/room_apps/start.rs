@@ -2,18 +2,23 @@
 //! before anything opens, however the person got here; the page opens on
 //! their press on Play.
 
-use gpui::{AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Window, div, px};
 use gpui::{App, prelude::FluentBuilder as _};
+use gpui::{
+    AppContext as _, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+};
 use gpui_component::v_flex;
 use zrzur_core::models::Channel;
-use zrzur_core::room_app::{DataStartRoomApp, RoomAppCard, RoomAppPermission, RoomAppPlatform, RoomAppStarted};
+use zrzur_core::room_app::{
+    DataStartRoomApp, RoomAppCard, RoomAppPermission, RoomAppPlatform, RoomAppStarted,
+};
 use zrzur_i18n::t;
 
 use super::{call_or, cover, link, made_by, permission_name, rules, test_mark};
 use crate::state::AppState;
 use crate::ui::activity::{Came, came, joined, keep_came};
 use crate::ui::colors;
-use crate::ui::dir_text::{name_one, has_rtl, says, says_line};
+use crate::ui::dir_text::{has_rtl, name_one, says, says_line};
 use crate::ui::kit::hrow;
 use crate::ui::modals::event_parts;
 use crate::ui::modals::frame::{self, Action, Frame};
@@ -50,9 +55,23 @@ pub fn open_card(
 ) {
     let wanted: Vec<_> = app.permissions.iter().map(|a| a.id).collect();
     let asking = rules::asks_new(&wanted, answered);
-    let asks = wanted.into_iter().map(|p| (p, allowed.contains(&p))).collect();
+    let asks = wanted
+        .into_iter()
+        .map(|p| (p, allowed.contains(&p)))
+        .collect();
     let came = came(room, &app.app_id);
-    let view = cx.new(|_| StartCard { state: state.clone(), room: room.to_owned(), app, asks, asking, join, came, busy: false, error: None, hold: frame::Hold::default() });
+    let view = cx.new(|_| StartCard {
+        state: state.clone(),
+        room: room.to_owned(),
+        app,
+        asks,
+        asking,
+        join,
+        came,
+        busy: false,
+        error: None,
+        hold: frame::Hold::default(),
+    });
     frame::open(window, cx, frame::CARD, false, view.clone());
     crate::ui::modals::dev_view(cx, &view, StartCard::dev);
 }
@@ -86,10 +105,18 @@ pub(super) fn play_from<V: 'static>(
     failed: impl FnOnce(&mut V, String, &mut Context<V>) + 'static,
 ) {
     data.test = app.beside();
-    let (st, room2, app2, join) = (state.clone(), room.to_owned(), app.clone(), data.join.clone());
+    let (st, room2, app2, join) = (
+        state.clone(),
+        room.to_owned(),
+        app.clone(),
+        data.join.clone(),
+    );
     let (room, id) = (room.to_owned(), app.app_id.clone());
     let (state2, room3) = (state.clone(), room.clone());
-    let from = Came { custom: data.custom_id.clone(), referrer: data.referrer_id.clone() };
+    let from = Came {
+        custom: data.custom_id.clone(),
+        referrer: data.referrer_id.clone(),
+    };
     let custom = from.custom.clone();
     let away = move |window: &mut Window, cx: &mut App| match closes {
         Some(close) => close(cx),
@@ -114,14 +141,25 @@ pub(super) fn play_from<V: 'static>(
                 away(window, cx);
                 app.can_test = app2.can_test;
                 keep_came(&room2, &app2.app_id, from);
-                cx.defer_in(window, move |_, window, cx| open_card(&st, &room2, *app, None, &allowed, join, window, cx));
+                cx.defer_in(window, move |_, window, cx| {
+                    open_card(&st, &room2, *app, None, &allowed, join, window, cx)
+                });
             }
             Err((e, _)) => failed(v, e, cx),
         },
         // closed before the answer: nobody stays in without a page
         move |r, cx| {
-            if matches!(r, RoomAppStarted::Opened(_)) && joined::here(&state2, cx).is_none_or(|h| h.room != room3) && let Some(api) = state2.read(cx).api.clone() {
-                cx.spawn(async move |_| drop(crate::runtime::run(async move { api.leave_room_activity(&room3).await }).await)).detach();
+            if matches!(r, RoomAppStarted::Opened(_))
+                && joined::here(&state2, cx).is_none_or(|h| h.room != room3)
+                && let Some(api) = state2.read(cx).api.clone()
+            {
+                cx.spawn(async move |_| {
+                    drop(
+                        crate::runtime::run(async move { api.leave_room_activity(&room3).await })
+                            .await,
+                    )
+                })
+                .detach();
             }
         },
     );
@@ -148,7 +186,13 @@ impl StartCard {
         }
         self.error = None;
         cx.notify();
-        let consents = self.asking.then(|| self.asks.iter().filter(|(_, on)| *on).map(|(p, _)| *p).collect());
+        let consents = self.asking.then(|| {
+            self.asks
+                .iter()
+                .filter(|(_, on)| *on)
+                .map(|(p, _)| *p)
+                .collect()
+        });
         let data = DataStartRoomApp {
             consents,
             join: self.join.clone(),
@@ -158,11 +202,19 @@ impl StartCard {
             referrer_id: self.came.referrer.clone(),
             ..Default::default()
         };
-        play(&self.state.clone(), &self.room, &self.app, data, window, cx, |this, e, cx| {
-            this.busy = false;
-            this.error = Some(e);
-            cx.notify();
-        });
+        play(
+            &self.state.clone(),
+            &self.room,
+            &self.app,
+            data,
+            window,
+            cx,
+            |this, e, cx| {
+                this.busy = false;
+                this.error = Some(e);
+                cx.notify();
+            },
+        );
     }
 }
 
@@ -173,9 +225,20 @@ impl Render for StartCard {
         let s = self.state.read(cx);
         let a = &self.app;
         let my = s.store.me.clone().unwrap_or_default();
-        let private = matches!(s.store.channels.get(&self.room), Some(Channel::DirectMessage { .. } | Channel::Group { .. }));
+        let private = matches!(
+            s.store.channels.get(&self.room),
+            Some(Channel::DirectMessage { .. } | Channel::Group { .. })
+        );
         let encrypted = crate::e2ee::is_encrypted(&self.room, cx);
-        let label = |text: String| div().w_full().text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).text_color(p.fg_primary).child(says(text));
+        let label = |text: String| {
+            div()
+                .w_full()
+                .text_size(px(16.))
+                .line_height(px(20.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(p.fg_primary)
+                .child(says(text))
+        };
         // what it sees, as it sees it
         let sees = hrow()
             .w_full()
@@ -184,8 +247,19 @@ impl Render for StartCard {
             .text_size(px(14.))
             .line_height(px(20.))
             .text_color(p.fg_primary)
-            .child(crate::ui::avatar::avatar(crate::ui::avatar::user_avatar(s, &my, None), 24., &p, None))
-            .child(div().flex_1().min_w_0().truncate().child(name_one(crate::ui::people::name(s, &my, None))));
+            .child(crate::ui::avatar::avatar(
+                crate::ui::avatar::user_avatar(s, &my, None),
+                24.,
+                &p,
+                None,
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(name_one(crate::ui::people::name(s, &my, None))),
+            );
         let mut body = v_flex()
             .w_full()
             .gap(px(20.))
@@ -204,21 +278,37 @@ impl Render for StartCard {
         if self.asking && !self.asks.is_empty() {
             let mut list = parts::untitled();
             for (i, (what, on)) in self.asks.iter().enumerate() {
-                let reason = a.permissions.iter().find(|x| x.id == *what).map(|x| x.reason.clone()).unwrap_or_default();
+                let reason = a
+                    .permissions
+                    .iter()
+                    .find(|x| x.id == *what)
+                    .map(|x| x.reason.clone())
+                    .unwrap_or_default();
                 let me = me.clone();
                 list = list.row(
                     parts::row(("room-app-ask", i), permission_name(*what))
                         // the developer's words, in quotation marks
                         .description(crate::ui::dir_text::says_line(format!("“{reason}”")))
-                        .control(parts::toggle(&p, ("room-app-ask-toggle", i), *on, move |v, _, cx| {
-                            let _ = me.update(cx, |this, cx| {
-                                this.asks[i].1 = v;
-                                cx.notify();
-                            });
-                        })),
+                        .control(parts::toggle(
+                            &p,
+                            ("room-app-ask-toggle", i),
+                            *on,
+                            move |v, _, cx| {
+                                let _ = me.update(cx, |this, cx| {
+                                    this.asks[i].1 = v;
+                                    cx.notify();
+                                });
+                            },
+                        )),
                 );
             }
-            body = body.child(v_flex().w_full().gap(px(8.)).child(label(t("It also asks for").into_owned())).child(list.render(&p)));
+            body = body.child(
+                v_flex()
+                    .w_full()
+                    .gap(px(8.))
+                    .child(label(t("It also asks for").into_owned()))
+                    .child(list.render(&p)),
+            );
         }
         let page = |id: &'static str, word: String, url: &str| {
             let url = url.to_owned();
@@ -229,7 +319,9 @@ impl Render for StartCard {
                 .cursor_pointer()
                 .text_color(p.link)
                 .hover(move |d| d.text_color(hover))
-                .on_click(move |_, window, cx| crate::ui::link_open::open_user_link(&url, &url, window, cx))
+                .on_click(move |_, window, cx| {
+                    crate::ui::link_open::open_user_link(&url, &url, window, cx)
+                })
                 .child(says_line(word))
         };
         body = body.child(
@@ -256,11 +348,18 @@ impl Render for StartCard {
             .items_center()
             .child(div().min_w_0().child(says(made_by(&a.developer))))
             .when(a.test, |d| d.child(test_mark(&p)));
-        let word = if self.join.is_some() { t("Join") } else { super::play() }.into_owned();
+        let word = if self.join.is_some() {
+            t("Join")
+        } else {
+            super::play()
+        }
+        .into_owned();
         Frame::new("room-app-start")
             .title(a.name.clone())
             // an Arabic name starts where the app's text starts
-            .when(!crate::ui::is_rtl() && has_rtl(&a.name), |f| f.title_el(name_one(&a.name)))
+            .when(!crate::ui::is_rtl() && has_rtl(&a.name), |f| {
+                f.title_el(name_one(&a.name))
+            })
             .description_el(by)
             .show_close(false)
             .actions_at_end()
@@ -268,9 +367,13 @@ impl Render for StartCard {
             .more_below()
             .error(self.error.clone())
             .action(Action::cancel())
-            .action(Action::new(word).loading(self.busy).on_click(move |window, cx| {
-                let _ = me.update(cx, |this, cx| this.play(window, cx));
-            }))
+            .action(
+                Action::new(word)
+                    .loading(self.busy)
+                    .on_click(move |window, cx| {
+                        let _ = me.update(cx, |this, cx| this.play(window, cx));
+                    }),
+            )
             .child(body)
     }
 }

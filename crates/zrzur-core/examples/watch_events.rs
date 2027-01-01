@@ -16,7 +16,9 @@ fn main() -> zrzur_core::Result<()> {
         while let Some(event) = events.next().await {
             match &event {
                 CoreEvent::Config(c) => println!("config: server {}", c.version()),
-                CoreEvent::Gateway(GatewayEvent::Connecting(n)) => println!("connecting (attempt {n})"),
+                CoreEvent::Gateway(GatewayEvent::Connecting(n)) => {
+                    println!("connecting (attempt {n})")
+                }
                 CoreEvent::Gateway(GatewayEvent::Disconnected { reason, retry_in }) => {
                     println!("disconnected: {reason}; again in {retry_in:?}")
                 }

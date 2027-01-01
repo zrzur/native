@@ -44,10 +44,18 @@ pub fn run(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
     if server.is_none() {
         let me = s.store.me.clone().unwrap_or_default();
         for srv in s.store.servers.values() {
-            log::warn!("dev-bot-token: server {} owner={} {}", srv.id, srv.owner == me, srv.name);
+            log::warn!(
+                "dev-bot-token: server {} owner={} {}",
+                srv.id,
+                srv.owner == me,
+                srv.name
+            );
         }
     }
-    let Some(dir) = std::env::var("ZRZUR_DEV_COMMANDS").ok().and_then(|p| PathBuf::from(p).parent().map(PathBuf::from)) else {
+    let Some(dir) = std::env::var("ZRZUR_DEV_COMMANDS")
+        .ok()
+        .and_then(|p| PathBuf::from(p).parent().map(PathBuf::from))
+    else {
         log::warn!("dev-bot-token: no ZRZUR_DEV_COMMANDS folder to write to");
         return;
     };
@@ -74,7 +82,9 @@ pub fn run(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
                 // creation refused (limit): the account's first bot (devportal test bots)
                 Err(e) => match first {
                     Some(b) => {
-                        log::warn!("dev-bot-token: could not create {name} ({e}); using the account's first bot");
+                        log::warn!(
+                            "dev-bot-token: could not create {name} ({e}); using the account's first bot"
+                        );
                         b
                     }
                     None => return log::warn!("dev-bot-token: could not create {name}: {e}"),
@@ -85,7 +95,10 @@ pub fn run(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             return log::warn!("dev-bot-token: the answer has no bot id");
         };
         // the examples read message text: switch MESSAGE_CONTENT on (owner only)
-        match api.edit_bot(id, &json!({ "privileged_intents": 1 << 10 })).await {
+        match api
+            .edit_bot(id, &json!({ "privileged_intents": 1 << 10 }))
+            .await
+        {
             Ok(_) => log::warn!("dev-bot-token: MESSAGE_CONTENT switched on for {id}"),
             Err(e) => log::warn!("dev-bot-token: switching MESSAGE_CONTENT on: {e}"),
         }
@@ -94,11 +107,17 @@ pub fn run(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
         if token.is_empty()
             && let Ok(full) = api.fetch_bot(id).await
         {
-            token = full["bot"]["token"].as_str().or(full["token"].as_str()).unwrap_or_default().to_owned();
+            token = full["bot"]["token"]
+                .as_str()
+                .or(full["token"].as_str())
+                .unwrap_or_default()
+                .to_owned();
         }
         // never overwrite a kept token with nothing
         if token.is_empty() {
-            log::warn!("dev-bot-token: the server shows no token for bot {id} (only at creation); files left as they are");
+            log::warn!(
+                "dev-bot-token: the server shows no token for bot {id} (only at creation); files left as they are"
+            );
             if let Some(server) = server {
                 match api.invite_bot(id, None, &json!({ "server": server })).await {
                     Ok(()) => log::warn!("dev-bot-token: added to server {server}"),
@@ -108,10 +127,15 @@ pub fn run(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             return;
         }
         let token = token.as_str();
-        if let Err(e) = std::fs::write(dir.join("bot.token"), token).and_then(|_| std::fs::write(dir.join("bot.id"), id)) {
+        if let Err(e) = std::fs::write(dir.join("bot.token"), token)
+            .and_then(|_| std::fs::write(dir.join("bot.id"), id))
+        {
             return log::warn!("dev-bot-token: could not write the files: {e}");
         }
-        log::warn!("dev-bot-token: bot {id} ready (asked for {name}); token written to {}", dir.join("bot.token").display());
+        log::warn!(
+            "dev-bot-token: bot {id} ready (asked for {name}); token written to {}",
+            dir.join("bot.token").display()
+        );
         if let Some(server) = server {
             match api.invite_bot(id, None, &json!({ "server": server })).await {
                 Ok(()) => log::warn!("dev-bot-token: added to server {server}"),

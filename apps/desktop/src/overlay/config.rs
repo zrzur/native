@@ -7,7 +7,15 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 /// The widgets, in the order they are drawn
-pub const WIDGETS: [&str; 7] = ["voice", "notifications", "activity", "chat", "video", "streams", "bar"];
+pub const WIDGETS: [&str; 7] = [
+    "voice",
+    "notifications",
+    "activity",
+    "chat",
+    "video",
+    "streams",
+    "bar",
+];
 
 /// A game the overlay stays away from
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -38,7 +46,15 @@ pub struct Widget {
 impl Widget {
     pub fn default_of(name: &str) -> Self {
         // who speaks and new messages stay over the game, like Discord's
-        Widget { x: -1., y: -1., pinned: matches!(name, "voice" | "notifications"), size: 0, opacity: 1., end: false, up: false }
+        Widget {
+            x: -1.,
+            y: -1.,
+            pinned: matches!(name, "voice" | "notifications"),
+            size: 0,
+            opacity: 1.,
+            end: false,
+            up: false,
+        }
     }
 }
 
@@ -104,13 +120,24 @@ impl OverlayConfig {
         if super::win::KeyBind::parse(&self.overlay_key).is_none() {
             self.overlay_key = Self::default().overlay_key;
         }
-        self.overlay_widgets.retain(|k, _| WIDGETS.contains(&k.as_str()));
+        self.overlay_widgets
+            .retain(|k, _| WIDGETS.contains(&k.as_str()));
         for w in self.overlay_widgets.values_mut() {
-            let place = |n: f32| if n.is_finite() && n >= 0. { n.min(1.) } else { -1. };
+            let place = |n: f32| {
+                if n.is_finite() && n >= 0. {
+                    n.min(1.)
+                } else {
+                    -1.
+                }
+            };
             w.x = place(w.x);
             w.y = place(w.y);
             w.size = w.size.min(1);
-            w.opacity = if w.opacity.is_finite() { w.opacity.clamp(0.2, 1.) } else { 1. };
+            w.opacity = if w.opacity.is_finite() {
+                w.opacity.clamp(0.2, 1.)
+            } else {
+                1.
+            };
         }
         // the call's bar is there only while the overlay is open
         if let Some(bar) = self.overlay_widgets.get_mut("bar") {
@@ -129,12 +156,18 @@ impl OverlayConfig {
     pub fn set_game(&mut self, id: &str, name: &str, on: bool) {
         self.overlay_off_games.retain(|g| g.id != id);
         if !on {
-            self.overlay_off_games.push(OffGame { id: id.to_owned(), name: name.to_owned() });
+            self.overlay_off_games.push(OffGame {
+                id: id.to_owned(),
+                name: name.to_owned(),
+            });
         }
     }
 
     pub fn widget(&self, name: &str) -> Widget {
-        self.overlay_widgets.get(name).cloned().unwrap_or_else(|| Widget::default_of(name))
+        self.overlay_widgets
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| Widget::default_of(name))
     }
 
     pub fn change_widget(&mut self, name: &str, f: impl FnOnce(&mut Widget)) {
@@ -245,7 +278,11 @@ const CHAT_UNDER: f32 = 78. + HEAD + 180. + 10. + MARGIN;
 /// How tall the chat's messages and field are, without the head
 pub fn chat_height(w: f32, h: f32) -> f32 {
     let usual = (520f32).min(h * 0.62);
-    if narrow(w) { usual.min(h - CHAT_UNDER - HEAD - 10. - MARGIN).max(240.) } else { usual }
+    if narrow(w) {
+        usual.min(h - CHAT_UNDER - HEAD - 10. - MARGIN).max(240.)
+    } else {
+        usual
+    }
 }
 
 /// One picture in the video (cameras) or streams widget, small or large
@@ -270,18 +307,36 @@ pub fn places(c: &OverlayConfig, w: f32, h: f32) -> Vec<(&'static str, Rect)> {
 
 /// [`places`] with the size each widget really has on screen (`real`): one
 /// dragged to an edge stays there, whatever room its usual size asks for.
-pub fn places_with(c: &OverlayConfig, w: f32, h: f32, real: &BTreeMap<&'static str, (f32, f32)>) -> Vec<(&'static str, Rect)> {
+pub fn places_with(
+    c: &OverlayConfig,
+    w: f32,
+    h: f32,
+    real: &BTreeMap<&'static str, (f32, f32)>,
+) -> Vec<(&'static str, Rect)> {
     // a widget on the right half keeps its right edge and one on the lower
     // half its bottom edge, however wide or tall it is just now: it stays
     // where it is, in every language
     let at = |name: &'static str, (ux, uend): (f32, bool), (uy, uup): (f32, bool)| {
-        let (ww, wh) = real.get(name).copied().unwrap_or_else(|| size_of(name, c, h));
+        let (ww, wh) = real
+            .get(name)
+            .copied()
+            .unwrap_or_else(|| size_of(name, c, h));
         let saved = c.widget(name);
-        let (x, end, y, up) =
-            if saved.x >= 0. && saved.y >= 0. { (saved.x * w, saved.end, saved.y * h, saved.up) } else { (ux, uend, uy, uup) };
+        let (x, end, y, up) = if saved.x >= 0. && saved.y >= 0. {
+            (saved.x * w, saved.end, saved.y * h, saved.up)
+        } else {
+            (ux, uend, uy, uup)
+        };
         let x = if end { x - ww } else { x };
         let y = if up { y - wh } else { y };
-        Rect { x: x.clamp(0., (w - ww).max(0.)), y: y.clamp(0., (h - wh).max(0.)), w: ww, h: wh, end, up }
+        Rect {
+            x: x.clamp(0., (w - ww).max(0.)),
+            y: y.clamp(0., (h - wh).max(0.)),
+            w: ww,
+            h: wh,
+            end,
+            up,
+        }
     };
     // from the left, or by the edge it keeps on the right
     let across = |x: f32, width: f32, end: bool| if end { (x + width, true) } else { (x, false) };
@@ -297,34 +352,80 @@ pub fn places_with(c: &OverlayConfig, w: f32, h: f32, real: &BTreeMap<&'static s
     };
     let voice = at("voice", across(vx, vw, right), across(vy, vh, bottom));
     let (nw, nh) = size_of("notifications", c, h);
-    let nx = if right { vx - nw - MARGIN } else { vx + vw + MARGIN };
+    let nx = if right {
+        vx - nw - MARGIN
+    } else {
+        vx + vw + MARGIN
+    };
     // on a narrow screen under the call's bar, not behind it
     let (bar_x, bar_end) = ((w - BAR.0) / 2., (w + BAR.0) / 2.);
-    let behind = if right { nx < bar_end + MARGIN } else { nx + nw + MARGIN > bar_x };
-    let ny = if bottom { h - nh - MARGIN * 4. } else if behind { vy.max(20. + BAR.1 + MARGIN) } else { vy };
-    let notes = at("notifications", across(nx, nw, right), across(ny, nh, bottom));
+    let behind = if right {
+        nx < bar_end + MARGIN
+    } else {
+        nx + nw + MARGIN > bar_x
+    };
+    let ny = if bottom {
+        h - nh - MARGIN * 4.
+    } else if behind {
+        vy.max(20. + BAR.1 + MARGIN)
+    } else {
+        vy
+    };
+    let notes = at(
+        "notifications",
+        across(nx, nw, right),
+        across(ny, nh, bottom),
+    );
     let (_, ah) = size_of("activity", c, h);
-    let ay = if bottom { ny - ah - MARGIN } else { ny + nh + MARGIN };
-    let activity = at("activity", if right { (nx + nw, true) } else { (nx, false) }, across(ay, ah, bottom));
+    let ay = if bottom {
+        ny - ah - MARGIN
+    } else {
+        ny + nh + MARGIN
+    };
+    let activity = at(
+        "activity",
+        if right { (nx + nw, true) } else { (nx, false) },
+        across(ay, ah, bottom),
+    );
     let (cw, ch) = size_of("chat", c, h);
     let chat = if narrow(w) {
-        at("chat", across(if right { MARGIN } else { w - cw - MARGIN }, cw, !right), (CHAT_UNDER, false))
+        at(
+            "chat",
+            across(if right { MARGIN } else { w - cw - MARGIN }, cw, !right),
+            (CHAT_UNDER, false),
+        )
     } else {
-        let cx = if right { nx - cw - MARGIN } else { nx + nw + MARGIN };
+        let cx = if right {
+            nx - cw - MARGIN
+        } else {
+            nx + nw + MARGIN
+        };
         at("chat", across(cx, cw, right), ((h - ch) / 2., false))
     };
     // cameras under the voice list's usual room, shared screens on the other side
-    let video = at("video", if right { (w - MARGIN, true) } else { (vx, false) }, (
-        match (bottom, right) {
-            // under the way back to the game
-            (true, true) => 78.,
-            (true, false) => 20.,
-            _ => vy + vh + MARGIN,
+    let video = at(
+        "video",
+        if right {
+            (w - MARGIN, true)
+        } else {
+            (vx, false)
         },
-        false,
-    ));
+        (
+            match (bottom, right) {
+                // under the way back to the game
+                (true, true) => 78.,
+                (true, false) => 20.,
+                _ => vy + vh + MARGIN,
+            },
+            false,
+        ),
+    );
     let (sw, _) = size_of("streams", c, h);
-    let streams = at("streams", across(if right { MARGIN } else { w - sw - MARGIN }, sw, !right), (78., false));
+    let streams = at(
+        "streams",
+        across(if right { MARGIN } else { w - sw - MARGIN }, sw, !right),
+        (78., false),
+    );
     // the call's bar: top middle, over the game's own middle
     let bar = at("bar", (bar_x, false), (20., false));
     vec![
@@ -349,7 +450,10 @@ mod tests {
     #[test]
     fn widgets_start_in_the_corner_and_stay_on_screen() {
         for corner in 0..4 {
-            let c = OverlayConfig { overlay_corner: corner, ..Default::default() };
+            let c = OverlayConfig {
+                overlay_corner: corner,
+                ..Default::default()
+            };
             for (w, h) in [(1920., 1080.), (1280., 720.)] {
                 for (_, r) in places(&c, w, h) {
                     assert!(inside(r, w, h), "{corner} {r:?}");
@@ -365,7 +469,11 @@ mod tests {
             w.x = 0.5;
             w.y = 0.25;
         });
-        let r = places(&c, 2000., 1000.).into_iter().find(|(n, _)| *n == "chat").unwrap().1;
+        let r = places(&c, 2000., 1000.)
+            .into_iter()
+            .find(|(n, _)| *n == "chat")
+            .unwrap()
+            .1;
         assert_eq!((r.x, r.y), (1000., 250.));
         c.moved_back(&["chat"]);
         assert_eq!(c.widget("chat").x, -1.);
@@ -379,7 +487,11 @@ mod tests {
             w.y = 0.95;
         });
         let real = BTreeMap::from([("voice", (120., 60.))]);
-        let r = places_with(&c, 1920., 1080., &real).into_iter().find(|(n, _)| *n == "voice").unwrap().1;
+        let r = places_with(&c, 1920., 1080., &real)
+            .into_iter()
+            .find(|(n, _)| *n == "voice")
+            .unwrap()
+            .1;
         assert_eq!((r.x, r.y), (1728., 1020.));
         assert!(inside(r, 1920., 1080.));
     }
@@ -394,28 +506,44 @@ mod tests {
             w.up = true;
         });
         for size in [(90., 60.), (240., 200.)] {
-            let r = places_with(&c, 1000., 1000., &BTreeMap::from([("voice", size)])).into_iter().find(|(n, _)| *n == "voice").unwrap().1;
+            let r = places_with(&c, 1000., 1000., &BTreeMap::from([("voice", size)]))
+                .into_iter()
+                .find(|(n, _)| *n == "voice")
+                .unwrap()
+                .1;
             assert_eq!((r.x + r.w, r.y + r.h), (900., 800.));
         }
         // its own place in a right-hand corner too
         c.moved_back(&["voice"]);
         c.overlay_corner = 3;
         for size in [(90., 60.), (240., 200.)] {
-            let r = places_with(&c, 1000., 1000., &BTreeMap::from([("voice", size)])).into_iter().find(|(n, _)| *n == "voice").unwrap().1;
+            let r = places_with(&c, 1000., 1000., &BTreeMap::from([("voice", size)]))
+                .into_iter()
+                .find(|(n, _)| *n == "voice")
+                .unwrap()
+                .1;
             assert!(r.end && r.up);
-            assert_eq!((r.x + r.w, r.y + r.h), (1000. - MARGIN, 1000. - MARGIN * 4.));
+            assert_eq!(
+                (r.x + r.w, r.y + r.h),
+                (1000. - MARGIN, 1000. - MARGIN * 4.)
+            );
         }
     }
 
     #[test]
     fn messages_are_never_behind_the_bar() {
         for corner in [0, 1] {
-            let c = OverlayConfig { overlay_corner: corner, ..Default::default() };
+            let c = OverlayConfig {
+                overlay_corner: corner,
+                ..Default::default()
+            };
             for w in [1280., 1366., 1600., 1920., 2560., 3840.] {
                 let all = places(&c, w, w * 9. / 16.);
                 let of = |name: &str| all.iter().find(|(n, _)| *n == name).unwrap().1;
                 let (bar, notes) = (of("bar"), of("notifications"));
-                let apart = notes.x + notes.w <= bar.x || notes.x >= bar.x + bar.w || notes.y >= bar.y + bar.h;
+                let apart = notes.x + notes.w <= bar.x
+                    || notes.x >= bar.x + bar.w
+                    || notes.y >= bar.y + bar.h;
                 assert!(apart, "{corner} {w}: {notes:?} {bar:?}");
             }
         }
@@ -444,7 +572,9 @@ mod tests {
 
     #[test]
     fn the_bar_is_never_pinned_and_old_files_still_open() {
-        let c: OverlayConfig = serde_json::from_str(r#"{"overlay":true,"overlayWidgets":{"bar":{"pinned":true}}}"#).unwrap();
+        let c: OverlayConfig =
+            serde_json::from_str(r#"{"overlay":true,"overlayWidgets":{"bar":{"pinned":true}}}"#)
+                .unwrap();
         let c = c.bounded();
         assert!(c.overlay && c.overlay_click && !c.widget("bar").pinned);
     }

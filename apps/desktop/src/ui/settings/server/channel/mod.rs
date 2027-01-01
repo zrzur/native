@@ -158,7 +158,10 @@ pub fn address(channel: &str, sub: &str) -> String {
 
 /// `navigate(sub)` inside a channel's (or category's) settings.
 pub fn go(state: &Entity<AppState>, channel: &str, sub: &str, cx: &mut gpui::App) {
-    let target = crate::state::SettingsTarget::Channel { channel: channel.to_owned(), page: sub.to_owned() };
+    let target = crate::state::SettingsTarget::Channel {
+        channel: channel.to_owned(),
+        page: sub.to_owned(),
+    };
     state.update(cx, |s, cx| s.open_settings(target, cx));
 }
 
@@ -241,7 +244,11 @@ pub fn title(s: &AppState, channel: &str, page: &str) -> Option<String> {
         }
         if let Some(user) = rest.strip_prefix('@') {
             let server = server_of(s, channel);
-            return Some(crate::ui::people::name_in(&s.store, user, server.as_deref()));
+            return Some(crate::ui::people::name_in(
+                &s.store,
+                user,
+                server.as_deref(),
+            ));
         }
         let server = category
             .map(|(sv, _)| sv.to_owned())
@@ -609,5 +616,11 @@ pub fn textarea_field(
                 ),
         )
         // (lane inputs) the app's one field look
-        .child(crate::ui::kit::text_field::textarea_field(id, input, crate::ui::kit::text_field::FieldLook::default().height(64.), window, cx))
+        .child(crate::ui::kit::text_field::textarea_field(
+            id,
+            input,
+            crate::ui::kit::text_field::FieldLook::default().height(64.),
+            window,
+            cx,
+        ))
 }

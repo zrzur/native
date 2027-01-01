@@ -71,7 +71,11 @@ pub fn want(id: &str) {
 
 /// Whether the server refused to say who this is.
 pub fn is_missing(id: &str) -> bool {
-    book().lock().unwrap_or_else(|e| e.into_inner()).missing.contains(id)
+    book()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .missing
+        .contains(id)
 }
 
 fn load_known(s: &AppState, b: &mut Book) {
@@ -98,7 +102,10 @@ pub fn remembered(s: &AppState, id: &str) -> Option<(String, String)> {
 /// run can still name them when the server will not (ignored people).
 pub fn remember(s: &mut AppState, id: &str) {
     let Some(u) = s.store.user(id) else { return };
-    let entry = (u.display_name.clone().unwrap_or_else(|| u.username.clone()), u.username.clone());
+    let entry = (
+        u.display_name.clone().unwrap_or_else(|| u.username.clone()),
+        u.username.clone(),
+    );
     let list = {
         let mut b = book().lock().unwrap_or_else(|e| e.into_inner());
         load_known(s, &mut b);
@@ -114,7 +121,11 @@ pub fn remember(s: &mut AppState, id: &str) {
         }
         b.known_order
             .iter()
-            .filter_map(|i| b.known.get(i).map(|(n, u)| (i.clone(), n.clone(), u.clone())))
+            .filter_map(|i| {
+                b.known
+                    .get(i)
+                    .map(|(n, u)| (i.clone(), n.clone(), u.clone()))
+            })
             .collect::<Vec<_>>()
     };
     s.set_cached_value(CACHE_KEY, Some(&list));
@@ -144,7 +155,11 @@ pub fn who(s: &AppState, id: &str, server: Option<&str>) -> Who {
         return Who::Unknown;
     }
     want(id);
-    if is_missing(id) { Who::Unknown } else { Who::Loading }
+    if is_missing(id) {
+        Who::Unknown
+    } else {
+        Who::Loading
+    }
 }
 
 /// The name to show for a person: never their id. "Loading…" while asked
@@ -191,7 +206,11 @@ pub fn carried_name(m: &zrzur_core::models::Message) -> Option<String> {
 /// The SDK's `Message.username`: masquerade name, else the webhook's name,
 /// else the person (nickname, display name, username). A webhook is never
 /// asked for as a person (its id is no user: that gave "Unknown user").
-pub fn message_name(store: &zrzur_core::store::Store, m: &zrzur_core::models::Message, server: Option<&str>) -> String {
+pub fn message_name(
+    store: &zrzur_core::store::Store,
+    m: &zrzur_core::models::Message,
+    server: Option<&str>,
+) -> String {
     if let Some(n) = carried_name(m) {
         return n;
     }
@@ -222,21 +241,33 @@ pub fn reacted<'a>(s: &AppState, users: impl IntoIterator<Item = &'a String>) ->
         if !usernames.is_empty() {
             t_args(
                 "{usernames} and {unknown} others reacted",
-                &[("usernames", Arg::Str(usernames.into())), ("unknown", Arg::Int(unknown as i64))],
+                &[
+                    ("usernames", Arg::Str(usernames.into())),
+                    ("unknown", Arg::Int(unknown as i64)),
+                ],
             )
         } else if unknown == 1 {
             t("1 person reacted").into_owned()
         } else {
-            t_args("{unknown} reacted", &[("unknown", Arg::Int(unknown as i64))])
+            t_args(
+                "{unknown} reacted",
+                &[("unknown", Arg::Int(unknown as i64))],
+            )
         }
     } else {
-        t_args("{usernames} reacted", &[("usernames", Arg::Str(usernames.into()))])
+        t_args(
+            "{usernames} reacted",
+            &[("usernames", Arg::Str(usernames.into()))],
+        )
     }
 }
 
 /// `@username` when known (store or remembered), else nothing.
 pub fn username(s: &AppState, id: &str) -> Option<String> {
-    s.store.user(id).map(|u| u.username.clone()).or_else(|| remembered(s, id).map(|(_, u)| u))
+    s.store
+        .user(id)
+        .map(|u| u.username.clone())
+        .or_else(|| remembered(s, id).map(|(_, u)| u))
 }
 
 /// A list's person (picture, or picture and name): a click opens their whole
@@ -263,7 +294,11 @@ pub fn opens_profile(
 }
 
 /// What [`opens_profile`] does, for a settings row (`Row::person`)
-pub fn profile_click(state: &Entity<AppState>, id: &str, server: Option<&str>) -> impl Fn(&mut gpui::Window, &mut App) + 'static {
+pub fn profile_click(
+    state: &Entity<AppState>,
+    id: &str,
+    server: Option<&str>,
+) -> impl Fn(&mut gpui::Window, &mut App) + 'static {
     let (st, user, server) = (state.clone(), id.to_owned(), server.map(str::to_owned));
     move |window, cx| {
         if looks_like_id(&user) {
@@ -273,11 +308,22 @@ pub fn profile_click(state: &Entity<AppState>, id: &str, server: Option<&str>) -
 }
 
 /// Avatar and name side by side; a click opens the person's card.
-pub fn chip(state: &Entity<AppState>, id: &str, server: Option<&str>, size: f32, cx: &App) -> AnyElement {
+pub fn chip(
+    state: &Entity<AppState>,
+    id: &str,
+    server: Option<&str>,
+    size: f32,
+    cx: &App,
+) -> AnyElement {
     let p = crate::ui::colors(cx);
     let s = state.read(cx);
     let who = who(s, id, server);
-    let face = crate::ui::avatar::avatar(crate::ui::avatar::user_avatar(s, id, server), size, &p, None);
+    let face = crate::ui::avatar::avatar(
+        crate::ui::avatar::user_avatar(s, id, server),
+        size,
+        &p,
+        None,
+    );
     let (label, muted) = match who {
         Who::Known(n) => (n, false),
         Who::Loading => (t("Loading…").into_owned(), true),
@@ -290,7 +336,13 @@ pub fn chip(state: &Entity<AppState>, id: &str, server: Option<&str>, size: f32,
     crate::ui::kit::hrow()
         .id(SharedString::from(format!("person:{id}")))
         .relative()
-        .child(gpui::canvas(move |b, _, _| place2.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
+        .child(
+            gpui::canvas(move |b, _, _| place2.set(Some(b)), |_, _, _, _| {})
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+        )
         .gap(px(8.))
         .min_w_0()
         .cursor_pointer()
@@ -302,10 +354,14 @@ pub fn chip(state: &Entity<AppState>, id: &str, server: Option<&str>, size: f32,
                 .text_color(if muted { p.fg_muted } else { p.fg_primary })
                 .child(crate::ui::dir_text::name_one(&label)),
         )
-        .when(looks_like_id(&user), |d| d.on_hover(crate::ui::profile::warm::on_hover(&st, &user)))
+        .when(looks_like_id(&user), |d| {
+            d.on_hover(crate::ui::profile::warm::on_hover(&st, &user))
+        })
         .on_click(move |e, window, cx| {
             if looks_like_id(&user) {
-                let el = place.get().unwrap_or(gpui::Bounds::new(e.position(), gpui::size(px(0.), px(0.))));
+                let el = place
+                    .get()
+                    .unwrap_or(gpui::Bounds::new(e.position(), gpui::size(px(0.), px(0.))));
                 crate::ui::profile::open_card_beside(window, cx, &st, &user, srv.clone(), el);
             }
         })
@@ -316,18 +372,31 @@ pub fn chip(state: &Entity<AppState>, id: &str, server: Option<&str>, size: f32,
 /// way the web's store does before the request answers: `patch` is the
 /// `PATCH /users/@me` body (`status` and/or `remove: ["StatusText"]`).
 /// Returns what was there before, for [`restore_me`] when it fails.
-pub fn apply_my_status(s: &mut AppState, patch: &serde_json::Value) -> Option<zrzur_core::models::User> {
+pub fn apply_my_status(
+    s: &mut AppState,
+    patch: &serde_json::Value,
+) -> Option<zrzur_core::models::User> {
     let me = s.store.me.clone()?;
     let before = s.store.user(&me)?.clone();
     let mut v = serde_json::to_value(&before).ok()?;
-    let mut status = v.get("status").cloned().filter(|x| x.is_object()).unwrap_or_else(|| serde_json::json!({}));
-    let clears = patch.get("remove").and_then(|r| r.as_array()).is_some_and(|r| r.iter().any(|x| x == "StatusText"));
+    let mut status = v
+        .get("status")
+        .cloned()
+        .filter(|x| x.is_object())
+        .unwrap_or_else(|| serde_json::json!({}));
+    let clears = patch
+        .get("remove")
+        .and_then(|r| r.as_array())
+        .is_some_and(|r| r.iter().any(|x| x == "StatusText"));
     if clears && let Some(o) = status.as_object_mut() {
         o.remove("text");
         o.remove("emoji");
         o.remove("expires_at");
     }
-    if let (Some(o), Some(new)) = (status.as_object_mut(), patch.get("status").and_then(|x| x.as_object())) {
+    if let (Some(o), Some(new)) = (
+        status.as_object_mut(),
+        patch.get("status").and_then(|x| x.as_object()),
+    ) {
         for (k, val) in new {
             o.insert(k.clone(), val.clone());
         }
@@ -351,13 +420,20 @@ pub fn restore_me(s: &mut AppState, before: Option<zrzur_core::models::User>) {
 pub fn start(cx: &mut Context<AppState>) {
     let (tx, rx) = unbounded::<String>();
     *sender().lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
-    cx.spawn(async move |this, cx| pump(rx, this, cx).await).detach();
+    cx.spawn(async move |this, cx| pump(rx, this, cx).await)
+        .detach();
 }
 
-async fn pump(mut rx: UnboundedReceiver<String>, this: gpui::WeakEntity<AppState>, cx: &mut gpui::AsyncApp) {
+async fn pump(
+    mut rx: UnboundedReceiver<String>,
+    this: gpui::WeakEntity<AppState>,
+    cx: &mut gpui::AsyncApp,
+) {
     while let Some(first) = rx.next().await {
         // a short wait gathers what one frame asked for into one batch
-        cx.background_executor().timer(Duration::from_millis(40)).await;
+        cx.background_executor()
+            .timer(Duration::from_millis(40))
+            .await;
         let mut ids = vec![first];
         while ids.len() < BATCH {
             match rx.try_next() {
@@ -365,7 +441,9 @@ async fn pump(mut rx: UnboundedReceiver<String>, this: gpui::WeakEntity<AppState
                 _ => break,
             }
         }
-        let Ok(api) = this.read_with(cx, |s, _| s.api.clone()) else { return };
+        let Ok(api) = this.read_with(cx, |s, _| s.api.clone()) else {
+            return;
+        };
         let Some(api) = api else {
             // not signed in yet: ask again later
             let mut b = book().lock().unwrap_or_else(|e| e.into_inner());
@@ -427,11 +505,20 @@ pub fn dev_user(state: &Entity<AppState>, arg: &str, cx: &App) -> String {
         return s.store.me.clone().unwrap_or_default();
     }
     if let Some(name) = arg.strip_prefix('@') {
-        if let Some(u) = s.store.users.values().find(|u| u.username.eq_ignore_ascii_case(name)) {
+        if let Some(u) = s
+            .store
+            .users
+            .values()
+            .find(|u| u.username.eq_ignore_ascii_case(name))
+        {
             return u.id.clone();
         }
         // (lane profile) or the name shown (display name)
-        if let Some(u) = s.store.users.values().find(|u| u.display_name.as_deref().is_some_and(|d| d.eq_ignore_ascii_case(name))) {
+        if let Some(u) = s.store.users.values().find(|u| {
+            u.display_name
+                .as_deref()
+                .is_some_and(|d| d.eq_ignore_ascii_case(name))
+        }) {
             return u.id.clone();
         }
     }
@@ -454,7 +541,8 @@ mod message_name_tests {
     #[test]
     fn a_webhook_message_is_named_after_the_webhook() {
         let store = zrzur_core::store::Store::default();
-        let m = msg(serde_json::json!({ "webhook": { "name": "Lounge Updates", "avatar": "file1" } }));
+        let m =
+            msg(serde_json::json!({ "webhook": { "name": "Lounge Updates", "avatar": "file1" } }));
         assert_eq!(carried_name(&m).as_deref(), Some("Lounge Updates"));
         assert_eq!(message_name(&store, &m, Some("srv")), "Lounge Updates");
     }
@@ -462,14 +550,17 @@ mod message_name_tests {
     #[test]
     fn a_masquerade_name_wins_over_the_webhook() {
         let store = zrzur_core::store::Store::default();
-        let m = msg(serde_json::json!({ "webhook": { "name": "Lounge Updates" }, "masquerade": { "name": "Release bot" } }));
+        let m = msg(
+            serde_json::json!({ "webhook": { "name": "Lounge Updates" }, "masquerade": { "name": "Release bot" } }),
+        );
         assert_eq!(message_name(&store, &m, None), "Release bot");
     }
 
     #[test]
     fn a_webhook_without_a_name_is_never_an_unknown_user() {
         let store = zrzur_core::store::Store::default();
-        let m = msg(serde_json::json!({ "webhook": { "name": "  " }, "masquerade": { "name": "" } }));
+        let m =
+            msg(serde_json::json!({ "webhook": { "name": "  " }, "masquerade": { "name": "" } }));
         assert_eq!(carried_name(&m), None);
         let n = message_name(&store, &m, None);
         assert_eq!(n, t("Webhook").into_owned());

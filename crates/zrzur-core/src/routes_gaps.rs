@@ -20,26 +20,43 @@ impl Api {
     /// `POST /auth/account/data-export` with a fresh MFA ticket
     /// (`requestDataExport`); the answer is the new state.
     pub async fn request_data_export(&self, ticket: &str) -> Result<Value> {
-        let extra = Extra { mfa_ticket: Some(ticket.into()), ..Default::default() };
+        let extra = Extra {
+            mfa_ticket: Some(ticket.into()),
+            ..Default::default()
+        };
         self.request(Method::POST, DATA_EXPORT, None, &extra).await
     }
 
     /// `GET /auth/account/data-export/download` (`fetchDataExportFile`): the
     /// ZIP, as the signed-in person (the session header is the proof).
     pub async fn data_export_download(&self) -> Result<Vec<u8>> {
-        self.send_raw(Method::GET, &format!("{DATA_EXPORT}/download"), None, &Extra::default()).await
+        self.send_raw(
+            Method::GET,
+            &format!("{DATA_EXPORT}/download"),
+            None,
+            &Extra::default(),
+        )
+        .await
     }
 
     /// `GET /auth/session/handoff/:code`: what a waiting Zrzur Voice sign-in
     /// asks for (`{ name, same_network }`).
     pub async fn handoff_info(&self, code: &str) -> Result<Value> {
-        self.get(&format!("/auth/session/handoff/{}", seg(code))).await
+        self.get(&format!("/auth/session/handoff/{}", seg(code)))
+            .await
     }
 
     /// `POST /auth/session/handoff/:code/allow`: gives Zrzur Voice a
     /// session of its own.
     pub async fn handoff_allow(&self, code: &str) -> Result<()> {
-        self.send_raw(Method::POST, &format!("/auth/session/handoff/{}/allow", seg(code)), None, &Extra::default()).await.map(|_| ())
+        self.send_raw(
+            Method::POST,
+            &format!("/auth/session/handoff/{}/allow", seg(code)),
+            None,
+            &Extra::default(),
+        )
+        .await
+        .map(|_| ())
     }
 
     /// `POST /auth/session/handoff` with `qr` (proposal 0058 D2): signed
@@ -48,7 +65,13 @@ impl Api {
     /// (`zrzur://qr-sign-in?code=…`) and `number` beside it.
     pub async fn handoff_start_qr(&self, name: &str) -> Result<Value> {
         let body = serde_json::json!({ "name": name, "qr": true });
-        self.request(Method::POST, "/auth/session/handoff", Some(body), &Extra::default()).await
+        self.request(
+            Method::POST,
+            "/auth/session/handoff",
+            Some(body),
+            &Extra::default(),
+        )
+        .await
     }
 
     /// `POST /auth/session/handoff/:code/claim` with the secret: `{ result:
@@ -56,6 +79,12 @@ impl Api {
     /// …session }` once.
     pub async fn handoff_claim(&self, code: &str, secret: &str) -> Result<Value> {
         let body = serde_json::json!({ "secret": secret });
-        self.request(Method::POST, &format!("/auth/session/handoff/{}/claim", seg(code)), Some(body), &Extra::default()).await
+        self.request(
+            Method::POST,
+            &format!("/auth/session/handoff/{}/claim", seg(code)),
+            Some(body),
+            &Extra::default(),
+        )
+        .await
     }
 }

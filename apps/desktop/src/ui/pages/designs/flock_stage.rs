@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, FontWeight, Image, ImageFormat, IntoElement, ObjectFit,
-    ParentElement, Styled, StyledImage, div, img, prelude::FluentBuilder, px,
+    Animation, AnimationExt as _, AnyElement, App, FontWeight, Image, ImageFormat, IntoElement,
+    ObjectFit, ParentElement, Styled, StyledImage, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 
@@ -61,10 +61,19 @@ fn flock(count: usize, seed: u32) -> Vec<Bird> {
             let belly = 0.2 + 0.8 * phase.cos().abs();
             let spread = (10. + 30. * (std::f64::consts::PI * u).sin().powi(2)) * belly;
             let near = random();
-            let x = (20. + (SKY_WIDTH - 40.) * u + bell(&mut random) * spread).clamp(8., SKY_WIDTH - 8.);
-            let y = (SKY_HEIGHT * 0.34 + phase.sin() * SKY_HEIGHT * 0.2 + bell(&mut random) * spread * 0.7).clamp(8., SKY_HEIGHT - 8.);
+            let x = (20. + (SKY_WIDTH - 40.) * u + bell(&mut random) * spread)
+                .clamp(8., SKY_WIDTH - 8.);
+            let y = (SKY_HEIGHT * 0.34
+                + phase.sin() * SKY_HEIGHT * 0.2
+                + bell(&mut random) * spread * 0.7)
+                .clamp(8., SKY_HEIGHT - 8.);
             let y = SKY_CLEAR + y * 0.42;
-            Bird { x, y, r: 1.25 + near * near * 2.25, o: 0.3 + near * 0.6 }
+            Bird {
+                x,
+                y,
+                r: 1.25 + near * near * 2.25,
+                o: 0.3 + near * 0.6,
+            }
         })
         .collect()
 }
@@ -80,8 +89,20 @@ fn path(birds: &[Bird]) -> String {
         let size = b.r * 2.1;
         let turn = -0.45 + 0.8 * (b.x * 0.011 + b.y * 0.07).sin();
         let (hx, hy) = (turn.cos() * size, turn.sin() * size);
-        let p = |back: f64, side: f64| format!("{} {}", round(b.x + hx * back - hy * side), round(b.y + hy * back + hx * side));
-        out.push_str(&format!("M{}L{}L{}L{}Z", p(0.55, 0.), p(-0.75, 0.85), p(-0.2, 0.), p(-0.75, -0.85)));
+        let p = |back: f64, side: f64| {
+            format!(
+                "{} {}",
+                round(b.x + hx * back - hy * side),
+                round(b.y + hy * back + hx * side)
+            )
+        };
+        out.push_str(&format!(
+            "M{}L{}L{}L{}Z",
+            p(0.55, 0.),
+            p(-0.75, 0.85),
+            p(-0.2, 0.),
+            p(-0.75, -0.85)
+        ));
     }
     out
 }
@@ -101,19 +122,33 @@ fn sky_svg(lit: usize, rtl: bool) -> String {
             None => layers.push((o, vec![*b])),
         }
     }
-    let lit_birds: Vec<Bird> =
-        birds.iter().enumerate().filter(|(i, _)| (i * 7) % COUNT < lit).map(|(_, b)| Bird { r: b.r + 1.5, ..*b }).collect();
+    let lit_birds: Vec<Bird> = birds
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| (i * 7) % COUNT < lit)
+        .map(|(_, b)| Bird { r: b.r + 1.5, ..*b })
+        .collect();
     let muted = hex(tok::fg_muted());
     let online = "#55dcc8";
     let glow = hex(tok::accent());
     let mut g = String::new();
     for (o, list) in &layers {
-        g.push_str(&format!("<path d=\"{}\" fill=\"{muted}\" fill-opacity=\"{o}\"/>", path(list)));
+        g.push_str(&format!(
+            "<path d=\"{}\" fill=\"{muted}\" fill-opacity=\"{o}\"/>",
+            path(list)
+        ));
     }
     if !lit_birds.is_empty() {
-        g.push_str(&format!("<path d=\"{}\" fill=\"{online}\"/>", path(&lit_birds)));
+        g.push_str(&format!(
+            "<path d=\"{}\" fill=\"{online}\"/>",
+            path(&lit_birds)
+        ));
     }
-    let flip = if rtl { format!(" transform=\"translate({SKY_WIDTH} 0) scale(-1 1)\"") } else { String::new() };
+    let flip = if rtl {
+        format!(" transform=\"translate({SKY_WIDTH} 0) scale(-1 1)\"")
+    } else {
+        String::new()
+    };
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {SKY_WIDTH} {SKY_HEIGHT}\" width=\"{w}\" height=\"{h}\" preserveAspectRatio=\"xMidYMid slice\">\
 <defs><radialGradient id=\"g\" cx=\"50%\" cy=\"-20%\" r=\"90%\" gradientUnits=\"objectBoundingBox\"><stop offset=\"0\" stop-color=\"{glow}\" stop-opacity=\"0.16\"/><stop offset=\"0.7\" stop-color=\"{glow}\" stop-opacity=\"0\"/></radialGradient></defs>\
@@ -131,7 +166,11 @@ pub(crate) fn sky_picture(lit: usize, rtl: bool) -> Arc<Image> {
     thread_local! {
         static LAST: std::cell::RefCell<Option<((usize, bool, String), Arc<Image>)>> = const { std::cell::RefCell::new(None) };
     }
-    let key = (lit.min(24), rtl, format!("{}{}", hex(tok::fg_muted()), hex(tok::accent())));
+    let key = (
+        lit.min(24),
+        rtl,
+        format!("{}{}", hex(tok::fg_muted()), hex(tok::accent())),
+    );
     LAST.with(|last| {
         let mut last = last.borrow_mut();
         if let Some((k, picture)) = last.as_ref()
@@ -139,7 +178,10 @@ pub(crate) fn sky_picture(lit: usize, rtl: bool) -> Arc<Image> {
         {
             return picture.clone();
         }
-        let picture = Arc::new(Image::from_bytes(ImageFormat::Svg, sky_svg(lit, rtl).into_bytes()));
+        let picture = Arc::new(Image::from_bytes(
+            ImageFormat::Svg,
+            sky_svg(lit, rtl).into_bytes(),
+        ));
         *last = Some((key, picture.clone()));
         picture
     })
@@ -150,17 +192,29 @@ pub(crate) fn sky_picture(lit: usize, rtl: bool) -> Arc<Image> {
 /// bottom, `inset` in from each side (where the pages under it start); the title
 /// `clamp(30px, 3.8cqw, 48px)` / 1.15 (1.25 in Arabic) 700, at most 760
 /// wide; the line 15/24, at most 48ch.
-pub fn flock_stage(lit: usize, title: String, text: String, cw: f32, inset: f32, cx: &App) -> AnyElement {
+pub fn flock_stage(
+    lit: usize,
+    title: String,
+    text: String,
+    cw: f32,
+    inset: f32,
+    cx: &App,
+) -> AnyElement {
     let rtl = crate::ui::is_rtl();
     let picture = sky_picture(lit, rtl);
     let still = crate::ui::kit::motion::reduced(cx);
-    let sky = img(picture).absolute().inset_0().size_full().object_fit(ObjectFit::Cover);
+    let sky = img(picture)
+        .absolute()
+        .inset_0()
+        .size_full()
+        .object_fit(ObjectFit::Cover);
     let sky: AnyElement = if still {
         sky.into_any_element()
     } else {
         sky.with_animation(
             "flock-in",
-            Animation::new(Duration::from_millis(560)).with_easing(crate::ui::kit::motion::cubic_bezier(0.2, 0., 0., 1.)),
+            Animation::new(Duration::from_millis(560))
+                .with_easing(crate::ui::kit::motion::cubic_bezier(0.2, 0., 0., 1.)),
             |el, d| el.opacity(d),
         )
         .into_any_element()

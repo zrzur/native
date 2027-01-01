@@ -9,7 +9,9 @@
 use std::time::Instant;
 
 use serde_json::{Value, json};
-use zrzur_logic::state::account_settings::{export_account, import_account, reset_for_next_account};
+use zrzur_logic::state::account_settings::{
+    export_account, import_account, reset_for_next_account,
+};
 use zrzur_logic::state::store::{SYNCED_KEYS, StoreKind, to_value};
 use zrzur_logic::state::sync::SyncStore;
 
@@ -21,7 +23,8 @@ impl Stores {
     /// and no drafts, written to disk at once. Settings still waiting to go
     /// to the server must be taken first ([`Stores::take_sync_payload`]).
     pub fn take_account(&mut self) -> Value {
-        let settings = serde_json::to_value(export_account(&self.sync, self)).unwrap_or(Value::Null);
+        let settings =
+            serde_json::to_value(export_account(&self.sync, self)).unwrap_or(Value::Null);
         let drafts = to_value(&self.draft);
         self.draft.forget_account();
         let mut sync = std::mem::take(&mut self.sync);
@@ -72,10 +75,13 @@ mod tests {
 
     #[test]
     fn take_resets_and_put_restores() {
-        let dir = std::env::temp_dir().join(format!("zrzur-core-stores-accounts-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("zrzur-core-stores-accounts-{}", std::process::id()));
         let mut s = Stores::load(Disk::new(dir.clone()), &["en".to_owned()]);
         let fresh = s.get_json("pins");
-        s.update("pins", |s| s.pins = StoreKind::clean(&json!({"channels": ["c1"]})));
+        s.update("pins", |s| {
+            s.pins = StoreKind::clean(&json!({"channels": ["c1"]}))
+        });
         let mine = s.get_json("pins");
         assert_ne!(mine, fresh);
         let kept = s.take_account();

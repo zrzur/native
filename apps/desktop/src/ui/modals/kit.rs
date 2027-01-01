@@ -8,8 +8,8 @@ use gpui::Focusable as _;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, App, ElementId, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use gpui_component::{input::InputState, v_flex};
 
@@ -42,16 +42,33 @@ pub fn checkbox(
         .items_center()
         .text_color(p.fg_primary)
         .when(disabled, |d| d.opacity(0.5))
-        .when(!disabled, |d| d.cursor_pointer().on_click(move |_, window, cx| f(!checked, window, cx)))
+        .when(!disabled, |d| {
+            d.cursor_pointer()
+                .on_click(move |_, window, cx| f(!checked, window, cx))
+        })
         // (lane setx) the label takes the rest of the line and wraps (a long
         // one, like the create-bot terms, was cut off at the dialog's edge)
-        .child(crate::ui::settings::setx_kit::start(div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.))).child(crate::ui::dir_text::says(label.into())))
+        .child(
+            crate::ui::settings::setx_kit::start(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(14.))
+                    .line_height(px(20.)),
+            )
+            .child(crate::ui::dir_text::says(label.into())),
+        )
         // 2 px in: the keyboard's ring is not cut by the scrolling body
-        .child(div().flex_none().p(px(2.)).child(parts::toggle(&p, "switch", checked, move |v, window, cx| {
-            if !disabled {
-                on_change(v, window, cx)
-            }
-        })))
+        .child(div().flex_none().p(px(2.)).child(parts::toggle(
+            &p,
+            "switch",
+            checked,
+            move |v, window, cx| {
+                if !disabled {
+                    on_change(v, window, cx)
+                }
+            },
+        )))
 }
 
 /// The web's `TextField` with every option: label row (13 medium, counter
@@ -166,15 +183,29 @@ impl Field {
                         .text_size(px(13.))
                         .line_height(px(18.))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(if focused { p.fg_primary } else { p.fg_secondary })
-                        .when(card, |d| d.text_size(px(16.)).line_height(px(20.)).text_color(p.fg_primary))
-                        .child(crate::ui::dir_text::says_line(self.label.clone().unwrap_or_default())),
+                        .text_color(if focused {
+                            p.fg_primary
+                        } else {
+                            p.fg_secondary
+                        })
+                        .when(card, |d| {
+                            d.text_size(px(16.))
+                                .line_height(px(20.))
+                                .text_color(p.fg_primary)
+                        })
+                        .child(crate::ui::dir_text::says_line(
+                            self.label.clone().unwrap_or_default(),
+                        )),
                 )
                 .when_some(self.max, |d, max| {
                     d.child(
                         div()
                             .text_size(px(12.))
-                            .text_color(if len * 10 >= max * 9 { p.warning } else { p.fg_muted })
+                            .text_color(if len * 10 >= max * 9 {
+                                p.warning
+                            } else {
+                                p.fg_muted
+                            })
                             .child(format!("{len}/{max}")),
                     )
                 })
@@ -184,23 +215,52 @@ impl Field {
         if self.masked {
             input = input.mask_toggle();
         }
-        let look = FieldLook::focused(focused).invalid(self.invalid).disabled(self.disabled).multiline(self.multiline);
+        let look = FieldLook::focused(focused)
+            .invalid(self.invalid)
+            .disabled(self.disabled)
+            .multiline(self.multiline);
         let frame = field_frame_still(self.id.clone(), look);
         v_flex()
             .w_full()
             .gap(px(8.))
             .when_some(head, |d, h| d.child(h))
-            .child(
-                ease_focus(
-                    frame
-                        .when_some(self.prefix, |d, e| d.child(div().flex_none().text_size(px(14.)).text_color(p.fg_muted).child(e)))
-                        .child(div().flex_1().min_w_0().child(input))
-                        .when_some(self.suffix, |d, e| d.child(div().flex_none().text_size(px(14.)).text_color(p.fg_muted).child(e))),
-                    self.id,
-                    look,
-                ),
-            )
-            .when_some(self.helper, |d, h| d.child(div().text_size(px(12.)).line_height(px(16.)).text_color(if card && self.invalid { p.error } else { p.fg_muted }).child(crate::ui::dir_text::says(h))))
+            .child(ease_focus(
+                frame
+                    .when_some(self.prefix, |d, e| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .text_size(px(14.))
+                                .text_color(p.fg_muted)
+                                .child(e),
+                        )
+                    })
+                    .child(div().flex_1().min_w_0().child(input))
+                    .when_some(self.suffix, |d, e| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .text_size(px(14.))
+                                .text_color(p.fg_muted)
+                                .child(e),
+                        )
+                    }),
+                self.id,
+                look,
+            ))
+            .when_some(self.helper, |d, h| {
+                d.child(
+                    div()
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .text_color(if card && self.invalid {
+                            p.error
+                        } else {
+                            p.fg_muted
+                        })
+                        .child(crate::ui::dir_text::says(h)),
+                )
+            })
             .into_any_element()
     }
 }

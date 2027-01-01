@@ -11,11 +11,18 @@ use crate::ui::passkey_flow;
 
 impl LoginView {
     /// `passkeySignIn(keep)`; `keep` = "Keep my account" after a refusal.
-    pub(super) fn passkey_sign_in(&mut self, keep: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn passkey_sign_in(
+        &mut self,
+        keep: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.busy {
             return;
         }
-        let Some(app) = self.passkey_app.clone() else { return };
+        let Some(app) = self.passkey_app.clone() else {
+            return;
+        };
         self.passkey_error = None;
         self.passkey_last = true;
         self.error = None;

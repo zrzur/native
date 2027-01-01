@@ -70,17 +70,27 @@ pub fn send(state: &Entity<AppState>, cx: &mut App) {
         return;
     };
     let Some(report) = crate::platform::crash::report() else {
-        notify(t("There is no crash log on this computer.").into_owned(), cx);
+        notify(
+            t("There is no crash log on this computer.").into_owned(),
+            cx,
+        );
         return;
     };
     if SENDING.swap(true, Ordering::SeqCst) {
         return;
     }
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let sent = matches!(crate::runtime::run(async move { api.bug_report(report).await }).await, Ok(Ok(_)));
+        let sent = matches!(
+            crate::runtime::run(async move { api.bug_report(report).await }).await,
+            Ok(Ok(_))
+        );
         SENDING.store(false, Ordering::SeqCst);
         let _ = cx.update(|cx| {
-            let text = if sent { t("Crash log sent. Thank you!") } else { t("The crash log could not be sent. Try again later.") };
+            let text = if sent {
+                t("Crash log sent. Thank you!")
+            } else {
+                t("The crash log could not be sent. Try again later.")
+            };
             notify(text.into_owned(), cx);
         });
     })

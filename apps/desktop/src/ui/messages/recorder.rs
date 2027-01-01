@@ -17,16 +17,16 @@ use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, px,
+    Animation, AnimationExt as _, AnyElement, App, Entity, InteractiveElement, IntoElement,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px,
 };
 use zrzur_i18n::t;
 
 use crate::state::{AppState, FileSource, OutgoingFile};
 use crate::theme::Palette;
 use crate::ui::chat::tokens;
-use crate::ui::menus::icons;
 use crate::ui::is_rtl;
+use crate::ui::menus::icons;
 
 /// `WAVEFORM_BARS`
 const BARS: usize = 40;
@@ -88,7 +88,11 @@ pub fn open(channel: &str, cx: &mut App) {
         let v = crate::voice::entity(cx);
         let vs = v.read(cx);
         let s = vs.settings();
-        (vs.phase != crate::voice::Phase::Idle, s.input.clone(), s.output.clone())
+        (
+            vs.phase != crate::voice::Phase::Idle,
+            s.input.clone(),
+            s.output.clone(),
+        )
     };
     let samples = Arc::new(Mutex::new(Vec::new()));
     let mut r = Rec {
@@ -143,15 +147,24 @@ fn window_level(samples: &[i16], n: usize) -> f32 {
 fn meter(channel: String, cx: &mut App) {
     cx.spawn(async move |cx| {
         loop {
-            cx.background_executor().timer(Duration::from_millis(100)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(100))
+                .await;
             let more = cx.update(|cx| {
-                let Some(r) = cx.global_mut::<Recorder>().0.as_mut().filter(|r| r.channel == channel) else {
+                let Some(r) = cx
+                    .global_mut::<Recorder>()
+                    .0
+                    .as_mut()
+                    .filter(|r| r.channel == channel)
+                else {
                     return false;
                 };
                 let have = r.samples.lock().map(|s| s.len()).unwrap_or(0);
                 match r.phase {
                     Phase::Starting => {
-                        let trouble = r.shared.as_ref().is_some_and(|s| s.device_trouble() & zrzur_voice::audio::MIC_DOWN != 0);
+                        let trouble = r.shared.as_ref().is_some_and(|s| {
+                            s.device_trouble() & zrzur_voice::audio::MIC_DOWN != 0
+                        });
                         if have > 0 {
                             r.phase = Phase::Recording;
                             r.started = Instant::now();
@@ -172,7 +185,11 @@ fn meter(channel: String, cx: &mut App) {
                             // `rms * 4` rides on Chrome's auto gain, and
                             // without it a desk mic stayed on the 0.08 floor
                             // (the meter looked flat)
-                            let level = r.samples.lock().map(|s| window_level(&s, RATE as usize / 10)).unwrap_or(0.08);
+                            let level = r
+                                .samples
+                                .lock()
+                                .map(|s| window_level(&s, RATE as usize / 10))
+                                .unwrap_or(0.08);
                             log::debug!("recorder: meter {level:.2}");
                             r.levels.pop_front();
                             r.levels.push_back(level);
@@ -195,9 +212,15 @@ fn meter(channel: String, cx: &mut App) {
 
 /// `send()`: under half a second only closes.
 pub fn send(state: &Entity<AppState>, window: Option<&mut gpui::Window>, cx: &mut App) {
-    let Some(r) = cx.global_mut::<Recorder>().0.take() else { return };
+    let Some(r) = cx.global_mut::<Recorder>().0.take() else {
+        return;
+    };
     drop(r.engine);
-    let samples = r.samples.lock().map(|mut s| std::mem::take(&mut *s)).unwrap_or_default();
+    let samples = r
+        .samples
+        .lock()
+        .map(|mut s| std::mem::take(&mut *s))
+        .unwrap_or_default();
     if r.seconds < 0.5 || samples.len() < RATE as usize / 2 {
         cx.refresh_windows();
         return;
@@ -207,12 +230,20 @@ pub fn send(state: &Entity<AppState>, window: Option<&mut gpui::Window>, cx: &mu
         Ok(b) => Arc::new(b),
         Err(e) => {
             log::warn!("voice message: {e}");
-            state.update(cx, |s, cx| s.show_error(t("This browser can't record voice messages.").into_owned(), cx));
+            state.update(cx, |s, cx| {
+                s.show_error(
+                    t("This browser can't record voice messages.").into_owned(),
+                    cx,
+                )
+            });
             cx.refresh_windows();
             return;
         }
     };
-    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
     let file = OutgoingFile {
         name: format!("voice-message-{ms}.ogg"),
         size: bytes.len() as u64,
@@ -224,7 +255,9 @@ pub fn send(state: &Entity<AppState>, window: Option<&mut gpui::Window>, cx: &mu
     // the reply go with it; alone when no view shows the channel
     let mut file = Some(file);
     let view = cx.try_global::<Views>().and_then(|v| {
-        v.0.iter().filter_map(|w| w.upgrade()).find(|e| e.read(cx).channel_id() == Some(channel.as_str()))
+        v.0.iter()
+            .filter_map(|w| w.upgrade())
+            .find(|e| e.read(cx).channel_id() == Some(channel.as_str()))
     });
     if let Some(view) = view {
         match window {
@@ -237,7 +270,10 @@ pub fn send(state: &Entity<AppState>, window: Option<&mut gpui::Window>, cx: &mu
             None => {
                 // a dev command: the focused window, or the first one when
                 // the app is in the background
-                if let Some(win) = cx.active_window().or_else(|| cx.windows().into_iter().next()) {
+                if let Some(win) = cx
+                    .active_window()
+                    .or_else(|| cx.windows().into_iter().next())
+                {
                     let _ = win.update(cx, |_, window, cx| {
                         if let Some(f) = file.take() {
                             view.update(cx, |v, cx| v.send_voice(f, window, cx));
@@ -248,7 +284,9 @@ pub fn send(state: &Entity<AppState>, window: Option<&mut gpui::Window>, cx: &mu
         }
     }
     if let Some(f) = file {
-        state.update(cx, |s, cx| s.send_with_files(&channel, "", Vec::new(), vec![f], cx));
+        state.update(cx, |s, cx| {
+            s.send_with_files(&channel, "", Vec::new(), vec![f], cx)
+        });
     }
     cx.refresh_windows();
 }
@@ -291,14 +329,31 @@ pub fn dock(state: &Entity<AppState>, channel: &str, p: &Palette, cx: &App) -> O
         .cursor_pointer()
         .hover(move |d| d.bg(cancel_hover))
         .child(icons::icon("trash", 18., fg_muted))
-        .tooltip(crate::ui::kit::tooltip::tooltip(t("Discard recording").into_owned()))
+        .tooltip(crate::ui::kit::tooltip::tooltip(
+            t("Discard recording").into_owned(),
+        ))
         .on_click(|_, _, cx| close(cx));
 
-    let note = |text: String| div().flex_1().text_size(px(13.)).text_color(fg_muted).child(text);
+    let note = |text: String| {
+        div()
+            .flex_1()
+            .text_size(px(13.))
+            .text_color(fg_muted)
+            .child(text)
+    };
     let middle: Vec<AnyElement> = match r.phase {
-        Phase::Starting => vec![note(t("Starting the microphone…").into_owned()).into_any_element()],
-        Phase::Blocked => vec![note(t("Microphone access is blocked. Allow it in your browser to record.").into_owned()).into_any_element()],
-        Phase::Unsupported => vec![note(t("This browser can't record voice messages.").into_owned()).into_any_element()],
+        Phase::Starting => {
+            vec![note(t("Starting the microphone…").into_owned()).into_any_element()]
+        }
+        Phase::Blocked => vec![
+            note(
+                t("Microphone access is blocked. Allow it in your browser to record.").into_owned(),
+            )
+            .into_any_element(),
+        ],
+        Phase::Unsupported => vec![
+            note(t("This browser can't record voice messages.").into_owned()).into_any_element(),
+        ],
         Phase::Recording | Phase::Limit => {
             let paused = r.phase == Phase::Limit;
             let dot = div().flex_none().size(px(10.)).rounded_full().bg(danger);
@@ -321,7 +376,13 @@ pub fn dock(state: &Entity<AppState>, channel: &str, p: &Palette, cx: &App) -> O
                 .h(px(26.))
                 .gap(px(2.))
                 .children(r.levels.iter().map(|l| {
-                    div().flex_1().min_w(px(2.)).max_w(px(4.)).h(gpui::relative(l.max(0.04))).rounded(px(2.)).bg(bar)
+                    div()
+                        .flex_1()
+                        .min_w(px(2.))
+                        .max_w(px(4.))
+                        .h(gpui::relative(l.max(0.04)))
+                        .rounded(px(2.))
+                        .bg(bar)
                 }));
             let mut v = vec![
                 dot,
@@ -335,7 +396,14 @@ pub fn dock(state: &Entity<AppState>, channel: &str, p: &Palette, cx: &App) -> O
                 wave.into_any_element(),
             ];
             if paused {
-                v.push(div().flex_none().text_size(px(13.)).text_color(fg_muted).child(t("Limit reached").into_owned()).into_any_element());
+                v.push(
+                    div()
+                        .flex_none()
+                        .text_size(px(13.))
+                        .text_color(fg_muted)
+                        .child(t("Limit reached").into_owned())
+                        .into_any_element(),
+                );
             }
             v
         }
@@ -355,8 +423,12 @@ pub fn dock(state: &Entity<AppState>, channel: &str, p: &Palette, cx: &App) -> O
         .when(!ready, |d| d.opacity(0.4))
         .when(ready, |d| d.cursor_pointer().hover(move |d| d.bg(hover)))
         .child(icons::icon("paper-plane-tilt", 18., gpui::white()))
-        .tooltip(crate::ui::kit::tooltip::tooltip(t("Send voice message").into_owned()))
-        .when(ready, |d| d.on_click(move |_, window, cx| send(&st, Some(window), cx)));
+        .tooltip(crate::ui::kit::tooltip::tooltip(
+            t("Send voice message").into_owned(),
+        ))
+        .when(ready, |d| {
+            d.on_click(move |_, window, cx| send(&st, Some(window), cx))
+        });
 
     let bar = crate::ui::kit::hrow()
         .id(SharedString::from(format!("recorder:{channel}")))
@@ -377,8 +449,12 @@ pub fn dock(state: &Entity<AppState>, channel: &str, p: &Palette, cx: &App) -> O
     let bar = if reduced {
         bar.into_any_element()
     } else {
-        bar.with_animation("recorder-in", Animation::new(Duration::from_millis(140)), |d, t| d.opacity(t))
-            .into_any_element()
+        bar.with_animation(
+            "recorder-in",
+            Animation::new(Duration::from_millis(140)),
+            |d, t| d.opacity(t),
+        )
+        .into_any_element()
     };
     // in the message box's place: the box's own side margins
     Some(div().flex_none().px(px(12.)).child(bar).into_any_element())
@@ -391,8 +467,12 @@ mod level_tests {
     #[test]
     fn meter_follows_the_sound() {
         let quiet = vec![0i16; 4800];
-        let speech: Vec<i16> = (0..4800).map(|i| ((i as f32 * 0.06).sin() * 1600.) as i16).collect();
-        let loud: Vec<i16> = (0..4800).map(|i| ((i as f32 * 0.06).sin() * 16000.) as i16).collect();
+        let speech: Vec<i16> = (0..4800)
+            .map(|i| ((i as f32 * 0.06).sin() * 1600.) as i16)
+            .collect();
+        let loud: Vec<i16> = (0..4800)
+            .map(|i| ((i as f32 * 0.06).sin() * 16000.) as i16)
+            .collect();
         assert_eq!(window_level(&quiet, 4800), 0.08);
         let (s, l) = (window_level(&speech, 4800), window_level(&loud, 4800));
         assert!(s > 0.3 && s < l && l > 0.8, "{s} {l}");

@@ -14,6 +14,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use futures_util::StreamExt;
+use livekit::webrtc::MediaType;
 use livekit::webrtc::native::yuv_helper;
 use livekit::webrtc::peer_connection::{AnswerOptions, OfferOptions, PeerConnectionState};
 use livekit::webrtc::peer_connection_factory::native::PeerConnectionFactoryExt;
@@ -23,11 +25,9 @@ use livekit::webrtc::rtp_parameters::RtpEncodingParameters;
 use livekit::webrtc::rtp_sender::VideoEncoderBackend;
 use livekit::webrtc::rtp_transceiver::{RtpTransceiverDirection, RtpTransceiverInit};
 use livekit::webrtc::video_frame::{I420Buffer, VideoBuffer, VideoFrame, VideoRotation};
-use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_source::VideoResolution;
+use livekit::webrtc::video_source::native::NativeVideoSource;
 use livekit::webrtc::video_stream::native::NativeVideoStream;
-use livekit::webrtc::MediaType;
-use futures_util::StreamExt;
 use tokio::sync::mpsc;
 
 fn i420_of_rgba(rgba: &[u8], w: u32, h: u32) -> I420Buffer {
@@ -79,7 +79,11 @@ fn psnr_rows(a: &I420Buffer, b: &I420Buffer, step: usize) -> f64 {
         }
     }
     let mse = sum / count;
-    if mse == 0. { 99. } else { 10. * (255f64 * 255. / mse).log10() }
+    if mse == 0. {
+        99.
+    } else {
+        10. * (255f64 * 255. / mse).log10()
+    }
 }
 
 /// The source moved `dy` rows up (wrapping), as I420
@@ -110,7 +114,11 @@ async fn main() -> anyhow::Result<()> {
 
     // as screen.rs: a screencast source, 60 fps, 10 Mbps for 1080p60
     let factory = PeerConnectionFactory::default();
-    let limit = zrzur_voice::screen::Limit { width: w, height: h, fps: 60 };
+    let limit = zrzur_voice::screen::Limit {
+        width: w,
+        height: h,
+        fps: 60,
+    };
     let card = if gpu {
         let card = zrzur_voice::gpu_share::GpuShare::start(limit, Arc::default());
         Some(card.expect("no hardware encoder on this computer"))
@@ -119,7 +127,13 @@ async fn main() -> anyhow::Result<()> {
     };
     let source = match &card {
         Some(c) => c.source.clone(),
-        None => NativeVideoSource::new(VideoResolution { width: w, height: h }, true),
+        None => NativeVideoSource::new(
+            VideoResolution {
+                width: w,
+                height: h,
+            },
+            true,
+        ),
     };
     let track = factory.create_video_track("screen", source.clone());
     let a = factory.create_peer_connection(RtcConfiguration::default())?;
@@ -140,20 +154,48 @@ async fn main() -> anyhow::Result<()> {
         }
     })));
 
-    let encoding = RtpEncodingParameters { active: true, max_bitrate: Some(10_000_000), max_framerate: Some(60.), ..Default::default() };
+    let encoding = RtpEncodingParameters {
+        active: true,
+        max_bitrate: Some(10_000_000),
+        max_framerate: Some(60.),
+        ..Default::default()
+    };
     let tr = a.add_transceiver(
         MediaStreamTrack::Video(track),
-        RtpTransceiverInit { direction: RtpTransceiverDirection::SendOnly, stream_ids: vec!["s".into()], send_encodings: vec![encoding] },
+        RtpTransceiverInit {
+            direction: RtpTransceiverDirection::SendOnly,
+            stream_ids: vec!["s".into()],
+            send_encodings: vec![encoding],
+        },
     )?;
-    let want = if gpu { "video/H264" } else if vp9 { "video/VP9" } else { "video/VP8" };
+    let want = if gpu {
+        "video/H264"
+    } else if vp9 {
+        "video/VP9"
+    } else {
+        "video/VP8"
+    };
     let codecs: Vec<_> = factory
         .get_rtp_sender_capabilities(MediaType::Video)
         .codecs
         .into_iter()
-        .filter(|c| c.mime_type.eq_ignore_ascii_case(want) && (!gpu || c.sdp_fmtp_line.as_deref().is_some_and(|f| f.contains("packetization-mode=1") && f.contains("42e01f"))) && c.sdp_fmtp_line.as_deref().is_none_or(|f| !f.contains("profile-id=2")))
+        .filter(|c| {
+            c.mime_type.eq_ignore_ascii_case(want)
+                && (!gpu
+                    || c.sdp_fmtp_line.as_deref().is_some_and(|f| {
+                        f.contains("packetization-mode=1") && f.contains("42e01f")
+                    }))
+                && c.sdp_fmtp_line
+                    .as_deref()
+                    .is_none_or(|f| !f.contains("profile-id=2"))
+        })
         .collect();
     tr.set_codec_preferences(codecs)?;
-    tr.sender().set_video_encoder_backend(if gpu { VideoEncoderBackend::PreEncoded } else { VideoEncoderBackend::Software });
+    tr.sender().set_video_encoder_backend(if gpu {
+        VideoEncoderBackend::PreEncoded
+    } else {
+        VideoEncoderBackend::Software
+    });
 
     let offer = a.create_offer(OfferOptions::default()).await?;
     a.set_local_description(offer.clone()).await?;
@@ -184,7 +226,11 @@ async fn main() -> anyhow::Result<()> {
             let mut n = 0u32;
             loop {
                 tick.tick().await;
-                let buf = if scroll { shifted(&src, w, h, n * 2) } else { copy(&still) };
+                let buf = if scroll {
+                    shifted(&src, w, h, n * 2)
+                } else {
+                    copy(&still)
+                };
                 let ts = started.elapsed().as_micros() as i64;
                 if scroll {
                     let mut s = sent.lock();
@@ -196,7 +242,12 @@ async fn main() -> anyhow::Result<()> {
                 match &card {
                     Some(c) => c.push(&buf, ts),
                     None => {
-                        source.capture_frame(&VideoFrame { rotation: VideoRotation::VideoRotation0, timestamp_us: ts, frame_metadata: None, buffer: buf });
+                        source.capture_frame(&VideoFrame {
+                            rotation: VideoRotation::VideoRotation0,
+                            timestamp_us: ts,
+                            frame_metadata: None,
+                            buffer: buf,
+                        });
                     }
                 }
                 n += 1;
@@ -204,7 +255,9 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    let track = tokio::time::timeout(Duration::from_secs(10), track_rx.recv()).await?.expect("no track");
+    let track = tokio::time::timeout(Duration::from_secs(10), track_rx.recv())
+        .await?
+        .expect("no track");
     let mut stream = NativeVideoStream::new(track);
     let still = i420_of_rgba(&src, w, h);
     let mut frames = 0u32;
@@ -221,8 +274,17 @@ async fn main() -> anyhow::Result<()> {
             // it looks like most, and its age is the delay
             let now = started.elapsed().as_micros() as i64;
             let (reference, delay) = if scroll {
-                let last: Vec<(i64, I420Buffer)> = sent.lock().iter().rev().take(24).map(|(ts, b)| (*ts, copy(b))).collect();
-                let best = last.into_iter().map(|(ts, b)| (psnr_rows(&b, &got, 27), ts, b)).max_by(|x, y| x.0.total_cmp(&y.0));
+                let last: Vec<(i64, I420Buffer)> = sent
+                    .lock()
+                    .iter()
+                    .rev()
+                    .take(24)
+                    .map(|(ts, b)| (*ts, copy(b)))
+                    .collect();
+                let best = last
+                    .into_iter()
+                    .map(|(ts, b)| (psnr_rows(&b, &got, 27), ts, b))
+                    .max_by(|x, y| x.0.total_cmp(&y.0));
                 best.map_or((None, 0), |(_, ts, b)| (Some(b), (now - ts) / 1000))
             } else {
                 (Some(copy(&still)), 0)
@@ -234,13 +296,35 @@ async fn main() -> anyhow::Result<()> {
                     bytes = bytes.max(o.sent.bytes_sent);
                 }
             }
-            let kbps = (bytes.saturating_sub(last_bytes)) as f64 * 8. / last_at.elapsed().as_secs_f64() / 1000.;
+            let kbps = (bytes.saturating_sub(last_bytes)) as f64 * 8.
+                / last_at.elapsed().as_secs_f64()
+                / 1000.;
             (last_bytes, last_at) = (bytes, Instant::now());
-            println!("{:>4.1}s  {}x{}  {:>3} fps  {:>6.0} kbps  PSNR {:.1} dB  {delay} ms behind", t.as_secs_f64(), got.width(), got.height(), frames, kbps, q);
+            println!(
+                "{:>4.1}s  {}x{}  {:>3} fps  {:>6.0} kbps  PSNR {:.1} dB  {delay} ms behind",
+                t.as_secs_f64(),
+                got.width(),
+                got.height(),
+                frames,
+                kbps,
+                q
+            );
             frames = 0;
             if [1u64, 3, seconds].contains(&next_report.as_secs()) {
-                let img = image::RgbaImage::from_raw(got.width(), got.height(), rgba_of_i420(&got)).unwrap();
-                img.save(out.join(format!("viewer-{}-{}-{}s.png", if gpu { "gpu" } else if vp9 { "vp9" } else { "vp8" }, if scroll { "scroll" } else { "still" }, next_report.as_secs())))?;
+                let img = image::RgbaImage::from_raw(got.width(), got.height(), rgba_of_i420(&got))
+                    .unwrap();
+                img.save(out.join(format!(
+                    "viewer-{}-{}-{}s.png",
+                    if gpu {
+                        "gpu"
+                    } else if vp9 {
+                        "vp9"
+                    } else {
+                        "vp8"
+                    },
+                    if scroll { "scroll" } else { "still" },
+                    next_report.as_secs()
+                )))?;
                 saved += 1;
             }
             next_report += Duration::from_secs(1);
@@ -249,7 +333,10 @@ async fn main() -> anyhow::Result<()> {
             }
         }
     }
-    println!("saved {saved} pictures; state {:?}", a.connection_state() == PeerConnectionState::Connected);
+    println!(
+        "saved {saved} pictures; state {:?}",
+        a.connection_state() == PeerConnectionState::Connected
+    );
     a.close();
     b.close();
     Ok(())

@@ -42,7 +42,12 @@ pub fn decode_wav(bytes: &[u8]) -> Option<Clip> {
             let ch = channels as usize;
             let samples = body
                 .chunks_exact(2 * ch)
-                .map(|f| f.chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0).sum::<f32>() / ch as f32)
+                .map(|f| {
+                    f.chunks_exact(2)
+                        .map(|s| i16::from_le_bytes([s[0], s[1]]) as f32 / 32768.0)
+                        .sum::<f32>()
+                        / ch as f32
+                })
                 .collect();
             return Some(Clip { rate, samples });
         }
@@ -73,12 +78,20 @@ pub fn decode(bytes: Vec<u8>) -> anyhow::Result<Clip> {
     use symphonia::core::probe::Hint;
 
     let stream = MediaSourceStream::new(Box::new(std::io::Cursor::new(bytes)), Default::default());
-    let probed = symphonia::default::get_probe().format(&Hint::new(), stream, &FormatOptions::default(), &MetadataOptions::default())?;
+    let probed = symphonia::default::get_probe().format(
+        &Hint::new(),
+        stream,
+        &FormatOptions::default(),
+        &MetadataOptions::default(),
+    )?;
     let mut format = probed.format;
-    let track = format.default_track().ok_or_else(|| anyhow::anyhow!("no audio track"))?;
+    let track = format
+        .default_track()
+        .ok_or_else(|| anyhow::anyhow!("no audio track"))?;
     let id = track.id;
     let rate = track.codec_params.sample_rate.unwrap_or(48_000);
-    let mut decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?;
+    let mut decoder =
+        symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?;
     let max = (rate as u64 * SOUND_MAX_MS as u64 / 1000) as usize;
     let mut samples = Vec::with_capacity(max.min(rate as usize));
     let mut scratch: Option<SampleBuffer<f32>> = None;
@@ -99,7 +112,10 @@ pub fn decode(bytes: Vec<u8>) -> anyhow::Result<Clip> {
         let spec = *decoded.spec();
         let ch = spec.channels.count().max(1);
         let need = decoded.capacity() as u64;
-        if scratch.as_ref().is_none_or(|b| (b.capacity() as u64) < need * ch as u64) {
+        if scratch
+            .as_ref()
+            .is_none_or(|b| (b.capacity() as u64) < need * ch as u64)
+        {
             scratch = Some(SampleBuffer::new(need, spec));
         }
         let buf = scratch.as_mut().expect("made above");
@@ -146,18 +162,27 @@ pub fn play(clip: Arc<Clip>, output: &str, volume: f32, looped: bool) -> Sound {
     let stop = Arc::new(AtomicBool::new(false));
     let s = stop.clone();
     let output = output.to_owned();
-    let _ = std::thread::Builder::new().name("sound".into()).spawn(move || {
-        if let Err(e) = run(&clip, &output, volume, looped, &s) {
-            log::debug!("sound: {e:#}");
-        }
-        // over: [`Sound::ended`]
-        s.store(true, Ordering::Relaxed);
-    });
+    let _ = std::thread::Builder::new()
+        .name("sound".into())
+        .spawn(move || {
+            if let Err(e) = run(&clip, &output, volume, looped, &s) {
+                log::debug!("sound: {e:#}");
+            }
+            // over: [`Sound::ended`]
+            s.store(true, Ordering::Relaxed);
+        });
     Sound { stop }
 }
 
-fn run(clip: &Clip, output: &str, volume: f32, looped: bool, stop: &Arc<AtomicBool>) -> anyhow::Result<()> {
-    let (device, _) = audio::find_device(false, output).ok_or_else(|| anyhow::anyhow!("no speakers"))?;
+fn run(
+    clip: &Clip,
+    output: &str,
+    volume: f32,
+    looped: bool,
+    stop: &Arc<AtomicBool>,
+) -> anyhow::Result<()> {
+    let (device, _) =
+        audio::find_device(false, output).ok_or_else(|| anyhow::anyhow!("no speakers"))?;
     let supported = audio::best_config(&device, false)?;
     let config = audio::steady_config(&supported);
     let channels = (config.channels as usize).max(1);
@@ -199,7 +224,9 @@ fn run(clip: &Clip, output: &str, volume: f32, looped: bool, stop: &Arc<AtomicBo
     let broken = Arc::new(AtomicBool::new(false));
     let err = audio::on_stream_error("sound", broken.clone());
     let stream = match supported.sample_format() {
-        cpal::SampleFormat::F32 => device.build_output_stream::<f32, _, _>(config, move |o, _| fill(o), err, None)?,
+        cpal::SampleFormat::F32 => {
+            device.build_output_stream::<f32, _, _>(config, move |o, _| fill(o), err, None)?
+        }
         _ => {
             let mut buf = Vec::with_capacity(4096);
             device.build_output_stream::<i16, _, _>(
@@ -217,7 +244,10 @@ fn run(clip: &Clip, output: &str, volume: f32, looped: bool, stop: &Arc<AtomicBo
         }
     };
     stream.play()?;
-    while !stop.load(Ordering::Relaxed) && !done.load(Ordering::Relaxed) && !broken.load(Ordering::Relaxed) {
+    while !stop.load(Ordering::Relaxed)
+        && !done.load(Ordering::Relaxed)
+        && !broken.load(Ordering::Relaxed)
+    {
         std::thread::sleep(Duration::from_millis(50));
     }
     // let the last buffer play out

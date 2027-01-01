@@ -107,7 +107,11 @@ fn chrono_locale() -> chrono::Locale {
 fn format_day(day: &str, with_year: bool) -> String {
     match chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d") {
         Ok(d) => crate::ui::dir_text::line(
-            d.format_localized(&crate::ui::time::intl_pattern(if with_year { "%-d %b %Y" } else { "%-d %b" }), chrono_locale()).to_string(),
+            d.format_localized(
+                &crate::ui::time::intl_pattern(if with_year { "%-d %b %Y" } else { "%-d %b" }),
+                chrono_locale(),
+            )
+            .to_string(),
         )
         .to_string(),
         Err(_) => day.to_owned(),
@@ -454,7 +458,10 @@ impl Render for InsightsPage {
                     .any(|k| some(count(r, k)))
                 });
                 if !active {
-                    body = body.child(card(&p).child(start(div().child(crate::ui::dir_text::says(t("Nothing counted yet. Joins show at once, messages within an hour."))))));
+                    body =
+                        body.child(card(&p).child(start(div().child(crate::ui::dir_text::says(
+                            t("Nothing counted yet. Joins show at once, messages within an hour."),
+                        )))));
                 }
                 let total = |k: &str| count(&totals, k);
                 let messages = total("messages");
@@ -623,7 +630,12 @@ impl Render for InsightsPage {
                                         .min_w_0()
                                         .gap(px(6.))
                                         .child(div().flex_none().child(number(i as i64 + 1)))
-                                        .child(div().min_w_0().truncate().child(crate::ui::dir_text::name_one(name))),
+                                        .child(
+                                            div()
+                                                .min_w_0()
+                                                .truncate()
+                                                .child(crate::ui::dir_text::name_one(name)),
+                                        ),
                                 )
                                 .child(
                                     div()
@@ -664,7 +676,12 @@ impl Cells {
         while cells.peek().is_some() {
             let mut row = hrow().w_full().items_stretch().gap(px(12.));
             for i in 0..columns {
-                let cell = div().flex_1().flex_basis(px(0.)).min_w_0().flex().flex_col();
+                let cell = div()
+                    .flex_1()
+                    .flex_basis(px(0.))
+                    .min_w_0()
+                    .flex()
+                    .flex_col();
                 row = row.child(match (i, cells.next()) {
                     (_, Some(c)) => cell.child(c),
                     _ => cell,

@@ -21,21 +21,22 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use gpui::TaskExt as _;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div,
-    linear_color_stop, linear_gradient, px,
+    AnyElement, App, AppContext as _, Bounds, FontWeight, InteractiveElement, IntoElement,
+    MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window, canvas, div, linear_color_stop, linear_gradient,
+    px,
 };
-use gpui::TaskExt as _;
 use gpui_component::{h_flex, v_flex};
 use zrzur_core::models as v0;
 use zrzur_i18n::t;
 
 use crate::theme::Palette;
 use crate::ui::chat::tokens;
-use crate::ui::menus::icons;
 use crate::ui::is_rtl;
+use crate::ui::menus::icons;
 
 // ------------------------------------------------------------ engine API
 
@@ -70,7 +71,11 @@ pub trait Playback {
     fn position(&self) -> f64;
     fn state(&self) -> State;
     fn toggle(&self) {
-        if self.state() == State::Playing { self.pause() } else { self.play() }
+        if self.state() == State::Playing {
+            self.pause()
+        } else {
+            self.play()
+        }
     }
 }
 
@@ -92,7 +97,15 @@ struct StubState {
 #[allow(dead_code)]
 impl Stub {
     pub fn new() -> Self {
-        Self { inner: std::cell::RefCell::new(StubState { state: State::Idle, started: None, offset: 0., volume: 1., muted: false }) }
+        Self {
+            inner: std::cell::RefCell::new(StubState {
+                state: State::Idle,
+                started: None,
+                offset: 0.,
+                volume: 1.,
+                muted: false,
+            }),
+        }
     }
 }
 
@@ -169,7 +182,10 @@ impl RenderOnce for VideoSurface {
 /// The full-screen button: the same engine in a borderless window over the
 /// whole display (`media::player::Player`, which leaves it again).
 fn open_fullscreen(src: String, title: Option<String>, window: &mut Window, cx: &mut App) {
-    let bounds = window.display(cx).map(|d| d.bounds()).unwrap_or_else(|| window.bounds());
+    let bounds = window
+        .display(cx)
+        .map(|d| d.bounds())
+        .unwrap_or_else(|| window.bounds());
     let options = gpui::WindowOptions {
         window_bounds: Some(gpui::WindowBounds::Fullscreen(bounds)),
         titlebar: None,
@@ -177,7 +193,9 @@ fn open_fullscreen(src: String, title: Option<String>, window: &mut Window, cx: 
     };
     // the task must live on: dropping it cancels the window
     cx.open_window(options, move |window, cx| {
-        let view = cx.new(|cx| crate::media::player::Player::new(src, title, crate::media::Kind::Video, true, cx));
+        let view = cx.new(|cx| {
+            crate::media::player::Player::new(src, title, crate::media::Kind::Video, true, cx)
+        });
         cx.new(|cx| gpui_component::Root::new(view, window, cx))
     })
     .detach_and_log_err(cx);
@@ -196,7 +214,11 @@ fn clip(src: &str, kind: Kind, cx: &mut App) -> Rc<dyn Playback> {
     if !cx.has_global::<Clips>() {
         cx.set_global(Clips::default());
     }
-    cx.global_mut::<Clips>().clips.entry(src.to_owned()).or_insert_with(|| engine_for(src, kind)).clone()
+    cx.global_mut::<Clips>()
+        .clips
+        .entry(src.to_owned())
+        .or_insert_with(|| engine_for(src, kind))
+        .clone()
 }
 
 /// (media lane) Let go of the shared player of `src` (its row was not
@@ -233,9 +255,15 @@ fn tick(cx: &mut App) {
     cx.global_mut::<Clips>().ticking = true;
     cx.spawn(async move |cx| {
         loop {
-            cx.background_executor().timer(Duration::from_millis(200)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(200))
+                .await;
             let more = cx.update(|cx| {
-                let playing = cx.global::<Clips>().clips.values().any(|c| c.state() == State::Playing);
+                let playing = cx
+                    .global::<Clips>()
+                    .clips
+                    .values()
+                    .any(|c| c.state() == State::Playing);
                 cx.refresh_windows();
                 if !playing {
                     cx.global_mut::<Clips>().ticking = false;
@@ -302,7 +330,14 @@ pub fn dev_state(cx: &App) {
         return log::warn!("clip-test-state: no video on screen");
     };
     match peek(&src, cx) {
-        Some(c) => log::info!("clip-test-state {:?} at={:.1} of={:.1} muted={} volume={:.2}", c.state(), c.position(), c.duration(), c.muted(), c.volume()),
+        Some(c) => log::info!(
+            "clip-test-state {:?} at={:.1} of={:.1} muted={} volume={:.2}",
+            c.state(),
+            c.position(),
+            c.duration(),
+            c.muted(),
+            c.volume()
+        ),
         None => log::info!("clip-test-state no engine"),
     }
 }
@@ -364,9 +399,15 @@ pub fn media_time(value: f64) -> String {
 /// `isVoiceMessageName`: `voice-message-<digits>.(ogg|webm|m4a|mp4)`.
 pub fn is_voice_message_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    let Some(rest) = lower.strip_prefix("voice-message-") else { return false };
-    let Some((num, ext)) = rest.split_once('.') else { return false };
-    !num.is_empty() && num.bytes().all(|b| b.is_ascii_digit()) && matches!(ext, "ogg" | "webm" | "m4a" | "mp4")
+    let Some(rest) = lower.strip_prefix("voice-message-") else {
+        return false;
+    };
+    let Some((num, ext)) = rest.split_once('.') else {
+        return false;
+    };
+    !num.is_empty()
+        && num.bytes().all(|b| b.is_ascii_digit())
+        && matches!(ext, "ogg" | "webm" | "m4a" | "mp4")
 }
 
 /// `placeholderBars`: stand-in bars, the same for the same file (FNV-1a).
@@ -434,9 +475,20 @@ fn wave(src: &str, cx: &App) -> Option<(Vec<f32>, f64)> {
 /// `seekTo`: the pointer's share of the waveform's width (mirrored in RTL)
 /// times the length. (lane media) The player is made if it is not yet, so
 /// a seek before the first play starts there, as on the web.
-fn seek_to(src: &str, duration: f64, b: Bounds<Pixels>, at: gpui::Point<Pixels>, rtl: bool, cx: &mut App) {
+fn seek_to(
+    src: &str,
+    duration: f64,
+    b: Bounds<Pixels>,
+    at: gpui::Point<Pixels>,
+    rtl: bool,
+    cx: &mut App,
+) {
     let c = clip(src, Kind::Audio, cx);
-    let d = if duration > 0. { duration } else { c.duration() };
+    let d = if duration > 0. {
+        duration
+    } else {
+        c.duration()
+    };
     if !(d > 0.) {
         return;
     }
@@ -466,7 +518,11 @@ pub fn voice_message(
     let failed = state == State::Failed;
     // (lane media) `ended`: the web sets the position back to 0 (bars
     // empty, the length shown again)
-    let current = if state == State::Ended { 0. } else { c.as_ref().map(|c| c.position()).unwrap_or(0.) };
+    let current = if state == State::Ended {
+        0.
+    } else {
+        c.as_ref().map(|c| c.position()).unwrap_or(0.)
+    };
     // `readVoice`: voice notes get their real waveform and length once decoded
     let read = if title.is_none() { wave(src, cx) } else { None };
     // (lane media) the web's order: the decoded length first (recorded
@@ -475,9 +531,17 @@ pub fn voice_message(
         .as_ref()
         .map(|(_, d)| *d)
         .filter(|d| d.is_finite() && *d > 0.)
-        .or_else(|| c.as_ref().map(|c| c.duration()).filter(|d| d.is_finite() && *d > 0.))
+        .or_else(|| {
+            c.as_ref()
+                .map(|c| c.duration())
+                .filter(|d| d.is_finite() && *d > 0.)
+        })
         .unwrap_or(0.);
-    let progress = if duration > 0. { (current / duration).min(1.) } else { 0. };
+    let progress = if duration > 0. {
+        (current / duration).min(1.)
+    } else {
+        0.
+    };
     let bars = match read {
         Some((bars, _)) if !bars.is_empty() => bars,
         _ => placeholder_bars(src, WAVEFORM_BARS),
@@ -487,7 +551,8 @@ pub fn voice_message(
     let rest = p.fg_primary.opacity(0.28);
     let wave_h = if title.is_some() { 20. } else { 26. };
     let id = SharedString::from(format!("voice:{src}"));
-    let bounds: Rc<std::cell::Cell<Bounds<Pixels>>> = Rc::new(std::cell::Cell::new(Bounds::default()));
+    let bounds: Rc<std::cell::Cell<Bounds<Pixels>>> =
+        Rc::new(std::cell::Cell::new(Bounds::default()));
     let b2 = bounds.clone();
     let src_seek = src.to_owned();
     let wave = crate::ui::kit::hrow()
@@ -517,7 +582,9 @@ pub fn voice_message(
         .on_mouse_down(MouseButton::Left, {
             let bounds = bounds.clone();
             let src_seek = src_seek.clone();
-            move |ev: &MouseDownEvent, _, cx| seek_to(&src_seek, duration, bounds.get(), ev.position, rtl, cx)
+            move |ev: &MouseDownEvent, _, cx| {
+                seek_to(&src_seek, duration, bounds.get(), ev.position, rtl, cx)
+            }
         })
         // (lane media) `onPointerMove` with the pointer captured: drag to seek
         .on_mouse_move(move |ev: &gpui::MouseMoveEvent, _, cx| {
@@ -557,7 +624,11 @@ pub fn voice_message(
         .child(if failed {
             t("Try again").into_owned()
         } else {
-            media_time(if playing || current > 0. { current } else { duration })
+            media_time(if playing || current > 0. {
+                current
+            } else {
+                duration
+            })
         });
 
     let middle: AnyElement = match &title {
@@ -571,8 +642,21 @@ pub fn voice_message(
                     .min_w_0()
                     .gap(px(8.))
                     .items_baseline()
-                    .child(div().min_w_0().truncate().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).child(name.clone()))
-                    .children(detail.clone().map(|d| div().flex_none().text_size(px(11.5)).text_color(p.fg_muted).child(d))),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(13.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(name.clone()),
+                    )
+                    .children(detail.clone().map(|d| {
+                        div()
+                            .flex_none()
+                            .text_size(px(11.5))
+                            .text_color(p.fg_muted)
+                            .child(d)
+                    })),
             )
             .child(wave)
             .into_any_element(),
@@ -657,33 +741,53 @@ pub fn video_player_with(
             .justify_center()
             .cursor_pointer()
             .hover(move |d| d.bg(btn_hover))
-            .child(if filled { icons::filled(icon, 18., fg) } else { icons::icon(icon, 18., fg) })
+            .child(if filled {
+                icons::filled(icon, 18., fg)
+            } else {
+                icons::icon(icon, 18., fg)
+            })
             .tooltip(crate::ui::kit::tooltip::tooltip(tip.clone()))
     };
-    let (s1, s2, s3, s4) = (src.to_owned(), src.to_owned(), src.to_owned(), src.to_owned());
+    let (s1, s2, s3, s4) = (
+        src.to_owned(),
+        src.to_owned(),
+        src.to_owned(),
+        src.to_owned(),
+    );
     let big_play = (!playing && !failed).then(|| {
-        div().absolute().inset_0().flex().items_center().justify_center().child(
-            div()
-                .id(SharedString::from(format!("video-bigplay:{src}")))
-                .size(px(56.))
-                .rounded(px(12.)) // (lane buttons) no icon in a circle
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(gpui::black().opacity(0.55))
-                .cursor_pointer()
-                // (lane media) not also the picture's click under it
-                .occlude()
-                .child(icons::filled("play", 26., gpui::white()))
-                .on_click(move |_, _, cx| press_play(&s1, Kind::Video, cx)),
-        )
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .id(SharedString::from(format!("video-bigplay:{src}")))
+                    .size(px(56.))
+                    .rounded(px(12.)) // (lane buttons) no icon in a circle
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(gpui::black().opacity(0.55))
+                    .cursor_pointer()
+                    // (lane media) not also the picture's click under it
+                    .occlude()
+                    .child(icons::filled("play", 26., gpui::white()))
+                    .on_click(move |_, _, cx| press_play(&s1, Kind::Video, cx)),
+            )
     });
-    let progress = if known { (current / duration).clamp(0., 1.) as f32 } else { 0. };
+    let progress = if known {
+        (current / duration).clamp(0., 1.) as f32
+    } else {
+        0.
+    };
     let track = tokens::rgba(169, 177, 200, 0.25);
     let accent = p.accent;
     // (lane media) the seek bar takes the pointer: press or drag to jump
     // (it was drawn only); its box is kept for the pointer's share
-    let seek_box: Rc<std::cell::Cell<Bounds<Pixels>>> = Rc::new(std::cell::Cell::new(Bounds::default()));
+    let seek_box: Rc<std::cell::Cell<Bounds<Pixels>>> =
+        Rc::new(std::cell::Cell::new(Bounds::default()));
     let (sb1, sb2, sb3) = (seek_box.clone(), seek_box.clone(), seek_box);
     let (k1, k2) = (src.to_owned(), src.to_owned());
     let seek = div()
@@ -695,7 +799,11 @@ pub fn video_player_with(
         .items_center()
         .when(known, |d| d.cursor_pointer())
         .when(!known, |d| d.opacity(0.4))
-        .child(canvas(move |b, _, _| sb1.set(b), |_, _, _, _| {}).absolute().inset_0())
+        .child(
+            canvas(move |b, _, _| sb1.set(b), |_, _, _, _| {})
+                .absolute()
+                .inset_0(),
+        )
         .on_mouse_down(MouseButton::Left, move |ev: &MouseDownEvent, _, cx| {
             cx.stop_propagation();
             seek_video(&k1, sb2.get(), ev.position, rtl, cx);
@@ -733,8 +841,12 @@ pub fn video_player_with(
                 .size(px(9.))
                 .rounded_full()
                 .bg(tokens::hex(0xC8CEDE))
-                .when(!rtl, |d| d.left(gpui::relative(progress)).ml(px(-9. * progress)))
-                .when(rtl, |d| d.right(gpui::relative(progress)).mr(px(-9. * progress))),
+                .when(!rtl, |d| {
+                    d.left(gpui::relative(progress)).ml(px(-9. * progress))
+                })
+                .when(rtl, |d| {
+                    d.right(gpui::relative(progress)).mr(px(-9. * progress))
+                }),
         );
     let toolbar = crate::ui::kit::hrow()
         .min_h(px(32.))
@@ -756,7 +868,7 @@ pub fn video_player_with(
                     icons::filled(if playing { "pause" } else { "play" }, 18., fg)
                 })
                 .tooltip(play_tip(src))
-            .on_click(move |_, _, cx| press_play(&s2, Kind::Video, cx)),
+                .on_click(move |_, _, cx| press_play(&s2, Kind::Video, cx)),
         )
         .child(
             h_flex() // ltr-ok: laid out for both directions (order and justify_end)
@@ -771,10 +883,19 @@ pub fn video_player_with(
                 .when(rtl, |d| d.justify_end())
                 .when(failed, |d| d.child(t("Try again").into_owned()))
                 .when(!failed && !rtl, |d| {
-                    d.child(media_time(current)).child(div().opacity(0.65).child(format!(" / {}", media_time(duration))))
+                    d.child(media_time(current)).child(
+                        div()
+                            .opacity(0.65)
+                            .child(format!(" / {}", media_time(duration))),
+                    )
                 })
                 .when(!failed && rtl, |d| {
-                    d.child(div().opacity(0.65).child(format!("{} / ", media_time(duration)))).child(media_time(current))
+                    d.child(
+                        div()
+                            .opacity(0.65)
+                            .child(format!("{} / ", media_time(duration))),
+                    )
+                    .child(media_time(current))
                 }),
         )
         .child({
@@ -788,9 +909,17 @@ pub fn video_player_with(
                 .child(
                     button(
                         format!("video-mute:{src}"),
-                        if muted { "speaker-slash" } else { "speaker-high" },
+                        if muted {
+                            "speaker-slash"
+                        } else {
+                            "speaker-high"
+                        },
                         false,
-                        if muted { t("Unmute").into_owned() } else { t("Mute").into_owned() },
+                        if muted {
+                            t("Unmute").into_owned()
+                        } else {
+                            t("Mute").into_owned()
+                        },
                     )
                     .on_click(move |_, _, cx| {
                         let c = clip(&s3, Kind::Video, cx);
@@ -799,7 +928,11 @@ pub fn video_player_with(
                     }),
                 )
                 .children(volume_open(src, cx).then(|| {
-                    let v = if muted { 0. } else { c.as_ref().map(|c| c.volume()).unwrap_or(1.) };
+                    let v = if muted {
+                        0.
+                    } else {
+                        c.as_ref().map(|c| c.volume()).unwrap_or(1.)
+                    };
                     volume_slider(&h2, v, p)
                 }))
         })
@@ -814,8 +947,13 @@ pub fn video_player_with(
             )
         }))
         .child(
-            button(format!("video-full:{src}"), "arrows-out", false, t("Fullscreen").into_owned())
-                .on_click(move |_, window, cx| open_fullscreen(s4.clone(), n1.clone(), window, cx)),
+            button(
+                format!("video-full:{src}"),
+                "arrows-out",
+                false,
+                t("Fullscreen").into_owned(),
+            )
+            .on_click(move |_, window, cx| open_fullscreen(s4.clone(), n1.clone(), window, cx)),
         );
     // (lane media) the web's keys on the focused player: Space/K, arrows
     // (5 s), M, F; a click on the picture plays or pauses and focuses it
@@ -839,7 +977,9 @@ pub fn video_player_with(
         .capture_any_mouse_down(move |_, window, cx| f4.focus(window, cx))
         .on_key_down(move |ev: &gpui::KeyDownEvent, window, cx| {
             let m = &ev.keystroke.modifiers;
-            if !(m.control || m.alt || m.platform) && video_key(&s5, n2.as_deref(), ev.keystroke.key.as_str(), window, cx) {
+            if !(m.control || m.alt || m.platform)
+                && video_key(&s5, n2.as_deref(), ev.keystroke.key.as_str(), window, cx)
+            {
                 cx.stop_propagation();
             }
         })
@@ -857,7 +997,9 @@ pub fn video_player_with(
                 .id(SharedString::from(format!("video-surface:{src}")))
                 .absolute()
                 .inset_0()
-                .child(VideoSurface { src: src.to_owned() })
+                .child(VideoSurface {
+                    src: src.to_owned(),
+                })
                 // twice: full screen (the second press undoes the first
                 // one's play or pause)
                 .on_click(move |ev: &gpui::ClickEvent, window, cx| {
@@ -882,7 +1024,9 @@ pub fn video_player_with(
                 .rounded_b(px(8.))
                 // while it plays the picture is free: the bar comes with the
                 // pointer (as the web's), and stays while paused
-                .when(playing, |d| d.opacity(0.).group_hover(group, |s| s.opacity(1.)))
+                .when(playing, |d| {
+                    d.opacity(0.).group_hover(group, |s| s.opacity(1.))
+                })
                 // (lane media) a press on the bar is the bar's, not also the
                 // picture's play/pause under it
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -909,7 +1053,9 @@ fn video_focus(src: &str, cx: &App) -> gpui::FocusHandle {
             m.clear();
         }
         // the web's `tabIndex={0}`: Tab reaches the player too
-        m.entry(src.to_owned()).or_insert_with(|| cx.focus_handle().tab_stop(true)).clone()
+        m.entry(src.to_owned())
+            .or_insert_with(|| cx.focus_handle().tab_stop(true))
+            .clone()
     })
 }
 
@@ -965,19 +1111,26 @@ fn set_volume_hover(src: &str, part: usize, on: bool, cx: &mut App) {
     if !cx.has_global::<VolumeHover>() {
         cx.set_global(VolumeHover::default());
     }
-    let e = cx.global_mut::<VolumeHover>().0.entry(src.to_owned()).or_default();
+    let e = cx
+        .global_mut::<VolumeHover>()
+        .0
+        .entry(src.to_owned())
+        .or_default();
     e[part] = on;
     cx.refresh_windows();
 }
 
 fn volume_open(src: &str, cx: &App) -> bool {
-    cx.try_global::<VolumeHover>().and_then(|v| v.0.get(src)).is_some_and(|e| e[0] || e[1])
+    cx.try_global::<VolumeHover>()
+        .and_then(|v| v.0.get(src))
+        .is_some_and(|e| e[0] || e[1])
 }
 
 /// `VolumeInput`: the upright volume slider over the speaker (28 × 86,
 /// popover colour, radius 6); a press or a drag sets the volume and unmutes.
 fn volume_slider(src: &str, volume: f32, p: &Palette) -> AnyElement {
-    let bounds: Rc<std::cell::Cell<Bounds<Pixels>>> = Rc::new(std::cell::Cell::new(Bounds::default()));
+    let bounds: Rc<std::cell::Cell<Bounds<Pixels>>> =
+        Rc::new(std::cell::Cell::new(Bounds::default()));
     let (b1, b2, b3) = (bounds.clone(), bounds.clone(), bounds);
     let (s1, s2, s3) = (src.to_owned(), src.to_owned(), src.to_owned());
     let set = |b: Bounds<Pixels>, y: Pixels, src: &str, cx: &mut App| {
@@ -1028,7 +1181,11 @@ fn volume_slider(src: &str, volume: f32, p: &Palette) -> AnyElement {
                         .rounded(px(10.))
                         .bg(p.accent),
                 )
-                .child(canvas(move |b, _, _| b1.set(b), |_, _, _, _| {}).absolute().inset_0()),
+                .child(
+                    canvas(move |b, _, _| b1.set(b), |_, _, _, _| {})
+                        .absolute()
+                        .inset_0(),
+                ),
         )
         .into_any_element()
 }
@@ -1039,7 +1196,10 @@ fn volume_slider(src: &str, volume: f32, p: &Palette) -> AnyElement {
 pub fn attachment(f: &v0::File, url: &str, p: &Palette, cx: &App) -> Option<AnyElement> {
     let original = format!("{url}/original");
     let voice = is_voice_message_name(&f.filename)
-        && matches!(f.metadata, v0::Metadata::Audio { .. } | v0::Metadata::Video { .. } | v0::Metadata::File { .. });
+        && matches!(
+            f.metadata,
+            v0::Metadata::Audio { .. } | v0::Metadata::Video { .. } | v0::Metadata::File { .. }
+        );
     if voice {
         return Some(voice_message(&original, None, None, None, p, cx));
     }
@@ -1062,7 +1222,14 @@ pub fn attachment(f: &v0::File, url: &str, p: &Palette, cx: &App) -> Option<AnyE
             } else {
                 (160., 120.)
             };
-            Some(video_player_with(&original, w, h, Some((original.clone(), f.filename.clone())), p, cx))
+            Some(video_player_with(
+                &original,
+                w,
+                h,
+                Some((original.clone(), f.filename.clone())),
+                p,
+                cx,
+            ))
         }
         _ => None,
     }

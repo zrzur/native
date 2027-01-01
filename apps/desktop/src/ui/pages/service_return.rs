@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use gpui::{
-    App, AsyncApp, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement as _, Styled, Window, div, px,
+    App, AsyncApp, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement as _, Styled, Window, div, px,
 };
 use gpui_component::v_flex;
 use zrzur_i18n::t;
@@ -23,7 +23,15 @@ use crate::ui::kit::button::Button;
 
 /// `SERVICE_IDS`
 /// (lane dmove) `isSignInServiceId`: Discord too (proposal 0047)
-const SERVICE_IDS: [&str; 7] = ["twitch", "github", "battlenet", "spotify", "xbox", "playstation", "discord"];
+const SERVICE_IDS: [&str; 7] = [
+    "twitch",
+    "github",
+    "battlenet",
+    "spotify",
+    "xbox",
+    "playstation",
+    "discord",
+];
 
 #[derive(Clone, Debug, PartialEq)]
 enum Status {
@@ -56,13 +64,22 @@ static STARTED: Mutex<Vec<(String, Option<String>, std::time::Instant)>> = Mutex
 /// OpenID) the query of the `openid.return_to` address inside it.
 fn state_of(url: &str) -> Option<String> {
     let u = url::Url::parse(url).ok()?;
-    let pairs: Vec<(String, String)> = u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let pairs: Vec<(String, String)> = u
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
     if let Some((_, s)) = pairs.iter().find(|(k, _)| k == "state") {
         return Some(s.clone());
     }
-    let inner = pairs.iter().find(|(k, _)| k == "openid.return_to").map(|(_, v)| v.clone())?;
+    let inner = pairs
+        .iter()
+        .find(|(k, _)| k == "openid.return_to")
+        .map(|(_, v)| v.clone())?;
     let inner = url::Url::parse(&inner).ok()?;
-    inner.query_pairs().find(|(k, _)| k == "state").map(|(_, v)| v.into_owned())
+    inner
+        .query_pairs()
+        .find(|(k, _)| k == "state")
+        .map(|(_, v)| v.into_owned())
 }
 
 /// (secfix) Settings → Connections opened `url` for `service`: its return
@@ -94,7 +111,13 @@ pub fn open(state: &Entity<AppState>, service: String, query: Vec<(String, Strin
         Route::ConnectionReturn { .. } => Route::Home,
         r => r,
     };
-    let get = |k: &str| query.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone()).unwrap_or_default();
+    let get = |k: &str| {
+        query
+            .iter()
+            .find(|(key, _)| key == k)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
     let link_state = get("state");
     let code = get("code");
     // (secfix) only the return of a sign-in started here, once: a link
@@ -113,21 +136,43 @@ pub fn open(state: &Entity<AppState>, service: String, query: Vec<(String, Strin
         Status::Working
     };
     let working = status == Status::Working;
-    *CURRENT.lock().unwrap() = Some(Return { service: service.clone(), status, back });
-    state.update(cx, |s, cx| s.navigate(Route::ConnectionReturn { service: service.clone() }, cx));
+    *CURRENT.lock().unwrap() = Some(Return {
+        service: service.clone(),
+        status,
+        back,
+    });
+    state.update(cx, |s, cx| {
+        s.navigate(
+            Route::ConnectionReturn {
+                service: service.clone(),
+            },
+            cx,
+        )
+    });
     if !working {
         return;
     }
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     let state = state.clone();
     cx.spawn(async move |cx: &mut AsyncApp| {
         let result = if service == "steam" {
             // `steamReturnFields`: the state and every `openid.*` field unchanged
-            let params: BTreeMap<String, String> =
-                query.into_iter().filter(|(k, _)| k.starts_with("openid.")).collect();
-            crate::runtime::run(async move { api.steam_connection_finish(&link_state, &params).await }).await
+            let params: BTreeMap<String, String> = query
+                .into_iter()
+                .filter(|(k, _)| k.starts_with("openid."))
+                .collect();
+            crate::runtime::run(
+                async move { api.steam_connection_finish(&link_state, &params).await },
+            )
+            .await
         } else {
-            crate::runtime::run(async move { api.service_connection_finish(&service, &link_state, &code).await }).await
+            crate::runtime::run(async move {
+                api.service_connection_finish(&service, &link_state, &code)
+                    .await
+            })
+            .await
         };
         let error = match result {
             Ok(Ok(_)) => None,
@@ -149,7 +194,12 @@ pub fn open(state: &Entity<AppState>, service: String, query: Vec<(String, Strin
 
 /// `openConnections`: back to where the person was, Settings → Connections.
 fn open_connections(state: &Entity<AppState>, cx: &mut App) {
-    let back = CURRENT.lock().unwrap().take().map(|r| r.back).unwrap_or(Route::Home);
+    let back = CURRENT
+        .lock()
+        .unwrap()
+        .take()
+        .map(|r| r.back)
+        .unwrap_or(Route::Home);
     state.update(cx, |s, cx| {
         s.navigate(back, cx);
         s.open_settings(SettingsTarget::User("connections".into()), cx);
@@ -159,7 +209,9 @@ fn open_connections(state: &Entity<AppState>, cx: &mut App) {
 /// Development command `service-return <link>`: handle a return link as if
 /// the system had passed it.
 pub fn dev(state: &Entity<AppState>, arg: &str, cx: &mut App) {
-    if let Some(crate::platform::links::Link::ConnectionReturn { service, query }) = crate::platform::links::parse(arg) {
+    if let Some(crate::platform::links::Link::ConnectionReturn { service, query }) =
+        crate::platform::links::parse(arg)
+    {
         // the development command stands for a sign-in started here
         started(&service, "");
         open(state, service, query, cx);
@@ -173,15 +225,33 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
         .unwrap()
         .as_ref()
         .map(|r| (r.service == "steam", r.status.clone()))
-        .unwrap_or((false, Status::Failed(t("Something went wrong").into_owned())));
+        .unwrap_or((
+            false,
+            Status::Failed(t("Something went wrong").into_owned()),
+        ));
 
     let h1 = |text: SharedString| {
-        div().text_size(px(20.)).line_height(px(28.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(text)
+        div()
+            .text_size(px(20.))
+            .line_height(px(28.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(tok::fg_primary())
+            .child(text)
     };
-    let p = |text: SharedString| div().text_size(px(14.)).line_height(px(20.)).text_color(tok::fg_secondary()).child(text);
+    let p = |text: SharedString| {
+        div()
+            .text_size(px(14.))
+            .line_height(px(20.))
+            .text_color(tok::fg_secondary())
+            .child(text)
+    };
     let back = {
         let state = state.clone();
-        div().child(Button::new("connections-back").label(t("Back to Connections")).on_click(move |_, _, cx| open_connections(&state, cx)))
+        div().child(
+            Button::new("connections-back")
+                .label(t("Back to Connections"))
+                .on_click(move |_, _, cx| open_connections(&state, cx)),
+        )
     };
 
     let mut card = v_flex()
@@ -203,15 +273,34 @@ pub fn render(state: &Entity<AppState>, _window: &mut Window, cx: &mut App) -> i
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(crate::ui::kit::progress::spinner("service-return-spin", 28., tok::accent(), cx)),
+                    .child(crate::ui::kit::progress::spinner(
+                        "service-return-spin",
+                        28.,
+                        tok::accent(),
+                        cx,
+                    )),
             )
-            .child(p(if steam { t("Linking your Steam account…") } else { t("Linking your account…") }.into_owned().into())),
+            .child(p(if steam {
+                t("Linking your Steam account…")
+            } else {
+                t("Linking your account…")
+            }
+            .into_owned()
+            .into())),
         Status::Denied => card
             .child(h1(t("Nothing was linked").into_owned().into()))
-            .child(p(t("The sign-in was cancelled, so nothing was copied.").into_owned().into()))
+            .child(p(t("The sign-in was cancelled, so nothing was copied.")
+                .into_owned()
+                .into()))
             .child(back),
         Status::Failed(e) => card
-            .child(h1(if steam { t("Steam was not linked") } else { t("The account was not linked") }.into_owned().into()))
+            .child(h1(if steam {
+                t("Steam was not linked")
+            } else {
+                t("The account was not linked")
+            }
+            .into_owned()
+            .into()))
             .child(p(e.into()))
             .child(back),
     };
@@ -241,14 +330,20 @@ mod tests {
     #[test]
     fn a_desktop_sign_in_state_is_read() {
         let twitch = "https://id.twitch.tv/oauth2/authorize?client_id=x&redirect_uri=https%3A%2F%2Fzrzur.com%2Fconnections%2Ftwitch%2Freturn&state=d.0123456789abcdef0123456789abcdef";
-        assert_eq!(state_of(twitch).as_deref(), Some("d.0123456789abcdef0123456789abcdef"));
+        assert_eq!(
+            state_of(twitch).as_deref(),
+            Some("d.0123456789abcdef0123456789abcdef")
+        );
         let steam = "https://steamcommunity.com/openid/login?openid.mode=checkid_setup&openid.return_to=https%3A%2F%2Fzrzur.com%2Fconnections%2Fsteam%2Freturn%3Fstate%3Dd.abc0123456789abcdef&openid.realm=https%3A%2F%2Fzrzur.com";
         assert_eq!(state_of(steam).as_deref(), Some("d.abc0123456789abcdef"));
     }
 
     #[test]
     fn only_the_started_state_comes_back_once() {
-        started("battlenet", "https://oauth.battle.net/authorize?state=d.first0123456789abcd");
+        started(
+            "battlenet",
+            "https://oauth.battle.net/authorize?state=d.first0123456789abcd",
+        );
         assert!(!take_started("battlenet", "d.other0123456789abcd"));
         assert!(take_started("battlenet", "d.first0123456789abcd"));
         assert!(!take_started("battlenet", "d.first0123456789abcd"));

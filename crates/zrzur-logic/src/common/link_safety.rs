@@ -58,11 +58,19 @@ fn has_scheme(text: &str) -> bool {
 /// (`paypal.com`, `www.bank.co.uk/login`), not `v1.2` or `3.14`.
 fn shows_a_domain(text: &str) -> bool {
     let shown = super::js::js_trim(text);
-    let with_scheme = if has_scheme(shown) { shown.to_string() } else { format!("https://{shown}") };
-    let Ok(named) = Url::parse(&with_scheme) else { return false };
+    let with_scheme = if has_scheme(shown) {
+        shown.to_string()
+    } else {
+        format!("https://{shown}")
+    };
+    let Ok(named) = Url::parse(&with_scheme) else {
+        return false;
+    };
     let host = named.host_str().unwrap_or("").trim_end_matches('.');
     let tld = host.rsplit('.').next().unwrap_or("");
-    host.contains('.') && tld.len() >= 2 && (tld.chars().all(|c| c.is_ascii_alphabetic()) || tld.starts_with("xn--"))
+    host.contains('.')
+        && tld.len() >= 2
+        && (tld.chars().all(|c| c.is_ascii_alphabetic()) || tld.starts_with("xn--"))
 }
 
 fn bare_host(host: &str) -> String {
@@ -308,7 +316,9 @@ impl LinkWarning {
             Ok(shown) if shown.as_str() != dest => Scrutiny::OtherAddress,
             // (secfix) text written as a bare domain (`paypal.com`) that is
             // not where the link goes gets the strong warning too
-            _ if names_other_site(&self.display, &self.url) && shows_a_domain(&self.display) => Scrutiny::OtherAddress,
+            _ if names_other_site(&self.display, &self.url) && shows_a_domain(&self.display) => {
+                Scrutiny::OtherAddress
+            }
             _ => Scrutiny::Words,
         }
     }
@@ -465,7 +475,13 @@ mod tests {
         assert!(warn_host("https://zrzur.com.evil.io/").is_some());
         assert!(warn_host("https://app.zrzur.com/oauth2/authorize").is_some());
         // other schemes, no host
-        for no in ["javascript:alert(1)", "file:///C:/x", "data:text/html,x", "zrzur.com", ""] {
+        for no in [
+            "javascript:alert(1)",
+            "file:///C:/x",
+            "data:text/html,x",
+            "zrzur.com",
+            "",
+        ] {
             assert_eq!(bot_link(no), None, "{no}");
         }
         // what opens is the parsed form

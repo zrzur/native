@@ -17,9 +17,10 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, App, Bounds, Corners, Hsla, ImageCache, ImageId, InteractiveElement, IntoElement, ObjectFit, ParentElement,
-    Pixels, RenderImage, Resource, SharedString, SharedUri, StatefulInteractiveElement, Styled, StyledImage, Window, canvas,
-    div, img, linear_color_stop, linear_gradient, point, px, size,
+    AnyElement, App, Bounds, Corners, Hsla, ImageCache, ImageId, InteractiveElement, IntoElement,
+    ObjectFit, ParentElement, Pixels, RenderImage, Resource, SharedString, SharedUri,
+    StatefulInteractiveElement, Styled, StyledImage, Window, canvas, div, img, linear_color_stop,
+    linear_gradient, point, prelude::FluentBuilder as _, px, size,
 };
 use zrzur_core::models as v0;
 use zrzur_logic::text::member_row_look as row_look;
@@ -62,7 +63,11 @@ pub fn track_hover(key: SharedString) -> impl Fn(&bool, &mut Window, &mut App) +
     move |on, window, _| {
         let changed = HOVERED.with(|h| {
             let mut h = h.borrow_mut();
-            if *on { h.insert(key.clone(), Instant::now()).is_none() } else { h.remove(&key).is_some() }
+            if *on {
+                h.insert(key.clone(), Instant::now()).is_none()
+            } else {
+                h.remove(&key).is_some()
+            }
         });
         if changed {
             window.refresh();
@@ -87,29 +92,92 @@ pub fn art(still: &str, w: f32, h: f32, fit: ObjectFit, moving: bool) -> gpui::I
         _ => ObjectFit::Contain,
     };
     let still_fit = again(&fit);
-    let original = SharedString::from(crate::image_cache::fit_shown(&format!("{still}/original"), w, h));
-    img(original).with_loading(move || img(shown.clone()).size_full().object_fit(again(&still_fit)).into_any_element()).object_fit(fit)
+    let original = SharedString::from(crate::image_cache::fit_shown(
+        &format!("{still}/original"),
+        w,
+        h,
+    ));
+    img(original)
+        .with_loading(move || {
+            img(shown.clone())
+                .size_full()
+                .object_fit(again(&still_fit))
+                .into_any_element()
+        })
+        .object_fit(fit)
 }
 
 /// `AvatarDecoration`: `avatar` (`size` px square) with the person's
 /// decoration round it, the art 1.5x the avatar and centred on it, drawn
-/// over the picture and its status dot. Still until the pointer rests on
+/// over the picture; [`person`] keeps the status dot above it. Still until the pointer rests on
 /// it (when motion is allowed); the still stays until the moving copy has
 /// loaded. Without a decoration the avatar is returned as it is. `key`
 /// names this place (unique on screen).
-pub fn decorated(s: &AppState, style: Option<&v0::UserStyle>, size: f32, key: &str, avatar: AnyElement, cx: &App) -> AnyElement {
+pub fn decorated(
+    s: &AppState,
+    style: Option<&v0::UserStyle>,
+    size: f32,
+    key: &str,
+    avatar: AnyElement,
+    cx: &App,
+) -> AnyElement {
+    framed(s, style, size, key, avatar, 1., None, cx)
+}
+
+/// A person's picture with its status dot and their decoration between the
+/// two: the dot is never under the frame, as on the web. The ring's own
+/// strength (somebody who is offline) fades the frame too.
+#[allow(clippy::too_many_arguments)]
+pub fn person(
+    s: &AppState,
+    style: Option<&v0::UserStyle>,
+    size: f32,
+    key: &str,
+    picture: Option<String>,
+    presence: Option<crate::ui::avatar::Presence>,
+    ring: crate::ui::avatar::Ring,
+    p: &crate::theme::Palette,
+    cx: &App,
+) -> AnyElement {
+    let fade = ring.strength();
+    let dot = presence.map(|kind| crate::ui::avatar::dot_above(kind, size, p));
+    let avatar = crate::ui::avatar::avatar_on(picture, size, p, presence, ring);
+    framed(s, style, size, key, avatar, fade, dot, cx)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn framed(
+    s: &AppState,
+    style: Option<&v0::UserStyle>,
+    size: f32,
+    key: &str,
+    avatar: AnyElement,
+    fade: f32,
+    dot: Option<AnyElement>,
+    cx: &App,
+) -> AnyElement {
     if !looks::effects_shown() {
         return avatar;
     }
-    let Some(file) = style.and_then(|st| looks::community(st.decoration.as_deref(), st.decoration_file.as_deref())) else {
+    let Some(file) = style
+        .and_then(|st| looks::community(st.decoration.as_deref(), st.decoration_file.as_deref()))
+    else {
         return avatar;
     };
-    let Some(base) = looks::media_base(s) else { return avatar };
+    let Some(base) = looks::media_base(s) else {
+        return avatar;
+    };
     let key = SharedString::from(format!("deco:{key}"));
     let art = (size * 1.5).round();
     let room = (art - size) / 2.;
     let playing = looks::motion(cx) && hovered(&key);
-    let picture = self::art(&format!("{base}/decorations/{file}"), art, art, ObjectFit::Contain, playing);
+    let picture = self::art(
+        &format!("{base}/decorations/{file}"),
+        art,
+        art,
+        ObjectFit::Contain,
+        playing,
+    );
     div()
         .id(gpui::ElementId::Name(key.clone()))
         .relative()
@@ -117,7 +185,80 @@ pub fn decorated(s: &AppState, style: Option<&v0::UserStyle>, size: f32, key: &s
         .size(px(size))
         .on_hover(track_hover(key))
         .child(avatar)
-        .child(picture.absolute().top(px(-room)).left(px(-room)).size(px(art)))
+        .child(
+            picture
+                .absolute()
+                .top(px(-room))
+                .left(px(-room))
+                .size(px(art))
+                .when(fade < 1., |d| d.opacity(fade)),
+        )
+        .children(dot)
+        .into_any_element()
+}
+
+/// [`decorated`] for a person by id. `key` names the place, the id is added.
+pub fn around(
+    s: &AppState,
+    user: &str,
+    size: f32,
+    key: &str,
+    avatar: AnyElement,
+    cx: &App,
+) -> AnyElement {
+    let style = s.store.user(user).and_then(|u| u.style.as_ref());
+    decorated(s, style, size, &format!("{key}:{user}"), avatar, cx)
+}
+
+/// [`decorated`] for a message's picture: never on a masquerade or a
+/// webhook's post, which show somebody else's picture.
+pub fn around_author(
+    s: &AppState,
+    m: &v0::Message,
+    size: f32,
+    key: &str,
+    avatar: AnyElement,
+    cx: &App,
+) -> AnyElement {
+    if m.masquerade.is_some() || m.webhook.is_some() {
+        return avatar;
+    }
+    around(s, &m.author, size, key, avatar, cx)
+}
+
+/// The still of a person's decoration, for a place drawn without the store
+/// (a call's tile): see [`with_still`].
+pub fn still_of(s: &AppState, user: &str) -> Option<String> {
+    if !looks::effects_shown() {
+        return None;
+    }
+    let style = s.store.user(user)?.style.as_ref()?;
+    let file = looks::community(
+        style.decoration.as_deref(),
+        style.decoration_file.as_deref(),
+    )?;
+    Some(format!("{}/decorations/{file}", looks::media_base(s)?))
+}
+
+/// `avatar` with the decoration `still` ([`still_of`]) round it.
+pub fn with_still(still: Option<&str>, size: f32, avatar: AnyElement) -> AnyElement {
+    let Some(still) = still else {
+        return avatar;
+    };
+    let art = (size * 1.5).round();
+    let room = (art - size) / 2.;
+    div()
+        .relative()
+        .flex_none()
+        .size(px(size))
+        .child(avatar)
+        .child(
+            self::art(still, art, art, ObjectFit::Contain, false)
+                .absolute()
+                .top(px(-room))
+                .left(px(-room))
+                .size(px(art)),
+        )
         .into_any_element()
 }
 
@@ -127,8 +268,14 @@ pub fn decorated(s: &AppState, style: Option<&v0::UserStyle>, size: f32, key: &s
 /// size was thinned to a few frames by the animation memory cap and played
 /// choppy; the still shows until the moving copy is in (no blink), and is
 /// all that is asked for without motion.
-pub fn live_decoration(s: &AppState, style: Option<&v0::UserStyle>, size: f32, moving: bool) -> Option<gpui::Img> {
-    let file = style.and_then(|st| looks::community(st.decoration.as_deref(), st.decoration_file.as_deref()))?;
+pub fn live_decoration(
+    s: &AppState,
+    style: Option<&v0::UserStyle>,
+    size: f32,
+    moving: bool,
+) -> Option<gpui::Img> {
+    let file = style
+        .and_then(|st| looks::community(st.decoration.as_deref(), st.decoration_file.as_deref()))?;
     let base = format!("{}/decorations/{file}", looks::media_base(s)?);
     let art = size * 1.5;
     Some(self::art(&base, art, art, ObjectFit::Contain, moving).size(px(art)))
@@ -147,7 +294,13 @@ fn plate_file(style: Option<&v0::UserStyle>) -> Option<String> {
 /// row. Right to left the whole plate is mirrored. `moving`: the original
 /// plays (the row is hovered and motion is allowed). Takes no clicks; the
 /// row's content goes after it.
-pub fn nameplate(s: &AppState, style: Option<&v0::UserStyle>, moving: bool, ground: Hsla, radius: f32) -> Option<AnyElement> {
+pub fn nameplate(
+    s: &AppState,
+    style: Option<&v0::UserStyle>,
+    moving: bool,
+    ground: Hsla,
+    radius: f32,
+) -> Option<AnyElement> {
     if !looks::effects_shown() {
         return None;
     }
@@ -158,7 +311,11 @@ pub fn nameplate(s: &AppState, style: Option<&v0::UserStyle>, moving: bool, grou
     let shown = |a: &str| crate::image_cache::fit_shown(a, 256., row_look::MEMBER_ROW_HEIGHT * 1.5);
     let still_url = shown(&still);
     // the still stays until the moving copy has loaded (no blink), as the web
-    let (url, until) = if moving { (shown(&format!("{still}/original")), Some(still_url)) } else { (still_url, None) };
+    let (url, until) = if moving {
+        (shown(&format!("{still}/original")), Some(still_url))
+    } else {
+        (still_url, None)
+    };
     let rtl = crate::ui::is_rtl();
     Some(
         div()
@@ -167,8 +324,23 @@ pub fn nameplate(s: &AppState, style: Option<&v0::UserStyle>, moving: bool, grou
             .left_0()
             .size_full()
             .child(
-                canvas(|_, _, _| (), move |bounds, _, window, cx| paint_plate(bounds, &url, until.as_deref(), &file, rtl, ground, radius, window, cx))
-                    .size_full(),
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, cx| {
+                        paint_plate(
+                            bounds,
+                            &url,
+                            until.as_deref(),
+                            &file,
+                            rtl,
+                            ground,
+                            radius,
+                            window,
+                            cx,
+                        )
+                    },
+                )
+                .size_full(),
             )
             .into_any_element(),
     )
@@ -191,13 +363,24 @@ fn drawn_of(file: &str, data: &RenderImage) -> Option<[f32; 4]> {
         return known;
     }
     let size = data.size(0);
-    let found = data.as_bytes(0).and_then(|b| row_look::drawn_box(b, size.width.0.max(0) as usize, size.height.0.max(0) as usize));
+    let found = data.as_bytes(0).and_then(|b| {
+        row_look::drawn_box(
+            b,
+            size.width.0.max(0) as usize,
+            size.height.0.max(0) as usize,
+        )
+    });
     DRAWN.with(|d| d.borrow_mut().insert(file.to_owned(), found));
     found
 }
 
 /// The picture turned over left to right (every frame), kept while drawn
-fn mirrored(url: &str, data: &Arc<RenderImage>, window: &mut Window, cx: &mut App) -> Arc<RenderImage> {
+fn mirrored(
+    url: &str,
+    data: &Arc<RenderImage>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Arc<RenderImage> {
     let now = Instant::now();
     if let Some(copy) = MIRRORED.with(|m| {
         let mut m = m.borrow_mut();
@@ -227,9 +410,20 @@ fn mirrored(url: &str, data: &Arc<RenderImage>, window: &mut Window, cx: &mut Ap
     let copy = Arc::new(RenderImage::new(frames));
     let gone: Vec<Arc<RenderImage>> = MIRRORED.with(|m| {
         let mut m = m.borrow_mut();
-        let old: Vec<String> = m.iter().filter(|(_, e)| now.duration_since(e.2) > MIRROR_KEPT).map(|(k, _)| k.clone()).collect();
-        let mut gone: Vec<Arc<RenderImage>> = old.into_iter().filter_map(|k| m.remove(&k)).map(|e| e.1).collect();
-        gone.extend(m.insert(url.to_owned(), (data.id, copy.clone(), now)).map(|e| e.1));
+        let old: Vec<String> = m
+            .iter()
+            .filter(|(_, e)| now.duration_since(e.2) > MIRROR_KEPT)
+            .map(|(k, _)| k.clone())
+            .collect();
+        let mut gone: Vec<Arc<RenderImage>> = old
+            .into_iter()
+            .filter_map(|k| m.remove(&k))
+            .map(|e| e.1)
+            .collect();
+        gone.extend(
+            m.insert(url.to_owned(), (data.id, copy.clone(), now))
+                .map(|e| e.1),
+        );
         gone
     });
     for image in gone {
@@ -239,11 +433,23 @@ fn mirrored(url: &str, data: &Arc<RenderImage>, window: &mut Window, cx: &mut Ap
 }
 
 #[allow(clippy::too_many_arguments)]
-fn paint_plate(bounds: Bounds<Pixels>, url: &str, until: Option<&str>, file: &str, rtl: bool, ground: Hsla, radius: f32, window: &mut Window, cx: &mut App) {
+fn paint_plate(
+    bounds: Bounds<Pixels>,
+    url: &str,
+    until: Option<&str>,
+    file: &str,
+    rtl: bool,
+    ground: Hsla,
+    radius: f32,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let cache = crate::image_cache::shared(cx);
     let load = |u: &str, window: &mut Window, cx: &mut App| {
         let resource = Resource::Uri(SharedUri::from(u.to_owned()));
-        cache.update(cx, |c, cx| c.load(&resource, window, cx)).and_then(Result::ok)
+        cache
+            .update(cx, |c, cx| c.load(&resource, window, cx))
+            .and_then(Result::ok)
     };
     let (url, data) = match load(url, window, cx) {
         Some(data) => (url, data),
@@ -276,7 +482,14 @@ fn paint_plate(bounds: Bounds<Pixels>, url: &str, until: Option<&str>, file: &st
         data
     };
     let whole = Bounds::new(bounds.origin + point(px(x), px(y)), size(px(w), px(h)));
-    let _ = window.paint_image(bounds, whole, Corners::all(px(radius)), picture, frame, false);
+    let _ = window.paint_image(
+        bounds,
+        whole,
+        Corners::all(px(radius)),
+        picture,
+        frame,
+        false,
+    );
 
     // the mask: the art comes in from the start, faint under the name, whole
     // from the middle. Drawn as the ground laid over it, falling away, in
@@ -289,17 +502,40 @@ fn paint_plate(bounds: Bounds<Pixels>, url: &str, until: Option<&str>, file: &st
         if b <= a {
             continue;
         }
-        let (from, to) = (ground.opacity(1. - pair[0].1), ground.opacity(1. - pair[1].1));
+        let (from, to) = (
+            ground.opacity(1. - pair[0].1),
+            ground.opacity(1. - pair[1].1),
+        );
         let (left, angle) = if rtl { (bw - b, 270.) } else { (a, 90.) };
-        let piece = Bounds::new(bounds.origin + point(px(left), px(0.)), size(px(b - a), px(bh)));
-        let mut quad = gpui::fill(piece, linear_gradient(angle, linear_color_stop(from, 0.), linear_color_stop(to, 1.)));
+        let piece = Bounds::new(
+            bounds.origin + point(px(left), px(0.)),
+            size(px(b - a), px(bh)),
+        );
+        let mut quad = gpui::fill(
+            piece,
+            linear_gradient(
+                angle,
+                linear_color_stop(from, 0.),
+                linear_color_stop(to, 1.),
+            ),
+        );
         if i == 0 {
             let r = px(radius);
             let z = px(0.);
             quad = quad.corner_radii(if rtl {
-                Corners { top_left: z, top_right: r, bottom_right: r, bottom_left: z }
+                Corners {
+                    top_left: z,
+                    top_right: r,
+                    bottom_right: r,
+                    bottom_left: z,
+                }
             } else {
-                Corners { top_left: r, top_right: z, bottom_right: z, bottom_left: r }
+                Corners {
+                    top_left: r,
+                    top_right: z,
+                    bottom_right: z,
+                    bottom_left: r,
+                }
             });
         }
         window.paint_quad(quad);

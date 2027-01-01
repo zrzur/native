@@ -140,7 +140,8 @@ impl JoiningPage {
     ) -> Self {
         let verified: Option<AnyView> = (page == "discovery").then(|| {
             let (state, server) = (state.clone(), server.clone());
-            cx.new(|cx| super::verified_server::VerifiedServer::new(state, server, cx)).into()
+            cx.new(|cx| super::verified_server::VerifiedServer::new(state, server, cx))
+                .into()
         });
         let inner: AnyView = match page.as_str() {
             "joining/requests" => cx
@@ -160,7 +161,11 @@ impl JoiningPage {
 
 impl Render for JoiningPage {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        gpui_component::v_flex().w_full().gap(px(32.)).child(self.inner.clone()).children(self.verified.clone())
+        gpui_component::v_flex()
+            .w_full()
+            .gap(px(32.))
+            .child(self.inner.clone())
+            .children(self.verified.clone())
     }
 }
 

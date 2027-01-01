@@ -11,7 +11,9 @@
 //! [`super::voice_live`]): quieter sound is not sent, 300 ms hold.
 
 use crate::ui::side::Side as _;
-use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder, px, relative};
+use gpui::{
+    AnyElement, App, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder, px, relative,
+};
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
@@ -22,7 +24,8 @@ use crate::theme::Palette;
 
 /// `thresholdPercent`: where a level sits on the meter, 0..1.
 fn fraction(db: f32) -> f32 {
-    (db.clamp(THRESHOLD_MIN_DB, THRESHOLD_MAX_DB) - THRESHOLD_MIN_DB) / (THRESHOLD_MAX_DB - THRESHOLD_MIN_DB)
+    (db.clamp(THRESHOLD_MIN_DB, THRESHOLD_MAX_DB) - THRESHOLD_MIN_DB)
+        / (THRESHOLD_MAX_DB - THRESHOLD_MIN_DB)
 }
 
 /// The rows under "Input mode" while it is voice activity. `redraw` is
@@ -33,7 +36,11 @@ pub fn rows(p: &Palette, cx: &App, redraw: impl Fn(&mut App) + Clone + 'static) 
     let vs = v.as_ref().map(|v| v.read(cx));
     let live = vs.is_some_and(|v| v.mic_test_running() || v.channel.is_some());
     let level = vs.map(|v| v.level()).unwrap_or(0.0);
-    let db = if live && level > 0.0 { (20.0 * level.log10()).max(-100.) } else { -100. };
+    let db = if live && level > 0.0 {
+        (20.0 * level.log10()).max(-100.)
+    } else {
+        -100.
+    };
     let open = live && db >= prefs.input_threshold;
 
     let r1 = redraw.clone();
@@ -48,7 +55,12 @@ pub fn rows(p: &Palette, cx: &App, redraw: impl Fn(&mut App) + Clone + 'static) 
             .icon(L::Sparkles)
             .description(t("Sounds quieter than your voice are not sent."))
             .on_click(toggle)
-            .control(parts::toggle(p, "vs-auto-sens-t", prefs.input_sensitivity_auto, move |_, w, cx| toggle2(w, cx))),
+            .control(parts::toggle(
+                p,
+                "vs-auto-sens-t",
+                prefs.input_sensitivity_auto,
+                move |_, w, cx| toggle2(w, cx),
+            )),
     ];
     if !prefs.input_sensitivity_auto {
         let success = p.success;
@@ -58,30 +70,66 @@ pub fn rows(p: &Palette, cx: &App, redraw: impl Fn(&mut App) + Clone + 'static) 
             .gap(px(4.))
             .child(
                 // `Meter` (52px end padding) / `MeterTrack` 8 high, pill
-                div().when(!crate::ui::is_rtl(), |d| d.pr(px(52.))).when(crate::ui::is_rtl(), |d| d.pl(px(52.))).child(
-                    div()
-                        .relative()
-                        .h(px(8.))
-                        .rounded(px(999.))
-                        .bg(p.field)
-                        .overflow_hidden()
-                        .child(div().absolute().top_0().bottom_0().at_start_edge(px(0.)).w(relative(fraction(db))).rounded(px(999.)).bg(if open { success } else { p.fg_muted }))
-                        .child(
-                            // `MeterMark`: 2px at calc(9px + (100% - 18px) * pos)
-                            div().absolute().top_0().bottom_0().at_start_edge(relative(fraction(prefs.input_threshold))).w(px(2.)).space_start(px(-1.)).bg(p.fg_primary),
-                        ),
-                ),
+                div()
+                    .when(!crate::ui::is_rtl(), |d| d.pr(px(52.)))
+                    .when(crate::ui::is_rtl(), |d| d.pl(px(52.)))
+                    .child(
+                        div()
+                            .relative()
+                            .h(px(8.))
+                            .rounded(px(999.))
+                            .bg(p.field)
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .at_start_edge(px(0.))
+                                    .w(relative(fraction(db)))
+                                    .rounded(px(999.))
+                                    .bg(if open { success } else { p.fg_muted }),
+                            )
+                            .child(
+                                // `MeterMark`: 2px at calc(9px + (100% - 18px) * pos)
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .at_start_edge(relative(fraction(prefs.input_threshold)))
+                                    .w(px(2.))
+                                    .space_start(px(-1.))
+                                    .bg(p.fg_primary),
+                            ),
+                    ),
             )
             .child(
                 hrow()
                     .items_center()
                     .gap(px(12.))
-                    .child(slider(p, "vs-threshold-s", fraction(prefs.input_threshold), 248., move |f, _, cx| {
-                        let value = (THRESHOLD_MIN_DB + f * (THRESHOLD_MAX_DB - THRESHOLD_MIN_DB)).round();
-                        voice_prefs::update(|p| p.input_threshold = value);
-                        r2(cx);
-                    }))
-                    .child(parts::slider_value(p, zrzur_i18n::t_args("{value} dB", &[("value", crate::ui::arg(format!("{}", prefs.input_threshold as i32)))]))),
+                    .child(slider(
+                        p,
+                        "vs-threshold-s",
+                        fraction(prefs.input_threshold),
+                        248.,
+                        move |f, _, cx| {
+                            let value = (THRESHOLD_MIN_DB
+                                + f * (THRESHOLD_MAX_DB - THRESHOLD_MIN_DB))
+                                .round();
+                            voice_prefs::update(|p| p.input_threshold = value);
+                            r2(cx);
+                        },
+                    ))
+                    .child(parts::slider_value(
+                        p,
+                        zrzur_i18n::t_args(
+                            "{value} dB",
+                            &[(
+                                "value",
+                                crate::ui::arg(format!("{}", prefs.input_threshold as i32)),
+                            )],
+                        ),
+                    )),
             )
             .child(
                 hrow()
@@ -99,7 +147,14 @@ pub fn rows(p: &Palette, cx: &App, redraw: impl Fn(&mut App) + Clone + 'static) 
                             .border_color(if open { success } else { p.fg_muted })
                             .when(open, |d| d.bg(success)),
                     )
-                    .child(if open { t("Others hear you") } else { t("Silence is sent") }.into_owned()),
+                    .child(
+                        if open {
+                            t("Others hear you")
+                        } else {
+                            t("Silence is sent")
+                        }
+                        .into_owned(),
+                    ),
             );
         out.push(
             row("vs-threshold", t("Threshold"))
@@ -112,6 +167,13 @@ pub fn rows(p: &Palette, cx: &App, redraw: impl Fn(&mut App) + Clone + 'static) 
 }
 
 /// The rows as elements, for a section built elsewhere.
-pub fn elements(p: &Palette, cx: &App, redraw: impl Fn(&mut App) + Clone + 'static) -> Vec<AnyElement> {
-    rows(p, cx, redraw).into_iter().map(IntoElement::into_any_element).collect()
+pub fn elements(
+    p: &Palette,
+    cx: &App,
+    redraw: impl Fn(&mut App) + Clone + 'static,
+) -> Vec<AnyElement> {
+    rows(p, cx, redraw)
+        .into_iter()
+        .map(IntoElement::into_any_element)
+        .collect()
 }

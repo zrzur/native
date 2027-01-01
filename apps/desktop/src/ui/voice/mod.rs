@@ -16,14 +16,14 @@ pub mod connection;
 pub mod dm_call;
 pub mod float;
 pub mod preview;
+pub mod reactions;
 pub mod ringing;
 pub mod room;
 pub mod screen;
-pub mod reactions;
 pub mod soundboard;
-pub mod streamer;
 pub mod stage;
 pub mod still;
+pub mod streamer;
 pub mod tile;
 pub mod views;
 
@@ -36,70 +36,234 @@ use gpui::{Hsla, Image, ImageFormat, Img, Rgba, Styled, img, px};
 /// The web's own icons (`components/ui/icons/hugeicons`), the ones the
 /// call views use
 const DRAWINGS: &[(&str, &str)] = &[
-    ("activities", include_str!("../../../assets/hugeicons/activities.svg")),
-    ("arrow-left", include_str!("../../../assets/hugeicons/arrow-left.svg")),
-    ("arrow-right", include_str!("../../../assets/hugeicons/arrow-right.svg")),
-    ("arrows-in", include_str!("../../../assets/hugeicons/arrows-in.svg")),
-    ("speaker-plus", include_str!("../../../assets/hugeicons/speaker-plus.svg")),
-    ("arrows-out", include_str!("../../../assets/hugeicons/arrows-out.svg")),
-    ("caret-down", include_str!("../../../assets/hugeicons/caret-down.svg")),
-    ("caret-up", include_str!("../../../assets/hugeicons/caret-up.svg")),
-    ("chat-circle", include_str!("../../../assets/hugeicons/chat-circle.svg")),
+    (
+        "activities",
+        include_str!("../../../assets/hugeicons/activities.svg"),
+    ),
+    (
+        "arrow-left",
+        include_str!("../../../assets/hugeicons/arrow-left.svg"),
+    ),
+    (
+        "arrow-right",
+        include_str!("../../../assets/hugeicons/arrow-right.svg"),
+    ),
+    (
+        "arrows-in",
+        include_str!("../../../assets/hugeicons/arrows-in.svg"),
+    ),
+    (
+        "speaker-plus",
+        include_str!("../../../assets/hugeicons/speaker-plus.svg"),
+    ),
+    (
+        "arrows-out",
+        include_str!("../../../assets/hugeicons/arrows-out.svg"),
+    ),
+    (
+        "caret-down",
+        include_str!("../../../assets/hugeicons/caret-down.svg"),
+    ),
+    (
+        "caret-up",
+        include_str!("../../../assets/hugeicons/caret-up.svg"),
+    ),
+    (
+        "chat-circle",
+        include_str!("../../../assets/hugeicons/chat-circle.svg"),
+    ),
     ("check", include_str!("../../../assets/hugeicons/check.svg")),
-    ("game-controller", include_str!("../../../assets/hugeicons/game-controller.svg")),
-    ("headphones-slash", include_str!("../../../assets/hugeicons/headphones-slash.svg")),
-    ("lock-simple", include_str!("../../../assets/hugeicons/lock-simple.svg")),
-    ("lock-simple-open", include_str!("../../../assets/hugeicons/lock-simple-open.svg")),
-    ("microphone", include_str!("../../../assets/hugeicons/microphone.svg")),
-    ("microphone-slash", include_str!("../../../assets/hugeicons/microphone-slash.svg")),
-    ("monitor", include_str!("../../../assets/hugeicons/monitor.svg")),
-    ("monitor-arrow-up", include_str!("../../../assets/hugeicons/monitor-arrow-up.svg")),
-    ("music-note", include_str!("../../../assets/hugeicons/music-note.svg")),
+    (
+        "game-controller",
+        include_str!("../../../assets/hugeicons/game-controller.svg"),
+    ),
+    (
+        "headphones-slash",
+        include_str!("../../../assets/hugeicons/headphones-slash.svg"),
+    ),
+    (
+        "lock-simple",
+        include_str!("../../../assets/hugeicons/lock-simple.svg"),
+    ),
+    (
+        "lock-simple-open",
+        include_str!("../../../assets/hugeicons/lock-simple-open.svg"),
+    ),
+    (
+        "microphone",
+        include_str!("../../../assets/hugeicons/microphone.svg"),
+    ),
+    (
+        "microphone-slash",
+        include_str!("../../../assets/hugeicons/microphone-slash.svg"),
+    ),
+    (
+        "monitor",
+        include_str!("../../../assets/hugeicons/monitor.svg"),
+    ),
+    (
+        "monitor-arrow-up",
+        include_str!("../../../assets/hugeicons/monitor-arrow-up.svg"),
+    ),
+    (
+        "music-note",
+        include_str!("../../../assets/hugeicons/music-note.svg"),
+    ),
     ("phone", include_str!("../../../assets/hugeicons/phone.svg")),
-    ("phone-disconnect", include_str!("../../../assets/hugeicons/phone-disconnect.svg")),
-    ("speaker-high", include_str!("../../../assets/hugeicons/speaker-high.svg")),
-    ("speaker-slash", include_str!("../../../assets/hugeicons/speaker-slash.svg")),
-    ("squares-four", include_str!("../../../assets/hugeicons/squares-four.svg")),
-    ("text-aa", include_str!("../../../assets/hugeicons/text-aa.svg")),
-    ("user-plus", include_str!("../../../assets/hugeicons/user-plus.svg")),
+    (
+        "phone-disconnect",
+        include_str!("../../../assets/hugeicons/phone-disconnect.svg"),
+    ),
+    (
+        "speaker-high",
+        include_str!("../../../assets/hugeicons/speaker-high.svg"),
+    ),
+    (
+        "speaker-slash",
+        include_str!("../../../assets/hugeicons/speaker-slash.svg"),
+    ),
+    (
+        "squares-four",
+        include_str!("../../../assets/hugeicons/squares-four.svg"),
+    ),
+    (
+        "text-aa",
+        include_str!("../../../assets/hugeicons/text-aa.svg"),
+    ),
+    (
+        "user-plus",
+        include_str!("../../../assets/hugeicons/user-plus.svg"),
+    ),
     ("users", include_str!("../../../assets/hugeicons/users.svg")),
-    ("video-camera", include_str!("../../../assets/hugeicons/video-camera.svg")),
-    ("video-camera-slash", include_str!("../../../assets/hugeicons/video-camera-slash.svg")),
-    ("warning", include_str!("../../../assets/hugeicons/warning.svg")),
-    ("wifi-slash", include_str!("../../../assets/hugeicons/wifi-slash.svg")),
+    (
+        "video-camera",
+        include_str!("../../../assets/hugeicons/video-camera.svg"),
+    ),
+    (
+        "video-camera-slash",
+        include_str!("../../../assets/hugeicons/video-camera-slash.svg"),
+    ),
+    (
+        "warning",
+        include_str!("../../../assets/hugeicons/warning.svg"),
+    ),
+    (
+        "wifi-slash",
+        include_str!("../../../assets/hugeicons/wifi-slash.svg"),
+    ),
     // the call's own solid icons (ZRZUR-OWN.md), one family in every call view
-    ("call-answer", include_str!("../../../assets/hugeicons/call-answer.svg")),
-    ("call-camera", include_str!("../../../assets/hugeicons/call-camera.svg")),
-    ("call-camera-off", include_str!("../../../assets/hugeicons/call-camera-off.svg")),
-    ("call-end", include_str!("../../../assets/hugeicons/call-end.svg")),
-    ("call-headphones", include_str!("../../../assets/hugeicons/call-headphones.svg")),
-    ("call-headphones-off", include_str!("../../../assets/hugeicons/call-headphones-off.svg")),
-    ("call-lock", include_str!("../../../assets/hugeicons/call-lock.svg")),
-    ("call-lock-open", include_str!("../../../assets/hugeicons/call-lock-open.svg")),
-    ("call-mic", include_str!("../../../assets/hugeicons/call-mic.svg")),
-    ("call-mic-off", include_str!("../../../assets/hugeicons/call-mic-off.svg")),
-    ("call-react", include_str!("../../../assets/hugeicons/call-react.svg")),
-    ("call-share", include_str!("../../../assets/hugeicons/call-share.svg")),
-    ("arrow-square-out", include_str!("../../../assets/hugeicons/arrow-square-out.svg")),
+    (
+        "call-answer",
+        include_str!("../../../assets/hugeicons/call-answer.svg"),
+    ),
+    (
+        "call-camera",
+        include_str!("../../../assets/hugeicons/call-camera.svg"),
+    ),
+    (
+        "call-camera-off",
+        include_str!("../../../assets/hugeicons/call-camera-off.svg"),
+    ),
+    (
+        "call-end",
+        include_str!("../../../assets/hugeicons/call-end.svg"),
+    ),
+    (
+        "call-headphones",
+        include_str!("../../../assets/hugeicons/call-headphones.svg"),
+    ),
+    (
+        "call-headphones-off",
+        include_str!("../../../assets/hugeicons/call-headphones-off.svg"),
+    ),
+    (
+        "call-lock",
+        include_str!("../../../assets/hugeicons/call-lock.svg"),
+    ),
+    (
+        "call-lock-open",
+        include_str!("../../../assets/hugeicons/call-lock-open.svg"),
+    ),
+    (
+        "call-mic",
+        include_str!("../../../assets/hugeicons/call-mic.svg"),
+    ),
+    (
+        "call-mic-off",
+        include_str!("../../../assets/hugeicons/call-mic-off.svg"),
+    ),
+    (
+        "call-activities",
+        include_str!("../../../assets/hugeicons/call-activities.svg"),
+    ),
+    (
+        "call-sound",
+        include_str!("../../../assets/hugeicons/call-sound.svg"),
+    ),
+    (
+        "call-react",
+        include_str!("../../../assets/hugeicons/call-react.svg"),
+    ),
+    (
+        "call-share",
+        include_str!("../../../assets/hugeicons/call-share.svg"),
+    ),
+    (
+        "arrow-square-out",
+        include_str!("../../../assets/hugeicons/arrow-square-out.svg"),
+    ),
     ("crown", include_str!("../../../assets/hugeicons/crown.svg")),
-    ("eye-slash", include_str!("../../../assets/hugeicons/eye-slash.svg")),
-    ("hand-waving", include_str!("../../../assets/hugeicons/hand-waving.svg")),
+    (
+        "eye-slash",
+        include_str!("../../../assets/hugeicons/eye-slash.svg"),
+    ),
+    (
+        "hand-waving",
+        include_str!("../../../assets/hugeicons/hand-waving.svg"),
+    ),
     ("hash", include_str!("../../../assets/hugeicons/hash.svg")),
     ("info", include_str!("../../../assets/hugeicons/info.svg")),
-    ("magnifying-glass", include_str!("../../../assets/hugeicons/magnifying-glass.svg")),
+    (
+        "magnifying-glass",
+        include_str!("../../../assets/hugeicons/magnifying-glass.svg"),
+    ),
     ("minus", include_str!("../../../assets/hugeicons/minus.svg")),
     ("plus", include_str!("../../../assets/hugeicons/plus.svg")),
-    ("user-minus", include_str!("../../../assets/hugeicons/user-minus.svg")),
-    ("users-three", include_str!("../../../assets/hugeicons/users-three.svg")),
+    (
+        "user-minus",
+        include_str!("../../../assets/hugeicons/user-minus.svg"),
+    ),
+    (
+        "users-three",
+        include_str!("../../../assets/hugeicons/users-three.svg"),
+    ),
     ("x", include_str!("../../../assets/hugeicons/x.svg")),
     // (lane screens) "More" under a shared screen in focus
-    ("dots-three", include_str!("../../../assets/hugeicons/dots-three.svg")),
+    (
+        "dots-three",
+        include_str!("../../../assets/hugeicons/dots-three.svg"),
+    ),
     // (fixK) the share picker's settings, its window tab and the stream settings rows
-    ("gear-six", include_str!("../../../assets/hugeicons/gear-six.svg")),
-    ("app-window", include_str!("../../../assets/hugeicons/app-window.svg")),
-    ("caret-right", include_str!("../../../assets/hugeicons/caret-right.svg")),
-    ("caret-left", include_str!("../../../assets/hugeicons/caret-left.svg")),
-    ("sign-out", include_str!("../../../assets/hugeicons/sign-out.svg")),
+    (
+        "gear-six",
+        include_str!("../../../assets/hugeicons/gear-six.svg"),
+    ),
+    (
+        "app-window",
+        include_str!("../../../assets/hugeicons/app-window.svg"),
+    ),
+    (
+        "caret-right",
+        include_str!("../../../assets/hugeicons/caret-right.svg"),
+    ),
+    (
+        "caret-left",
+        include_str!("../../../assets/hugeicons/caret-left.svg"),
+    ),
+    (
+        "sign-out",
+        include_str!("../../../assets/hugeicons/sign-out.svg"),
+    ),
 ];
 
 thread_local! {
@@ -144,7 +308,11 @@ pub fn icon(name: &str, size: f32, color: Hsla) -> Img {
 /// (lane fixJ) [`icon`] as a vector, which a button's motion can turn and
 /// scale (`kit::alive`): the same drawing and stroke.
 pub fn vector_icon(name: &str, size: f32, color: Hsla) -> gpui::Svg {
-    let drawing = DRAWINGS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s).unwrap_or("<svg></svg>");
+    let drawing = DRAWINGS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, s)| *s)
+        .unwrap_or("<svg></svg>");
     crate::ui::kit::alive::vector(drawing, size, color, 1.5, false)
 }
 

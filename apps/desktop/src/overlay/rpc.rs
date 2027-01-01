@@ -14,10 +14,19 @@ use super::rpc_protocol::DataActivity;
 
 /// What a connection did
 pub enum Event {
-    Activity { conn: u64, client_id: String, pid: Option<u32>, activity: Option<Box<DataActivity>> },
-    Closed { conn: u64 },
+    Activity {
+        conn: u64,
+        client_id: String,
+        pid: Option<u32>,
+        activity: Option<Box<DataActivity>>,
+    },
+    Closed {
+        conn: u64,
+    },
     /// The browser extension paired (ws.rs); the origins to keep
-    Paired { origins: Vec<String> },
+    Paired {
+        origins: Vec<String>,
+    },
     /// The pairing code ran out of tries (ws.rs)
     PairingOver,
 }
@@ -35,7 +44,10 @@ impl Drop for Server {
         self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
         // wake the waiting listener so it sees the flag
         #[cfg(windows)]
-        let _ = std::fs::OpenOptions::new().read(true).write(true).open(&self.path);
+        let _ = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&self.path);
         #[cfg(unix)]
         {
             let _ = std::os::unix::net::UnixStream::connect(&self.path);
@@ -47,8 +59,8 @@ impl Drop for Server {
 #[cfg(windows)]
 impl Server {
     pub fn start(tx: UnboundedSender<Event>) -> Option<Server> {
-        use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
         use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
         let stop = Arc::new(AtomicBool::new(false));
         // the first free name: another copy (or app) may hold the others
@@ -89,12 +101,14 @@ impl Server {
                     // (secfix) the program at the other end, from the system
                     // (never the pid it claims)
                     let peer = crate::platform::pipe_security::client_pid(h as _);
-                    let _ = std::thread::Builder::new().name("activity-rpc-app".into()).spawn(move || {
-                        serve(h, conn, peer, &tx, &stop3);
-                        imp::close(h);
-                        let _ = tx.unbounded_send(Event::Closed { conn });
-                        open2.fetch_sub(1, Ordering::Relaxed);
-                    });
+                    let _ = std::thread::Builder::new()
+                        .name("activity-rpc-app".into())
+                        .spawn(move || {
+                            serve(h, conn, peer, &tx, &stop3);
+                            imp::close(h);
+                            let _ = tx.unbounded_send(Event::Closed { conn });
+                            open2.fetch_sub(1, Ordering::Relaxed);
+                        });
                 }
             })
             .ok()?;
@@ -112,8 +126,8 @@ impl Server {
         use std::os::unix::fs::PermissionsExt as _;
         use std::os::unix::net::{UnixListener, UnixStream};
         use std::path::PathBuf;
-        use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
         use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
         // the user's own folder, never a shared /tmp
         let dir: PathBuf = crate::platform::instance::run_dir();
@@ -148,15 +162,20 @@ impl Server {
                     open.fetch_add(1, Ordering::Relaxed);
                     let (tx, open2, stop3) = (tx.clone(), open.clone(), stop2.clone());
                     let conn = NEXT.fetch_add(1, Ordering::Relaxed);
-                    let _ = std::thread::Builder::new().name("activity-rpc-app".into()).spawn(move || {
-                        serve_stream(stream, conn, &tx, &stop3);
-                        let _ = tx.unbounded_send(Event::Closed { conn });
-                        open2.fetch_sub(1, Ordering::Relaxed);
-                    });
+                    let _ = std::thread::Builder::new()
+                        .name("activity-rpc-app".into())
+                        .spawn(move || {
+                            serve_stream(stream, conn, &tx, &stop3);
+                            let _ = tx.unbounded_send(Event::Closed { conn });
+                            open2.fetch_sub(1, Ordering::Relaxed);
+                        });
                 }
             })
             .ok()?;
-        Some(Server { stop, path: path.to_string_lossy().into_owned() })
+        Some(Server {
+            stop,
+            path: path.to_string_lossy().into_owned(),
+        })
     }
 }
 
@@ -191,13 +210,23 @@ fn serve_stream(
                 }
             }
             for ch in step.changes {
-                if let Change::Activity { client_id, pid: _, activity } = ch {
+                if let Change::Activity {
+                    client_id,
+                    pid: _,
+                    activity,
+                } = ch
+                {
                     // (secfix) never the extension's id here, and never the
                     // pid the client claims (not checked on this system)
                     if client_id == super::ws::EXTENSION_ID {
                         return;
                     }
-                    let _ = tx.unbounded_send(Event::Activity { conn, client_id, pid: None, activity });
+                    let _ = tx.unbounded_send(Event::Activity {
+                        conn,
+                        client_id,
+                        pid: None,
+                        activity,
+                    });
                 }
             }
             if step.close {
@@ -216,13 +245,21 @@ impl Server {
 
 /// One app: frames in, answers out, changes to the app
 #[cfg(windows)]
-fn serve(h: isize, conn: u64, peer: Option<u32>, tx: &UnboundedSender<Event>, stop: &std::sync::atomic::AtomicBool) {
+fn serve(
+    h: isize,
+    conn: u64,
+    peer: Option<u32>,
+    tx: &UnboundedSender<Event>,
+    stop: &std::sync::atomic::AtomicBool,
+) {
     use super::rpc_protocol::{Change, Connection, FrameReader, encode_frame};
     let mut reader = FrameReader::default();
     let mut c = Connection::new(false);
     let mut buf = vec![0u8; 8192];
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-        let Some(n) = imp::read(h, &mut buf) else { return };
+        let Some(n) = imp::read(h, &mut buf) else {
+            return;
+        };
         let frames = match reader.push(&buf[..n]) {
             Ok(f) => f,
             Err(_) => return,
@@ -235,7 +272,12 @@ fn serve(h: isize, conn: u64, peer: Option<u32>, tx: &UnboundedSender<Event>, st
                 }
             }
             for ch in step.changes {
-                if let Change::Activity { client_id, pid, activity } = ch {
+                if let Change::Activity {
+                    client_id,
+                    pid,
+                    activity,
+                } = ch
+                {
                     // (secfix) the browser extension speaks only through its
                     // paired socket (ws.rs), never on the pipe
                     if client_id == super::ws::EXTENSION_ID {
@@ -244,7 +286,12 @@ fn serve(h: isize, conn: u64, peer: Option<u32>, tx: &UnboundedSender<Event>, st
                     if pid.is_some() && pid != peer {
                         log::debug!("activity: a pipe client claimed another program's pid");
                     }
-                    let _ = tx.unbounded_send(Event::Activity { conn, client_id, pid: peer, activity });
+                    let _ = tx.unbounded_send(Event::Activity {
+                        conn,
+                        client_id,
+                        pid: peer,
+                        activity,
+                    });
                 }
             }
             if step.close {
@@ -256,11 +303,13 @@ fn serve(h: isize, conn: u64, peer: Option<u32>, tx: &UnboundedSender<Event>, st
 
 #[cfg(windows)]
 mod imp {
-    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_PIPE_CONNECTED, GetLastError, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_PIPE_CONNECTED, GetLastError, INVALID_HANDLE_VALUE,
+    };
     use windows_sys::Win32::Storage::FileSystem::{PIPE_ACCESS_DUPLEX, ReadFile, WriteFile};
     use windows_sys::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE,
-        PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+        ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
+        PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
     };
 
     const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
@@ -272,7 +321,12 @@ mod imp {
         let h = unsafe {
             CreateNamedPipeW(
                 name.as_ptr(),
-                PIPE_ACCESS_DUPLEX | if first { FILE_FLAG_FIRST_PIPE_INSTANCE } else { 0 },
+                PIPE_ACCESS_DUPLEX
+                    | if first {
+                        FILE_FLAG_FIRST_PIPE_INSTANCE
+                    } else {
+                        0
+                    },
                 PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                 PIPE_UNLIMITED_INSTANCES,
                 65536,
@@ -282,23 +336,46 @@ mod imp {
                 security.as_ptr(),
             )
         };
-        if h == INVALID_HANDLE_VALUE || h.is_null() { None } else { Some(h as isize) }
+        if h == INVALID_HANDLE_VALUE || h.is_null() {
+            None
+        } else {
+            Some(h as isize)
+        }
     }
 
     /// Wait for an app to connect
     pub fn wait(h: isize) -> bool {
-        unsafe { ConnectNamedPipe(h as _, std::ptr::null_mut()) != 0 || GetLastError() == ERROR_PIPE_CONNECTED }
+        unsafe {
+            ConnectNamedPipe(h as _, std::ptr::null_mut()) != 0
+                || GetLastError() == ERROR_PIPE_CONNECTED
+        }
     }
 
     pub fn read(h: isize, buf: &mut [u8]) -> Option<usize> {
         let mut n = 0u32;
-        let ok = unsafe { ReadFile(h as _, buf.as_mut_ptr(), buf.len() as u32, &mut n, std::ptr::null_mut()) } != 0;
+        let ok = unsafe {
+            ReadFile(
+                h as _,
+                buf.as_mut_ptr(),
+                buf.len() as u32,
+                &mut n,
+                std::ptr::null_mut(),
+            )
+        } != 0;
         (ok && n > 0).then_some(n as usize)
     }
 
     pub fn write(h: isize, data: &[u8]) -> bool {
         let mut n = 0u32;
-        unsafe { WriteFile(h as _, data.as_ptr(), data.len() as u32, &mut n, std::ptr::null_mut()) != 0 }
+        unsafe {
+            WriteFile(
+                h as _,
+                data.as_ptr(),
+                data.len() as u32,
+                &mut n,
+                std::ptr::null_mut(),
+            ) != 0
+        }
     }
 
     pub fn close(h: isize) {

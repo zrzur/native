@@ -15,8 +15,9 @@ use std::rc::Rc;
 
 use chrono::{DateTime, Local, TimeZone, Timelike};
 use gpui::{
-    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px,
+    App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    Render, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder,
+    px,
 };
 use gpui_component::{
     Icon, WindowExt as _,
@@ -37,7 +38,10 @@ use crate::ui::{arg, colors, is_rtl, tf};
 /// A callback after a dialog did its work.
 pub type OnDone = Rc<dyn Fn(&mut Window, &mut App)>;
 
-fn act<V: 'static>(view: &Entity<V>, f: fn(&mut V, &mut Window, &mut Context<V>)) -> impl Fn(&mut Window, &mut App) + 'static {
+fn act<V: 'static>(
+    view: &Entity<V>,
+    f: fn(&mut V, &mut Window, &mut Context<V>),
+) -> impl Fn(&mut Window, &mut App) + 'static {
     let view = view.downgrade();
     move |window, cx| {
         let _ = view.update(cx, |v, cx| f(v, window, cx));
@@ -49,7 +53,10 @@ fn now_ms() -> i64 {
 }
 
 fn local(ms: i64) -> DateTime<Local> {
-    Local.timestamp_millis_opt(ms).single().unwrap_or_else(Local::now)
+    Local
+        .timestamp_millis_opt(ms)
+        .single()
+        .unwrap_or_else(Local::now)
 }
 
 // ------------------------------------------------------------ dayjs
@@ -77,7 +84,9 @@ pub fn dayjs(at: DateTime<Local>, pattern: &str) -> String {
             out.push_str(&lt(at));
             rest = r;
         } else if let Some(r) = rest.strip_prefix("dddd") {
-            out.push_str(&crate::ui::time::intl_tidy(at.format_localized("%A", loc).to_string()));
+            out.push_str(&crate::ui::time::intl_tidy(
+                at.format_localized("%A", loc).to_string(),
+            ));
             rest = r;
         } else if let Some(r) = rest.strip_prefix("ddd") {
             // (lane rtlfix) dayjs's Arabic short weekday, not chrono's one letter
@@ -87,7 +96,11 @@ pub fn dayjs(at: DateTime<Local>, pattern: &str) -> String {
             }
             rest = r;
         } else if let Some(r) = rest.strip_prefix("LL") {
-            out.push_str(at.format_localized(&crate::ui::time::intl_pattern("%e %B %Y"), loc).to_string().trim());
+            out.push_str(
+                at.format_localized(&crate::ui::time::intl_pattern("%e %B %Y"), loc)
+                    .to_string()
+                    .trim(),
+            );
             rest = r;
         } else if let Some(r) = rest.strip_prefix('L') {
             out.push_str(&at.format_localized("%x", loc).to_string());
@@ -144,10 +157,18 @@ pub fn split_by_age(ids: &[String], now: i64) -> (Vec<String>, Vec<String>) {
 
 /// `pickRecent`: the newest `count` messages (one member's when given)
 /// that a bulk delete still takes.
-pub fn pick_recent(messages: &[(String, String)], count: usize, author: Option<&str>, now: i64) -> Vec<String> {
+pub fn pick_recent(
+    messages: &[(String, String)],
+    count: usize,
+    author: Option<&str>,
+    now: i64,
+) -> Vec<String> {
     let limit = count.min(BULK_DELETE_MAX);
-    let candidates: Vec<String> =
-        messages.iter().filter(|(_, a)| author.is_none_or(|w| a == w)).map(|(id, _)| id.clone()).collect();
+    let candidates: Vec<String> = messages
+        .iter()
+        .filter(|(_, a)| author.is_none_or(|w| a == w))
+        .map(|(id, _)| id.clone())
+        .collect();
     let (mut deletable, _) = split_by_age(&candidates, now);
     deletable.sort_by(|a, b| b.cmp(a));
     deletable.truncate(limit);
@@ -210,16 +231,22 @@ impl BulkDelete {
 
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let channel = self.channel.clone();
-        super::call(&self.state, window, cx, move |api| async move { api.recent_messages_json(&channel, 100).await }, |this: &mut Self, r, _, cx| {
-            match r {
-                Ok(v) => this.recent = Some(read_recent(&this.state, &v, cx)),
-                Err(e) => {
-                    this.error = Some(e);
-                    this.recent = Some((vec![], vec![]));
+        super::call(
+            &self.state,
+            window,
+            cx,
+            move |api| async move { api.recent_messages_json(&channel, 100).await },
+            |this: &mut Self, r, _, cx| {
+                match r {
+                    Ok(v) => this.recent = Some(read_recent(&this.state, &v, cx)),
+                    Err(e) => {
+                        this.error = Some(e);
+                        this.recent = Some((vec![], vec![]));
+                    }
                 }
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     /// Ids the request will carry, and how many were left out for age.
@@ -232,7 +259,10 @@ impl BulkDelete {
             }
             None => {
                 let messages = self.recent.as_ref().map(|r| r.0.as_slice()).unwrap_or(&[]);
-                (pick_recent(messages, self.count, self.author.as_deref(), now), 0)
+                (
+                    pick_recent(messages, self.count, self.author.as_deref(), now),
+                    0,
+                )
             }
         }
     }
@@ -246,34 +276,65 @@ impl BulkDelete {
         self.error = None;
         cx.notify();
         let channel = self.channel.clone();
-        super::call(&self.state, window, cx, move |api| async move { api.bulk_delete(&channel, &ids).await }, |this: &mut Self, r, window, cx| {
-            this.pending = false;
-            match r {
-                Ok(()) => {
-                    window.close_dialog(cx);
-                    if let Some(f) = this.on_done.clone() {
-                        f(window, cx);
+        super::call(
+            &self.state,
+            window,
+            cx,
+            move |api| async move { api.bulk_delete(&channel, &ids).await },
+            |this: &mut Self, r, window, cx| {
+                this.pending = false;
+                match r {
+                    Ok(()) => {
+                        window.close_dialog(cx);
+                        if let Some(f) = this.on_done.clone() {
+                            f(window, cx);
+                        }
                     }
+                    Err(e) => this.error = Some(e),
                 }
-                Err(e) => this.error = Some(e),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 }
 
 /// The messages of a `?include_users=true` answer as (id, author) and the
 /// display names of their authors (nickname, display name, username).
-fn read_recent(state: &Entity<AppState>, v: &Value, cx: &App) -> (Vec<(String, String)>, Vec<(String, String)>) {
-    let messages = v.get("messages").or(Some(v)).and_then(|m| m.as_array()).cloned().unwrap_or_default();
-    let users = v.get("users").and_then(|u| u.as_array()).cloned().unwrap_or_default();
-    let members = v.get("members").and_then(|u| u.as_array()).cloned().unwrap_or_default();
+fn read_recent(
+    state: &Entity<AppState>,
+    v: &Value,
+    cx: &App,
+) -> (Vec<(String, String)>, Vec<(String, String)>) {
+    let messages = v
+        .get("messages")
+        .or(Some(v))
+        .and_then(|m| m.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let users = v
+        .get("users")
+        .and_then(|u| u.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let members = v
+        .get("members")
+        .and_then(|u| u.as_array())
+        .cloned()
+        .unwrap_or_default();
     let s = state.read(cx);
     let mut list = vec![];
     let mut authors: Vec<(String, String)> = vec![];
     for m in &messages {
-        let id = m.get("_id").and_then(|x| x.as_str()).unwrap_or_default().to_owned();
-        let author = m.get("author").and_then(|x| x.as_str()).unwrap_or_default().to_owned();
+        let id = m
+            .get("_id")
+            .and_then(|x| x.as_str())
+            .unwrap_or_default()
+            .to_owned();
+        let author = m
+            .get("author")
+            .and_then(|x| x.as_str())
+            .unwrap_or_default()
+            .to_owned();
         if id.is_empty() {
             continue;
         }
@@ -282,12 +343,24 @@ fn read_recent(state: &Entity<AppState>, v: &Value, cx: &App) -> (Vec<(String, S
                 .iter()
                 .find(|x| x.pointer("/_id/user").and_then(|u| u.as_str()) == Some(author.as_str()))
                 .and_then(|x| x.get("nickname").and_then(|n| n.as_str()));
-            let user = users.iter().find(|x| x.get("_id").and_then(|u| u.as_str()) == Some(author.as_str()));
+            let user = users
+                .iter()
+                .find(|x| x.get("_id").and_then(|u| u.as_str()) == Some(author.as_str()));
             let name = nick
                 .map(str::to_owned)
-                .or_else(|| user.and_then(|u| u.get("display_name").and_then(|n| n.as_str())).map(str::to_owned))
-                .or_else(|| user.and_then(|u| u.get("username").and_then(|n| n.as_str())).map(str::to_owned))
-                .or_else(|| m.pointer("/webhook/name").and_then(|n| n.as_str()).map(str::to_owned))
+                .or_else(|| {
+                    user.and_then(|u| u.get("display_name").and_then(|n| n.as_str()))
+                        .map(str::to_owned)
+                })
+                .or_else(|| {
+                    user.and_then(|u| u.get("username").and_then(|n| n.as_str()))
+                        .map(str::to_owned)
+                })
+                .or_else(|| {
+                    m.pointer("/webhook/name")
+                        .and_then(|n| n.as_str())
+                        .map(str::to_owned)
+                })
                 .unwrap_or_else(|| crate::ui::people::name_in(&s.store, &author, None));
             authors.push((author.clone(), name));
         }
@@ -303,53 +376,89 @@ impl Render for BulkDelete {
         let (ids, too_old) = self.plan();
         let n = ids.len();
         let loading = self.ids.is_none() && self.recent.is_none();
-        let title = if self.ids.is_some() { t("Delete selected messages") } else { t("Delete recent messages") };
+        let title = if self.ids.is_some() {
+            t("Delete selected messages")
+        } else {
+            t("Delete recent messages")
+        };
         let mut body = v_flex().w_full().gap(px(15.));
         if self.ids.is_none() {
             let weak = me.downgrade();
-            let count_label = t_args("{value, plural, one {Last # message} other {Last # messages}}", &[("value", (self.count as i64).into())]);
-            body = body.child(frame::select_field(&p, "bulk-count", Some(t("How many").into_owned().into()), count_label, 338., move |menu, _, _| {
-                let mut menu = menu;
-                for c in RECENT_COUNTS {
-                    let weak = weak.clone();
-                    let label = t_args("{value, plural, one {Last # message} other {Last # messages}}", &[("value", (c as i64).into())]);
-                    menu = menu.item(SelectItem::new(label).on_click(move |_, _, cx| {
-                        let _ = weak.update(cx, |v, cx| {
-                            v.count = c;
-                            cx.notify();
-                        });
-                    }));
-                }
-                menu
-            }));
-            let authors = self.recent.as_ref().map(|r| r.1.clone()).unwrap_or_default();
+            let count_label = t_args(
+                "{value, plural, one {Last # message} other {Last # messages}}",
+                &[("value", (self.count as i64).into())],
+            );
+            body = body.child(frame::select_field(
+                &p,
+                "bulk-count",
+                Some(t("How many").into_owned().into()),
+                count_label,
+                338.,
+                move |menu, _, _| {
+                    let mut menu = menu;
+                    for c in RECENT_COUNTS {
+                        let weak = weak.clone();
+                        let label = t_args(
+                            "{value, plural, one {Last # message} other {Last # messages}}",
+                            &[("value", (c as i64).into())],
+                        );
+                        menu = menu.item(SelectItem::new(label).on_click(move |_, _, cx| {
+                            let _ = weak.update(cx, |v, cx| {
+                                v.count = c;
+                                cx.notify();
+                            });
+                        }));
+                    }
+                    menu
+                },
+            ));
+            let authors = self
+                .recent
+                .as_ref()
+                .map(|r| r.1.clone())
+                .unwrap_or_default();
             let from_label = match &self.author {
-                Some(a) => authors.iter().find(|(id, _)| id == a).map(|(_, n)| n.clone()).unwrap_or_default(),
+                Some(a) => authors
+                    .iter()
+                    .find(|(id, _)| id == a)
+                    .map(|(_, n)| n.clone())
+                    .unwrap_or_default(),
                 None => t("Anyone").into_owned(),
             };
             let weak = me.downgrade();
-            body = body.child(frame::select_field(&p, "bulk-from", Some(t("From").into_owned().into()), from_label, 338., move |menu, _, _| {
-                let any = {
-                    let weak = weak.clone();
-                    SelectItem::new(t("Anyone").into_owned()).on_click(move |_, _, cx| {
-                        let _ = weak.update(cx, |v, cx| {
-                            v.author = None;
-                            cx.notify();
-                        });
-                    })
-                };
-                let mut menu = menu.item(any);
-                for (id, name) in authors.iter().cloned() {
-                    let weak = weak.clone();
-                    menu = menu.item(SelectItem::new(crate::ui::dir_text::auto_line(&name)).on_click(move |_, _, cx| {
-                        let _ = weak.update(cx, |v, cx| {
-                            v.author = Some(id.clone());
-                            cx.notify();
-                        });
-                    }));
-                }
-                menu
-            }));
+            body = body.child(frame::select_field(
+                &p,
+                "bulk-from",
+                Some(t("From").into_owned().into()),
+                from_label,
+                338.,
+                move |menu, _, _| {
+                    let any = {
+                        let weak = weak.clone();
+                        SelectItem::new(t("Anyone").into_owned()).on_click(move |_, _, cx| {
+                            let _ = weak.update(cx, |v, cx| {
+                                v.author = None;
+                                cx.notify();
+                            });
+                        })
+                    };
+                    let mut menu = menu.item(any);
+                    for (id, name) in authors.iter().cloned() {
+                        let weak = weak.clone();
+                        menu = menu.item(
+                            SelectItem::new(crate::ui::dir_text::auto_line(&name)).on_click(
+                                move |_, _, cx| {
+                                    let _ = weak.update(cx, |v, cx| {
+                                        v.author = Some(id.clone());
+                                        cx.notify();
+                                    });
+                                },
+                            ),
+                        );
+                    }
+                    menu
+                },
+            ));
         }
         let line = if loading {
             t("Looking for messages…").into_owned()
@@ -378,12 +487,15 @@ impl Render for BulkDelete {
             .child(body)
             .action(Action::cancel())
             .action(
-                Action::new(tf("{0, plural, one {Delete # message} other {Delete # messages}}", &[(n as i64).into()]))
-                    .variant(ActionVariant::Destructive)
-                    .icon(L::Trash)
-                    .disabled(n == 0 || loading)
-                    .loading(self.pending)
-                    .on_click(act(&me, Self::remove)),
+                Action::new(tf(
+                    "{0, plural, one {Delete # message} other {Delete # messages}}",
+                    &[(n as i64).into()],
+                ))
+                .variant(ActionVariant::Destructive)
+                .icon(L::Trash)
+                .disabled(n == 0 || loading)
+                .loading(self.pending)
+                .on_click(act(&me, Self::remove)),
             )
     }
 }
@@ -408,7 +520,9 @@ pub enum Preset {
 
 fn at_hour(now: DateTime<Local>, days: i64, hour: u32) -> DateTime<Local> {
     let day = now.date_naive() + chrono::Duration::days(days);
-    let naive = day.and_hms_opt(hour, 0, 0).unwrap_or_else(|| now.naive_local());
+    let naive = day
+        .and_hms_opt(hour, 0, 0)
+        .unwrap_or_else(|| now.naive_local());
     Local.from_local_datetime(&naive).earliest().unwrap_or(now)
 }
 
@@ -433,7 +547,10 @@ pub fn preset_times(now: DateTime<Local>) -> Vec<(Preset, DateTime<Local>)> {
 pub fn suggested_custom_time(now: DateTime<Local>) -> DateTime<Local> {
     let at = now + chrono::Duration::minutes(60);
     let m = at.minute();
-    let base = at.with_second(0).and_then(|d| d.with_nanosecond(0)).unwrap_or(at);
+    let base = at
+        .with_second(0)
+        .and_then(|d| d.with_nanosecond(0))
+        .unwrap_or(at);
     match m {
         0 => base,
         1..=30 => base.with_minute(30).unwrap_or(base),
@@ -502,21 +619,48 @@ pub fn open_schedule_message(
     on_scheduled: Option<OnDone>,
 ) -> Entity<ScheduleMessage> {
     let now = Local::now();
-    let typed = take_silent_prefix(scheduled.as_ref().and_then(|s| s.get("content")).and_then(|c| c.as_str()).unwrap_or(content));
-    let at = match scheduled.as_ref().and_then(|s| s.get("send_at")).and_then(|x| x.as_i64()) {
+    let typed = take_silent_prefix(
+        scheduled
+            .as_ref()
+            .and_then(|s| s.get("content"))
+            .and_then(|c| c.as_str())
+            .unwrap_or(content),
+    );
+    let at = match scheduled
+        .as_ref()
+        .and_then(|s| s.get("send_at"))
+        .and_then(|x| x.as_i64())
+    {
         Some(ms) => local(ms.max(now.timestamp_millis() + 5 * 60_000)),
         None => suggested_custom_time(now),
     };
-    let silent = scheduled.as_ref().and_then(|s| s.get("silent")).and_then(|x| x.as_bool()).unwrap_or(silent || typed.1);
+    let silent = scheduled
+        .as_ref()
+        .and_then(|s| s.get("silent"))
+        .and_then(|x| x.as_bool())
+        .unwrap_or(silent || typed.1);
     let view = cx.new(|cx| {
-        let text = cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(3).default_value(typed.0.clone()));
-        let subs = vec![cx.subscribe_in(&text, window, |_: &mut ScheduleMessage, _, _: &InputEvent, _, cx| cx.notify())];
+        let text = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .spell_checker(crate::ui::spellcheck::checker())
+                .rows(3)
+                .default_value(typed.0.clone())
+        });
+        let subs = vec![cx.subscribe_in(
+            &text,
+            window,
+            |_: &mut ScheduleMessage, _, _: &InputEvent, _, cx| cx.notify(),
+        )];
         ScheduleMessage {
             state: state.clone(),
             channel: channel.to_owned(),
             replies,
             custom: scheduled.is_some(),
-            editing: scheduled.as_ref().and_then(|s| s.get("_id")).and_then(|x| x.as_str()).map(str::to_owned),
+            editing: scheduled
+                .as_ref()
+                .and_then(|s| s.get("_id"))
+                .and_then(|x| x.as_str())
+                .map(str::to_owned),
             on_scheduled,
             now,
             at,
@@ -558,7 +702,8 @@ impl ScheduleMessage {
         match cmd {
             "preset" => {
                 let list = self.presets();
-                if let Some((_, at)) = arg.parse::<usize>().ok().and_then(|i| list.get(i).copied()) {
+                if let Some((_, at)) = arg.parse::<usize>().ok().and_then(|i| list.get(i).copied())
+                {
                     self.choose(at, window, cx);
                 }
             }
@@ -573,7 +718,10 @@ impl ScheduleMessage {
 
     /// The ready times, without "in 20 minutes".
     fn presets(&self) -> Vec<(Preset, DateTime<Local>)> {
-        preset_times(self.now).into_iter().filter(|(p, _)| *p != Preset::In20m).collect()
+        preset_times(self.now)
+            .into_iter()
+            .filter(|(p, _)| *p != Preset::In20m)
+            .collect()
     }
 
     fn text(&self, cx: &App) -> String {
@@ -640,7 +788,10 @@ impl ScheduleMessage {
                             f(window, cx);
                         }
                         crate::ui::kit::snackbar::Snackbars::show(
-                            crate::ui::kit::snackbar::SnackbarItem::new(tf("Message scheduled for {0}.", &[arg(calendar(send_at))])),
+                            crate::ui::kit::snackbar::SnackbarItem::new(tf(
+                                "Message scheduled for {0}.",
+                                &[arg(calendar(send_at))],
+                            )),
                             cx,
                         );
                         window.close_dialog(cx);
@@ -661,7 +812,13 @@ impl ScheduleMessage {
 
 /// `Choice`: a 44px box row, the name at the start and the time (or a
 /// caret) at the end.
-fn choice(p: &crate::theme::Palette, id: impl Into<gpui::ElementId>, name: String, end: gpui::AnyElement, disabled: bool) -> gpui::Stateful<gpui::Div> {
+fn choice(
+    p: &crate::theme::Palette,
+    id: impl Into<gpui::ElementId>,
+    name: String,
+    end: gpui::AnyElement,
+    disabled: bool,
+) -> gpui::Stateful<gpui::Div> {
     let hover = p.card_hover;
     let active = p.selected;
     parts::hrow()
@@ -680,7 +837,11 @@ fn choice(p: &crate::theme::Palette, id: impl Into<gpui::ElementId>, name: Strin
         .text_size(px(15.))
         .text_color(p.fg_primary)
         .when(disabled, |d| d.opacity(0.6))
-        .when(!disabled, move |d| d.cursor_pointer().hover(move |d| d.bg(hover)).active(move |d| d.bg(active)))
+        .when(!disabled, move |d| {
+            d.cursor_pointer()
+                .hover(move |d| d.bg(hover))
+                .active(move |d| d.bg(active))
+        })
         .child(div().min_w_0().child(name))
         .child(end)
 }
@@ -692,9 +853,13 @@ impl Render for ScheduleMessage {
         let weak = me.downgrade();
         let mut fields = v_flex().w_full().gap(px(12.));
         if self.editing.is_some() {
-            fields = fields.child(
-                crate::ui::kit::text_field::textarea_field(("ta", (&self.text).entity_id()), &self.text, crate::ui::kit::text_field::FieldLook::default(), window, cx),
-            );
+            fields = fields.child(crate::ui::kit::text_field::textarea_field(
+                ("ta", (&self.text).entity_id()),
+                &self.text,
+                crate::ui::kit::text_field::FieldLook::default(),
+                window,
+                cx,
+            ));
         } else if let text = self.text(cx).chars().take(280).collect::<String>()
             && !text.trim().is_empty()
         {
@@ -708,7 +873,8 @@ impl Render for ScheduleMessage {
                     .text_size(px(14.))
                     .line_height(px(20.))
                     .text_color(p.fg_secondary)
-                    .text_ellipsis().line_clamp(3)
+                    .text_ellipsis()
+                    .line_clamp(3)
                     .child(text),
             );
         }
@@ -716,7 +882,13 @@ impl Render for ScheduleMessage {
         let mut choices: Vec<gpui::AnyElement> = vec![];
         let half = |el: gpui::AnyElement| {
             div()
-                .map(|d| if super::event_parts::tight() { d.w_full() } else { d.w(px(super::event_parts::HALF)) })
+                .map(|d| {
+                    if super::event_parts::tight() {
+                        d.w_full()
+                    } else {
+                        d.w(px(super::event_parts::HALF))
+                    }
+                })
                 .flex_none()
                 .child(el)
                 .into_any_element()
@@ -730,17 +902,32 @@ impl Render for ScheduleMessage {
                 Preset::Morning { .. } => t("Tomorrow morning"),
                 Preset::In20m => t("In 20 minutes"),
             };
-            let shown = if at.date_naive() == today { dayjs(at, "LT") } else { dayjs(at, "ddd LT") };
+            let shown = if at.date_naive() == today {
+                dayjs(at, "LT")
+            } else {
+                dayjs(at, "ddd LT")
+            };
             let w = weak.clone();
             let busy = self.busy;
             choices.push(half(
-                choice(&p, ("schedule-preset", i), name.into_owned(), div().flex_none().text_size(px(13.)).text_color(p.fg_muted).child(shown).into_any_element(), busy)
-                    .when(!busy, |d| {
-                        d.on_click(move |_, window, cx| {
-                            let _ = w.update(cx, |v, cx| v.choose(at, window, cx));
-                        })
+                choice(
+                    &p,
+                    ("schedule-preset", i),
+                    name.into_owned(),
+                    div()
+                        .flex_none()
+                        .text_size(px(13.))
+                        .text_color(p.fg_muted)
+                        .child(shown)
+                        .into_any_element(),
+                    busy,
+                )
+                .when(!busy, |d| {
+                    d.on_click(move |_, window, cx| {
+                        let _ = w.update(cx, |v, cx| v.choose(at, window, cx));
                     })
-                    .into_any_element(),
+                })
+                .into_any_element(),
             ));
         }
         let w = weak.clone();
@@ -750,7 +937,14 @@ impl Render for ScheduleMessage {
                 &p,
                 "schedule-custom",
                 t("Pick a time").into_owned(),
-                Icon::new(if self.custom { L::ChevronUp } else { L::ChevronDown }).size(px(16.)).text_color(icon_neutral).into_any_element(),
+                Icon::new(if self.custom {
+                    L::ChevronUp
+                } else {
+                    L::ChevronDown
+                })
+                .size(px(16.))
+                .text_color(icon_neutral)
+                .into_any_element(),
                 self.busy,
             )
             .when(!self.busy, |d| {
@@ -785,13 +979,24 @@ impl Render for ScheduleMessage {
             ));
         }
         let w = weak.clone();
-        fields = fields.child(kit::checkbox("schedule-silent", self.silent, self.busy, t("Send silently").into_owned(), cx, move |on, _, cx| {
-            let _ = w.update(cx, |v, cx| {
-                v.silent = on;
-                cx.notify();
-            });
-        }));
-        let title = if self.editing.is_some() { t("Edit scheduled message") } else { t("Schedule message") };
+        fields = fields.child(kit::checkbox(
+            "schedule-silent",
+            self.silent,
+            self.busy,
+            t("Send silently").into_owned(),
+            cx,
+            move |on, _, cx| {
+                let _ = w.update(cx, |v, cx| {
+                    v.silent = on;
+                    cx.notify();
+                });
+            },
+        ));
+        let title = if self.editing.is_some() {
+            t("Edit scheduled message")
+        } else {
+            t("Schedule message")
+        };
         let error = self.error.clone().or_else(|| self.problem.clone());
         let mut frame = Frame::new("schedule-message")
             .title(title.into_owned())
@@ -802,8 +1007,16 @@ impl Render for ScheduleMessage {
             .child(fields)
             .action(Action::cancel().variant(ActionVariant::Secondary));
         if self.custom {
-            let label = if self.editing.is_some() { t("Save") } else { t("Schedule message") };
-            frame = frame.action(Action::new(label.into_owned()).loading(self.busy).on_click(act(&me, Self::save)));
+            let label = if self.editing.is_some() {
+                t("Save")
+            } else {
+                t("Schedule message")
+            };
+            frame = frame.action(
+                Action::new(label.into_owned())
+                    .loading(self.busy)
+                    .on_click(act(&me, Self::save)),
+            );
         }
         frame
     }
@@ -813,8 +1026,19 @@ impl Render for ScheduleMessage {
 
 /// A channel's scheduled messages, soonest first; each can be edited, sent
 /// now or cancelled.
-pub fn open_scheduled_messages(window: &mut Window, cx: &mut App, state: &Entity<AppState>, channel: &str) -> Entity<ScheduledMessages> {
-    let view = cx.new(|_| ScheduledMessages { state: state.clone(), channel: channel.to_owned(), all: vec![], busy: None, error: None });
+pub fn open_scheduled_messages(
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+    channel: &str,
+) -> Entity<ScheduledMessages> {
+    let view = cx.new(|_| ScheduledMessages {
+        state: state.clone(),
+        channel: channel.to_owned(),
+        all: vec![],
+        busy: None,
+        error: None,
+    });
     view.update(cx, |v, cx| v.refresh(window, cx));
     frame::open(window, cx, Size::Md, false, view.clone());
     super::dev_view(cx, &view, ScheduledMessages::dev);
@@ -837,7 +1061,9 @@ impl ScheduledMessages {
     /// `edit <n>`, `send <n>`, `cancel <n>`
     pub fn dev(&mut self, cmd: &str, arg: &str, window: &mut Window, cx: &mut Context<Self>) {
         let list = self.list();
-        let Some(m) = arg.parse::<usize>().ok().and_then(|i| list.get(i).cloned()) else { return };
+        let Some(m) = arg.parse::<usize>().ok().and_then(|i| list.get(i).cloned()) else {
+            return;
+        };
         match cmd {
             "edit" => self.edit(m, window, cx),
             "send" => self.send_now(m, window, cx),
@@ -847,23 +1073,38 @@ impl ScheduledMessages {
     }
 
     fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        super::call(&self.state, window, cx, |api| async move { api.scheduled_messages().await }, |this: &mut Self, r, _, cx| {
-            match r {
-                Ok(v) => {
-                    this.all = v.get("scheduled").and_then(|s| s.as_array()).cloned().unwrap_or_default();
-                    if let Some(d) = v.get("max_days_ahead").and_then(|x| x.as_i64()) {
-                        cx.set_global(MaxDays(Some(d)));
+        super::call(
+            &self.state,
+            window,
+            cx,
+            |api| async move { api.scheduled_messages().await },
+            |this: &mut Self, r, _, cx| {
+                match r {
+                    Ok(v) => {
+                        this.all = v
+                            .get("scheduled")
+                            .and_then(|s| s.as_array())
+                            .cloned()
+                            .unwrap_or_default();
+                        if let Some(d) = v.get("max_days_ahead").and_then(|x| x.as_i64()) {
+                            cx.set_global(MaxDays(Some(d)));
+                        }
                     }
+                    Err(e) => this.error = Some(e),
                 }
-                Err(e) => this.error = Some(e),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     /// `forChannel`: this channel's, soonest first.
     fn list(&self) -> Vec<Value> {
-        let mut list: Vec<Value> = self.all.iter().filter(|m| sv(m, "channel") == self.channel).cloned().collect();
+        let mut list: Vec<Value> = self
+            .all
+            .iter()
+            .filter(|m| sv(m, "channel") == self.channel)
+            .cloned()
+            .collect();
         list.sort_by_key(|m| m.get("send_at").and_then(|x| x.as_i64()).unwrap_or(0));
         list
     }
@@ -876,7 +1117,17 @@ impl ScheduledMessages {
         let content = sv(&m, "content").to_owned();
         let state = self.state.clone();
         let channel = self.channel.clone();
-        open_schedule_message(window, cx, &state, &channel, &content, false, vec![], Some(m), Some(on_saved));
+        open_schedule_message(
+            window,
+            cx,
+            &state,
+            &channel,
+            &content,
+            false,
+            vec![],
+            Some(m),
+            Some(on_saved),
+        );
     }
 
     fn send_now(&mut self, m: Value, window: &mut Window, cx: &mut Context<Self>) {
@@ -886,7 +1137,10 @@ impl ScheduledMessages {
         cx.notify();
         let channel = self.channel.clone();
         let mut body = json!({ "content": sv(&m, "content") });
-        if let Some(r) = m.get("replies").filter(|r| r.as_array().is_some_and(|a| !a.is_empty())) {
+        if let Some(r) = m
+            .get("replies")
+            .filter(|r| r.as_array().is_some_and(|a| !a.is_empty()))
+        {
             body["replies"] = r.clone();
         }
         if m.get("silent").and_then(|x| x.as_bool()).unwrap_or(false) {
@@ -906,10 +1160,10 @@ impl ScheduledMessages {
                 this.busy = None;
                 match r {
                     Ok(()) => {
-                    this.all.retain(|x| sv(x, "_id") != id);
-                    // chat's scheduled mark counts again (lane chatfx)
-                    crate::ui::chat::refresh_scheduled(&this.state, cx);
-                }
+                        this.all.retain(|x| sv(x, "_id") != id);
+                        // chat's scheduled mark counts again (lane chatfx)
+                        crate::ui::chat::refresh_scheduled(&this.state, cx);
+                    }
                     Err(e) => this.error = Some(e),
                 }
                 cx.notify();
@@ -923,28 +1177,36 @@ impl ScheduledMessages {
         self.error = None;
         cx.notify();
         let id2 = id.clone();
-        super::call(&self.state, window, cx, move |api| async move { api.cancel_scheduled_message(&id2).await }, move |this: &mut Self, r, _, cx| {
-            this.busy = None;
-            match r {
-                Ok(()) => {
-                    this.all.retain(|x| sv(x, "_id") != id);
-                    // chat's scheduled mark counts again (lane chatfx)
-                    crate::ui::chat::refresh_scheduled(&this.state, cx);
+        super::call(
+            &self.state,
+            window,
+            cx,
+            move |api| async move { api.cancel_scheduled_message(&id2).await },
+            move |this: &mut Self, r, _, cx| {
+                this.busy = None;
+                match r {
+                    Ok(()) => {
+                        this.all.retain(|x| sv(x, "_id") != id);
+                        // chat's scheduled mark counts again (lane chatfx)
+                        crate::ui::chat::refresh_scheduled(&this.state, cx);
+                    }
+                    Err(e) => this.error = Some(e),
                 }
-                Err(e) => this.error = Some(e),
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 }
 
 /// Why a send was refused, in words.
 fn reason(code: Option<&str>) -> String {
     match code {
-        Some("MissingPermission" | "NotFound" | "UnknownChannel") => t("You can no longer send messages there."),
-        Some("Blocked" | "BlockedByOther" | "DirectMessagesRestricted" | "DirectMessagesPaused") => {
-            t("This person can't receive your messages right now.")
+        Some("MissingPermission" | "NotFound" | "UnknownChannel") => {
+            t("You can no longer send messages there.")
         }
+        Some(
+            "Blocked" | "BlockedByOther" | "DirectMessagesRestricted" | "DirectMessagesPaused",
+        ) => t("This person can't receive your messages right now."),
         Some("InSlowmode") => t("Slow mode was on at that moment."),
         _ => t("It could not be sent."),
     }
@@ -958,7 +1220,12 @@ impl Render for ScheduledMessages {
         let list = self.list();
         let mut col = v_flex().w_full().gap(px(8.));
         if list.is_empty() {
-            col = col.child(div().text_size(px(14.)).text_color(p.fg_muted).child(t("Nothing is scheduled here.").into_owned()));
+            col = col.child(
+                div()
+                    .text_size(px(14.))
+                    .text_color(p.fg_muted)
+                    .child(t("Nothing is scheduled here.").into_owned()),
+            );
         }
         let strong = parts::rgba(255, 255, 255, 0.12);
         let raised = p.boxed;
@@ -973,17 +1240,29 @@ impl Render for ScheduledMessages {
                 .gap(px(6.))
                 .text_size(px(13.))
                 .text_color(p.fg_muted)
-                .child(Icon::new(if failed { L::CircleAlert } else { L::Clock }).size(px(16.)).text_color(icon_color))
+                .child(
+                    Icon::new(if failed { L::CircleAlert } else { L::Clock })
+                        .size(px(16.))
+                        .text_color(icon_color),
+                )
                 .child(calendar(send_at))
-                .when(m.get("silent").and_then(|x| x.as_bool()).unwrap_or(false), |d| {
-                    d.child(
-                        div()
-                            .id(("scheduled-silent", i))
-                            .tooltip(crate::ui::kit::tooltip::tooltip(t("Sent silently: no one is notified").into_owned()))
-                            .child(Icon::new(L::BellOff).size(px(16.)).text_color(icon_color)),
-                    )
-                });
-            let button = |id: (&'static str, usize), label: String, danger: bool, f: Box<dyn Fn(&mut Window, &mut App)>| {
+                .when(
+                    m.get("silent").and_then(|x| x.as_bool()).unwrap_or(false),
+                    |d| {
+                        d.child(
+                            div()
+                                .id(("scheduled-silent", i))
+                                .tooltip(crate::ui::kit::tooltip::tooltip(
+                                    t("Sent silently: no one is notified").into_owned(),
+                                ))
+                                .child(Icon::new(L::BellOff).size(px(16.)).text_color(icon_color)),
+                        )
+                    },
+                );
+            let button = |id: (&'static str, usize),
+                          label: String,
+                          danger: bool,
+                          f: Box<dyn Fn(&mut Window, &mut App)>| {
                 div()
                     .id(id)
                     .px(px(10.))
@@ -996,7 +1275,11 @@ impl Render for ScheduledMessages {
                     .line_height(px(18.))
                     .text_color(if danger { p.danger } else { p.fg_primary })
                     .when(off, |d| d.opacity(0.6))
-                    .when(!off, move |d| d.cursor_pointer().hover(move |d| d.bg(raised)).on_click(move |_, w, cx| f(w, cx)))
+                    .when(!off, move |d| {
+                        d.cursor_pointer()
+                            .hover(move |d| d.bg(raised))
+                            .on_click(move |_, w, cx| f(w, cx))
+                    })
                     .child(label)
             };
             let (a, b, c) = (me.clone(), me.clone(), me.clone());
@@ -1004,15 +1287,30 @@ impl Render for ScheduledMessages {
             let actions = parts::hrow()
                 .flex_wrap()
                 .gap(px(8.))
-                .child(button(("scheduled-edit", i), t("Edit").into_owned(), false, Box::new(move |w, cx| {
-                    let _ = a.update(cx, |v, cx| v.edit(ma.clone(), w, cx));
-                })))
-                .child(button(("scheduled-send", i), t("Send now").into_owned(), false, Box::new(move |w, cx| {
-                    let _ = b.update(cx, |v, cx| v.send_now(mb.clone(), w, cx));
-                })))
-                .child(button(("scheduled-cancel", i), t("Cancel message").into_owned(), true, Box::new(move |w, cx| {
-                    let _ = c.update(cx, |v, cx| v.cancel(mc.clone(), w, cx));
-                })));
+                .child(button(
+                    ("scheduled-edit", i),
+                    t("Edit").into_owned(),
+                    false,
+                    Box::new(move |w, cx| {
+                        let _ = a.update(cx, |v, cx| v.edit(ma.clone(), w, cx));
+                    }),
+                ))
+                .child(button(
+                    ("scheduled-send", i),
+                    t("Send now").into_owned(),
+                    false,
+                    Box::new(move |w, cx| {
+                        let _ = b.update(cx, |v, cx| v.send_now(mb.clone(), w, cx));
+                    }),
+                ))
+                .child(button(
+                    ("scheduled-cancel", i),
+                    t("Cancel message").into_owned(),
+                    true,
+                    Box::new(move |w, cx| {
+                        let _ = c.update(cx, |v, cx| v.cancel(mc.clone(), w, cx));
+                    }),
+                ));
             col = col.child(
                 v_flex()
                     .w_full()
@@ -1024,8 +1322,23 @@ impl Render for ScheduledMessages {
                     .border_color(frame::box_border())
                     .bg(frame::box_bg())
                     .child(head)
-                    .child(div().text_size(px(15.)).line_height(px(20.)).text_color(p.fg_primary).text_ellipsis().line_clamp(4).child(sv(&m, "content").to_owned()))
-                    .when(failed, |d| d.child(div().text_size(px(13.)).text_color(p.danger).child(reason(m.get("error").and_then(|x| x.as_str())))))
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .line_height(px(20.))
+                            .text_color(p.fg_primary)
+                            .text_ellipsis()
+                            .line_clamp(4)
+                            .child(sv(&m, "content").to_owned()),
+                    )
+                    .when(failed, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(13.))
+                                .text_color(p.danger)
+                                .child(reason(m.get("error").and_then(|x| x.as_str()))),
+                        )
+                    })
                     .child(actions),
             );
         }
@@ -1041,7 +1354,13 @@ impl Render for ScheduledMessages {
 
 /// `modal bulk-delete <channel> [ids…]`, `modal schedule-message <channel>
 /// <words…>`, `modal scheduled-messages <channel>`.
-pub fn dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> bool {
+pub fn dev_modal(
+    name: &str,
+    args: &[String],
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> bool {
     let channel = args.first().cloned().unwrap_or_default();
     match name {
         "bulk-delete" => {
@@ -1050,7 +1369,17 @@ pub fn dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App,
         }
         "schedule-message" => {
             let content = args.get(1..).map(|a| a.join(" ")).unwrap_or_default();
-            open_schedule_message(window, cx, state, &channel, &content, false, vec![], None, None);
+            open_schedule_message(
+                window,
+                cx,
+                state,
+                &channel,
+                &content,
+                false,
+                vec![],
+                None,
+                None,
+            );
         }
         "scheduled-messages" => {
             open_scheduled_messages(window, cx, state, &channel);
@@ -1076,6 +1405,9 @@ mod tests {
     fn problems() {
         assert_eq!(schedule_problem(1_000, 0, 30), Some(ScheduleProblem::Past));
         assert_eq!(schedule_problem(120_000, 0, 30), None);
-        assert_eq!(schedule_problem(31 * 86_400_000, 0, 30), Some(ScheduleProblem::Far));
+        assert_eq!(
+            schedule_problem(31 * 86_400_000, 0, 30),
+            Some(ScheduleProblem::Far)
+        );
     }
 }

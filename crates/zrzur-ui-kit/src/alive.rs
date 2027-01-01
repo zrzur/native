@@ -74,27 +74,51 @@ pub struct Feel {
 impl Feel {
     /// Only the press (most icon buttons).
     pub const fn press() -> Self {
-        Self { press: 0.86, grow: 0., lift: 0., spin: 0., wiggle: false, open: None }
+        Self {
+            press: 0.86,
+            grow: 0.,
+            lift: 0.,
+            spin: 0.,
+            wiggle: false,
+            open: None,
+        }
     }
     /// Press, and on hover a small rise and grow (the call bar).
     pub const fn lift() -> Self {
-        Self { grow: 0.06, lift: 1.5, ..Self::press() }
+        Self {
+            grow: 0.06,
+            lift: 1.5,
+            ..Self::press()
+        }
     }
     /// Press, and on hover a turn of `deg` degrees (the settings gear).
     pub const fn spin(deg: f32) -> Self {
-        Self { spin: deg, ..Self::press() }
+        Self {
+            spin: deg,
+            ..Self::press()
+        }
     }
     /// Press, and one wiggle as the pointer arrives (hang up).
     pub const fn wiggle() -> Self {
-        Self { wiggle: true, ..Self::press() }
+        Self {
+            wiggle: true,
+            ..Self::press()
+        }
     }
     /// A menu's chevron: a half turn while `open`, a nudge up on hover.
     pub const fn chevron(open: bool) -> Self {
-        Self { lift: 1.5, open: Some(open), ..Self::press() }
+        Self {
+            lift: 1.5,
+            open: Some(open),
+            ..Self::press()
+        }
     }
     /// A lighter press for wide buttons and rows (text buttons, tabs).
     pub const fn soft() -> Self {
-        Self { press: 0.94, ..Self::press() }
+        Self {
+            press: 0.94,
+            ..Self::press()
+        }
     }
 }
 
@@ -125,9 +149,15 @@ pub fn feel_for(icon: &str) -> Feel {
 pub fn gear(id: impl Into<SharedString>, size: f32, rest: Hsla, hover: Hsla) -> Layer {
     layer(id, GEAR, move |pose| {
         let color = super::presence::lerp_color(rest, hover, pose.hover.clamp(0., 1.));
-        vector(super::icon::drawing("gear-six").unwrap_or("<svg></svg>"), size, color, 1.5, false)
-            .with_transformation(pose.transformation())
-            .into_any_element()
+        vector(
+            super::icon::drawing("gear-six").unwrap_or("<svg></svg>"),
+            size,
+            color,
+            1.5,
+            false,
+        )
+        .with_transformation(pose.transformation())
+        .into_any_element()
     })
 }
 
@@ -148,7 +178,15 @@ pub struct Pose {
 }
 
 impl Pose {
-    pub const REST: Pose = Pose { scale: 1., turn: 0., dx: 0., dy: 0., alpha: 1., press: 0., hover: 0. };
+    pub const REST: Pose = Pose {
+        scale: 1.,
+        turn: 0.,
+        dx: 0.,
+        dy: 0.,
+        alpha: 1.,
+        press: 0.,
+        hover: 0.,
+    };
 
     /// This pose, then `other` on top (scales and alphas multiply, turns and
     /// moves add): an icon swap inside a pressed button.
@@ -180,19 +218,34 @@ impl Pose {
 /// The wiggle at `t` (0..1 of [`WIGGLE_MS`]): (degrees, pixels down).
 /// Rocks -14 → 11 → -7 → 3 → 0 and bobs up 2.5 px, then rests.
 pub fn wiggle_at(t: f32) -> (f32, f32) {
-    const TURN: [(f32, f32); 6] = [(0., 0.), (0.15, -14.), (0.35, 11.), (0.55, -7.), (0.75, 3.), (1., 0.)];
+    const TURN: [(f32, f32); 6] = [
+        (0., 0.),
+        (0.15, -14.),
+        (0.35, 11.),
+        (0.55, -7.),
+        (0.75, 3.),
+        (1., 0.),
+    ];
     const BOB: [(f32, f32); 5] = [(0., 0.), (0.2, -2.5), (0.45, 0.5), (0.7, -1.), (1., 0.)];
     if !(0. ..1.).contains(&t) {
         return (0., 0.);
     }
-    (keyframes_eased(&TURN, t, Curve::EaseInOut), keyframes_eased(&BOB, t, Curve::EaseInOut))
+    (
+        keyframes_eased(&TURN, t, Curve::EaseInOut),
+        keyframes_eased(&BOB, t, Curve::EaseInOut),
+    )
 }
 
 /// `zIconSwap` (`presence::icon_swap`) at `t`: a new glyph arrives from
 /// half size, turned -20 degrees and faded; stack a button's pose on it
 /// with [`Pose::then`].
 pub fn swap_pose(t: f32) -> Pose {
-    Pose { scale: 0.5 + 0.5 * t, turn: -20. * (1. - t), alpha: t.clamp(0., 1.), ..Pose::REST }
+    Pose {
+        scale: 0.5 + 0.5 * t,
+        turn: -20. * (1. - t),
+        alpha: t.clamp(0., 1.),
+        ..Pose::REST
+    }
 }
 
 /// The pose for `feel` at hover `h`, press `p`, wiggle progress `w`
@@ -211,7 +264,15 @@ pub fn pose(feel: Feel, h: f32, p: f32, w: f32, o: f32) -> Pose {
     if feel.open.is_some() {
         dy *= 1. - 2. * o;
     }
-    Pose { scale, turn, dx: 0., dy, alpha: 1., press: p, hover: h }
+    Pose {
+        scale,
+        turn,
+        dx: 0.,
+        dy,
+        alpha: 1.,
+        press: p,
+        hover: h,
+    }
 }
 
 /// How far (px, each side) a tile's fill gives in at `press`: up to
@@ -288,7 +349,9 @@ pub fn set_over(id: &SharedString, over: bool) -> bool {
     update(id, |t| {
         if over && !t.over {
             // a wiggle plays to its end: arriving again mid-way does not restart it
-            let playing = t.wiggle_at.is_some_and(|at| now.duration_since(at) < Duration::from_millis(WIGGLE_MS));
+            let playing = t
+                .wiggle_at
+                .is_some_and(|at| now.duration_since(at) < Duration::from_millis(WIGGLE_MS));
             if !playing {
                 t.wiggle_at = Some(now);
             }
@@ -340,8 +403,16 @@ pub(crate) fn listen(d: gpui::Stateful<Div>, id: SharedString) -> gpui::Stateful
 // ------------------------------------------------------------ the layer
 
 /// The icon of button `id` drawn by `build(pose)`; see the module notes.
-pub fn layer(id: impl Into<SharedString>, feel: Feel, build: impl FnOnce(Pose) -> AnyElement + 'static) -> Layer {
-    Layer { id: id.into(), feel, build: Box::new(build) }
+pub fn layer(
+    id: impl Into<SharedString>,
+    feel: Feel,
+    build: impl FnOnce(Pose) -> AnyElement + 'static,
+) -> Layer {
+    Layer {
+        id: id.into(),
+        feel,
+        build: Box::new(build),
+    }
 }
 
 /// See [`layer`].
@@ -377,7 +448,9 @@ pub fn now(id: &SharedString, feel: Feel, window: &mut Window, cx: &mut App) -> 
         let now = Instant::now();
         let key = |part: &str| ElementId::Name(format!("{id}:alive-{part}").into());
         // a quick click is held long enough to be seen
-        let held = !t.down && t.down_at.is_some_and(|at| now.duration_since(at) < Duration::from_millis(MIN_PRESS_MS));
+        let held = !t.down
+            && t.down_at
+                .is_some_and(|at| now.duration_since(at) < Duration::from_millis(MIN_PRESS_MS));
         if held {
             window.request_animation_frame();
         }
@@ -390,11 +463,23 @@ pub fn now(id: &SharedString, feel: Feel, window: &mut Window, cx: &mut App) -> 
             window,
             cx,
         );
-        let h = tween(key("h"), if t.over { 1. } else { 0. }, HOVER_MS, Curve::Standard, window, cx);
-        let o = if feel.open.is_some() { tween(key("o"), open, TURN_MS, Curve::Standard, window, cx) } else { 0. };
+        let h = tween(
+            key("h"),
+            if t.over { 1. } else { 0. },
+            HOVER_MS,
+            Curve::Standard,
+            window,
+            cx,
+        );
+        let o = if feel.open.is_some() {
+            tween(key("o"), open, TURN_MS, Curve::Standard, window, cx)
+        } else {
+            0.
+        };
         let w = match (feel.wiggle, t.wiggle_at) {
             (true, Some(at)) => {
-                let w = now.duration_since(at).as_secs_f32() * 1000. / super::motion::slow(WIGGLE_MS) as f32;
+                let w = now.duration_since(at).as_secs_f32() * 1000.
+                    / super::motion::slow(WIGGLE_MS) as f32;
                 if w < 1. {
                     window.request_animation_frame();
                 }
@@ -417,7 +502,12 @@ thread_local! {
 /// turn and scale. `stroke`: the stroke width (1.5 is the web's outline);
 /// `flip` mirrors it (right-to-left arrows).
 pub fn vector(drawing: &'static str, size: f32, color: Hsla, stroke: f32, flip: bool) -> Svg {
-    let key = (drawing.as_ptr() as usize, drawing.len(), stroke.to_bits(), flip);
+    let key = (
+        drawing.as_ptr() as usize,
+        drawing.len(),
+        stroke.to_bits(),
+        flip,
+    );
     let bytes = MASKS.with(|m| {
         m.borrow_mut()
             .entry(key)
@@ -436,7 +526,11 @@ pub fn vector(drawing: &'static str, size: f32, color: Hsla, stroke: f32, flip: 
             })
             .clone()
     });
-    svg().data(&bytes).size(px(size)).flex_none().text_color(color)
+    svg()
+        .data(&bytes)
+        .size(px(size))
+        .flex_none()
+        .text_color(color)
 }
 
 /// A raster icon `size` px moved and scaled by `pose` in a box of its own
@@ -444,11 +538,14 @@ pub fn vector(drawing: &'static str, size: f32, color: Hsla, stroke: f32, flip: 
 pub fn place(pose: Pose, size: f32, picture: gpui::Img) -> Div {
     let s = size * pose.scale;
     let off = (size - s) / 2.;
-    div()
-        .relative()
-        .flex_none()
-        .size(px(size))
-        .child(picture.absolute().size(px(s)).left(px(off + pose.dx)).top(px(off + pose.dy)).opacity(pose.alpha))
+    div().relative().flex_none().size(px(size)).child(
+        picture
+            .absolute()
+            .size(px(s))
+            .left(px(off + pose.dx))
+            .top(px(off + pose.dy))
+            .opacity(pose.alpha),
+    )
 }
 
 #[cfg(test)]
@@ -457,7 +554,14 @@ mod tests {
 
     #[test]
     fn rest_is_rest() {
-        for f in [Feel::press(), Feel::lift(), Feel::spin(90.), Feel::wiggle(), Feel::chevron(false), Feel::soft()] {
+        for f in [
+            Feel::press(),
+            Feel::lift(),
+            Feel::spin(90.),
+            Feel::wiggle(),
+            Feel::chevron(false),
+            Feel::soft(),
+        ] {
             assert!(pose(f, 0., 0., 1., 0.).is_rest(), "{f:?}");
         }
     }
@@ -474,7 +578,9 @@ mod tests {
         let full = pose(Feel::press(), 0., 1., 1., 0.);
         assert!((full.scale - 0.86).abs() < 1e-5);
         // the release curve goes past rest, so the icon grows a hair over 1
-        let past = (0..=100).map(|i| SPRING.ease(i as f32 / 100.)).fold(0f32, f32::max);
+        let past = (0..=100)
+            .map(|i| SPRING.ease(i as f32 / 100.))
+            .fold(0f32, f32::max);
         assert!(past > 1.02, "{past}");
         let p = 1. - past; // press value at the overshoot
         assert!(pose(Feel::press(), 0., p, 1., 0.).scale > 1.);
@@ -518,10 +624,27 @@ mod tests {
 
     #[test]
     fn poses_stack() {
-        let a = Pose { scale: 0.5, turn: 10., dx: 1., dy: 2., alpha: 0.5, ..Pose::REST };
-        let b = Pose { scale: 2., turn: 5., dx: 1., dy: -2., alpha: 0.5, ..Pose::REST };
+        let a = Pose {
+            scale: 0.5,
+            turn: 10.,
+            dx: 1.,
+            dy: 2.,
+            alpha: 0.5,
+            ..Pose::REST
+        };
+        let b = Pose {
+            scale: 2.,
+            turn: 5.,
+            dx: 1.,
+            dy: -2.,
+            alpha: 0.5,
+            ..Pose::REST
+        };
         let c = a.then(b);
-        assert_eq!((c.scale, c.turn, c.dx, c.dy, c.alpha), (1., 15., 2., 0., 0.25));
+        assert_eq!(
+            (c.scale, c.turn, c.dx, c.dy, c.alpha),
+            (1., 15., 2., 0., 0.25)
+        );
         assert!(Pose::REST.then(Pose::REST).is_rest());
     }
 

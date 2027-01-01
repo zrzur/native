@@ -12,9 +12,9 @@
 #[allow(unused_imports)]
 use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
-    Anchor, AnchoredPositionMode, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, anchored, deferred,
-    div, point, prelude::FluentBuilder, px,
+    Anchor, AnchoredPositionMode, App, AppContext, Context, Entity, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, anchored, deferred, div, point, prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState},
@@ -29,8 +29,8 @@ use super::frame::{self, Action, ActionVariant, Frame, Size};
 use crate::state::AppState;
 use crate::ui::emoji_picker::{EmojiPicker, PickerEvent};
 use crate::ui::poll::{
-    ANSWER_MAX, ANSWERS_MAX, POLL_DURATIONS, Problem, QUESTION_MAX, draft_problem, duration_label, emoji, find_poll,
-    store_poll, to_data_poll, web_icon,
+    ANSWER_MAX, ANSWERS_MAX, POLL_DURATIONS, Problem, QUESTION_MAX, draft_problem, duration_label,
+    emoji, find_poll, store_poll, to_data_poll, web_icon,
 };
 use crate::ui::settings::parts::{self, Variant};
 use crate::ui::{arg, colors, tf};
@@ -38,7 +38,13 @@ use crate::ui::{arg, colors, tf};
 /// `modal create-poll <channel>`, `modal end-poll <channel> [message]`,
 /// `modal poll-voters <channel> [message]`; without a message (or `last`),
 /// the newest message with a poll in the channel.
-pub fn dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App, state: &Entity<AppState>) -> bool {
+pub fn dev_modal(
+    name: &str,
+    args: &[String],
+    window: &mut Window,
+    cx: &mut App,
+    state: &Entity<AppState>,
+) -> bool {
     let channel = args.first().cloned().unwrap_or_default();
     let message = |cx: &App| {
         let m = args.get(1).cloned().unwrap_or_else(|| "last".into());
@@ -108,7 +114,10 @@ pub fn open_create_poll(
 ) -> Entity<CreatePoll> {
     let view = cx.new(|cx| CreatePoll::new(state.clone(), channel.to_owned(), window, cx));
     frame::open(window, cx, frame::CARD, false, view.clone());
-    view.read(cx).question.clone().update(cx, |s, cx| s.focus(window, cx));
+    view.read(cx)
+        .question
+        .clone()
+        .update(cx, |s, cx| s.focus(window, cx));
     super::dev_view(cx, &view, CreatePoll::dev);
     view
 }
@@ -158,13 +167,22 @@ pub struct CreatePoll {
 }
 
 impl CreatePoll {
-    fn new(state: Entity<AppState>, channel: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let question = cx.new(|cx| InputState::new(window, cx).placeholder(t("What do you want to ask?").into_owned()));
-        let subs = vec![cx.subscribe_in(&question, window, |_, _, ev: &InputEvent, _, cx| {
-            if matches!(ev, InputEvent::Change) {
-                cx.notify();
-            }
-        })];
+    fn new(
+        state: Entity<AppState>,
+        channel: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let question = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(t("What do you want to ask?").into_owned())
+        });
+        let subs = vec![
+            cx.subscribe_in(&question, window, |_, _, ev: &InputEvent, _, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    cx.notify();
+                }
+            }),
+        ];
         let mut this = Self {
             state,
             channel,
@@ -264,8 +282,10 @@ impl CreatePoll {
 
     fn push_answer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let index = self.answers.len();
-        let input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(tf("Answer {0}", &[arg((index + 1).to_string())])));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(tf("Answer {0}", &[arg((index + 1).to_string())]))
+        });
         let sub = cx.subscribe_in(
             &input,
             window,
@@ -306,7 +326,9 @@ impl CreatePoll {
         if self.answers.len() <= 2 {
             let row = &mut self.answers[index];
             row.emoji = None;
-            row.input.clone().update(cx, |s, cx| s.set_value("", window, cx));
+            row.input
+                .clone()
+                .update(cx, |s, cx| s.set_value("", window, cx));
         } else {
             self.answers.remove(index);
             self.picker = None;
@@ -329,7 +351,9 @@ impl CreatePoll {
     fn renumber(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for (i, row) in self.answers.iter().enumerate() {
             let ph = tf("Answer {0}", &[arg((i + 1).to_string())]);
-            row.input.clone().update(cx, |s, cx| s.set_placeholder(ph, window, cx));
+            row.input
+                .clone()
+                .update(cx, |s, cx| s.set_placeholder(ph, window, cx));
         }
     }
 
@@ -341,17 +365,21 @@ impl CreatePoll {
         }
         let state = self.state.clone();
         let picker = cx.new(|cx| EmojiPicker::new(state, window, cx));
-        let sub = cx.subscribe_in(&picker, window, |this: &mut Self, _, ev: &PickerEvent, _, cx| {
-            if let PickerEvent::Picked(pick) = ev
-                && let Some((i, _, _)) = &this.picker
-                && let Some(row) = this.answers.get_mut(*i)
-            {
-                // tagEmojiFromPicker: a custom emoji is kept by its id
-                row.emoji = Some(pick.reaction());
-            }
-            this.picker = None;
-            cx.notify();
-        });
+        let sub = cx.subscribe_in(
+            &picker,
+            window,
+            |this: &mut Self, _, ev: &PickerEvent, _, cx| {
+                if let PickerEvent::Picked(pick) = ev
+                    && let Some((i, _, _)) = &this.picker
+                    && let Some(row) = this.answers.get_mut(*i)
+                {
+                    // tagEmojiFromPicker: a custom emoji is kept by its id
+                    row.emoji = Some(pick.reaction());
+                }
+                this.picker = None;
+                cx.notify();
+            },
+        );
         self.picker = Some((index, picker, sub));
         cx.notify();
     }
@@ -469,7 +497,11 @@ impl Render for CreatePoll {
         let mut rows = v_flex().w_full().min_w_0().gap(px(8.));
         // (lane dnd) answers move by dragging their handle (dnd/sortable.rs),
         // as channels move in the channel list (Maher, 2026-12-15: no up/down/x)
-        let keys: Vec<String> = self.answers.iter().map(|r| r.input.entity_id().to_string()).collect();
+        let keys: Vec<String> = self
+            .answers
+            .iter()
+            .map(|r| r.input.entity_id().to_string())
+            .collect();
         let shown = crate::ui::dnd::sortable::order(ANSWERS_LIST, &keys);
         for index in shown {
             let row = &self.answers[index];
@@ -491,44 +523,51 @@ impl Render for CreatePoll {
                 .cursor_pointer()
                 .hover(move |d| d.border_color(strong))
                 .on_click(move |_, window, cx| {
-                    w.update(cx, |this, cx| this.toggle_picker(index, window, cx)).ok();
+                    w.update(cx, |this, cx| this.toggle_picker(index, window, cx))
+                        .ok();
                 })
                 .child(match &row.emoji {
                     Some(e) => emoji(self.state.read(cx), e, 20.),
                     None => web_icon("smiley", 20., p.fg_secondary).into_any_element(),
                 });
-            let picker = self
-                .picker
-                .as_ref()
-                .filter(|(i, _, _)| *i == index)
-                .map(|(_, picker, _)| {
-                    deferred(
-                        anchored()
-                            .anchor(Anchor::TopLeft)
-                            .position_mode(AnchoredPositionMode::Local)
-                            .position(point(px(0.), px(44.)))
-                            .snap_to_window_with_margin(px(8.))
-                            .child(div().occlude().child(picker.clone())),
-                    )
-                    // over a dialog (its surface is a deferred layer at 100) and under menus (200):
-                    // at 1 the list opened beneath the dialog, unseen (Maher 2026-12-20, invite dialog)
-                    .with_priority(150)
-                });
+            let picker =
+                self.picker
+                    .as_ref()
+                    .filter(|(i, _, _)| *i == index)
+                    .map(|(_, picker, _)| {
+                        deferred(
+                            anchored()
+                                .anchor(Anchor::TopLeft)
+                                .position_mode(AnchoredPositionMode::Local)
+                                .position(point(px(0.), px(44.)))
+                                .snap_to_window_with_margin(px(8.))
+                                .child(div().occlude().child(picker.clone())),
+                        )
+                        // over a dialog (its surface is a deferred layer at 100) and under menus (200):
+                        // at 1 the list opened beneath the dialog, unseen (Maher 2026-12-20, invite dialog)
+                        .with_priority(150)
+                    });
             let w3 = weak.clone();
             let row_group: SharedString = format!("poll-row-{key}").into();
             // a quiet bin while the pointer is on the row, and the handle
             let tools = crate::ui::kit::hrow()
                 .flex_none()
                 .gap(px(4.))
-                .child(div().opacity(0.).group_hover(row_group.clone(), |d| d.opacity(1.)).child(tool_button(
-                    format!("poll-remove-{index}").into(),
-                    "trash",
-                    false,
-                    cx,
-                    move |window, cx| {
-                        w3.update(cx, |this, cx| this.remove_answer(index, window, cx)).ok();
-                    },
-                )))
+                .child(
+                    div()
+                        .opacity(0.)
+                        .group_hover(row_group.clone(), |d| d.opacity(1.))
+                        .child(tool_button(
+                            format!("poll-remove-{index}").into(),
+                            "trash",
+                            false,
+                            cx,
+                            move |window, cx| {
+                                w3.update(cx, |this, cx| this.remove_answer(index, window, cx))
+                                    .ok();
+                            },
+                        )),
+                )
                 .child(crate::ui::dnd::sortable::grip(
                     ANSWERS_LIST,
                     &key,
@@ -547,21 +586,31 @@ impl Render for CreatePoll {
                         .child(web_icon("dots-six-vertical", 16., parts::icon_muted())),
                 ));
             let row_el = crate::ui::kit::hrow()
-                    .group(row_group)
-                    .w_full()
-                    .min_w_0()
-                    .items_center()
-                    // right to left: the emoji at the right, the tools at the left
-                    .gap(px(8.))
-                    .child(div().relative().flex_none().child(emoji_button).children(picker))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(frame::text_field(window, cx, None, &row.input, None)),
-                    )
-                    .child(tools);
-            rows = rows.child(crate::ui::dnd::sortable::item(ANSWERS_LIST, &key, row_el.into_any_element()));
+                .group(row_group)
+                .w_full()
+                .min_w_0()
+                .items_center()
+                // right to left: the emoji at the right, the tools at the left
+                .gap(px(8.))
+                .child(
+                    div()
+                        .relative()
+                        .flex_none()
+                        .child(emoji_button)
+                        .children(picker),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(frame::text_field(window, cx, None, &row.input, None)),
+                )
+                .child(tools);
+            rows = rows.child(crate::ui::dnd::sortable::item(
+                ANSWERS_LIST,
+                &key,
+                row_el.into_any_element(),
+            ));
         }
         // up to ten answers: past what the card holds they scroll by themselves
         let room = frame::creation_room(f32::from(window.viewport_size().height));
@@ -570,10 +619,16 @@ impl Render for CreatePoll {
             .min_w_0()
             .gap(px(8.))
             .child(event_parts::label(&p, t("Answers").into_owned(), false))
-            .child(event_parts::own_list("poll-answers", answers_room(room), rows).track_scroll(&self.list));
+            .child(
+                event_parts::own_list("poll-answers", answers_room(room), rows)
+                    .track_scroll(&self.list),
+            );
         // the lifted copy shows the answer's words
-        let texts: std::collections::HashMap<String, String> =
-            keys.iter().cloned().zip(answers.iter().map(|(text, _)| text.clone())).collect();
+        let texts: std::collections::HashMap<String, String> = keys
+            .iter()
+            .cloned()
+            .zip(answers.iter().map(|(text, _)| text.clone()))
+            .collect();
         let w_drop = weak.clone();
         group = group.children(crate::ui::dnd::sortable::controller(
             ANSWERS_LIST,
@@ -582,7 +637,11 @@ impl Render for CreatePoll {
                     .w_full()
                     .px(px(12.))
                     .gap(px(12.))
-                    .child(crate::ui::poll::web_icon("smiley", 20., parts::icon_muted()))
+                    .child(crate::ui::poll::web_icon(
+                        "smiley",
+                        20.,
+                        parts::icon_muted(),
+                    ))
                     .child(
                         div()
                             .flex_1()
@@ -592,7 +651,11 @@ impl Render for CreatePoll {
                             .truncate()
                             .child(texts.get(key).cloned().unwrap_or_default()),
                     )
-                    .child(crate::ui::poll::web_icon("dots-six-vertical", 16., parts::icon_muted()))
+                    .child(crate::ui::poll::web_icon(
+                        "dots-six-vertical",
+                        16.,
+                        parts::icon_muted(),
+                    ))
                     .into_any_element()
             },
             std::rc::Rc::new(move |order, window, cx| {
@@ -600,7 +663,10 @@ impl Render for CreatePoll {
                     .update(cx, |this, cx| {
                         let mut rows = std::mem::take(&mut this.answers);
                         for k in &order {
-                            if let Some(i) = rows.iter().position(|r| r.input.entity_id().to_string() == *k) {
+                            if let Some(i) = rows
+                                .iter()
+                                .position(|r| r.input.entity_id().to_string() == *k)
+                            {
                                 this.answers.push(rows.remove(i));
                             }
                         }
@@ -733,18 +799,27 @@ impl Render for CreatePoll {
                     .text_color(p.fg_primary)
                     .child(question_text),
             )
-            .child(div().text_size(px(12.)).text_color(p.fg_muted).child(if multiple {
-                t("Choose one or more answers").into_owned()
-            } else {
-                t("Choose one answer").into_owned()
-            }))
-            .child(event_parts::own_list("poll-preview", preview_room(room), v_flex().w_full().gap(px(8.)).children(preview_rows)))
             .child(
                 div()
                     .text_size(px(12.))
                     .text_color(p.fg_muted)
-                    .child(crate::ui::dir_text::says_line(tf("Open for {0}", &[arg(duration_label(self.duration))]))),
-            );
+                    .child(if multiple {
+                        t("Choose one or more answers").into_owned()
+                    } else {
+                        t("Choose one answer").into_owned()
+                    }),
+            )
+            .child(event_parts::own_list(
+                "poll-preview",
+                preview_room(room),
+                v_flex().w_full().gap(px(8.)).children(preview_rows),
+            ))
+            .child(div().text_size(px(12.)).text_color(p.fg_muted).child(
+                crate::ui::dir_text::says_line(tf(
+                    "Open for {0}",
+                    &[arg(duration_label(self.duration))],
+                )),
+            ));
 
         let step = self.step;
         let go = |to: usize| {
@@ -755,9 +830,15 @@ impl Render for CreatePoll {
         };
         let w = weak.clone();
         let (title, line) = if step == 0 {
-            (t("What do you want to ask?"), t("Write the question and at least two answers."))
+            (
+                t("What do you want to ask?"),
+                t("Write the question and at least two answers."),
+            )
         } else {
-            (t("How does the poll run?"), t("How long it stays open, and a look before you post it."))
+            (
+                t("How does the poll run?"),
+                t("How long it stays open, and a look before you post it."),
+            )
         };
         let card = Frame::new("create-poll")
             .creation()
@@ -783,25 +864,45 @@ impl Render for CreatePoll {
                         .w_full()
                         .min_w_0()
                         .gap(px(16.))
-                        .child(frame::card_field(window, cx, t("Question").into_owned(), &self.question, QUESTION_MAX))
+                        .child(frame::card_field(
+                            window,
+                            cx,
+                            t("Question").into_owned(),
+                            &self.question,
+                            QUESTION_MAX,
+                        ))
                         .child(group),
                 );
         }
         let w = weak.clone();
-        card.action(Action::new(t("Back").into_owned()).variant(ActionVariant::Text).start().on_click(go(0)))
-            .action(Action::cancel())
-            .action(Action::new(t("Post poll").into_owned()).loading(self.sending).on_click(move |window, cx| {
-                w.update(cx, |this, cx| this.send(window, cx)).ok();
-            }))
-            .child(
-                v_flex()
-                    .w_full()
-                    .min_w_0()
-                    .gap(px(16.))
-                    .child(event_parts::labelled(&p, t("Open for").into_owned(), false, duration))
-                    .child(toggle)
-                    .child(preview),
-            )
+        card.action(
+            Action::new(t("Back").into_owned())
+                .variant(ActionVariant::Text)
+                .start()
+                .on_click(go(0)),
+        )
+        .action(Action::cancel())
+        .action(
+            Action::new(t("Post poll").into_owned())
+                .loading(self.sending)
+                .on_click(move |window, cx| {
+                    w.update(cx, |this, cx| this.send(window, cx)).ok();
+                }),
+        )
+        .child(
+            v_flex()
+                .w_full()
+                .min_w_0()
+                .gap(px(16.))
+                .child(event_parts::labelled(
+                    &p,
+                    t("Open for").into_owned(),
+                    false,
+                    duration,
+                ))
+                .child(toggle)
+                .child(preview),
+        )
     }
 }
 
@@ -890,7 +991,10 @@ impl Render for EndPoll {
             )
             .disabled(self.ending)
             .error(self.error.clone())
-            .description(t("Voting stops for everyone and the results become final. This can't be undone.").into_owned())
+            .description(
+                t("Voting stops for everyone and the results become final. This can't be undone.")
+                    .into_owned(),
+            )
     }
 }
 
@@ -998,7 +1102,10 @@ impl PollVoters {
                 match r {
                     Ok(page) => {
                         let v0::PollVoters {
-                            ids, users, members, ..
+                            ids,
+                            users,
+                            members,
+                            ..
                         } = page;
                         // the people and their server names go to the store
                         this.state.update(cx, |s, _| {
@@ -1006,7 +1113,9 @@ impl PollVoters {
                                 s.store.upsert_user(u.clone());
                             }
                             for m in members.unwrap_or_default() {
-                                s.store.members.insert((m.id.server.clone(), m.id.user.clone()), m);
+                                s.store
+                                    .members
+                                    .insert((m.id.server.clone(), m.id.user.clone()), m);
                             }
                         });
                         let ordered: Vec<v0::User> = ids
@@ -1104,7 +1213,14 @@ impl Render for PollVoters {
                     .gap(px(12.))
                     .min_h(px(44.))
                     .child(crate::ui::avatar::avatar(url, 32., &p, None))
-                    .child(div().min_w_0().truncate().text_size(px(14.)).text_color(p.fg_primary).child(name));
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(14.))
+                            .text_color(p.fg_primary)
+                            .child(name),
+                    );
                 list = list.child(crate::ui::people::opens_profile(
                     SharedString::from(format!("poll-voter-{}", u.id)),
                     &self.state,
@@ -1118,7 +1234,12 @@ impl Render for PollVoters {
         let w = weak.clone();
         let loading = self.loading;
         let more = self.next.is_some().then(|| {
-            let b = parts::button(&p, "poll-voters-more", t("Show more").into_owned(), Variant::Tonal);
+            let b = parts::button(
+                &p,
+                "poll-voters-more",
+                t("Show more").into_owned(),
+                Variant::Tonal,
+            );
             div().child(if loading {
                 b.opacity(0.5)
             } else {

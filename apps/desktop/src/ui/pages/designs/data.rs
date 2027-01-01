@@ -53,7 +53,14 @@ impl Filter {
 
     /// `CREATORS_ONLY`: the walls only creators fill.
     pub fn creators_only(self) -> bool {
-        matches!(self, Filter::Decorations | Filter::Nameplates | Filter::Effects | Filter::Frames | Filter::Community)
+        matches!(
+            self,
+            Filter::Decorations
+                | Filter::Nameplates
+                | Filter::Effects
+                | Filter::Frames
+                | Filter::Community
+        )
     }
 }
 
@@ -100,7 +107,11 @@ pub enum Ref {
 }
 
 fn is_community_id(s: &str) -> bool {
-    s.len() == 26 && s.bytes().all(|b| b.is_ascii_digit() || (b.is_ascii_uppercase() && !matches!(b, b'I' | b'L' | b'O' | b'U')))
+    s.len() == 26
+        && s.bytes().all(|b| {
+            b.is_ascii_digit()
+                || (b.is_ascii_uppercase() && !matches!(b, b'I' | b'L' | b'O' | b'U'))
+        })
 }
 
 /// `parseDesignSlug`
@@ -113,7 +124,12 @@ pub fn parse_slug(slug: &str) -> Option<Ref> {
         return None;
     }
     let (kind, id) = (&slug[..dash], &slug[dash + 1..]);
-    if id.is_empty() || id.len() > 40 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+    if id.is_empty()
+        || id.len() > 40
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
         return None;
     }
     let id = id.to_owned();
@@ -141,9 +157,24 @@ pub fn slug_of(r: &Ref) -> String {
 
 /// `LOOKS`: id, profile colours, name font, name colours.
 pub const LOOKS: &[(&str, [u32; 2], &str, &[u32])] = &[
-    ("night-glow", [0x3d1e6d, 0x035aa6], "bold", &[0x8e2de2, 0xe100ff]),
-    ("golden-hour", [0xff6b4a, 0xffb347], "serif", &[0xff9a44, 0xffcc33]),
-    ("deep-sea", [0x1e9bb8, 0x6fd3e8], "rounded", &[0x2193b0, 0x6dd5ed]),
+    (
+        "night-glow",
+        [0x3d1e6d, 0x035aa6],
+        "bold",
+        &[0x8e2de2, 0xe100ff],
+    ),
+    (
+        "golden-hour",
+        [0xff6b4a, 0xffb347],
+        "serif",
+        &[0xff9a44, 0xffcc33],
+    ),
+    (
+        "deep-sea",
+        [0x1e9bb8, 0x6fd3e8],
+        "rounded",
+        &[0x2193b0, 0x6dd5ed],
+    ),
     ("fresh-mint", [0x11998e, 0x38ef7d], "rounded", &[0x38d39f]),
     ("blossom", [0xff9a9e, 0xfecfef], "script", &[0xff5c8a]),
     ("ember", [0xeb3349, 0xf45c43], "wide", &[0xff6b4a, 0xa66bff]),
@@ -205,9 +236,9 @@ pub const NAME_FONTS: &[(&str, u16)] = &[
 /// The first colours of `NAME_SOLIDS` and `NAME_GRADIENTS` the wall shows
 /// (the "all" wall takes four inks; the "name" wall all of these).
 pub const NAME_SOLIDS: &[u32] = &[
-    0xffffff, 0xd7dbea, 0xff8a80, 0xff6b4a, 0xff9a44, 0xffb347, 0xffd200, 0xf4e285, 0xc5e86c, 0x7ee081, 0x38d39f,
-    0x5de0c8, 0x6dd5ed, 0x3ec6e0, 0x7fb8ff, 0xa5b4ff, 0xb794ff, 0xae78ff, 0xd58bff, 0xf08cf0, 0xff8ac4, 0xff5c8a,
-    0xffb3c7, 0xe8c39e,
+    0xffffff, 0xd7dbea, 0xff8a80, 0xff6b4a, 0xff9a44, 0xffb347, 0xffd200, 0xf4e285, 0xc5e86c,
+    0x7ee081, 0x38d39f, 0x5de0c8, 0x6dd5ed, 0x3ec6e0, 0x7fb8ff, 0xa5b4ff, 0xb794ff, 0xae78ff,
+    0xd58bff, 0xf08cf0, 0xff8ac4, 0xff5c8a, 0xffb3c7, 0xe8c39e,
 ];
 pub const NAME_GRADIENTS: &[[u32; 2]] = &[
     [0xff9a44, 0xffcc33],
@@ -262,7 +293,10 @@ pub fn theme_style(id: &str) -> Option<Value> {
 pub fn look_text(id: &str) -> (String, String) {
     let (a, b) = match id {
         "night-glow" => (t("Night glow"), t("Violet light for late talks.")),
-        "golden-hour" => (t("Golden hour"), t("Warm sunset colours and a golden name.")),
+        "golden-hour" => (
+            t("Golden hour"),
+            t("Warm sunset colours and a golden name."),
+        ),
         "deep-sea" => (t("Deep sea"), t("Cool blues with a touch of ice.")),
         "fresh-mint" => (t("Fresh mint"), t("Light, green and full of sparkle.")),
         "blossom" => (t("Blossom"), t("Soft pink and a handwritten name.")),
@@ -368,7 +402,11 @@ pub fn field_of(kind: &str) -> &'static str {
 /// `wearOf`: what a community design puts on you.
 pub fn wear_of(item: &Value) -> Value {
     let field = field_of(s(item, "kind"));
-    let file = item.get("file").and_then(|f| f.get("_id")).and_then(Value::as_str).unwrap_or("");
+    let file = item
+        .get("file")
+        .and_then(|f| f.get("_id"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
     let mut m = Map::new();
     m.insert(field.into(), json!(format!("c:{}", s(item, "_id"))));
     m.insert(format!("{field}_file"), json!(file));
@@ -379,12 +417,19 @@ pub fn wear_of(item: &Value) -> Value {
 pub fn creator_name(c: Option<&Value>) -> String {
     let Some(c) = c else { return String::new() };
     let d = s(c, "display_name");
-    if d.is_empty() { s(c, "username").to_owned() } else { d.to_owned() }
+    if d.is_empty() {
+        s(c, "username").to_owned()
+    } else {
+        d.to_owned()
+    }
 }
 
 /// `communityFramesOpen`
 pub fn frames_open(state: &crate::state::AppState) -> bool {
-    state.config.as_ref().is_some_and(|c| c.feature("community_frames"))
+    state
+        .config
+        .as_ref()
+        .is_some_and(|c| c.feature("community_frames"))
 }
 
 /// `PAGE`: community designs asked for at once, per kind.
@@ -405,7 +450,16 @@ pub fn steady(id: &str, size: usize) -> usize {
 
 /// `sendableStyle`: the style as it is saved (the server replaces it whole).
 pub fn sendable(style: &Value) -> Value {
-    const CHOICES: [&str; 8] = ["theme", "name_font", "name_colour", "name_effect", "decoration", "nameplate", "effect", "profile_frame"];
+    const CHOICES: [&str; 8] = [
+        "theme",
+        "name_font",
+        "name_colour",
+        "name_effect",
+        "decoration",
+        "nameplate",
+        "effect",
+        "profile_frame",
+    ];
     const DESIGNS: [&str; 4] = ["decoration", "nameplate", "effect", "profile_frame"];
     let mut out = Map::new();
     for key in CHOICES {
@@ -422,8 +476,13 @@ pub fn sendable(style: &Value) -> Value {
         out.insert(key.into(), v.clone());
     }
     // a creator's effect keeps its file so it plays at once
-    if style.get("effect").and_then(Value::as_str).is_some_and(|e| e.starts_with("c:"))
-        && let Some(f) = style.get("effect_file").filter(|f| f.as_str().is_some_and(|s| !s.is_empty()))
+    if style
+        .get("effect")
+        .and_then(Value::as_str)
+        .is_some_and(|e| e.starts_with("c:"))
+        && let Some(f) = style
+            .get("effect_file")
+            .filter(|f| f.as_str().is_some_and(|s| !s.is_empty()))
     {
         out.insert("effect_file".into(), f.clone());
     }
@@ -432,8 +491,12 @@ pub fn sendable(style: &Value) -> Value {
 
 /// `isOn`: whether every piece of `wear` is on `style` (`_file` ignored).
 pub fn is_on(style: &Value, wear: &Value) -> bool {
-    let Some(w) = wear.as_object() else { return false };
-    w.iter().filter(|(k, _)| !k.ends_with("_file")).all(|(k, v)| style.get(k) == Some(v))
+    let Some(w) = wear.as_object() else {
+        return false;
+    };
+    w.iter()
+        .filter(|(k, _)| !k.ends_with("_file"))
+        .all(|(k, v)| style.get(k) == Some(v))
 }
 
 /// The style with `wear` put on, or taken off when it is on already
@@ -460,7 +523,10 @@ mod tests {
     #[test]
     fn slugs() {
         assert_eq!(parse_slug("look-ember"), Some(Ref::Look("ember".into())));
-        assert_eq!(parse_slug("01HZZZZZZZZZZZZZZZZZZZZZZZ"), Some(Ref::Community("01HZZZZZZZZZZZZZZZZZZZZZZZ".into())));
+        assert_eq!(
+            parse_slug("01HZZZZZZZZZZZZZZZZZZZZZZZ"),
+            Some(Ref::Community("01HZZZZZZZZZZZZZZZZZZZZZZZ".into()))
+        );
         assert_eq!(parse_slug("studio"), None);
         assert_eq!(parse_slug("frames"), None);
         assert_eq!(view_of(&["frames".into()]), View::Wall(Filter::Frames));

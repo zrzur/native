@@ -23,11 +23,19 @@ mod crash {
     }
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn AddVectoredExceptionHandler(first: u32, handler: unsafe extern "system" fn(*const Pointers) -> i32) -> *mut c_void;
+        fn AddVectoredExceptionHandler(
+            first: u32,
+            handler: unsafe extern "system" fn(*const Pointers) -> i32,
+        ) -> *mut c_void;
         fn GetModuleHandleExW(flags: u32, address: *const c_void, module: *mut *mut c_void) -> i32;
         fn GetModuleFileNameW(module: *mut c_void, name: *mut u16, size: u32) -> u32;
         fn GetCurrentThreadId() -> u32;
-        fn RtlCaptureStackBackTrace(skip: u32, count: u32, out: *mut *const c_void, hash: *mut u32) -> u16;
+        fn RtlCaptureStackBackTrace(
+            skip: u32,
+            count: u32,
+            out: *mut *const c_void,
+            hash: *mut u32,
+        ) -> u16;
     }
 
     /// The program part an address belongs to, and how far into it
@@ -41,7 +49,11 @@ mod crash {
             }
             let len = GetModuleFileNameW(module, name.as_mut_ptr(), 260) as usize;
             let name = String::from_utf16_lossy(&name[..len]);
-            format!("{}+{:#x}", name.rsplit('\\').next().unwrap_or(&name), address as usize - module as usize)
+            format!(
+                "{}+{:#x}",
+                name.rsplit('\\').next().unwrap_or(&name),
+                address as usize - module as usize
+            )
         }
     }
 
@@ -50,9 +62,14 @@ mod crash {
         unsafe {
             let record = &*(*pointers).record;
             if record.code == 0xC000_0005 {
-                eprintln!("CRASH in {}, thread {}", place(record.address), GetCurrentThreadId());
+                eprintln!(
+                    "CRASH in {}, thread {}",
+                    place(record.address),
+                    GetCurrentThreadId()
+                );
                 let mut stack = [std::ptr::null(); 40];
-                let count = RtlCaptureStackBackTrace(0, 40, stack.as_mut_ptr(), std::ptr::null_mut());
+                let count =
+                    RtlCaptureStackBackTrace(0, 40, stack.as_mut_ptr(), std::ptr::null_mut());
                 for address in &stack[..count as usize] {
                     eprintln!("    {}", place(*address));
                 }
@@ -74,7 +91,10 @@ mod crash {
 fn main() {
     use zrzur_voice::gpu_encode::Encoder;
     crash::watch();
-    let rounds: usize = std::env::args().nth(1).and_then(|n| n.parse().ok()).unwrap_or(60);
+    let rounds: usize = std::env::args()
+        .nth(1)
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(60);
     let sizes = [(1000u32, 800u32), (2560, 1440), (1920, 1080), (3840, 2160)];
     std::thread::spawn(move || {
         let (mut pictures, mut failed) = (0, 0);
@@ -111,10 +131,15 @@ fn main() {
             let all = since.elapsed();
             slowest = slowest.max(all);
             if all > std::time::Duration::from_secs(2) {
-                println!("round {round} ({w}x{h}): {fed:?} to feed, {:?} to close", all - fed);
+                println!(
+                    "round {round} ({w}x{h}): {fed:?} to feed, {:?} to close",
+                    all - fed
+                );
             }
         }
-        println!("{rounds} encoders, {pictures} pictures, {failed} failed, the slowest round {slowest:?}");
+        println!(
+            "{rounds} encoders, {pictures} pictures, {failed} failed, the slowest round {slowest:?}"
+        );
         assert_eq!(failed, 0);
     })
     .join()

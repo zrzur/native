@@ -1,6 +1,8 @@
 //! "Stream Deck wants to control your calls": asked once for each controller.
 
-use gpui::{App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Window};
+use gpui::{
+    App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Window,
+};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -16,7 +18,13 @@ pub struct Ask {
     done: bool,
 }
 
-pub fn open(controls: Entity<Controls>, conn: u64, name: String, window: &mut Window, cx: &mut App) {
+pub fn open(
+    controls: Entity<Controls>,
+    conn: u64,
+    name: String,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let view = cx.new(|cx| {
         // the controller went away or two minutes passed: nothing to answer
         cx.observe_in(&controls, window, |this: &mut Ask, controls, window, cx| {
@@ -26,7 +34,12 @@ pub fn open(controls: Entity<Controls>, conn: u64, name: String, window: &mut Wi
             }
         })
         .detach();
-        Ask { controls: controls.clone(), conn, name, done: false }
+        Ask {
+            controls: controls.clone(),
+            conn,
+            name,
+            done: false,
+        }
     });
     let shown = view.clone();
     // only a button or Escape answers, never a click beside the box

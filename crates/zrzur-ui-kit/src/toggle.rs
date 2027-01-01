@@ -13,7 +13,9 @@ use gpui::{
 };
 use zrzur_i18n::t;
 
-use super::{checkbox::eased_track, hrow, icon::icon, surface::focus_ring, tokens, tooltip::tooltip};
+use super::{
+    checkbox::eased_track, hrow, icon::icon, surface::focus_ring, tokens, tooltip::tooltip,
+};
 
 #[derive(IntoElement)]
 pub struct Toggle {
@@ -62,7 +64,11 @@ impl RenderOnce for Toggle {
             .id(self.id)
             // (lane infra) a switch to screen readers, on or off
             .role(gpui::Role::Switch)
-            .aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False })
+            .aria_toggled(if on {
+                gpui::Toggled::True
+            } else {
+                gpui::Toggled::False
+            })
             .when_some(self.a11y_label.clone(), |d, l| d.aria_label(l))
             .flex_none()
             .w(px(38.))
@@ -73,7 +79,9 @@ impl RenderOnce for Toggle {
             .child(eased_track(track_id, on))
             .when(enabled, |d| {
                 d.cursor_pointer()
-                    .tab_index(0).on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default()).focus_visible(move |s| s.shadow(focus_ring(focus)))
+                    .tab_index(0)
+                    .on_mouse_down(gpui::MouseButton::Left, |_, w, _| w.prevent_default())
+                    .focus_visible(move |s| s.shadow(focus_ring(focus)))
             })
             .when(!enabled, |d| {
                 d.opacity(tk.disabled_opacity).cursor_not_allowed()

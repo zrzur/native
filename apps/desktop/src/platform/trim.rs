@@ -34,11 +34,18 @@ pub fn start(window: AnyWindowHandle, state: Entity<AppState>, cx: &mut App) {
         loop {
             cx.background_executor().timer(SETTLE).await;
             let (away, hidden, in_call) = cx.update(|cx| {
-                let in_call = crate::voice::get(cx).is_some_and(|v| v.read(cx).session.channel.is_some());
-                let hwnd = window.update(cx, |_, w, _| crate::overlay::win::hwnd_of(w)).unwrap_or(0);
+                let in_call =
+                    crate::voice::get(cx).is_some_and(|v| v.read(cx).session.channel.is_some());
+                let hwnd = window
+                    .update(cx, |_, w, _| crate::overlay::win::hwnd_of(w))
+                    .unwrap_or(0);
                 // (0058 A7) a full-screen game in front: as hidden
                 let gaming = crate::game_mode::gaming();
-                (hwnd != 0 && (gaming || imp::out_of_sight(hwnd)), hwnd != 0 && (gaming || imp::hidden(hwnd)), in_call)
+                (
+                    hwnd != 0 && (gaming || imp::out_of_sight(hwnd)),
+                    hwnd != 0 && (gaming || imp::hidden(hwnd)),
+                    in_call,
+                )
             });
             if hidden && !released {
                 released = true;
@@ -71,7 +78,9 @@ pub fn start(window: AnyWindowHandle, state: Entity<AppState>, cx: &mut App) {
 /// set in a call, as above.
 pub fn let_go(window: AnyWindowHandle, state: Entity<AppState>, cx: &mut App) {
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        cx.background_executor().timer(Duration::from_millis(600)).await;
+        cx.background_executor()
+            .timer(Duration::from_millis(600))
+            .await;
         let in_call = cx.update(|cx| {
             let _ = window.update(cx, |_, w, cx| {
                 crate::image_cache::shared(cx).update(cx, |c, cx| c.release_all(w, cx));
@@ -148,8 +157,12 @@ mod imp {
             if GetForegroundWindow() == h {
                 return false;
             }
-            let mut info = LastInput { size: std::mem::size_of::<LastInput>() as u32, time: 0 };
-            GetLastInputInfo(&mut info) != 0 && GetTickCount().wrapping_sub(info.time) >= super::IDLE_MS
+            let mut info = LastInput {
+                size: std::mem::size_of::<LastInput>() as u32,
+                time: 0,
+            };
+            GetLastInputInfo(&mut info) != 0
+                && GetTickCount().wrapping_sub(info.time) >= super::IDLE_MS
         }
     }
 

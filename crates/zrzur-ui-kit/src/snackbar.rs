@@ -33,8 +33,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, AsyncApp, DispatchPhase, Global, InteractiveElement, IntoElement, MouseButton,
-    MouseMoveEvent, MouseUpEvent, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement,
-    Styled, Window, canvas, div, prelude::FluentBuilder, px,
+    MouseMoveEvent, MouseUpEvent, ParentElement, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window, canvas, div, prelude::FluentBuilder, px,
 };
 use zrzur_i18n::t;
 
@@ -226,7 +226,8 @@ impl Snackbars {
     /// is removed.
     /// Is that message still on screen (or waiting for its turn)?
     pub fn holds(id: u64, cx: &App) -> bool {
-        cx.try_global::<Self>().is_some_and(|s| s.items.iter().any(|i| i.id == id))
+        cx.try_global::<Self>()
+            .is_some_and(|s| s.items.iter().any(|i| i.id == id))
     }
 
     pub fn dismiss(id: u64, cx: &mut App) {
@@ -234,12 +235,23 @@ impl Snackbars {
     }
 
     fn leave(id: u64, dx: f32, dir: f32, cx: &mut App) {
-        let Some(s) = cx.try_global::<Snackbars>() else { return };
+        let Some(s) = cx.try_global::<Snackbars>() else {
+            return;
+        };
         if !s.items.iter().any(|i| i.id == id && i.leaving.is_none()) {
             return;
         }
-        if let Some(i) = cx.global_mut::<Snackbars>().items.iter_mut().find(|i| i.id == id) {
-            i.leaving = Some(Leaving { at: Instant::now(), dx, dir });
+        if let Some(i) = cx
+            .global_mut::<Snackbars>()
+            .items
+            .iter_mut()
+            .find(|i| i.id == id)
+        {
+            i.leaving = Some(Leaving {
+                at: Instant::now(),
+                dx,
+                dir,
+            });
         }
         ui(|u| {
             u.back.remove(&id);
@@ -248,9 +260,15 @@ impl Snackbars {
             }
         });
         cx.refresh_windows();
-        let gone = if css_still() { ms(REDUCED) } else { ms(EXIT + COLLAPSE) };
+        let gone = if css_still() {
+            ms(REDUCED)
+        } else {
+            ms(EXIT + COLLAPSE)
+        };
         cx.spawn(async move |cx: &mut AsyncApp| {
-            cx.background_executor().timer(Duration::from_millis(gone + 16)).await;
+            cx.background_executor()
+                .timer(Duration::from_millis(gone + 16))
+                .await;
             cx.update(|cx| {
                 if let Some(s) = cx.try_global::<Snackbars>()
                     && s.items.iter().any(|i| i.id == id)
@@ -274,7 +292,9 @@ impl Snackbars {
 /// later.
 fn schedule_close(id: u64, delay: u64, cx: &mut App) {
     cx.spawn(async move |cx: &mut AsyncApp| {
-        cx.background_executor().timer(Duration::from_millis(delay)).await;
+        cx.background_executor()
+            .timer(Duration::from_millis(delay))
+            .await;
         cx.update(|cx| {
             let held = ui(|u| u.hovered == Some(id) || u.press.is_some_and(|p| p.id == id));
             if held {
@@ -350,7 +370,14 @@ pub fn snackbar_toast(item: &SnackbarItem, cx: &App) -> gpui::Div {
                     .hover(move |s| s.bg(hover))
                     // the glyph alone, centred in its 24 px box (no line box
                     // around it, so it sits on the text's middle)
-                    .child(div().size(px(14.)).flex().items_center().justify_center().child(icon("x", 14., tk.fg_muted)))
+                    .child(
+                        div()
+                            .size(px(14.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icon("x", 14., tk.fg_muted)),
+                    )
                     .tooltip(tooltip(t("Dismiss").into_owned()))
                     .on_click(move |_, _, cx| Snackbars::dismiss(id, cx)),
             )
@@ -387,15 +414,31 @@ fn pose(item: &SnackbarItem, top: bool, still: bool) -> Pose {
         let e = elapsed(l.at);
         if still {
             let t = (e / ms(REDUCED) as f32).min(1.);
-            return Pose { x: l.dx, y: 0., opacity: 1. - t, slot: None, moving: t < 1. };
+            return Pose {
+                x: l.dx,
+                y: 0.,
+                opacity: 1. - t,
+                slot: None,
+                moving: t < 1.,
+            };
         }
         let exit = ms(EXIT) as f32;
         let t = (e / exit).min(1.);
         let a = ACCEL.ease(t);
-        let (x, y) = if l.dir != 0. { (l.dx + l.dir * 460. * a, 0.) } else { (0., drop * a) };
+        let (x, y) = if l.dir != 0. {
+            (l.dx + l.dir * 460. * a, 0.)
+        } else {
+            (0., drop * a)
+        };
         let c = ((e - exit) / ms(COLLAPSE) as f32).clamp(0., 1.);
         let slot = (e > exit).then(|| measured * (1. - Curve::Standard.ease(c)));
-        return Pose { x, y, opacity: 1. - t, slot, moving: c < 1. };
+        return Pose {
+            x,
+            y,
+            opacity: 1. - t,
+            slot,
+            moving: c < 1.,
+        };
     }
     let e = elapsed(item.born);
     let press = ui(|u| u.press.filter(|p| p.id == id && p.dragging).map(|p| p.dx));
@@ -414,14 +457,26 @@ fn pose(item: &SnackbarItem, top: bool, still: bool) -> Pose {
     let fade_drag = 1. - (x.abs() / 260.).min(0.6);
     if still {
         let t = (e / ms(REDUCED) as f32).min(1.);
-        return Pose { x, y: 0., opacity: t * fade_drag, slot: None, moving: t < 1. || back_moving };
+        return Pose {
+            x,
+            y: 0.,
+            opacity: t * fade_drag,
+            slot: None,
+            moving: t < 1. || back_moving,
+        };
     }
     let te = (e / ms(ENTER) as f32).min(1.);
     let tf = (e / ms(FADE_IN) as f32).min(1.);
     let rise = if top { -16. } else { 16. };
     let y = rise * (1. - SPRING.ease(te));
     let slot = (te < 1.).then(|| measured * Curve::Standard.ease(te));
-    Pose { x, y, opacity: Curve::EaseOut.ease(tf) * fade_drag, slot, moving: te < 1. || back_moving }
+    Pose {
+        x,
+        y,
+        opacity: Curve::EaseOut.ease(tf) * fade_drag,
+        slot,
+        moving: te < 1. || back_moving,
+    }
 }
 
 impl RenderOnce for Host {
@@ -457,7 +512,13 @@ impl RenderOnce for Host {
                 .right_0()
                 .px(px(16.))
                 // bottom 16 plus `--snackbar-offset-bottom` (80, over the chat bar)
-                .map(|d| if top { d.top(px(16. - GAP)) } else { d.bottom(px(16. + 80.)) })
+                .map(|d| {
+                    if top {
+                        d.top(px(16. - GAP))
+                    } else {
+                        d.bottom(px(16. + 80.))
+                    }
+                })
                 .flex()
                 .flex_col()
                 .map(|d| match side {
@@ -466,7 +527,11 @@ impl RenderOnce for Host {
                     _ => d.items_center(),
                 });
             // newest nearest the edge
-            let ordered: Vec<SnackbarItem> = if top { list.into_iter().rev().collect() } else { list };
+            let ordered: Vec<SnackbarItem> = if top {
+                list.into_iter().rev().collect()
+            } else {
+                list
+            };
             for item in ordered {
                 let p = pose(&item, top, still);
                 moving |= p.moving;
@@ -507,7 +572,15 @@ fn slot(item: &SnackbarItem, p: Pose, top: bool, cx: &App) -> AnyElement {
                 let (x, y) = (f32::from(e.position.x), f32::from(e.position.y));
                 ui(|u| {
                     let dx = u.back.remove(&id).map(|(from, _)| from).unwrap_or(0.);
-                    u.press = Some(Press { id, x0: x - dx, y0: y, dx, dragging: dx != 0., last: (x, Instant::now()), vel: 0. });
+                    u.press = Some(Press {
+                        id,
+                        x0: x - dx,
+                        y0: y,
+                        dx,
+                        dragging: dx != 0.,
+                        last: (x, Instant::now()),
+                        vel: 0.,
+                    });
                 });
                 window.refresh();
             })
@@ -539,7 +612,13 @@ fn slot(item: &SnackbarItem, p: Pose, top: bool, cx: &App) -> AnyElement {
         .when_some(p.slot, |d, h| d.h(px(h.max(0.))))
         // a growing or closing slot keeps the toast at the edge side; the
         // rest of it overflows inward while it fades
-        .map(|d| if top { d.justify_start() } else { d.justify_end() })
+        .map(|d| {
+            if top {
+                d.justify_start()
+            } else {
+                d.justify_end()
+            }
+        })
         .child(inner)
         .into_any_element()
 }
@@ -555,7 +634,9 @@ fn listener() -> AnyElement {
                 }
                 let (x, y) = (f32::from(ev.position.x), f32::from(ev.position.y));
                 let changed = ui(|u| {
-                    let Some(p) = u.press.as_mut() else { return false };
+                    let Some(p) = u.press.as_mut() else {
+                        return false;
+                    };
                     let dx = x - p.x0;
                     if !p.dragging && (dx.abs() > 4. && dx.abs() > (y - p.y0).abs()) {
                         p.dragging = true;
@@ -576,13 +657,16 @@ fn listener() -> AnyElement {
                 if phase != DispatchPhase::Capture || ev.button != MouseButton::Left {
                     return;
                 }
-                let Some(p) = ui(|u| u.press.take()) else { return };
+                let Some(p) = ui(|u| u.press.take()) else {
+                    return;
+                };
                 if !p.dragging {
                     return;
                 }
                 // the release that ends a drag is not a click on the toast
                 cx.stop_propagation();
-                let fast = p.vel.abs() > FLICK && p.dx.abs() > 20. && p.vel.signum() == p.dx.signum();
+                let fast =
+                    p.vel.abs() > FLICK && p.dx.abs() > 20. && p.vel.signum() == p.dx.signum();
                 if p.dx.abs() > SWIPE || fast {
                     Snackbars::leave(p.id, p.dx, p.dx.signum(), cx);
                 } else {
@@ -604,17 +688,37 @@ pub fn dev(cmd: &str, rest: &str, cx: &mut App) {
     match cmd {
         "kit-snack-many" => {
             for n in 1..=3 {
-                notify(format!("{} {n}", if rest.is_empty() { t("Saved").into_owned() } else { rest.to_owned() }), cx);
+                notify(
+                    format!(
+                        "{} {n}",
+                        if rest.is_empty() {
+                            t("Saved").into_owned()
+                        } else {
+                            rest.to_owned()
+                        }
+                    ),
+                    cx,
+                );
             }
         }
         "kit-snack-clear" => {
-            let ids: Vec<u64> = cx.try_global::<Snackbars>().map(|s| s.items.iter().map(|i| i.id).collect()).unwrap_or_default();
+            let ids: Vec<u64> = cx
+                .try_global::<Snackbars>()
+                .map(|s| s.items.iter().map(|i| i.id).collect())
+                .unwrap_or_default();
             for id in ids {
                 Snackbars::dismiss(id, cx);
             }
         }
         _ => {
-            notify(if rest.is_empty() { t("Saved").into_owned() } else { rest.to_owned() }, cx);
+            notify(
+                if rest.is_empty() {
+                    t("Saved").into_owned()
+                } else {
+                    rest.to_owned()
+                },
+                cx,
+            );
         }
     }
 }

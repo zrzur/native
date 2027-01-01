@@ -33,7 +33,8 @@ pub const DIRECTIONAL_STYLES: [&str; 2] = ["slide", "glide"];
 /// `MOTION_DIRECTIONS` ("start"/"end" follow reading direction).
 pub const MOTION_DIRECTIONS: [&str; 4] = ["up", "down", "start", "end"];
 /// `MOTION_EASINGS`.
-pub const MOTION_EASINGS: [&str; 6] = ["smooth", "settle", "accelerate", "even", "bouncy", "linear"];
+pub const MOTION_EASINGS: [&str; 6] =
+    ["smooth", "settle", "accelerate", "even", "bouncy", "linear"];
 /// `MOTION_MODES`: off (default), automatic, on.
 pub const MOTION_MODES: [&str; 3] = ["off", "auto", "on"];
 /// `REDUCE_VALUES`.
@@ -217,7 +218,11 @@ fn one_of(list: &[&str], v: Option<&Value>) -> Option<String> {
 }
 
 /// `cleanPhase(input, fallback, styles)`.
-pub fn clean_phase(input: Option<&Value>, fallback: &PhaseSettings, styles: &[&str]) -> PhaseSettings {
+pub fn clean_phase(
+    input: Option<&Value>,
+    fallback: &PhaseSettings,
+    styles: &[&str],
+) -> PhaseSettings {
     let get = |k: &str| input.and_then(|i| i.get(k));
     let duration = js_number(get("duration"));
     PhaseSettings {
@@ -228,7 +233,8 @@ pub fn clean_phase(input: Option<&Value>, fallback: &PhaseSettings, styles: &[&s
             fallback.duration
         },
         easing: one_of(&MOTION_EASINGS, get("easing")).unwrap_or_else(|| fallback.easing.clone()),
-        direction: one_of(&MOTION_DIRECTIONS, get("direction")).unwrap_or_else(|| fallback.direction.clone()),
+        direction: one_of(&MOTION_DIRECTIONS, get("direction"))
+            .unwrap_or_else(|| fallback.direction.clone()),
     }
 }
 
@@ -244,8 +250,16 @@ pub fn clean_areas(input: Option<&Value>) -> BTreeMap<String, AreaSettings> {
                     .and_then(|v| v.get("enabled"))
                     .and_then(Value::as_bool)
                     .unwrap_or(def.defaults.enabled),
-                enter: clean_phase(value.and_then(|v| v.get("enter")), &def.defaults.enter, def.styles),
-                exit: clean_phase(value.and_then(|v| v.get("exit")), &def.defaults.exit, def.styles),
+                enter: clean_phase(
+                    value.and_then(|v| v.get("enter")),
+                    &def.defaults.enter,
+                    def.styles,
+                ),
+                exit: clean_phase(
+                    value.and_then(|v| v.get("exit")),
+                    &def.defaults.exit,
+                    def.styles,
+                ),
             };
             Some(((*area).to_owned(), settings))
         })
@@ -254,8 +268,14 @@ pub fn clean_areas(input: Option<&Value>) -> BTreeMap<String, AreaSettings> {
 
 /// `DeviceHints` / `isLowPowerDevice`: fewer than 4 cores, under 4 GB of
 /// memory, or data saving on. Unknown values do not count as weak.
-pub fn is_low_power_device(hardware_concurrency: Option<f64>, device_memory_gb: Option<f64>, save_data: bool) -> bool {
-    save_data || device_memory_gb.is_some_and(|m| m < 4.0) || hardware_concurrency.is_some_and(|c| c < 4.0)
+pub fn is_low_power_device(
+    hardware_concurrency: Option<f64>,
+    device_memory_gb: Option<f64>,
+    save_data: bool,
+) -> bool {
+    save_data
+        || device_memory_gb.is_some_and(|m| m < 4.0)
+        || hardware_concurrency.is_some_and(|c| c < 4.0)
 }
 
 /// `motionActive(mode, lowPower)`.
@@ -276,7 +296,12 @@ pub struct ResolvedMotion {
 
 /// `resolveMotion(area, phase, settings, reduced)`: `None` when nothing
 /// plays. Reduced motion keeps only a short linear fade.
-pub fn resolve_motion(area: &str, phase_name: &str, settings: &AreaSettings, reduced: bool) -> Option<ResolvedMotion> {
+pub fn resolve_motion(
+    area: &str,
+    phase_name: &str,
+    settings: &AreaSettings,
+    reduced: bool,
+) -> Option<ResolvedMotion> {
     let def = area_definition(area)?;
     if !settings.enabled || !def.phases.contains(&phase_name) {
         return None;
@@ -492,13 +517,17 @@ impl Motion {
     /// `setPhase(area, phase | "both", patch)`: `patch` edits each phase
     /// ("both" = every phase the area animates).
     pub fn set_phase(&mut self, area: &str, phase_name: &str, patch: impl Fn(&mut PhaseSettings)) {
-        let Some(def) = area_definition(area) else { return };
+        let Some(def) = area_definition(area) else {
+            return;
+        };
         let phases: Vec<&str> = if phase_name == "both" {
             def.phases.to_vec()
         } else {
             vec![phase_name]
         };
-        let Some(a) = self.areas.get_mut(area) else { return };
+        let Some(a) = self.areas.get_mut(area) else {
+            return;
+        };
         for name in phases {
             match name {
                 "enter" => patch(&mut a.enter),
@@ -531,7 +560,12 @@ impl Motion {
         if !self.active(low_power) {
             return None;
         }
-        resolve_motion(area, phase_name, self.area(area)?, self.reduced(system_reduced))
+        resolve_motion(
+            area,
+            phase_name,
+            self.area(area)?,
+            self.reduced(system_reduced),
+        )
     }
 }
 
@@ -556,8 +590,14 @@ mod tests {
 
     #[test]
     fn keeps_a_picked_mode() {
-        assert_eq!(Motion::clean(&json!({"mode": "off", "chose": true})).mode, "off");
-        assert_eq!(Motion::clean(&json!({"mode": "on", "chose": true})).mode, "on");
+        assert_eq!(
+            Motion::clean(&json!({"mode": "off", "chose": true})).mode,
+            "off"
+        );
+        assert_eq!(
+            Motion::clean(&json!({"mode": "on", "chose": true})).mode,
+            "on"
+        );
     }
 
     #[test]
@@ -593,7 +633,10 @@ mod tests {
             clean_phase(Some(&json!({"duration": 5000})), &d, &MOTION_STYLES).duration,
             800.0
         );
-        assert_eq!(clean_phase(Some(&json!({})), &d, &MOTION_STYLES).duration, 100.0);
+        assert_eq!(
+            clean_phase(Some(&json!({})), &d, &MOTION_STYLES).duration,
+            100.0
+        );
         let backdrop = clean_areas(Some(&json!({"backdrop": {"enter": {"style": "slide"}}})));
         assert_eq!(backdrop["backdrop"].enter.style, "fade");
         assert_eq!(

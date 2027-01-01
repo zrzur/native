@@ -18,9 +18,19 @@ pub fn render(state: &Entity<AppState>, p: &Palette, cx: &gpui::App) -> gpui::Di
         .store
         .ordered_servers()
         .into_iter()
-        .map(|sv| (sv.id.clone(), sv.name.clone(), sv.icon.as_ref().and_then(|f| crate::ui::avatar::file_url(s, f))))
+        .map(|sv| {
+            (
+                sv.id.clone(),
+                sv.name.clone(),
+                sv.icon
+                    .as_ref()
+                    .and_then(|f| crate::ui::avatar::file_url(s, f)),
+            )
+        })
         .collect();
-    let mut part = section(t("Server profiles")).description(t("Use a different nickname or avatar in a specific server."));
+    let mut part = section(t("Server profiles")).description(t(
+        "Use a different nickname or avatar in a specific server.",
+    ));
     if servers.is_empty() {
         part = part.row(
             row("sp-empty", t("You're not in any servers yet"))
@@ -36,7 +46,10 @@ pub fn render(state: &Entity<AppState>, p: &Palette, cx: &gpui::App) -> gpui::Di
                     .navigational()
                     .on_click(move |window, cx| {
                         crate::ui::menus::hooks::open(
-                            crate::ui::menus::hooks::Dialog::ServerIdentity { server: sid.clone(), user: me.clone() },
+                            crate::ui::menus::hooks::Dialog::ServerIdentity {
+                                server: sid.clone(),
+                                user: me.clone(),
+                            },
                             window,
                             cx,
                             &st,

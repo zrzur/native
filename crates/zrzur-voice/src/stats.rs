@@ -9,7 +9,10 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use livekit::prelude::*;
-use livekit::webrtc::stats::{IceCandidatePairState, IceCandidateType, IceServerTransportProtocol, QualityLimitationReason, RtcStats};
+use livekit::webrtc::stats::{
+    IceCandidatePairState, IceCandidateType, IceServerTransportProtocol, QualityLimitationReason,
+    RtcStats,
+};
 
 /// What a track of the call is
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,7 +110,12 @@ pub struct Thresholds {
 
 impl Default for Thresholds {
     fn default() -> Self {
-        Thresholds { weak_loss_percent: 5., bad_loss_percent: 15., weak_rtt_ms: 400., bad_rtt_ms: 800. }
+        Thresholds {
+            weak_loss_percent: 5.,
+            bad_loss_percent: 15.,
+            weak_rtt_ms: 400.,
+            bad_rtt_ms: 800.,
+        }
     }
 }
 
@@ -134,14 +142,60 @@ pub fn rate(rtt_ms: Option<f64>, loss_percent: Option<f64>, t: &Thresholds) -> L
 /// One statistics entry, the parts the panel reads
 #[derive(Clone, Debug)]
 enum Entry {
-    Transport { pair: String },
-    Pair { local: String, remote: String, nominated: bool, succeeded: bool, rtt: f64 },
-    Candidate { relay: bool, protocol: String, relay_protocol: Option<String> },
-    Inbound { ssrc: String, video: bool, codec: String, lost: i64, received: u64, jitter: f64, bytes: u64, w: u32, h: u32, fps: f64, track: String },
-    Outbound { ssrc: String, video: bool, codec: String, packets: u64, bytes: u64, w: u32, h: u32, fps: f64, limitation: QualityLimitationReason, source: String, active: bool },
-    RemoteInbound { ssrc: String, video: bool, lost: i64, jitter: f64, rtt: f64 },
-    Codec { mime: String },
-    Source { track: String },
+    Transport {
+        pair: String,
+    },
+    Pair {
+        local: String,
+        remote: String,
+        nominated: bool,
+        succeeded: bool,
+        rtt: f64,
+    },
+    Candidate {
+        relay: bool,
+        protocol: String,
+        relay_protocol: Option<String>,
+    },
+    Inbound {
+        ssrc: String,
+        video: bool,
+        codec: String,
+        lost: i64,
+        received: u64,
+        jitter: f64,
+        bytes: u64,
+        w: u32,
+        h: u32,
+        fps: f64,
+        track: String,
+    },
+    Outbound {
+        ssrc: String,
+        video: bool,
+        codec: String,
+        packets: u64,
+        bytes: u64,
+        w: u32,
+        h: u32,
+        fps: f64,
+        limitation: QualityLimitationReason,
+        source: String,
+        active: bool,
+    },
+    RemoteInbound {
+        ssrc: String,
+        video: bool,
+        lost: i64,
+        jitter: f64,
+        rtt: f64,
+    },
+    Codec {
+        mime: String,
+    },
+    Source {
+        track: String,
+    },
 }
 
 /// One reading of both peer connections; ids made unique per connection
@@ -160,9 +214,20 @@ fn relay_name(p: IceServerTransportProtocol) -> String {
 }
 
 fn convert(pc: usize, s: RtcStats) -> Option<(String, Entry)> {
-    let id = |raw: &str| if raw.is_empty() { String::new() } else { format!("{pc}:{raw}") };
+    let id = |raw: &str| {
+        if raw.is_empty() {
+            String::new()
+        } else {
+            format!("{pc}:{raw}")
+        }
+    };
     Some(match s {
-        RtcStats::Transport(t) => (id(&t.rtc.id), Entry::Transport { pair: id(&t.transport.selected_candidate_pair_id) }),
+        RtcStats::Transport(t) => (
+            id(&t.rtc.id),
+            Entry::Transport {
+                pair: id(&t.transport.selected_candidate_pair_id),
+            },
+        ),
         RtcStats::CandidatePair(c) => (
             id(&c.rtc.id),
             Entry::Pair {
@@ -231,8 +296,18 @@ fn convert(pc: usize, s: RtcStats) -> Option<(String, Entry)> {
                 rtt: r.remote_inbound.round_trip_time,
             },
         ),
-        RtcStats::Codec(c) => (id(&c.rtc.id), Entry::Codec { mime: c.codec.mime_type.clone() }),
-        RtcStats::MediaSource(m) => (id(&m.rtc.id), Entry::Source { track: m.source.track_identifier.clone() }),
+        RtcStats::Codec(c) => (
+            id(&c.rtc.id),
+            Entry::Codec {
+                mime: c.codec.mime_type.clone(),
+            },
+        ),
+        RtcStats::MediaSource(m) => (
+            id(&m.rtc.id),
+            Entry::Source {
+                track: m.source.track_identifier.clone(),
+            },
+        ),
         _ => return None,
     })
 }
@@ -242,7 +317,10 @@ pub async fn snapshot(room: &Room) -> Option<Snapshot> {
     let at = Instant::now();
     let s = room.get_stats().await.ok()?;
     let mut stats = HashMap::new();
-    for (pc, list) in [s.publisher_stats, s.subscriber_stats].into_iter().enumerate() {
+    for (pc, list) in [s.publisher_stats, s.subscriber_stats]
+        .into_iter()
+        .enumerate()
+    {
         for entry in list {
             if let Some((id, e)) = convert(pc, entry) {
                 stats.insert(id, e);
@@ -268,19 +346,41 @@ fn source_of(s: TrackSource) -> Source {
 pub fn labels(room: &Room, own_share: Option<Target>) -> HashMap<String, Label> {
     let mut out = HashMap::new();
     for publication in room.local_participant().track_publications().into_values() {
-        let Some(track) = publication.track() else { continue };
+        let Some(track) = publication.track() else {
+            continue;
+        };
         let source = source_of(publication.source());
         let target = (source == Source::Screen).then_some(own_share).flatten();
-        out.insert(track.rtc_track().id(), Label { source, who: None, target });
+        out.insert(
+            track.rtc_track().id(),
+            Label {
+                source,
+                who: None,
+                target,
+            },
+        );
     }
     for p in room.remote_participants().into_values() {
         let who = p.identity().as_str().to_owned();
         for publication in p.track_publications().into_values() {
-            let Some(track) = publication.track() else { continue };
+            let Some(track) = publication.track() else {
+                continue;
+            };
             let source = source_of(publication.source());
             let d = publication.dimension();
-            let target = (source == Source::Screen && d.0 > 0 && d.1 > 0).then_some(Target { width: d.0, height: d.1, fps: None });
-            out.insert(track.rtc_track().id(), Label { source, who: Some(who.clone()), target });
+            let target = (source == Source::Screen && d.0 > 0 && d.1 > 0).then_some(Target {
+                width: d.0,
+                height: d.1,
+                fps: None,
+            });
+            out.insert(
+                track.rtc_track().id(),
+                Label {
+                    source,
+                    who: Some(who.clone()),
+                    target,
+                },
+            );
         }
     }
     out
@@ -334,9 +434,15 @@ pub fn shortfall(s: &Stream) -> Option<Shortfall> {
     if s.label.source != Source::Screen {
         return None;
     }
-    let (w, h) = (s.width.filter(|w| *w > 0)? as f64, s.height.filter(|h| *h > 0)? as f64);
+    let (w, h) = (
+        s.width.filter(|w| *w > 0)? as f64,
+        s.height.filter(|h| *h > 0)? as f64,
+    );
     let (long, short) = (w.max(h), w.min(h));
-    let (tl, ts) = (target.width.max(target.height) as f64, target.width.min(target.height) as f64);
+    let (tl, ts) = (
+        target.width.max(target.height) as f64,
+        target.width.min(target.height) as f64,
+    );
     let smaller = (long / tl).max(short / ts) < SIZE_SLACK;
     let slower = matches!((target.fps, s.fps), (Some(t), Some(f)) if f < t * FPS_SLACK);
     if !smaller && !slower {
@@ -350,13 +456,24 @@ pub fn shortfall(s: &Stream) -> Option<Shortfall> {
             _ => None,
         };
     }
-    Some(if smaller { Shortfall::Connection } else { Shortfall::Sender })
+    Some(if smaller {
+        Shortfall::Connection
+    } else {
+        Shortfall::Sender
+    })
 }
 
 /// `summarize`: the details from a reading and the one before
-pub fn summarize(before: Option<&Snapshot>, now: &Snapshot, labels: &HashMap<String, Label>, t: &Thresholds) -> Details {
+pub fn summarize(
+    before: Option<&Snapshot>,
+    now: &Snapshot,
+    labels: &HashMap<String, Label>,
+    t: &Thresholds,
+) -> Details {
     let stats = &now.stats;
-    let seconds = before.map(|b| now.at.duration_since(b.at).as_secs_f64()).unwrap_or(0.);
+    let seconds = before
+        .map(|b| now.at.duration_since(b.at).as_secs_f64())
+        .unwrap_or(0.);
     let old = |id: &str| before.and_then(|b| b.stats.get(id));
 
     // the candidate pairs in use
@@ -370,7 +487,19 @@ pub fn summarize(before: Option<&Snapshot>, now: &Snapshot, labels: &HashMap<Str
         }
     }
     if pairs.is_empty() {
-        pairs = stats.values().filter(|e| matches!(e, Entry::Pair { nominated: true, succeeded: true, .. })).collect();
+        pairs = stats
+            .values()
+            .filter(|e| {
+                matches!(
+                    e,
+                    Entry::Pair {
+                        nominated: true,
+                        succeeded: true,
+                        ..
+                    }
+                )
+            })
+            .collect();
     }
     // round trip time: the slowest connection in use
     let mut rtt_ms: Option<f64> = None;
@@ -394,31 +523,47 @@ pub fn summarize(before: Option<&Snapshot>, now: &Snapshot, labels: &HashMap<Str
     // loss, as the weak-connection watch counts it
     let loss_percent = before.and_then(|b| {
         let down = loss_of(stats.values().filter_map(|e| match e {
-            Entry::Inbound { ssrc, lost, received, .. } => b.stats.values().find_map(|o| match o {
-                Entry::Inbound { ssrc: s2, lost: ol, received: or, .. } if s2 == ssrc => {
-                    Some((*ol, *lost, *or as i64 + *ol, *received as i64 + *lost))
-                }
+            Entry::Inbound {
+                ssrc,
+                lost,
+                received,
+                ..
+            } => b.stats.values().find_map(|o| match o {
+                Entry::Inbound {
+                    ssrc: s2,
+                    lost: ol,
+                    received: or,
+                    ..
+                } if s2 == ssrc => Some((*ol, *lost, *or as i64 + *ol, *received as i64 + *lost)),
                 _ => None,
             }),
             _ => None,
         }));
         let sent = |snap: &Snapshot, ssrc: &str| {
             snap.stats.values().find_map(|o| match o {
-                Entry::Outbound { ssrc: s2, packets, .. } if s2 == ssrc => Some(*packets as i64),
+                Entry::Outbound {
+                    ssrc: s2, packets, ..
+                } if s2 == ssrc => Some(*packets as i64),
                 _ => None,
             })
         };
         let up = loss_of(stats.values().filter_map(|e| match e {
             Entry::RemoteInbound { ssrc, lost, .. } => {
                 let old_lost = b.stats.values().find_map(|o| match o {
-                    Entry::RemoteInbound { ssrc: s2, lost: ol, .. } if s2 == ssrc => Some(*ol),
+                    Entry::RemoteInbound {
+                        ssrc: s2, lost: ol, ..
+                    } if s2 == ssrc => Some(*ol),
                     _ => None,
                 })?;
                 Some((old_lost, *lost, sent(b, ssrc)?, sent(now, ssrc)?))
             }
             _ => None,
         }));
-        if down.is_some() || up.is_some() { Some(down.unwrap_or(0.).max(up.unwrap_or(0.))) } else { Some(0.) }
+        if down.is_some() || up.is_some() {
+            Some(down.unwrap_or(0.).max(up.unwrap_or(0.)))
+        } else {
+            Some(0.)
+        }
     });
     let level = (rtt_ms.is_some() || loss_percent.is_some()).then(|| rate(rtt_ms, loss_percent, t));
 
@@ -426,14 +571,28 @@ pub fn summarize(before: Option<&Snapshot>, now: &Snapshot, labels: &HashMap<Str
         Some(Entry::Codec { mime }) => codec_name(mime),
         _ => None,
     };
-    let unknown = Label { source: Source::Unknown, who: None, target: None };
+    let unknown = Label {
+        source: Source::Unknown,
+        who: None,
+        target: None,
+    };
 
     let mut streams = Vec::new();
     let (mut jitter_in, mut jitter_up): (Option<f64>, Option<f64>) = (None, None);
     let mut out_by_source: Vec<(String, Stream, i64)> = Vec::new();
     for (id, e) in stats {
         match e {
-            Entry::Inbound { video, codec, jitter, bytes, w, h, fps, track, .. } => {
+            Entry::Inbound {
+                video,
+                codec,
+                jitter,
+                bytes,
+                w,
+                h,
+                fps,
+                track,
+                ..
+            } => {
                 if !video {
                     jitter_in = Some(jitter_in.unwrap_or(0.).max(jitter * 1000.));
                 }
@@ -448,7 +607,10 @@ pub fn summarize(before: Option<&Snapshot>, now: &Snapshot, labels: &HashMap<Str
                 streams.push(Stream {
                     kind: if *video { Kind::Video } else { Kind::Audio },
                     out: false,
-                    label: labels.get(track).cloned().unwrap_or_else(|| unknown.clone()),
+                    label: labels
+                        .get(track)
+                        .cloned()
+                        .unwrap_or_else(|| unknown.clone()),
                     bitrate,
                     codec: codec_of(codec),
                     width: (*w > 0).then_some(*w),
@@ -458,7 +620,18 @@ pub fn summarize(before: Option<&Snapshot>, now: &Snapshot, labels: &HashMap<Str
                     shortfall: None,
                 });
             }
-            Entry::Outbound { video, codec, bytes, w, h, fps, limitation, source, active, .. } => {
+            Entry::Outbound {
+                video,
+                codec,
+                bytes,
+                w,
+                h,
+                fps,
+                limitation,
+                source,
+                active,
+                ..
+            } => {
                 let bitrate = rate_of(
                     match old(id) {
                         Some(Entry::Outbound { bytes, .. }) => Some(*bytes),
@@ -471,8 +644,16 @@ pub fn summarize(before: Option<&Snapshot>, now: &Snapshot, labels: &HashMap<Str
                     Some(Entry::Source { track }) => track.clone(),
                     _ => String::new(),
                 };
-                let key = if source.is_empty() { id.clone() } else { source.clone() };
-                let (width, height) = if *active { ((*w > 0).then_some(*w), (*h > 0).then_some(*h)) } else { (None, None) };
+                let key = if source.is_empty() {
+                    id.clone()
+                } else {
+                    source.clone()
+                };
+                let (width, height) = if *active {
+                    ((*w > 0).then_some(*w), (*h > 0).then_some(*h))
+                } else {
+                    (None, None)
+                };
                 let area = width.unwrap_or(0) as i64 * height.unwrap_or(0) as i64;
                 let at = match out_by_source.iter().position(|(k, ..)| *k == key) {
                     Some(i) => i,
@@ -482,7 +663,10 @@ pub fn summarize(before: Option<&Snapshot>, now: &Snapshot, labels: &HashMap<Str
                             Stream {
                                 kind: if *video { Kind::Video } else { Kind::Audio },
                                 out: true,
-                                label: labels.get(&track).cloned().unwrap_or_else(|| unknown.clone()),
+                                label: labels
+                                    .get(&track)
+                                    .cloned()
+                                    .unwrap_or_else(|| unknown.clone()),
                                 bitrate: None,
                                 codec: None,
                                 width: None,
@@ -509,10 +693,15 @@ pub fn summarize(before: Option<&Snapshot>, now: &Snapshot, labels: &HashMap<Str
                     stream.width = width;
                     stream.height = height;
                     stream.fps = (*video && *fps > 0.).then_some(*fps);
-                    stream.limitation = (*limitation != QualityLimitationReason::None).then_some(*limitation);
+                    stream.limitation =
+                        (*limitation != QualityLimitationReason::None).then_some(*limitation);
                 }
             }
-            Entry::RemoteInbound { video: false, jitter, .. } => {
+            Entry::RemoteInbound {
+                video: false,
+                jitter,
+                ..
+            } => {
                 jitter_up = Some(jitter_up.unwrap_or(0.).max(jitter * 1000.));
             }
             _ => {}
@@ -527,15 +716,26 @@ pub fn summarize(before: Option<&Snapshot>, now: &Snapshot, labels: &HashMap<Str
     let (mut connection, mut relay_protocol) = (None, None);
     if let Some(Entry::Pair { local, remote, .. }) = pairs.first() {
         let cand = |id: &str| match stats.get(id) {
-            Some(Entry::Candidate { relay, protocol, relay_protocol }) => Some((*relay, protocol.clone(), relay_protocol.clone())),
+            Some(Entry::Candidate {
+                relay,
+                protocol,
+                relay_protocol,
+            }) => Some((*relay, protocol.clone(), relay_protocol.clone())),
             _ => None,
         };
         let (l, r) = (cand(local), cand(remote));
         if l.as_ref().is_some_and(|c| c.0) || r.as_ref().is_some_and(|c| c.0) {
             connection = Some(Connection::Relay);
-            relay_protocol = l.and_then(|c| c.2.or_else(|| (!c.1.is_empty()).then(|| c.1.to_uppercase())));
+            relay_protocol = l.and_then(|c| {
+                c.2.or_else(|| (!c.1.is_empty()).then(|| c.1.to_uppercase()))
+            });
         } else {
-            let protocol = l.map(|c| c.1).filter(|p| !p.is_empty()).or_else(|| r.map(|c| c.1)).unwrap_or_default().to_lowercase();
+            let protocol = l
+                .map(|c| c.1)
+                .filter(|p| !p.is_empty())
+                .or_else(|| r.map(|c| c.1))
+                .unwrap_or_default()
+                .to_lowercase();
             connection = match protocol.as_str() {
                 "tcp" => Some(Connection::Tcp),
                 "udp" => Some(Connection::Udp),
@@ -544,7 +744,15 @@ pub fn summarize(before: Option<&Snapshot>, now: &Snapshot, labels: &HashMap<Str
         }
     }
 
-    Details { rtt_ms, loss_percent, jitter_ms: jitter_in.or(jitter_up), level, connection, relay_protocol, streams }
+    Details {
+        rtt_ms,
+        loss_percent,
+        jitter_ms: jitter_in.or(jitter_up),
+        level,
+        connection,
+        relay_protocol,
+        streams,
+    }
 }
 
 /// Readings the ping shown is the average of
@@ -567,13 +775,21 @@ pub fn with_average_ping(mut d: Details, recent: &[f64], t: &Thresholds) -> Deta
 /// "1:05" or "1:02:05"
 pub fn format_duration(secs: u64) -> String {
     let (h, m, s) = (secs / 3600, (secs % 3600) / 60, secs % 60);
-    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
 }
 
 /// Bitrate in kbps under a megabit, Mbps above
 pub fn format_bitrate(bps: Option<f64>) -> Option<String> {
     let bps = bps?;
-    Some(if bps >= 1_000_000. { format!("{:.1} Mbps", bps / 1_000_000.) } else { format!("{} kbps", (bps / 1000.).round() as i64) })
+    Some(if bps >= 1_000_000. {
+        format!("{:.1} Mbps", bps / 1_000_000.)
+    } else {
+        format!("{} kbps", (bps / 1000.).round() as i64)
+    })
 }
 
 #[cfg(test)]

@@ -85,7 +85,16 @@ mod tests {
 
     #[test]
     fn scales_grow() {
-        let r = [radius::XS, radius::SM, radius::MD, radius::LG, radius::XL, radius::XXL, radius::CARD, radius::PILL];
+        let r = [
+            radius::XS,
+            radius::SM,
+            radius::MD,
+            radius::LG,
+            radius::XL,
+            radius::XXL,
+            radius::CARD,
+            radius::PILL,
+        ];
         assert!(r.windows(2).all(|w| w[0] < w[1]));
         let s = [
             space::XXS,
@@ -104,7 +113,13 @@ mod tests {
         // the web's values, kept in step with Tokens and kit::motion
         assert_eq!(radius::PILL, super::super::tokens::Tokens::RADIUS_PILL);
         assert_eq!(radius::CARD, super::super::tokens::Tokens::RADIUS_LG);
-        assert_eq!(motion::FAST.as_millis() as u64, super::super::tokens::Tokens::MOTION_FAST_MS);
-        assert_eq!(motion::BASE.as_millis() as u64, super::super::tokens::Tokens::MOTION_BASE_MS);
+        assert_eq!(
+            motion::FAST.as_millis() as u64,
+            super::super::tokens::Tokens::MOTION_FAST_MS
+        );
+        assert_eq!(
+            motion::BASE.as_millis() as u64,
+            super::super::tokens::Tokens::MOTION_BASE_MS
+        );
     }
 }

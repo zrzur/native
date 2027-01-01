@@ -7,9 +7,9 @@
 #[allow(unused_imports)]
 use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{
-    App, AppContext, ClipboardItem, Context, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
-    PathPromptOptions, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder,
-    px,
+    App, AppContext, ClipboardItem, Context, Entity, FontWeight, Hsla, InteractiveElement,
+    IntoElement, ParentElement, PathPromptOptions, Render, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, img, prelude::FluentBuilder, px,
 };
 use gpui_component::{Icon, input::InputState, v_flex};
 use gpui_kit_assets::IconName as L;
@@ -27,9 +27,18 @@ use crate::ui::{api_call, colors};
 
 /// `COLOUR_PALETTE`: three rows of eleven.
 const PALETTE: [[&str; 11]; 3] = [
-    ["#fca5a5", "#fdba74", "#fcd34d", "#86efac", "#6ee7b7", "#67e8f9", "#93c5fd", "#c4b5fd", "#f0abfc", "#f9a8d4", "#cbd5e1"],
-    ["#ef4444", "#f97316", "#eab308", "#22c55e", "#10b981", "#06b6d4", "#3b82f6", "#8b5cf6", "#d946ef", "#ec4899", "#64748b"],
-    ["#991b1b", "#9a3412", "#854d0e", "#166534", "#065f46", "#155e75", "#1e40af", "#5b21b6", "#86198f", "#9d174d", "#334155"],
+    [
+        "#fca5a5", "#fdba74", "#fcd34d", "#86efac", "#6ee7b7", "#67e8f9", "#93c5fd", "#c4b5fd",
+        "#f0abfc", "#f9a8d4", "#cbd5e1",
+    ],
+    [
+        "#ef4444", "#f97316", "#eab308", "#22c55e", "#10b981", "#06b6d4", "#3b82f6", "#8b5cf6",
+        "#d946ef", "#ec4899", "#64748b",
+    ],
+    [
+        "#991b1b", "#9a3412", "#854d0e", "#166534", "#065f46", "#155e75", "#1e40af", "#5b21b6",
+        "#86198f", "#9d174d", "#334155",
+    ],
 ];
 
 /// The icon field: the stored picture (or none), or a file picked from disk.
@@ -65,7 +74,10 @@ pub struct ServerRoleEditor {
 
 /// A role's name style as saved: only the name fields, `{}` for none
 fn stored_style_of(server: &str, role: &str) -> Value {
-    NameParts::from_json(&zrzur_core::role_name_style::role_style(server, role).unwrap_or_else(|| json!({}))).to_json()
+    NameParts::from_json(
+        &zrzur_core::role_name_style::role_style(server, role).unwrap_or_else(|| json!({})),
+    )
+    .to_json()
 }
 
 /// `LINKED_ROLE_SERVICES` with their proper names (the same in every language).
@@ -81,7 +93,8 @@ const LINKED_SERVICES: [(&str, &str); 8] = [
 ];
 
 fn icon_of(s: &AppState, role: Option<&v0::Role>) -> Option<String> {
-    role.and_then(|r| r.icon.as_ref()).and_then(|f| crate::ui::avatar::file_url(s, f))
+    role.and_then(|r| r.icon.as_ref())
+        .and_then(|f| crate::ui::avatar::file_url(s, f))
 }
 
 /// The content type of a picked picture, by its name.
@@ -101,14 +114,31 @@ pub fn mime_of(name: &str) -> &'static str {
 }
 
 impl ServerRoleEditor {
-    pub fn new(state: Entity<AppState>, server: String, role: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        state: Entity<AppState>,
+        server: String,
+        role: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let s = state.read(cx);
-        let r = s.store.servers.get(&server).and_then(|v| v.roles.get(&role)).cloned();
+        let r = s
+            .store
+            .servers
+            .get(&server)
+            .and_then(|v| v.roles.get(&role))
+            .cloned();
         let stored_name = r.as_ref().map(|r| r.name.clone()).unwrap_or_default();
         let stored_colour = r.as_ref().and_then(|r| r.colour.clone());
         let stored_hoist = r.as_ref().is_some_and(|r| r.hoist);
         let stored_icon = IconValue::Stored(icon_of(s, r.as_ref()));
-        let perms = PermEditor::new(Target::ServerRole { server: server.clone(), role: role.clone() }, s);
+        let perms = PermEditor::new(
+            Target::ServerRole {
+                server: server.clone(),
+                role: role.clone(),
+            },
+            s,
+        );
         let name = cx.new(|cx| InputState::new(window, cx).default_value(stored_name.clone()));
         cx.observe(&name, |_, _, cx| cx.notify()).detach();
         let stored_style = stored_style_of(&server, &role);
@@ -120,44 +150,67 @@ impl ServerRoleEditor {
         })
         .detach();
         // debug: `role-colour <#hex|none>`, `role-hoist`, `role-save`, `role-delete`
-        cx.subscribe_in(&state, window, |this, _, ev: &crate::state::StateEvent, window, cx| {
-            if let crate::state::StateEvent::Dev(cmd) = ev {
-                match cmd.name.as_str() {
-                    "role-colour" => {
-                        this.colour = (cmd.arg != "none").then(|| cmd.arg.clone());
-                        cx.notify();
+        cx.subscribe_in(
+            &state,
+            window,
+            |this, _, ev: &crate::state::StateEvent, window, cx| {
+                if let crate::state::StateEvent::Dev(cmd) = ev {
+                    match cmd.name.as_str() {
+                        "role-colour" => {
+                            this.colour = (cmd.arg != "none").then(|| cmd.arg.clone());
+                            cx.notify();
+                        }
+                        "role-hoist" => {
+                            this.hoist = !this.hoist;
+                            cx.notify();
+                        }
+                        // `role-name-style <json>`: the form shows that style (not saved)
+                        "role-name-style" => {
+                            let style = serde_json::from_str::<Value>(&cmd.arg)
+                                .map(|v| NameParts::from_json(&v).to_json())
+                                .unwrap_or_else(|_| json!({}));
+                            let saved = this.stored_style.clone();
+                            this.look.update(cx, |l, cx| {
+                                l.replace(style, false, cx);
+                                l.replace(saved, true, cx);
+                            });
+                        }
+                        "role-save" => this.save(window, cx),
+                        "role-delete" => this.delete(window, cx),
+                        "role-linked" => this.set_linked(
+                            if cmd.arg == "off" {
+                                String::new()
+                            } else {
+                                cmd.arg.clone()
+                            },
+                            cx,
+                        ),
+                        // test clean-up: delete without the dialog
+                        "role-delete-now" => {
+                            let (server, role) = (this.server.clone(), this.role.clone());
+                            api_call(
+                                &this.state,
+                                cx,
+                                move |api| async move { api.delete_role(&server, &role).await },
+                                |this: &mut Self, r, cx| match r {
+                                    Ok(()) => navigate(
+                                        &this.state.clone(),
+                                        &this.server.clone(),
+                                        "roles",
+                                        cx,
+                                    ),
+                                    Err(e) => {
+                                        this.perms.error = Some(e);
+                                        cx.notify();
+                                    }
+                                },
+                            );
+                        }
+                        _ => {}
                     }
-                    "role-hoist" => {
-                        this.hoist = !this.hoist;
-                        cx.notify();
-                    }
-                    // `role-name-style <json>`: the form shows that style (not saved)
-                    "role-name-style" => {
-                        let style = serde_json::from_str::<Value>(&cmd.arg).map(|v| NameParts::from_json(&v).to_json()).unwrap_or_else(|_| json!({}));
-                        let saved = this.stored_style.clone();
-                        this.look.update(cx, |l, cx| {
-                            l.replace(style, false, cx);
-                            l.replace(saved, true, cx);
-                        });
-                    }
-                    "role-save" => this.save(window, cx),
-                    "role-delete" => this.delete(window, cx),
-                    "role-linked" => this.set_linked(if cmd.arg == "off" { String::new() } else { cmd.arg.clone() }, cx),
-                    // test clean-up: delete without the dialog
-                    "role-delete-now" => {
-                        let (server, role) = (this.server.clone(), this.role.clone());
-                        api_call(&this.state, cx, move |api| async move { api.delete_role(&server, &role).await }, |this: &mut Self, r, cx| match r {
-                            Ok(()) => navigate(&this.state.clone(), &this.server.clone(), "roles", cx),
-                            Err(e) => {
-                                this.perms.error = Some(e);
-                                cx.notify();
-                            }
-                        });
-                    }
-                    _ => {}
                 }
-            }
-        })
+            },
+        )
         .detach();
         Self {
             state,
@@ -220,9 +273,7 @@ impl ServerRoleEditor {
         api_call(
             &self.state,
             cx,
-            move |api| async move {
-                api.set_linked_role(&server, &role, &service).await
-            },
+            move |api| async move { api.set_linked_role(&server, &role, &service).await },
             move |this: &mut Self, r, cx| {
                 if let Err(e) = r {
                     this.linked = before.clone();
@@ -237,7 +288,15 @@ impl ServerRoleEditor {
     fn follow(&mut self, cx: &mut Context<Self>) {
         let s = self.state.read(cx);
         self.perms.sync(s);
-        let Some(r) = s.store.servers.get(&self.server).and_then(|v| v.roles.get(&self.role)).cloned() else { return };
+        let Some(r) = s
+            .store
+            .servers
+            .get(&self.server)
+            .and_then(|v| v.roles.get(&self.role))
+            .cloned()
+        else {
+            return;
+        };
         if self.colour == self.stored_colour {
             self.colour = r.colour.clone();
         }
@@ -337,7 +396,13 @@ impl ServerRoleEditor {
             _ => None,
         };
         body["remove"] = json!(remove);
-        let base = self.state.read(cx).config.as_ref().and_then(|c| c.files_url()).unwrap_or_default();
+        let base = self
+            .state
+            .read(cx)
+            .config
+            .as_ref()
+            .and_then(|c| c.files_url())
+            .unwrap_or_default();
         let (server, role) = (self.server.clone(), self.role.clone());
         self.form_pending = true;
         self.perms.error = None;
@@ -348,13 +413,20 @@ impl ServerRoleEditor {
             move |api| async move {
                 let mut body = body;
                 if let Some(path) = picked {
-                    let bytes = std::fs::read(&path).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
-                    let filename = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "icon.png".into());
-                    let id = api.upload(&base, "icons", &filename, &bytes, mime_of(&filename)).await?;
+                    let bytes = std::fs::read(&path)
+                        .map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
+                    let filename = path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "icon.png".into());
+                    let id = api
+                        .upload(&base, "icons", &filename, &bytes, mime_of(&filename))
+                        .await?;
                     body["icon"] = id.into();
                 }
                 // sent as it is: `name_style` is not in the pinned models
-                api.patch::<v0::Role>(&format!("/servers/{server}/roles/{role}"), &body).await
+                api.patch::<v0::Role>(&format!("/servers/{server}/roles/{role}"), &body)
+                    .await
             },
             move |this: &mut Self, r, cx| {
                 this.form_pending = false;
@@ -362,7 +434,11 @@ impl ServerRoleEditor {
                     Ok(role) => {
                         // the name style as the server took it (its event follows)
                         let empty = style.as_object().is_none_or(|o| o.is_empty());
-                        zrzur_core::role_name_style::set_role_style(&this.server, &this.role, (!empty).then(|| style.clone()));
+                        zrzur_core::role_name_style::set_role_style(
+                            &this.server,
+                            &this.role,
+                            (!empty).then(|| style.clone()),
+                        );
                         this.stored_style = style.clone();
                         let saved = style.clone();
                         this.look.update(cx, |l, cx| l.replace(saved, false, cx));
@@ -406,9 +482,16 @@ impl ServerRoleEditor {
     /// The `delete_role` modal (modals/manage.rs); back to the roles after.
     fn delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (state, server) = (self.state.clone(), self.server.clone());
-        crate::ui::modals::manage::open_delete_role(window, cx, &self.state, &self.server, &self.role, move |_, cx| {
-            navigate(&state, &server, "roles", cx);
-        });
+        crate::ui::modals::manage::open_delete_role(
+            window,
+            cx,
+            &self.state,
+            &self.server,
+            &self.role,
+            move |_, cx| {
+                navigate(&state, &server, "roles", cx);
+            },
+        );
     }
 
     fn custom_colour(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -443,7 +526,9 @@ impl ServerRoleEditor {
     /// how the name looks on a light and a dark background.
     fn colour_picker(&self, p: &crate::theme::Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let current = self.colour.as_ref().map(|c| c.to_lowercase());
-        let custom = current.as_ref().is_some_and(|c| !PALETTE.iter().flatten().any(|x| x == c));
+        let custom = current
+            .as_ref()
+            .is_some_and(|c| !PALETTE.iter().flatten().any(|x| x == c));
         let mut grid = v_flex().gap(px(4.));
         for line in PALETTE {
             let mut r = hrow().gap(px(4.));
@@ -466,27 +551,61 @@ impl ServerRoleEditor {
             grid = grid.child(r);
         }
         let colour_hsla = self.colour.as_deref().and_then(crate::ui::chat::css_colour);
-        let custom_btn = parts::button(p, "colour-custom", "", if custom { Variant::Tonal } else { Variant::Outlined })
-            .flex_1()
-            .child(if custom {
-                div().size(px(18.)).rounded_full().bg(colour_hsla.unwrap_or(p.fg_muted)).into_any_element()
+        let custom_btn = parts::button(
+            p,
+            "colour-custom",
+            "",
+            if custom {
+                Variant::Tonal
             } else {
-                Icon::new(L::Palette).size(px(20.)).into_any_element()
-            })
-            .child(t("Custom colour").into_owned())
-            .on_click(cx.listener(|this, _, window, cx| this.custom_colour(window, cx)));
-        let none = parts::button(p, "colour-default", "", if self.colour.is_none() { Variant::Tonal } else { Variant::Outlined })
-            .flex_1()
-            .child(div().size(px(18.)).rounded_full().border_2().border_color(p.fg_secondary))
-            .child(t("Default").into_owned())
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.colour = None;
-                cx.notify();
-            }));
+                Variant::Outlined
+            },
+        )
+        .flex_1()
+        .child(if custom {
+            div()
+                .size(px(18.))
+                .rounded_full()
+                .bg(colour_hsla.unwrap_or(p.fg_muted))
+                .into_any_element()
+        } else {
+            Icon::new(L::Palette).size(px(20.)).into_any_element()
+        })
+        .child(t("Custom colour").into_owned())
+        .on_click(cx.listener(|this, _, window, cx| this.custom_colour(window, cx)));
+        let none = parts::button(
+            p,
+            "colour-default",
+            "",
+            if self.colour.is_none() {
+                Variant::Tonal
+            } else {
+                Variant::Outlined
+            },
+        )
+        .flex_1()
+        .child(
+            div()
+                .size(px(18.))
+                .rounded_full()
+                .border_2()
+                .border_color(p.fg_secondary),
+        )
+        .child(t("Default").into_owned())
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.colour = None;
+            cx.notify();
+        }));
         let selector = v_flex()
             .flex_none()
             .gap(px(8.))
-            .child(parts::text(t("Role colour").into_owned(), 14., 20., FontWeight::MEDIUM, p.fg_primary))
+            .child(parts::text(
+                t("Role colour").into_owned(),
+                14.,
+                20.,
+                FontWeight::MEDIUM,
+                p.fg_primary,
+            ))
             .child(grid)
             .child(hrow().w(px(436.)).gap(px(4.)).child(custom_btn).child(none));
 
@@ -496,13 +615,22 @@ impl ServerRoleEditor {
         let pic = crate::ui::avatar::user_avatar(s, &me, None);
         let shown = {
             let n = self.name_value(cx);
-            if n.trim().is_empty() { t("Role name").into_owned() } else { n.trim().to_owned() }
+            if n.trim().is_empty() {
+                t("Role name").into_owned()
+            } else {
+                n.trim().to_owned()
+            }
         };
         // the name in this role's name style (proposal 0052), as members
         // with it show in the server; a style without colours takes the
         // role colour
-        let role_inks = self.colour.as_deref().map(crate::ui::chat::css_colours).unwrap_or_default();
-        let look = crate::ui::profile::name_style::NameLook::of_value(&self.style_value(cx)).with_role_inks(&role_inks);
+        let role_inks = self
+            .colour
+            .as_deref()
+            .map(crate::ui::chat::css_colours)
+            .unwrap_or_default();
+        let look = crate::ui::profile::name_style::NameLook::of_value(&self.style_value(cx))
+            .with_role_inks(&role_inks);
         let preview = |bg: Hsla, fg: Hsla, outline: Hsla| {
             v_flex()
                 .min_h(px(72.))
@@ -517,41 +645,81 @@ impl ServerRoleEditor {
                     hrow()
                         .items_center()
                         .gap(px(12.))
-                        .child(div().flex_none().size(px(36.)).rounded_full().overflow_hidden().child(crate::ui::avatar::avatar(pic.clone(), 36., p, None)))
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(px(36.))
+                                .rounded_full()
+                                .overflow_hidden()
+                                .child(crate::ui::avatar::avatar(pic.clone(), 36., p, None)),
+                        )
                         .child(
                             v_flex()
                                 .min_w_0()
-                                .child(div().min_w_0().overflow_hidden().child(crate::ui::profile::name_style::styled_name(
-                                    shown.clone(),
-                                    look.clone(),
-                                    14.,
-                                    20.,
-                                    FontWeight::MEDIUM,
-                                    colour_hsla.unwrap_or(fg),
-                                )))
-                                .child(div().text_size(px(15.)).text_color(fg).child(t("Zrzur rocks!").into_owned())),
+                                .child(div().min_w_0().overflow_hidden().child(
+                                    crate::ui::profile::name_style::styled_name(
+                                        shown.clone(),
+                                        look.clone(),
+                                        14.,
+                                        20.,
+                                        FontWeight::MEDIUM,
+                                        colour_hsla.unwrap_or(fg),
+                                    ),
+                                ))
+                                .child(
+                                    div()
+                                        .text_size(px(15.))
+                                        .text_color(fg)
+                                        .child(t("Zrzur rocks!").into_owned()),
+                                ),
                         ),
                 )
         };
-        let light = preview(gpui::rgb(0xFFFFFF).into(), gpui::rgb(0x1B1C24).into(), gpui::rgb(0xC9C9D4).into());
-        let dark = preview(gpui::rgb(0x0E0F17).into(), gpui::rgb(0xE6E6EE).into(), gpui::rgb(0x45475A).into());
+        let light = preview(
+            gpui::rgb(0xFFFFFF).into(),
+            gpui::rgb(0x1B1C24).into(),
+            gpui::rgb(0xC9C9D4).into(),
+        );
+        let dark = preview(
+            gpui::rgb(0x0E0F17).into(),
+            gpui::rgb(0xE6E6EE).into(),
+            gpui::rgb(0x45475A).into(),
+        );
         let previews = v_flex()
             .w(px(220.))
             .flex_none()
             .gap(px(8.))
-            .child(parts::text(t("Preview").into_owned(), 14., 20., FontWeight::MEDIUM, p.fg_primary))
+            .child(parts::text(
+                t("Preview").into_owned(),
+                14.,
+                20.,
+                FontWeight::MEDIUM,
+                p.fg_primary,
+            ))
             .child(light)
             .child(dark);
-        hrow().w_full().flex_wrap().items_start().gap(px(15.)).child(selector).child(previews)
+        hrow()
+            .w_full()
+            .flex_wrap()
+            .items_start()
+            .gap(px(15.))
+            .child(selector)
+            .child(previews)
     }
 
     /// `LinkedRoleRow`: which linked account members need to take the role.
     fn linked_row(&self, p: &crate::theme::Palette, cx: &mut Context<Self>) -> parts::Row {
         let current = self.linked.clone().unwrap_or_default();
-        let label = LINKED_SERVICES.iter().find(|(id, _)| *id == current).map(|(_, n)| n.to_string()).unwrap_or_else(|| t("Off").into_owned());
+        let label = LINKED_SERVICES
+            .iter()
+            .find(|(id, _)| *id == current)
+            .map(|(_, n)| n.to_string())
+            .unwrap_or_else(|| t("Off").into_owned());
         let page = cx.entity().downgrade();
         let menu = move |mut menu: SelectMenu, _: &mut Window, _: &mut gpui::App| {
-            for (id, name) in std::iter::once(("", t("Off").into_owned())).chain(LINKED_SERVICES.iter().map(|(id, n)| (*id, n.to_string()))) {
+            for (id, name) in std::iter::once(("", t("Off").into_owned()))
+                .chain(LINKED_SERVICES.iter().map(|(id, n)| (*id, n.to_string())))
+            {
                 let page = page.clone();
                 menu = menu.item(SelectItem::new(name).on_click(move |_, _, cx| {
                     let _ = page.update(cx, |this, cx| this.set_linked(id.to_owned(), cx));
@@ -572,7 +740,13 @@ impl ServerRoleEditor {
 
     fn locked(&self, cx: &App) -> bool {
         let s = self.state.read(cx);
-        let rank = s.store.servers.get(&self.server).and_then(|v| v.roles.get(&self.role)).map(|r| r.rank).unwrap_or(i64::MAX);
+        let rank = s
+            .store
+            .servers
+            .get(&self.server)
+            .and_then(|v| v.roles.get(&self.role))
+            .map(|r| r.rank)
+            .unwrap_or(i64::MAX);
         rank <= my_ranking(s, &self.server)
     }
 }
@@ -595,9 +769,19 @@ impl Render for ServerRoleEditor {
         }
 
         // ------------------------------------------------ Role
-        let name_field = field(&p, "role-name", Some(t("Role name").into_owned().into()), &self.name, Some(32), window, cx);
+        let name_field = field(
+            &p,
+            "role-name",
+            Some(t("Role name").into_owned().into()),
+            &self.name,
+            Some(32),
+            window,
+            cx,
+        );
         let picker_el = self.colour_picker(&p, cx);
-        let role_sec = parts::section(t("Role").into_owned()).child(form_panel().child(name_field).child(picker_el)).render(&p);
+        let role_sec = parts::section(t("Role").into_owned())
+            .child(form_panel().child(name_field).child(picker_el))
+            .render(&p);
 
         // ------------------------------------------------ Name style (proposal 0052)
         let ink = self.colour.as_deref().and_then(crate::ui::chat::css_colour);
@@ -605,13 +789,25 @@ impl Render for ServerRoleEditor {
             l.ink = ink;
             l.name_form(cx)
         });
-        let name_sec = parts::section(t("Name style").into_owned()).child(form_panel().child(form)).render(&p);
+        let name_sec = parts::section(t("Name style").into_owned())
+            .child(form_panel().child(form))
+            .render(&p);
 
         // ------------------------------------------------ Display
         let has_icon = !matches!(self.icon, IconValue::Stored(None));
         let picture = match &self.icon {
-            IconValue::Picked(path) => Some(img(path.clone()).size_full().rounded(px(12.)).into_any_element()),
-            IconValue::Stored(Some(u)) => Some(img(SharedString::from(u.clone())).size_full().rounded(px(12.)).into_any_element()),
+            IconValue::Picked(path) => Some(
+                img(path.clone())
+                    .size_full()
+                    .rounded(px(12.))
+                    .into_any_element(),
+            ),
+            IconValue::Stored(Some(u)) => Some(
+                img(SharedString::from(u.clone()))
+                    .size_full()
+                    .rounded(px(12.))
+                    .into_any_element(),
+            ),
             IconValue::Stored(None) => None,
         };
         let picker = div()
@@ -658,23 +854,36 @@ impl Render for ServerRoleEditor {
         let entity = cx.entity().downgrade();
         let entity2 = entity.clone();
         let display = parts::section(t("Display").into_owned())
-            .child(media_row(&p, picker, t("Role icon").into_owned(), Some(t("Shown next to members' names.").into_owned().into())))
+            .child(media_row(
+                &p,
+                picker,
+                t("Role icon").into_owned(),
+                Some(t("Shown next to members' names.").into_owned().into()),
+            ))
             .row(
                 row("role-hoist", t("Show members separately").into_owned())
                     .icon(L::List)
-                    .description(t("List members with this role in their own group in the member list.").into_owned())
+                    .description(
+                        t("List members with this role in their own group in the member list.")
+                            .into_owned(),
+                    )
                     .on_click(move |_, cx| {
                         let _ = entity.update(cx, |this, cx| {
                             this.hoist = !this.hoist;
                             cx.notify();
                         });
                     })
-                    .control(parts::toggle(&p, "role-hoist-toggle", hoist, move |on, _, cx| {
-                        let _ = entity2.update(cx, |this, cx| {
-                            this.hoist = on;
-                            cx.notify();
-                        });
-                    })),
+                    .control(parts::toggle(
+                        &p,
+                        "role-hoist-toggle",
+                        hoist,
+                        move |on, _, cx| {
+                            let _ = entity2.update(cx, |this, cx| {
+                                this.hoist = on;
+                                cx.notify();
+                            });
+                        },
+                    )),
             )
             .render(&p);
 
@@ -703,15 +912,32 @@ impl Render for ServerRoleEditor {
         let role_id = self.role.clone();
         let copy_id = role_id.clone();
         let manage = parts::section(t("Manage").into_owned())
-            .row(view_as_row(&p, &self.state, &self.server, vec![self.role.clone()]))
+            .row(view_as_row(
+                &p,
+                &self.state,
+                &self.server,
+                vec![self.role.clone()],
+            ))
             .row(self.linked_row(&p, cx))
             .row(
                 row("role-id", t("Role ID").into_owned())
                     .icon(L::IdCard)
-                    .description_el(div().font_family(crate::ui::reading::code_font()).child(role_id))
+                    .description_el(
+                        div()
+                            .font_family(crate::ui::reading::code_font())
+                            .child(role_id),
+                    )
                     .control(
-                        parts::icon_button(&p, "role-id-copy", L::Copy, t("Copy").into_owned(), Variant::Tonal)
-                            .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copy_id.clone()))),
+                        parts::icon_button(
+                            &p,
+                            "role-id-copy",
+                            L::Copy,
+                            t("Copy").into_owned(),
+                            Variant::Tonal,
+                        )
+                        .on_click(move |_, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(copy_id.clone()))
+                        }),
                     ),
             )
             .row(
@@ -720,31 +946,59 @@ impl Render for ServerRoleEditor {
                     .danger(true)
                     .description(t("Members lose this role and its permissions.").into_owned())
                     .control(
-                        parts::button(&p, "role-delete-btn", t("Delete").into_owned(), Variant::Danger)
-                            .on_click(cx.listener(|this, _, window, cx| this.delete(window, cx))),
+                        parts::button(
+                            &p,
+                            "role-delete-btn",
+                            t("Delete").into_owned(),
+                            Variant::Danger,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| this.delete(window, cx))),
                     ),
             )
             .render(&p);
 
-        page_stack().child(role_sec).child(name_sec).child(display).child(editor).child(manage).into_any_element()
+        page_stack()
+            .child(role_sec)
+            .child(name_sec)
+            .child(display)
+            .child(editor)
+            .child(manage)
+            .into_any_element()
     }
 }
 
 /// `ViewAsRoleRow`: closes settings and shows the server as members with
 /// only these roles see it (no roles: @everyone).
-fn view_as_row(p: &crate::theme::Palette, state: &Entity<AppState>, server: &str, roles: Vec<String>) -> parts::Row {
+fn view_as_row(
+    p: &crate::theme::Palette,
+    state: &Entity<AppState>,
+    server: &str,
+    roles: Vec<String>,
+) -> parts::Row {
     let (state, server) = (state.clone(), server.to_owned());
     row("view-as-role", t("View server as this role").into_owned())
         .icon(L::Eye)
-        .description(t("See the channels and actions members with this role have. Only your view changes.").into_owned())
-        .control(parts::icon_button(p, "view-as-role-btn", L::Eye, t("View as role").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-            layout::set_view_as(&server, roles.clone());
-            let server = server.clone();
-            state.update(cx, |s, cx| {
-                s.close_settings(cx);
-                s.navigate(Route::Server(server), cx);
-            });
-        }))
+        .description(
+            t("See the channels and actions members with this role have. Only your view changes.")
+                .into_owned(),
+        )
+        .control(
+            parts::icon_button(
+                p,
+                "view-as-role-btn",
+                L::Eye,
+                t("View as role").into_owned(),
+                Variant::Tonal,
+            )
+            .on_click(move |_, _, cx| {
+                layout::set_view_as(&server, roles.clone());
+                let server = server.clone();
+                state.update(cx, |s, cx| {
+                    s.close_settings(cx);
+                    s.navigate(Route::Server(server), cx);
+                });
+            }),
+        )
 }
 
 /// `EveryoneRoleEditor`: @everyone's permissions and viewing the server as it.
@@ -755,15 +1009,29 @@ pub struct EveryoneRoleEditor {
 }
 
 impl EveryoneRoleEditor {
-    pub fn new(state: Entity<AppState>, server: String, _window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let perms = PermEditor::new(Target::ServerDefault { server: server.clone() }, state.read(cx));
+    pub fn new(
+        state: Entity<AppState>,
+        server: String,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let perms = PermEditor::new(
+            Target::ServerDefault {
+                server: server.clone(),
+            },
+            state.read(cx),
+        );
         cx.observe(&state, |this: &mut Self, _, cx| {
             let s = this.state.read(cx);
             this.perms.sync(s);
             cx.notify();
         })
         .detach();
-        Self { state, server, perms }
+        Self {
+            state,
+            server,
+            perms,
+        }
     }
 }
 
@@ -789,7 +1057,9 @@ impl Render for EveryoneRoleEditor {
             },
             cx,
         );
-        let manage = parts::section(t("Manage").into_owned()).row(view_as_row(&p, &self.state, &self.server, vec![])).render(&p);
+        let manage = parts::section(t("Manage").into_owned())
+            .row(view_as_row(&p, &self.state, &self.server, vec![]))
+            .render(&p);
         page_stack().child(editor).child(manage)
     }
 }

@@ -26,8 +26,12 @@ where
     T: Serialize + DeserializeOwned,
     P: Serialize,
 {
-    let Ok(mut current) = serde_json::to_value(&*target) else { return false };
-    let Ok(changes) = serde_json::to_value(partial) else { return false };
+    let Ok(mut current) = serde_json::to_value(&*target) else {
+        return false;
+    };
+    let Ok(changes) = serde_json::to_value(partial) else {
+        return false;
+    };
     merge(&mut current, &changes);
     for clear in clears {
         match clear {
@@ -51,7 +55,9 @@ where
 /// nested objects that the partial carries replace the stored ones, except
 /// for plain maps of objects which merge key by key.
 fn merge(target: &mut Value, changes: &Value) {
-    let (Value::Object(t), Value::Object(c)) = (target, changes) else { return };
+    let (Value::Object(t), Value::Object(c)) = (target, changes) else {
+        return;
+    };
     for (k, v) in c {
         if v.is_null() {
             continue;
@@ -99,7 +105,9 @@ fn set_path(v: &mut Value, path: &str, value: Value) {
 pub mod fields {
     use super::Clear::{self, Remove, Set};
     use serde_json::{Value, json};
-    use zrzur_types::models::{FieldsChannel, FieldsMember, FieldsMessage, FieldsRole, FieldsServer, FieldsUser};
+    use zrzur_types::models::{
+        FieldsChannel, FieldsMember, FieldsMessage, FieldsRole, FieldsServer, FieldsUser,
+    };
 
     fn yes() -> Value {
         Value::Bool(true)
@@ -114,7 +122,11 @@ pub mod fields {
     pub fn user(f: &FieldsUser) -> &'static [Clear] {
         match f {
             FieldsUser::Avatar => &[Remove("avatar")],
-            FieldsUser::StatusText => &[Remove("status.text"), Remove("status.emoji"), Remove("status.expires_at")],
+            FieldsUser::StatusText => &[
+                Remove("status.text"),
+                Remove("status.emoji"),
+                Remove("status.expires_at"),
+            ],
             FieldsUser::StatusPresence => &[Remove("status.presence")],
             FieldsUser::ProfileContent => &[Remove("profile.content")],
             FieldsUser::ProfileBackground => &[Remove("profile.background")],
@@ -228,8 +240,20 @@ mod tests {
 
     #[test]
     fn merges_set_fields_and_keeps_others() {
-        let mut o = Obj { name: "a".into(), avatar: Some("x".into()), status: None, flag: false };
-        assert!(apply(&mut o, &Partial { name: Some("b".into()), avatar: None }, &[]));
+        let mut o = Obj {
+            name: "a".into(),
+            avatar: Some("x".into()),
+            status: None,
+            flag: false,
+        };
+        assert!(apply(
+            &mut o,
+            &Partial {
+                name: Some("b".into()),
+                avatar: None
+            },
+            &[]
+        ));
         assert_eq!(o.name, "b");
         assert_eq!(o.avatar.as_deref(), Some("x"));
     }
@@ -239,17 +263,34 @@ mod tests {
         let mut o = Obj {
             name: "a".into(),
             avatar: Some("x".into()),
-            status: Some(Status { text: Some("hi".into()), presence: Some("Online".into()) }),
+            status: Some(Status {
+                text: Some("hi".into()),
+                presence: Some("Online".into()),
+            }),
             flag: false,
         };
         fn t() -> Value {
             Value::Bool(true)
         }
-        let clears = [Clear::Remove("avatar"), Clear::Remove("status.text"), Clear::Set("flag", t)];
-        assert!(apply(&mut o, &Partial { name: None, avatar: None }, &clears));
+        let clears = [
+            Clear::Remove("avatar"),
+            Clear::Remove("status.text"),
+            Clear::Set("flag", t),
+        ];
+        assert!(apply(
+            &mut o,
+            &Partial {
+                name: None,
+                avatar: None
+            },
+            &clears
+        ));
         assert_eq!(o.avatar, None);
         assert_eq!(o.status.as_ref().unwrap().text, None);
-        assert_eq!(o.status.as_ref().unwrap().presence.as_deref(), Some("Online"));
+        assert_eq!(
+            o.status.as_ref().unwrap().presence.as_deref(),
+            Some("Online")
+        );
         assert!(o.flag);
     }
 
@@ -262,7 +303,8 @@ mod tests {
             "relationship": "None", "online": true
         }))
         .unwrap();
-        let partial: PartialUser = serde_json::from_value(serde_json::json!({ "display_name": "Maher" })).unwrap();
+        let partial: PartialUser =
+            serde_json::from_value(serde_json::json!({ "display_name": "Maher" })).unwrap();
         let clears = fields::all(&[FieldsUser::Avatar], fields::user);
         assert!(apply(&mut user, &partial, &clears));
         assert_eq!(user.display_name.as_deref(), Some("Maher"));

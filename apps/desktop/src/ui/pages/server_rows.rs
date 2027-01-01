@@ -8,12 +8,12 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
+    AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
+use serde_json::Value;
 use zrzur_core::models as v0;
 use zrzur_i18n::{t, t_ctx};
 
@@ -47,16 +47,25 @@ pub fn compact(value: u64) -> String {
         out
     };
     let scaled = |units: &[(f64, &str)], comma: bool, space: bool| -> Option<String> {
-        units.iter().find(|(n, _)| v >= *n).map(|(n, u)| format!("{}{}{}", num(v / n, comma), if space { " " } else { "" }, u))
+        units
+            .iter()
+            .find(|(n, _)| v >= *n)
+            .map(|(n, u)| format!("{}{}{}", num(v / n, comma), if space { " " } else { "" }, u))
     };
     let r = match code {
         "ar" => scaled(&[(1e9, "مليار"), (1e6, "مليون"), (1e3, "ألف")], false, true),
-        "de" => scaled(&[(1e9, "Mrd."), (1e6, "Mio.")], true, true).or_else(|| Some(plain(".", 10_000))),
+        "de" => {
+            scaled(&[(1e9, "Mrd."), (1e6, "Mio.")], true, true).or_else(|| Some(plain(".", 10_000)))
+        }
         "fr" => scaled(&[(1e9, "Md"), (1e6, "M"), (1e3, "k")], true, true),
         "es" => scaled(&[(1e6, "M"), (1e3, "mil")], true, true),
         "ru" => scaled(&[(1e9, "млрд"), (1e6, "млн"), (1e3, "тыс.")], true, true),
         c if c.starts_with("zh") => scaled(&[(1e8, "亿"), (1e4, "万")], false, false),
-        _ => scaled(&[(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")], false, false),
+        _ => scaled(
+            &[(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")],
+            false,
+            false,
+        ),
     };
     r.unwrap_or_else(|| value.to_string())
 }
@@ -81,10 +90,19 @@ pub fn server_stats(state: &Entity<AppState>, server: &str, cx: &App) -> Option<
     let rtl = crate::ui::is_rtl();
     for (i, stat) in stats.iter().enumerate() {
         let (glyph, value, key) = match stat {
-            v0::ServerStat::Members => ("users", srv.approximate_member_count as u64, "Members: {0}"),
+            v0::ServerStat::Members => {
+                ("users", srv.approximate_member_count as u64, "Members: {0}")
+            }
             v0::ServerStat::Channels => ("hash", srv.channels.len() as u64, "Channels: {0}"),
             v0::ServerStat::Roles => ("shield", srv.roles.len() as u64, "Roles: {0}"),
-            v0::ServerStat::Wings => ("lightning", srv.supercharge.as_ref().map(|w| w.count as u64).unwrap_or(0), "Wings: {0}"),
+            v0::ServerStat::Wings => (
+                "lightning",
+                srv.supercharge
+                    .as_ref()
+                    .map(|w| w.count as u64)
+                    .unwrap_or(0),
+                "Wings: {0}",
+            ),
         };
         let label = crate::ui::tf(key, &[crate::ui::arg(compact(value))]);
         section = section.child(
@@ -100,7 +118,9 @@ pub fn server_stats(state: &Entity<AppState>, server: &str, cx: &App) -> Option<
                 .text_size(px(16.))
                 .font_weight(FontWeight::MEDIUM)
                 .tooltip(|window, cx| {
-                    crate::ui::kit::tooltip::tooltip(t("Updates by itself. Nobody can open it.").into_owned())(window, cx)
+                    crate::ui::kit::tooltip::tooltip(
+                        t("Updates by itself. Nobody can open it.").into_owned(),
+                    )(window, cx)
                 })
                 .child(
                     // the icon with a small lock on its lower end corner
@@ -123,7 +143,14 @@ pub fn server_stats(state: &Entity<AppState>, server: &str, cx: &App) -> Option<
                                 .child(icon("lock-simple", 10., tok::fg_muted())),
                         ),
                 )
-                .child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(label)),
+                .child(
+                    div()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .child(label),
+                ),
         );
     }
     Some(section.into_any_element())
@@ -158,13 +185,22 @@ fn live_now(state: &Entity<AppState>, server: &str, cx: &App) -> bool {
     }
     map.insert(server.to_owned(), (Instant::now(), live));
     drop(guard);
-    let Some(api) = state.read(cx).api.clone() else { return live };
+    let Some(api) = state.read(cx).api.clone() else {
+        return live;
+    };
     let (state, server) = (state.clone(), server.to_owned());
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         let sv = server.clone();
         let found = crate::runtime::run(async move {
             use super::tournaments::data::{TournamentCall as Tc, tref};
-            let list = api.tournament(&Tc::List { server: sv.clone(), status: Some("Running".into()), before: None, limit: Some(50) }).await?;
+            let list = api
+                .tournament(&Tc::List {
+                    server: sv.clone(),
+                    status: Some("Running".into()),
+                    before: None,
+                    limit: Some(50),
+                })
+                .await?;
             for t in super::tournaments::data::list_of(&list, "tournaments") {
                 let id = super::tournaments::data::id(&t).to_owned();
                 let answer = api.tournament(&Tc::Matches(tref(&sv, &id))).await?;
@@ -207,7 +243,11 @@ pub fn tournaments_link(state: &Entity<AppState>, server: &str, cx: &App) -> Opt
     let live = live_now(state, server, cx);
     let current = matches!(&crate::ui::sidebar::list_route(s), Route::ServerTournaments { server: sv, .. } if sv == server);
     let (st, sv) = (state.clone(), server.to_owned());
-    let fg = if current { tok::fg_primary() } else { tok::fg_secondary() };
+    let fg = if current {
+        tok::fg_primary()
+    } else {
+        tok::fg_secondary()
+    };
     Some(
         crate::ui::sidebar::top_row(
             SharedString::from(format!("tournaments-link-{server}")),
@@ -215,11 +255,24 @@ pub fn tournaments_link(state: &Entity<AppState>, server: &str, cx: &App) -> Opt
             t("Tournaments").into_owned(),
             current,
         )
-            .on_click(move |_, _, cx| {
-                st.update(cx, |s, cx| s.navigate(Route::ServerTournaments { server: sv.clone(), path: vec![] }, cx))
+        .on_click(move |_, _, cx| {
+            st.update(cx, |s, cx| {
+                s.navigate(
+                    Route::ServerTournaments {
+                        server: sv.clone(),
+                        path: vec![],
+                    },
+                    cx,
+                )
             })
-            .when(live, |d| d.child(super::tournaments::parts::live_badge(t_ctx("tournament status", "Live").into_owned(), true)))
-            .into_any_element(),
+        })
+        .when(live, |d| {
+            d.child(super::tournaments::parts::live_badge(
+                t_ctx("tournament status", "Live").into_owned(),
+                true,
+            ))
+        })
+        .into_any_element(),
     )
 }
 

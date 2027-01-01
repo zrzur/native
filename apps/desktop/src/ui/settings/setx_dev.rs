@@ -25,7 +25,9 @@ pub fn content_scroll() -> ScrollHandle {
 }
 
 pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
-    let Some(w) = cx.active_window().or_else(|| cx.windows().first().copied()) else { return };
+    let Some(w) = cx.active_window().or_else(|| cx.windows().first().copied()) else {
+        return;
+    };
     let st = state.clone();
     let rest = rest.to_owned();
     match cmd {
@@ -52,9 +54,25 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             let badge = parts.next().unwrap_or("shield").to_owned();
             let colour = parts.next().unwrap_or("#ff6fae").to_owned();
             let me = st.read(cx).store.me.clone();
-            let user = if who == "me" { me.unwrap_or_default() } else { who };
-            let server = st.read(cx).store.servers.keys().min().cloned().unwrap_or_default();
-            let worn = (tag != "none").then(|| zrzur_core::models::WornServerTag { server, tag, badge, colour });
+            let user = if who == "me" {
+                me.unwrap_or_default()
+            } else {
+                who
+            };
+            let server = st
+                .read(cx)
+                .store
+                .servers
+                .keys()
+                .min()
+                .cloned()
+                .unwrap_or_default();
+            let worn = (tag != "none").then(|| zrzur_core::models::WornServerTag {
+                server,
+                tag,
+                badge,
+                colour,
+            });
             super::server_tag_wear::set_worn(&st, &user, worn, cx);
         }
         // `setx-tag-list demo|off`: three made-up rows in Edit profile → Server
@@ -62,21 +80,38 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
         "setx-tag-list" => {
             let list = (rest == "demo").then(|| {
                 let s = st.read(cx);
-                let mut servers: Vec<&zrzur_core::models::Server> = s.store.servers.values().collect();
+                let mut servers: Vec<&zrzur_core::models::Server> =
+                    s.store.servers.values().collect();
                 servers.sort_by(|a, b| a.id.cmp(&b.id));
-                let looks = [("ZRZ", "shield", "#ff6fae"), ("زرز", "fox", "#ff9a3c"), ("GG", "cat", "#57c28b")];
+                let looks = [
+                    ("ZRZ", "shield", "#ff6fae"),
+                    ("زرز", "fox", "#ff9a3c"),
+                    ("GG", "cat", "#57c28b"),
+                ];
                 servers
                     .iter()
                     .zip(looks)
-                    .map(|(sv, (tag, badge, colour))| zrzur_logic::client::server_tags::WearableServerTag {
-                        worn: zrzur_logic::client::server_tags::WornServerTag { server: sv.id.clone(), tag: tag.into(), badge: badge.into(), colour: colour.into() },
-                        server_name: sv.name.clone(),
-                        server_icon: sv.icon.as_ref().and_then(|f| serde_json::to_value(f).ok()),
+                    .map(|(sv, (tag, badge, colour))| {
+                        zrzur_logic::client::server_tags::WearableServerTag {
+                            worn: zrzur_logic::client::server_tags::WornServerTag {
+                                server: sv.id.clone(),
+                                tag: tag.into(),
+                                badge: badge.into(),
+                                colour: colour.into(),
+                            },
+                            server_name: sv.name.clone(),
+                            server_icon: sv
+                                .icon
+                                .as_ref()
+                                .and_then(|f| serde_json::to_value(f).ok()),
+                        }
                     })
                     .collect::<Vec<_>>()
             });
             super::server_tag_wear::set_fake_list(list);
-            st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User("profile".into()), cx));
+            st.update(cx, |s, cx| {
+                s.open_settings(crate::state::SettingsTarget::User("profile".into()), cx)
+            });
             cx.refresh_windows();
         }
         // `setx-dirty on|off`: a stand-in save bar with (or without) changes
@@ -86,7 +121,9 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
         // `setx-leave <page>`: the sidebar's guarded move to a user page
         "setx-leave" => {
             if !super::leave_guard::hold_back(cx) {
-                st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User(rest.clone()), cx));
+                st.update(cx, |s, cx| {
+                    s.open_settings(crate::state::SettingsTarget::User(rest.clone()), cx)
+                });
             }
         }
         // `setx-channel <text|voice|forum|category> [page]`: channel (or
@@ -98,24 +135,36 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             let found = {
                 let s = st.read(cx);
                 let me = s.store.me.clone();
-                let mut owned: Vec<&zrzur_core::models::Server> = s.store.servers.values().filter(|sv| Some(&sv.owner) == me.as_ref()).collect();
+                let mut owned: Vec<&zrzur_core::models::Server> = s
+                    .store
+                    .servers
+                    .values()
+                    .filter(|sv| Some(&sv.owner) == me.as_ref())
+                    .collect();
                 owned.sort_by(|a, b| a.id.cmp(&b.id));
                 owned.first().and_then(|sv| {
                     if kind == "category" {
                         return sv.categories.as_ref()?.first().map(|c| c.id.clone());
                     }
-                    sv.channels.iter().find(|id| {
-                        let i = super::server::channel::info(s, id);
-                        i.text && !i.thread && match kind.as_str() {
-                            "voice" => i.voice,
-                            "forum" => i.forum,
-                            _ => !i.voice && !i.forum,
-                        }
-                    }).cloned()
+                    sv.channels
+                        .iter()
+                        .find(|id| {
+                            let i = super::server::channel::info(s, id);
+                            i.text
+                                && !i.thread
+                                && match kind.as_str() {
+                                    "voice" => i.voice,
+                                    "forum" => i.forum,
+                                    _ => !i.voice && !i.forum,
+                                }
+                        })
+                        .cloned()
                 })
             };
             if let Some(channel) = found {
-                st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::Channel { channel, page }, cx));
+                st.update(cx, |s, cx| {
+                    s.open_settings(crate::state::SettingsTarget::Channel { channel, page }, cx)
+                });
             }
         }
         "setx-age" => {
@@ -130,20 +179,34 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             let target = parts.next().map(str::to_owned);
             let _ = w.update(cx, |_, window, cx| {
                 let changed: super::programs::Changed = Rc::new(|_| {});
-                super::programs::open_program_dialog(&st, &program, None, target, changed, window, cx);
+                super::programs::open_program_dialog(
+                    &st, &program, None, target, changed, window, cx,
+                );
             });
         }
         "setx-discovery" => {
             let owned = {
                 let s = st.read(cx);
                 let me = s.store.me.clone();
-                let mut ids: Vec<String> = s.store.servers.values().filter(|sv| Some(&sv.owner) == me.as_ref()).map(|sv| sv.id.clone()).collect();
+                let mut ids: Vec<String> = s
+                    .store
+                    .servers
+                    .values()
+                    .filter(|sv| Some(&sv.owner) == me.as_ref())
+                    .map(|sv| sv.id.clone())
+                    .collect();
                 ids.sort();
                 ids.into_iter().next()
             };
             if let Some(server) = owned {
-                let page = if rest.is_empty() { "discovery".to_owned() } else { rest.clone() };
-                st.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::Server { server, page }, cx));
+                let page = if rest.is_empty() {
+                    "discovery".to_owned()
+                } else {
+                    rest.clone()
+                };
+                st.update(cx, |s, cx| {
+                    s.open_settings(crate::state::SettingsTarget::Server { server, page }, cx)
+                });
             }
         }
         // `setx-name <text>`: renames the first server you own (local test
@@ -152,14 +215,24 @@ pub fn dev(state: &Entity<AppState>, cmd: &str, rest: &str, cx: &mut App) {
             let (owned, api) = {
                 let s = st.read(cx);
                 let me = s.store.me.clone();
-                let mut ids: Vec<String> = s.store.servers.values().filter(|sv| Some(&sv.owner) == me.as_ref()).map(|sv| sv.id.clone()).collect();
+                let mut ids: Vec<String> = s
+                    .store
+                    .servers
+                    .values()
+                    .filter(|sv| Some(&sv.owner) == me.as_ref())
+                    .map(|sv| sv.id.clone())
+                    .collect();
                 ids.sort();
                 (ids.into_iter().next(), s.api.clone())
             };
             if let (Some(server), Some(api)) = (owned, api) {
                 let name = rest.trim().to_owned();
                 cx.spawn(async move |_| {
-                    let _ = crate::runtime::run(async move { api.edit_server_json(&server, &serde_json::json!({ "name": name })).await }).await;
+                    let _ = crate::runtime::run(async move {
+                        api.edit_server_json(&server, &serde_json::json!({ "name": name }))
+                            .await
+                    })
+                    .await;
                 })
                 .detach();
             }

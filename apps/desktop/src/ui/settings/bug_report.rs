@@ -11,8 +11,9 @@ use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app
 use std::path::PathBuf;
 
 use gpui::{
-    AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, PathPromptOptions, Render, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, AppContext, Context, Entity, FontWeight, IntoElement, ParentElement,
+    PathPromptOptions, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{
     input::{InputState, TextareaState},
@@ -79,8 +80,17 @@ pub struct BugReportPage {
 impl BugReportPage {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let title = cx.new(|cx| InputState::new(window, cx));
-        let device = cx.new(|cx| InputState::new(window, cx).placeholder(t("For example: Windows 11, Firefox").into_owned()));
-        let area = |rows: usize, window: &mut Window, cx: &mut Context<Self>| cx.new(|cx| TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker()).rows(rows));
+        let device = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(t("For example: Windows 11, Firefox").into_owned())
+        });
+        let area = |rows: usize, window: &mut Window, cx: &mut Context<Self>| {
+            cx.new(|cx| {
+                TextareaState::new(window, cx)
+                    .spell_checker(crate::ui::spellcheck::checker())
+                    .rows(rows)
+            })
+        };
         let description = area(4, window, cx);
         let steps = area(3, window, cx);
         let expected = area(2, window, cx);
@@ -111,29 +121,56 @@ impl BugReportPage {
         };
         this.refetch(cx);
         // the beta features open to you (`MyBadges` passes them on the web)
-        kit::load(&this.state, cx, |api| async move { api.badges_mine().await }, |this: &mut Self, l| {
-            if let Load::Ready(v) = l
-                && v["beta"]["status"].as_str() == Some("Active")
-            {
-                this.beta = v["beta"]["features"].as_array().map(|f| f.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
-            }
-        });
+        kit::load(
+            &this.state,
+            cx,
+            |api| async move { api.badges_mine().await },
+            |this: &mut Self, l| {
+                if let Load::Ready(v) = l
+                    && v["beta"]["status"].as_str() == Some("Active")
+                {
+                    this.beta = v["beta"]["features"]
+                        .as_array()
+                        .map(|f| {
+                            f.iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_owned)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                }
+            },
+        );
         this
     }
 
     fn refetch(&mut self, cx: &mut Context<Self>) {
-        kit::load(&self.state, cx, |api| async move { api.bugs_mine().await }, |this: &mut Self, l| this.mine = l);
+        kit::load(
+            &self.state,
+            cx,
+            |api| async move { api.bugs_mine().await },
+            |this: &mut Self, l| this.mine = l,
+        );
     }
 
     fn pick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: None });
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: None,
+        });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
                 let _ = this.update(cx, |this, cx| {
                     this.shots = paths
                         .into_iter()
                         .filter(|p| {
-                            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                            let ext = p
+                                .extension()
+                                .and_then(|e| e.to_str())
+                                .unwrap_or("")
+                                .to_ascii_lowercase();
                             matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif")
                         })
                         .take(MAX_SHOTS)
@@ -161,11 +198,23 @@ impl BugReportPage {
         let steps = opt(self.steps.read(cx).value().trim().to_owned());
         let expected = opt(self.expected.read(cx).value().trim().to_owned());
         let actual = opt(self.actual.read(cx).value().trim().to_owned());
-        let device = opt(self.device.read(cx).value().trim().to_owned()).unwrap_or_else(|| format!("Zrzur desktop {} {}", std::env::consts::OS, std::env::consts::ARCH));
-        let feature = (self.kind == "feedback" && !self.feature.is_empty()).then(|| self.feature.clone());
+        let device = opt(self.device.read(cx).value().trim().to_owned()).unwrap_or_else(|| {
+            format!(
+                "Zrzur desktop {} {}",
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            )
+        });
+        let feature =
+            (self.kind == "feedback" && !self.feature.is_empty()).then(|| self.feature.clone());
         let kind = self.kind;
         let shots = self.shots.clone();
-        let files = self.state.read(cx).config.as_ref().and_then(|c| c.files_url());
+        let files = self
+            .state
+            .read(cx)
+            .config
+            .as_ref()
+            .and_then(|c| c.files_url());
         self.busy = true;
         self.error = None;
         self.sent = false;
@@ -176,9 +225,20 @@ impl BugReportPage {
                 let mut attachments: Vec<String> = vec![];
                 for path in shots {
                     let Some(base) = files.as_deref() else { break };
-                    let bytes = std::fs::read(&path).map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
-                    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("screenshot.png").to_owned();
-                    let mime = match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+                    let bytes = std::fs::read(&path)
+                        .map_err(|e| zrzur_core::ApiError::Decode(e.to_string()))?;
+                    let name = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("screenshot.png")
+                        .to_owned();
+                    let mime = match path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .unwrap_or("")
+                        .to_ascii_lowercase()
+                        .as_str()
+                    {
                         "jpg" | "jpeg" => "image/jpeg",
                         "webp" => "image/webp",
                         "gif" => "image/gif",
@@ -222,14 +282,30 @@ impl BugReportPage {
 
 /// A labelled multi-line field (`TextField rows`): label 13/20 600, a box
 /// in the field colours, radius 10.
-fn area_field(p: &crate::theme::Palette, label: String, state: &Entity<TextareaState>, window: &Window, cx: &gpui::App) -> AnyElement {
+fn area_field(
+    p: &crate::theme::Palette,
+    label: String,
+    state: &Entity<TextareaState>,
+    window: &Window,
+    cx: &gpui::App,
+) -> AnyElement {
     v_flex()
         .w_full()
         .gap(px(8.))
-        .child(start(text(label, 13., 20., FontWeight::SEMIBOLD, p.fg_secondary)))
-        .child(
-            crate::ui::kit::text_field::textarea_field(("ta", (state).entity_id()), state, crate::ui::kit::text_field::FieldLook::default(), window, cx),
-        )
+        .child(start(text(
+            label,
+            13.,
+            20.,
+            FontWeight::SEMIBOLD,
+            p.fg_secondary,
+        )))
+        .child(crate::ui::kit::text_field::textarea_field(
+            ("ta", (state).entity_id()),
+            state,
+            crate::ui::kit::text_field::FieldLook::default(),
+            window,
+            cx,
+        ))
         .into_any_element()
 }
 
@@ -253,18 +329,25 @@ impl Render for BugReportPage {
         let kind_select = {
             let view = view.clone();
             select(&p, "bug-kind-s", kind_label, 240., move |mut menu, _, _| {
-                let mut kinds = vec![("bug", t("Bug")), ("security", t("Security issue (private)"))];
+                let mut kinds = vec![
+                    ("bug", t("Bug")),
+                    ("security", t("Security issue (private)")),
+                ];
                 if with_feedback {
                     kinds.push(("feedback", t("Beta feedback")));
                 }
                 for (k, label) in kinds {
                     let v = view.clone();
-                    menu = menu.item(SelectItem::new(label.into_owned()).checked(current == k).on_click(move |_, _, cx| {
-                        let _ = v.update(cx, |this, cx| {
-                            this.kind = k;
-                            cx.notify();
-                        });
-                    }));
+                    menu = menu.item(
+                        SelectItem::new(label.into_owned())
+                            .checked(current == k)
+                            .on_click(move |_, _, cx| {
+                                let _ = v.update(cx, |this, cx| {
+                                    this.kind = k;
+                                    cx.notify();
+                                });
+                            }),
+                    );
                 }
                 menu
             })
@@ -272,58 +355,136 @@ impl Render for BugReportPage {
         let mut kind_sec = section("").row(
             row("bug-kind", t("Type"))
                 .icon(L::Bug)
-                .description(if self.kind == "security" { t("Only you and Zrzur's security reviewers can read it.").into_owned() } else { String::new() })
+                .description(if self.kind == "security" {
+                    t("Only you and Zrzur's security reviewers can read it.").into_owned()
+                } else {
+                    String::new()
+                })
                 .control(kind_select),
         );
         if self.kind == "feedback" {
             let beta = self.beta.clone();
             let chosen = self.feature.clone();
             let view = view.clone();
-            kind_sec = kind_sec.row(row("bug-feature", t("Beta feature")).icon(L::FlaskConical).control(select(
-                &p,
-                "bug-feature-s",
-                if chosen.is_empty() { t("General").into_owned() } else { chosen.clone() },
-                240.,
-                move |mut menu, _, _| {
-                    for f in std::iter::once(String::new()).chain(beta.iter().cloned()) {
-                        let v = view.clone();
-                        let label = if f.is_empty() { t("General").into_owned() } else { f.clone() };
-                        menu = menu.item(SelectItem::new(label).checked(f == chosen).on_click(move |_, _, cx| {
-                            let f = f.clone();
-                            let _ = v.update(cx, |this, cx| {
-                                this.feature = f;
-                                cx.notify();
-                            });
-                        }));
-                    }
-                    menu
-                },
-            )));
+            kind_sec = kind_sec.row(
+                row("bug-feature", t("Beta feature"))
+                    .icon(L::FlaskConical)
+                    .control(select(
+                        &p,
+                        "bug-feature-s",
+                        if chosen.is_empty() {
+                            t("General").into_owned()
+                        } else {
+                            chosen.clone()
+                        },
+                        240.,
+                        move |mut menu, _, _| {
+                            for f in std::iter::once(String::new()).chain(beta.iter().cloned()) {
+                                let v = view.clone();
+                                let label = if f.is_empty() {
+                                    t("General").into_owned()
+                                } else {
+                                    f.clone()
+                                };
+                                menu = menu.item(
+                                    SelectItem::new(label).checked(f == chosen).on_click(
+                                        move |_, _, cx| {
+                                            let f = f.clone();
+                                            let _ = v.update(cx, |this, cx| {
+                                                this.feature = f;
+                                                cx.notify();
+                                            });
+                                        },
+                                    ),
+                                );
+                            }
+                            menu
+                        },
+                    )),
+            );
         }
 
         let form = layout::form_panel()
-            .child(layout::field(&p, "bug-title", Some(t("Title").into_owned().into()), &self.title, Some(120), window, cx))
-            .child(area_field(&p, t("What happened?").into_owned(), &self.description, window, cx))
-            .child(area_field(&p, t("Steps to reproduce").into_owned(), &self.steps, window, cx))
+            .child(layout::field(
+                &p,
+                "bug-title",
+                Some(t("Title").into_owned().into()),
+                &self.title,
+                Some(120),
+                window,
+                cx,
+            ))
+            .child(area_field(
+                &p,
+                t("What happened?").into_owned(),
+                &self.description,
+                window,
+                cx,
+            ))
+            .child(area_field(
+                &p,
+                t("Steps to reproduce").into_owned(),
+                &self.steps,
+                window,
+                cx,
+            ))
             .child(
                 hrow()
                     .w_full()
                     .gap(px(16.))
-                    .child(div().flex_1().child(area_field(&p, t("Expected").into_owned(), &self.expected, window, cx)))
-                    .child(div().flex_1().child(area_field(&p, t("Actual").into_owned(), &self.actual, window, cx))),
+                    .child(div().flex_1().child(area_field(
+                        &p,
+                        t("Expected").into_owned(),
+                        &self.expected,
+                        window,
+                        cx,
+                    )))
+                    .child(div().flex_1().child(area_field(
+                        &p,
+                        t("Actual").into_owned(),
+                        &self.actual,
+                        window,
+                        cx,
+                    ))),
             )
-            .child(layout::field(&p, "bug-device", Some(t("Device (optional)").into_owned().into()), &self.device, None, window, cx));
+            .child(layout::field(
+                &p,
+                "bug-device",
+                Some(t("Device (optional)").into_owned().into()),
+                &self.device,
+                None,
+                window,
+                cx,
+            ));
         let pick_view = view.clone();
         let what = section(t("What happened?")).child(form).row(
-            row("bug-shots", tn("Screenshots (up to {MAX_SHOTS})", &[("MAX_SHOTS", &MAX_SHOTS.to_string())]))
-                .icon(L::Image)
-                .description(if self.shots.is_empty() { String::new() } else { tx("Chosen: {0}", &[&self.shots.len().to_string()]) })
-                .control(parts::button(&p, "bug-shots-b", t("Choose images"), Variant::Tonal).on_click(move |_, w, cx| {
-                    let _ = pick_view.update(cx, |this, cx| this.pick(w, cx));
-                })),
+            row(
+                "bug-shots",
+                tn(
+                    "Screenshots (up to {MAX_SHOTS})",
+                    &[("MAX_SHOTS", &MAX_SHOTS.to_string())],
+                ),
+            )
+            .icon(L::Image)
+            .description(if self.shots.is_empty() {
+                String::new()
+            } else {
+                tx("Chosen: {0}", &[&self.shots.len().to_string()])
+            })
+            .control(
+                parts::button(&p, "bug-shots-b", t("Choose images"), Variant::Tonal).on_click(
+                    move |_, w, cx| {
+                        let _ = pick_view.update(cx, |this, cx| this.pick(w, cx));
+                    },
+                ),
+            ),
         );
 
-        let mut col = v_flex().w_full().gap(px(32.)).child(kind_sec.render(&p)).child(what.render(&p));
+        let mut col = v_flex()
+            .w_full()
+            .gap(px(32.))
+            .child(kind_sec.render(&p))
+            .child(what.render(&p));
         if let Some(e) = &self.error {
             col = col.child(start(div().text_size(px(13.)).text_color(p.danger)).child(e.clone()));
         }
@@ -334,25 +495,49 @@ impl Render for BugReportPage {
                     .gap(px(8.))
                     .text_size(px(13.))
                     .text_color(p.success)
-                    .child(div().flex_none().size(px(16.)).flex().items_center().justify_center().child(div().size(px(6.)).rounded_full().bg(p.success))) // (lane sweep) status dot
-                    .child(crate::ui::dir_text::says(t("Thanks! Your report was sent. Reviewers will look at it."))),
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(16.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(div().size(px(6.)).rounded_full().bg(p.success)),
+                    ) // (lane sweep) status dot
+                    .child(crate::ui::dir_text::says(t(
+                        "Thanks! Your report was sent. Reviewers will look at it.",
+                    ))),
             );
         }
         let submit_view = view.clone();
         col = col.child(
             hrow().map(crate::ui::kit::justify_row_end).child(
-                parts::button(&p, "bug-send", if self.busy { t("Sending…") } else { t("Send report") }, Variant::Filled)
-                    .h(px(36.))
-                    .px(px(16.))
-                    .when(self.busy, |d| d.opacity(0.5))
-                    .on_click(move |_, w, cx| {
-                        let _ = submit_view.update(cx, |this, cx| this.submit(w, cx));
-                    }),
+                parts::button(
+                    &p,
+                    "bug-send",
+                    if self.busy {
+                        t("Sending…")
+                    } else {
+                        t("Send report")
+                    },
+                    Variant::Filled,
+                )
+                .h(px(36.))
+                .px(px(16.))
+                .when(self.busy, |d| d.opacity(0.5))
+                .on_click(move |_, w, cx| {
+                    let _ = submit_view.update(cx, |this, cx| this.submit(w, cx));
+                }),
             ),
         );
 
         let mut mine = section(t("My reports"));
-        let list = self.mine.value().and_then(Value::as_array).cloned().unwrap_or_default();
+        let list = self
+            .mine
+            .value()
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
         if list.is_empty() {
             mine = mine.row(row("bug-none", t("You haven't sent any reports yet.")).icon(L::Inbox));
         }
@@ -364,10 +549,21 @@ impl Render for BugReportPage {
             }
             let verified = r["verified"].as_bool() == Some(true);
             mine = mine.row(
-                row(SharedString::from(format!("bug-{id}")), kit::s(r, "title").to_owned())
-                    .icon(if kit::s(r, "kind") == "Security" { L::Lock } else { L::Bug })
-                    .description(desc)
-                    .control(kit::pill(&p, status_label(kit::s(r, "status")), verified.then_some(p.accent))),
+                row(
+                    SharedString::from(format!("bug-{id}")),
+                    kit::s(r, "title").to_owned(),
+                )
+                .icon(if kit::s(r, "kind") == "Security" {
+                    L::Lock
+                } else {
+                    L::Bug
+                })
+                .description(desc)
+                .control(kit::pill(
+                    &p,
+                    status_label(kit::s(r, "status")),
+                    verified.then_some(p.accent),
+                )),
             );
         }
         col.child(mine.render(&p))

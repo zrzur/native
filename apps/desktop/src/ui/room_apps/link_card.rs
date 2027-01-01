@@ -7,7 +7,9 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{AnyElement, App, Entity, IntoElement, ParentElement as _, SharedString, Styled as _, div, px};
+use gpui::{
+    AnyElement, App, Entity, IntoElement, ParentElement as _, SharedString, Styled as _, div, px,
+};
 use gpui_component::v_flex;
 use zrzur_core::models::Message;
 use zrzur_core::room_app::{RoomAppCard, RoomAppLink, RoomAppLinkCard};
@@ -47,8 +49,15 @@ fn told(app: &RoomAppCard, link: &RoomAppLink) -> (String, String) {
     )
 }
 
-pub fn of(state: &Entity<AppState>, message: &Message, p: &Palette, cx: &App) -> Option<AnyElement> {
-    let Some(OwnLink::Activity(link)) = own_links::message_link(message.content.as_deref()?) else { return None };
+pub fn of(
+    state: &Entity<AppState>,
+    message: &Message,
+    p: &Palette,
+    cx: &App,
+) -> Option<AnyElement> {
+    let Some(OwnLink::Activity(link)) = own_links::message_link(message.content.as_deref()?) else {
+        return None;
+    };
     let s = state.read(cx);
     if !offered(s) {
         return None;
@@ -83,28 +92,57 @@ pub fn of(state: &Entity<AppState>, message: &Message, p: &Palette, cx: &App) ->
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().truncate().text_size(px(15.)).font_weight(gpui::FontWeight::SEMIBOLD).text_color(p.fg_primary).child(auto_one(&title)))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(px(15.))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(p.fg_primary)
+                                    .child(auto_one(&title)),
+                            )
                             // whose words they are
-                            .when(named, |d| d.child(div().truncate().text_size(px(13.)).text_color(p.fg_secondary).child(auto_one(&app.name)))),
+                            .when(named, |d| {
+                                d.child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(13.))
+                                        .text_color(p.fg_secondary)
+                                        .child(auto_one(&app.name)),
+                                )
+                            }),
                     )
                     .when(crate::ui::activity::supported(), |d| {
                         d.child(
-                            Button::new(SharedString::from(format!("activity-link-{}", message.id)))
-                                .label(t_ctx("activity", "Play").into_owned())
-                                .variant(ButtonVariant::Filled)
-                                .size(ButtonSize::Sm)
-                                .on_click(move |_, window, cx| shelf::open_link(&st, &link, window, cx)),
+                            Button::new(SharedString::from(format!(
+                                "activity-link-{}",
+                                message.id
+                            )))
+                            .label(t_ctx("activity", "Play").into_owned())
+                            .variant(ButtonVariant::Filled)
+                            .size(ButtonSize::Sm)
+                            .on_click(move |_, window, cx| {
+                                shelf::open_link(&st, &link, window, cx)
+                            }),
                         )
                     }),
             )
-            .when(!words.is_empty(), |d| d.child(div().text_size(px(13.)).text_color(p.fg_secondary).child(says(words))))
+            .when(!words.is_empty(), |d| {
+                d.child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(p.fg_secondary)
+                        .child(says(words)),
+                )
+            })
             .into_any_element(),
     )
 }
 
 /// Once for a link while the connection stands
 fn ask(state: &Entity<AppState>, key: Key, cx: &App) {
-    let Some(api) = state.read(cx).api.clone() else { return };
+    let Some(api) = state.read(cx).api.clone() else {
+        return;
+    };
     KNOWN.with(|k| {
         let mut k = k.borrow_mut();
         if k.len() >= KEPT {
@@ -113,8 +151,16 @@ fn ask(state: &Entity<AppState>, key: Key, cx: &App) {
         k.insert(key.clone(), None);
     });
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
-        let of: ActivityLink = ActivityLink { app: key.0.clone(), link: key.1.clone(), ..Default::default() };
-        let Ok(Ok((card, _))) = crate::runtime::run(async move { shelf::fetch(&api, of).await }).await else { return };
+        let of: ActivityLink = ActivityLink {
+            app: key.0.clone(),
+            link: key.1.clone(),
+            ..Default::default()
+        };
+        let Ok(Ok((card, _))) =
+            crate::runtime::run(async move { shelf::fetch(&api, of).await }).await
+        else {
+            return;
+        };
         KNOWN.with(|k| k.borrow_mut().insert(key, Some(card)));
         let _ = cx.update(|cx| cx.refresh_windows());
     })
@@ -128,9 +174,19 @@ mod tests {
 
     #[test]
     fn a_link_speaks_for_itself_and_without_words_the_activity_does() {
-        let app: RoomAppCard = serde_json::from_value(json!({"app_id": "B", "name": "Draw", "description": "One draws."})).unwrap();
-        let own = RoomAppLink { title: "Beat my drawing".into(), description: "See https://evil.example".into(), ..Default::default() };
+        let app: RoomAppCard = serde_json::from_value(
+            json!({"app_id": "B", "name": "Draw", "description": "One draws."}),
+        )
+        .unwrap();
+        let own = RoomAppLink {
+            title: "Beat my drawing".into(),
+            description: "See https://evil.example".into(),
+            ..Default::default()
+        };
         assert_eq!(told(&app, &own), ("Beat my drawing".into(), "See".into()));
-        assert_eq!(told(&app, &RoomAppLink::default()), ("Draw".into(), "One draws.".into()));
+        assert_eq!(
+            told(&app, &RoomAppLink::default()),
+            ("Draw".into(), "One draws.".into())
+        );
     }
 }

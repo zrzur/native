@@ -90,7 +90,16 @@ pub struct Choice {
 
 impl Default for Choice {
     fn default() -> Self {
-        Self { viewers: Viewers::Nothing, inbox: true, names: true, details: true, servers: vec![], programs: false, quiet: false, taskbar: false }
+        Self {
+            viewers: Viewers::Nothing,
+            inbox: true,
+            names: true,
+            details: true,
+            servers: vec![],
+            programs: false,
+            quiet: false,
+            taskbar: false,
+        }
     }
 }
 
@@ -206,7 +215,13 @@ impl Veil {
     fn presented(&mut self, always: bool) -> Option<u64> {
         self.watching = false;
         let seen = std::mem::take(&mut self.seen);
-        if !self.out || seen || always || self.held || self.frames < self.first || self.waiting == Some(self.turn) {
+        if !self.out
+            || seen
+            || always
+            || self.held
+            || self.frames < self.first
+            || self.waiting == Some(self.turn)
+        {
             return None;
         }
         self.waiting = Some(self.turn);
@@ -263,7 +278,8 @@ fn with<T>(f: impl FnOnce(&mut Guard) -> T) -> T {
 
 impl Guard {
     fn choice(&mut self) -> &Choice {
-        self.choice.get_or_insert_with(|| crate::desktop::current().streaming)
+        self.choice
+            .get_or_insert_with(|| crate::desktop::current().streaming)
     }
 
     fn always(&mut self) -> bool {
@@ -296,7 +312,14 @@ pub fn supported() -> bool {
         }
         static BUILD: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
         *BUILD.get_or_init(|| {
-            let mut v = Version { size: std::mem::size_of::<Version>() as u32, major: 0, minor: 0, build: 0, platform: 0, text: [0; 128] };
+            let mut v = Version {
+                size: std::mem::size_of::<Version>() as u32,
+                major: 0,
+                minor: 0,
+                build: 0,
+                platform: 0,
+                text: [0; 128],
+            };
             // SAFETY: a correctly sized OSVERSIONINFOW
             unsafe { RtlGetVersion(&mut v) };
             v.build
@@ -337,7 +360,12 @@ fn stand_in(g: &mut Guard, id: WindowId) {
     let wanted = g.on && g.choice().viewers == Viewers::Pages && !super::voice_mode::on();
     let Some(v) = g.windows.get(&id) else { return };
     if wanted && v.out {
-        super::stand_in::show(v.hwnd, "Zrzur", &zrzur_i18n::t("Something private is open"), super::is_rtl());
+        super::stand_in::show(
+            v.hwnd,
+            "Zrzur",
+            &zrzur_i18n::t("Something private is open"),
+            super::is_rtl(),
+        );
     } else {
         super::stand_in::hide(v.hwnd);
     }
@@ -346,7 +374,9 @@ fn stand_in(g: &mut Guard, id: WindowId) {
 fn take_out(g: &mut Guard, id: WindowId) {
     stand_in(g, id);
     let able = hides(g.choice());
-    let Some(v) = g.windows.get_mut(&id) else { return };
+    let Some(v) = g.windows.get_mut(&id) else {
+        return;
+    };
     let done = able && apply(v.hwnd, true);
     if !done {
         // tried again with the next frame; the sign says it meanwhile
@@ -381,7 +411,12 @@ pub fn begin(shows: &[Private], window: &mut Window) {
         if fresh {
             drop(super::hide_all::thread());
         }
-        (g.windows.get_mut(&id).is_some_and(|v| v.out && !std::mem::replace(&mut v.watching, true)), no_button)
+        (
+            g.windows
+                .get_mut(&id)
+                .is_some_and(|v| v.out && !std::mem::replace(&mut v.watching, true)),
+            no_button,
+        )
     });
     if no_button {
         // (a window opened meanwhile) once it is there for the taskbar
@@ -399,12 +434,19 @@ pub fn private(what: Private, window: &mut Window) {
         if !g.on || !g.choice().counts(&what) {
             return (false, false);
         }
-        let Some(v) = g.windows.get_mut(&id) else { return (false, false) };
+        let Some(v) = g.windows.get_mut(&id) else {
+            return (false, false);
+        };
         let fresh = v.mark();
         if fresh {
             take_out(g, id);
         }
-        (fresh, g.windows.get_mut(&id).is_some_and(|v| v.out && !std::mem::replace(&mut v.watching, true)))
+        (
+            fresh,
+            g.windows
+                .get_mut(&id)
+                .is_some_and(|v| v.out && !std::mem::replace(&mut v.watching, true)),
+        )
     });
     if watch {
         window.on_next_frame(presented);
@@ -426,7 +468,11 @@ fn presented(window: &mut Window, cx: &mut App) {
     cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         cx.background_executor().timer(LINGER).await;
         let _ = handle.update(cx, |_, window, _| {
-            let back = with(|g| g.windows.get_mut(&id).and_then(|v| v.over(turn).then_some(v.hwnd)));
+            let back = with(|g| {
+                g.windows
+                    .get_mut(&id)
+                    .and_then(|v| v.over(turn).then_some(v.hwnd))
+            });
             if let Some(hwnd) = back {
                 apply(hwnd, false);
                 super::stand_in::hide(hwnd);
@@ -444,7 +490,11 @@ fn cover_all(cx: &mut App) {
         g.on = super::voice::streamer::on();
         everything(g);
         if g.on {
-            let ids: Vec<WindowId> = g.windows.iter_mut().filter_map(|(id, v)| v.cover().then_some(*id)).collect();
+            let ids: Vec<WindowId> = g
+                .windows
+                .iter_mut()
+                .filter_map(|(id, v)| v.cover().then_some(*id))
+                .collect();
             for id in ids {
                 take_out(g, id);
             }
@@ -467,7 +517,13 @@ fn everything(g: &mut Guard) {
 /// The taskbar's side of it. Not inside [`with`]: the taskbar is another
 /// process, and while it answers this one may draw.
 fn taskbar() {
-    let (on, no_button, own) = with(|g| (g.always(), g.choice().taskbar, g.windows.values().map(|v| v.hwnd).collect::<Vec<_>>()));
+    let (on, no_button, own) = with(|g| {
+        (
+            g.always(),
+            g.choice().taskbar,
+            g.windows.values().map(|v| v.hwnd).collect::<Vec<_>>(),
+        )
+    });
     crate::parity::taskbar::hide(on);
     for h in own {
         crate::parity::taskbar::button(h, !(on && no_button));
@@ -573,15 +629,23 @@ pub fn main_window(s: &AppState, window: &mut Window, cx: &App) {
     if !crate::desktop::started().custom_frame {
         let on = super::voice::streamer::on();
         if with(|g| std::mem::replace(&mut g.titled, on)) != on {
-            let title = if on { format!("Zrzur · {}", zrzur_i18n::t("Streamer mode")) } else { "Zrzur".into() };
+            let title = if on {
+                format!("Zrzur · {}", zrzur_i18n::t("Streamer mode"))
+            } else {
+                "Zrzur".into()
+            };
             window.set_window_title(&title);
         }
     }
     let mut shows = Vec::with_capacity(3);
     match &s.settings {
         _ if s.phase == crate::state::Phase::SignedOut => shows.push(Private::Details),
-        Some(SettingsTarget::Server { server, .. }) => shows.extend([Private::Details, Private::Server(server.clone())]),
-        Some(SettingsTarget::Channel { channel, .. }) => shows.extend([Private::Details, of_channel(&s.store, channel)]),
+        Some(SettingsTarget::Server { server, .. }) => {
+            shows.extend([Private::Details, Private::Server(server.clone())])
+        }
+        Some(SettingsTarget::Channel { channel, .. }) => {
+            shows.extend([Private::Details, of_channel(&s.store, channel)])
+        }
         Some(SettingsTarget::User(_)) => shows.push(Private::Details),
         // Zrzur Voice shows voice rooms and the call, not the page behind it
         None if super::voice_mode::on() => {}
@@ -599,11 +663,14 @@ pub fn main_window(s: &AppState, window: &mut Window, cx: &App) {
 
 /// The server bar shows an unread conversation, or a tab names one
 fn names_beside(s: &AppState) -> bool {
-    if s.settings.is_some() || super::voice_mode::on() || s.phase == crate::state::Phase::SignedOut {
+    if s.settings.is_some() || super::voice_mode::on() || s.phase == crate::state::Phase::SignedOut
+    {
         return false;
     }
     let unread = s.store.conversations().into_iter().any(|c| match c {
-        v0::Channel::DirectMessage { id, .. } | v0::Channel::Group { id, .. } => s.store.is_unread(id),
+        v0::Channel::DirectMessage { id, .. } | v0::Channel::Group { id, .. } => {
+            s.store.is_unread(id)
+        }
         _ => false,
     });
     unread
@@ -698,7 +765,11 @@ pub fn toggle_by_key(cx: &mut App) {
     toggle(cx);
     if cx.active_window().is_none() {
         use zrzur_logic::state::sounds::SoundKey;
-        let sound = if super::voice::streamer::on() { SoundKey::StreamStart } else { SoundKey::StreamEnd };
+        let sound = if super::voice::streamer::on() {
+            SoundKey::StreamStart
+        } else {
+            SoundKey::StreamEnd
+        };
         crate::logic::sounds::play(sound, false, cx);
     }
 }
@@ -713,7 +784,11 @@ pub fn sharing(on: bool, cx: &mut App) {
 fn reasons(cx: &mut App) {
     let (mode, automatic, on_share) = {
         let s = crate::logic::stores().lock();
-        (s.settings.streamer_mode(), s.settings.streamer_by_share == Some(true), s.settings.streamer_on_share == Some(true))
+        (
+            s.settings.streamer_mode(),
+            s.settings.streamer_by_share == Some(true),
+            s.settings.streamer_on_share == Some(true),
+        )
     };
     let to = with(|g| {
         let programs = g.choice().programs;
@@ -722,7 +797,10 @@ fn reasons(cx: &mut App) {
         follow(mode, automatic, was, now)
     });
     if let Some(on) = to {
-        log::info!("[streamer mode] {} by itself", if on { "on" } else { "off" });
+        log::info!(
+            "[streamer mode] {} by itself",
+            if on { "on" } else { "off" }
+        );
         keep(|s| {
             s.set_streamer_mode(on);
             // (streamerShare.ts BY_SHARE) not by hand: it goes off by itself
@@ -761,7 +839,10 @@ fn look(cx: &mut App) {
     }
     let task = cx.spawn(async move |cx: &mut gpui::AsyncApp| {
         loop {
-            let running = cx.background_executor().spawn(async { crate::overlay::activity::running(&PROGRAMS) }).await;
+            let running = cx
+                .background_executor()
+                .spawn(async { crate::overlay::activity::running(&PROGRAMS) })
+                .await;
             if with(|g| std::mem::replace(&mut g.program, running) != running) {
                 cx.update(reasons);
             }
@@ -788,20 +869,37 @@ pub fn dev(arg: &str, cx: &mut App) {
         "server" => change(|c| c.servers = vec![rest.to_owned()], cx),
         // the system's own windows, for a look at what a capture sees of them
         "dialog" => {
-            let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
-            cx.spawn(async move |_: &mut gpui::AsyncApp| drop(rx.await)).detach();
+            let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+                files: true,
+                directories: false,
+                multiple: false,
+                prompt: None,
+            });
+            cx.spawn(async move |_: &mut gpui::AsyncApp| drop(rx.await))
+                .detach();
         }
         "menu" => crate::desktop::tray::dev_menu(rest),
         "key" => {
             let (key, times) = rest.split_once(' ').unwrap_or((rest, "1"));
             let mut c = crate::desktop::current();
-            c.voice_keys.hide = Some(super::voice_switch::Presses { key: key.into(), times: times.parse().unwrap_or(1) });
+            c.voice_keys.hide = Some(super::voice_switch::Presses {
+                key: key.into(),
+                times: times.parse().unwrap_or(1),
+            });
             crate::desktop::keep(&c);
             log::warn!("cast key refused: {:?}", super::voice_switch::listen());
         }
         _ => {}
     }
-    log::warn!("cast {arg}: mode {}, {:?}", super::voice::streamer::on(), with(|g| g.windows.values().map(|v| (v.out, v.page)).collect::<Vec<_>>()));
+    log::warn!(
+        "cast {arg}: mode {}, {:?}",
+        super::voice::streamer::on(),
+        with(|g| g
+            .windows
+            .values()
+            .map(|v| (v.out, v.page))
+            .collect::<Vec<_>>())
+    );
 }
 
 /// (tests) a mark in the corner of the frame itself: red on a private page,
@@ -813,8 +911,23 @@ pub fn test_mark(window: &Window) -> Option<gpui::AnyElement> {
     if !*ASKED.get_or_init(|| std::env::var_os("ZRZUR_CAST_MARK").is_some()) {
         return None;
     }
-    let colour = if page_private(window) { 0xff0000 } else { 0x00ff00 };
-    Some(gpui::deferred(gpui::div().absolute().bottom_0().left(gpui::px(40.)).size(gpui::px(24.)).bg(gpui::rgb(colour))).with_priority(3000).into_any_element())
+    let colour = if page_private(window) {
+        0xff0000
+    } else {
+        0x00ff00
+    };
+    Some(
+        gpui::deferred(
+            gpui::div()
+                .absolute()
+                .bottom_0()
+                .left(gpui::px(40.))
+                .size(gpui::px(24.))
+                .bg(gpui::rgb(colour)),
+        )
+        .with_priority(3000)
+        .into_any_element(),
+    )
 }
 
 #[cfg(test)]
@@ -824,14 +937,23 @@ mod tests {
     #[test]
     fn what_counts_is_the_persons_choice() {
         let mut c = Choice::default();
-        assert!(c.counts(&Private::Conversations) && c.counts(&Private::Inbox) && c.counts(&Private::Details));
+        assert!(
+            c.counts(&Private::Conversations)
+                && c.counts(&Private::Inbox)
+                && c.counts(&Private::Details)
+        );
         assert!(!c.counts(&Private::Server("a".into())));
         assert!(c.counts(&Private::Names));
         c.names = false;
         c.inbox = false;
         c.details = false;
         c.servers = vec!["a".into()];
-        assert!(c.counts(&Private::Conversations) && !c.counts(&Private::Inbox) && !c.counts(&Private::Details) && !c.counts(&Private::Names));
+        assert!(
+            c.counts(&Private::Conversations)
+                && !c.counts(&Private::Inbox)
+                && !c.counts(&Private::Details)
+                && !c.counts(&Private::Names)
+        );
         assert!(c.counts(&Private::Server("a".into())) && !c.counts(&Private::Server("b".into())));
     }
 
@@ -841,7 +963,10 @@ mod tests {
         // what test builds wrote for everyone is no choice
         let old: Choice = serde_json::from_str(r#"{"viewers":"pages","quiet":true}"#).unwrap();
         assert_eq!((old.viewers, old.quiet), (Viewers::Nothing, true));
-        let chosen = Choice { viewers: Viewers::Pages, ..Choice::default() };
+        let chosen = Choice {
+            viewers: Viewers::Pages,
+            ..Choice::default()
+        };
         let kept: Choice = serde_json::from_str(&serde_json::to_string(&chosen).unwrap()).unwrap();
         assert_eq!(kept, chosen);
         // an older Windows can hide all of it (black), not single pages
@@ -851,13 +976,22 @@ mod tests {
 
     #[test]
     fn pages_and_what_they_show() {
-        assert_eq!(of_route(&Route::Conversation("d".into())), Some(Private::Conversations));
+        assert_eq!(
+            of_route(&Route::Conversation("d".into())),
+            Some(Private::Conversations)
+        );
         assert_eq!(of_route(&Route::Friends), Some(Private::Conversations));
         // the list of conversations stands beside them
         assert_eq!(of_route(&Route::Home), Some(Private::Conversations));
         assert_eq!(of_route(&Route::Teams), Some(Private::Conversations));
         assert_eq!(of_route(&Route::Discover), None);
-        assert_eq!(of_route(&Route::Channel { server: "s".into(), channel: "c".into() }), Some(Private::Server("s".into())));
+        assert_eq!(
+            of_route(&Route::Channel {
+                server: "s".into(),
+                channel: "c".into()
+            }),
+            Some(Private::Server("s".into()))
+        );
         // in a window of its own there is no list
         assert_eq!(place("/teams"), None);
         assert_eq!(place("/channel/d"), Some(Private::Conversations));
@@ -865,7 +999,10 @@ mod tests {
 
     #[test]
     fn a_private_frame_takes_the_window_out_before_it_shows() {
-        let mut v = Veil { frames: 1, ..Default::default() };
+        let mut v = Veil {
+            frames: 1,
+            ..Default::default()
+        };
         assert!(v.mark());
         assert!(v.out);
         // more of it: nothing to do
@@ -882,7 +1019,10 @@ mod tests {
 
     #[test]
     fn a_private_page_again_during_the_linger_stays_out() {
-        let mut v = Veil { frames: 1, ..Default::default() };
+        let mut v = Veil {
+            frames: 1,
+            ..Default::default()
+        };
         v.mark();
         v.presented(false);
         let turn = v.presented(false).unwrap();
@@ -898,7 +1038,10 @@ mod tests {
 
     #[test]
     fn turned_on_waits_for_a_frame_drawn_by_the_new_rules() {
-        let mut v = Veil { frames: 5, ..Default::default() };
+        let mut v = Veil {
+            frames: 5,
+            ..Default::default()
+        };
         assert!(v.cover());
         // the frame of before
         assert_eq!(v.presented(false), None);
@@ -910,7 +1053,10 @@ mod tests {
 
     #[test]
     fn nothing_of_zrzur_and_recovery_words_never_come_back() {
-        let mut v = Veil { frames: 1, ..Default::default() };
+        let mut v = Veil {
+            frames: 1,
+            ..Default::default()
+        };
         v.mark();
         v.presented(true);
         assert_eq!(v.presented(true), None);
@@ -936,7 +1082,10 @@ mod tests {
 
     #[test]
     fn notifications_say_no_more_than_the_window() {
-        let mut c = Choice { viewers: Viewers::Pages, ..Choice::default() };
+        let mut c = Choice {
+            viewers: Viewers::Pages,
+            ..Choice::default()
+        };
         let (dm, server) = (Private::Conversations, Private::Server("s".into()));
         assert_eq!(notice_rule(false, &c, &dm), Notice::Full);
         assert_eq!(notice_rule(true, &c, &dm), Notice::Bare);

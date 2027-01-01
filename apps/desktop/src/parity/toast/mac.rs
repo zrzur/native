@@ -12,7 +12,9 @@ use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, ProtocolObject};
 use objc2::{AnyThread, define_class, msg_send};
-use objc2_foundation::{NSArray, NSBundle, NSError, NSObject, NSObjectProtocol, NSSet, NSString, NSURL};
+use objc2_foundation::{
+    NSArray, NSBundle, NSError, NSObject, NSObjectProtocol, NSSet, NSString, NSURL,
+};
 use objc2_user_notifications::*;
 use zrzur_i18n::t as tr;
 
@@ -34,15 +36,34 @@ define_class!(
         /// Zrzur is in front: `logic::notifications` decided already that
         /// this one shows
         #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
-        fn present(&self, _centre: &UNUserNotificationCenter, _n: &UNNotification, done: &DynBlock<dyn Fn(UNNotificationPresentationOptions)>) {
-            done.call((UNNotificationPresentationOptions::Banner | UNNotificationPresentationOptions::List,));
+        fn present(
+            &self,
+            _centre: &UNUserNotificationCenter,
+            _n: &UNNotification,
+            done: &DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
+        ) {
+            done.call((
+                UNNotificationPresentationOptions::Banner | UNNotificationPresentationOptions::List,
+            ));
         }
 
         #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
-        fn answered(&self, _centre: &UNUserNotificationCenter, response: &UNNotificationResponse, done: &DynBlock<dyn Fn()>) {
-            let channel = response.notification().request().content().threadIdentifier().to_string();
+        fn answered(
+            &self,
+            _centre: &UNUserNotificationCenter,
+            response: &UNNotificationResponse,
+            done: &DynBlock<dyn Fn()>,
+        ) {
+            let channel = response
+                .notification()
+                .request()
+                .content()
+                .threadIdentifier()
+                .to_string();
             let action = response.actionIdentifier().to_string();
-            let typed = response.downcast_ref::<UNTextInputNotificationResponse>().map(|r| r.userText().to_string());
+            let typed = response
+                .downcast_ref::<UNTextInputNotificationResponse>()
+                .map(|r| r.userText().to_string());
             let kind = match action.as_str() {
                 "reply" | "answer" | "decline" => action.as_str(),
                 a if a == unsafe { UNNotificationDefaultActionIdentifier }.to_string() => "open",
@@ -61,7 +82,8 @@ define_class!(
 fn centre() -> Option<Retained<UNUserNotificationCenter>> {
     let bundle = NSBundle::mainBundle();
     let app = bundle.bundlePath().to_string().ends_with(".app");
-    (app && bundle.bundleIdentifier().is_some()).then(UNUserNotificationCenter::currentNotificationCenter)
+    (app && bundle.bundleIdentifier().is_some())
+        .then(UNUserNotificationCenter::currentNotificationCenter)
 }
 
 /// At start, on the main thread: answers come here, also the one that
@@ -78,7 +100,9 @@ pub(super) fn start() {
 fn set_buttons(centre: &UNUserNotificationCenter) {
     let s = |text: &str| NSString::from_str(text);
     let none = UNNotificationActionOptions::empty();
-    let button = |id: &str, title: &str, options| UNNotificationAction::actionWithIdentifier_title_options(&s(id), &s(title), options);
+    let button = |id: &str, title: &str, options| {
+        UNNotificationAction::actionWithIdentifier_title_options(&s(id), &s(title), options)
+    };
     let reply = UNTextInputNotificationAction::actionWithIdentifier_title_options_textInputButtonTitle_textInputPlaceholder(
         &s("reply"),
         &s(&tr("Reply")),
@@ -87,8 +111,16 @@ fn set_buttons(centre: &UNUserNotificationCenter) {
         &s(""),
     );
     let reply: &UNNotificationAction = &reply;
-    let answer = button("answer", &tr("Accept"), UNNotificationActionOptions::Foreground);
-    let decline = button("decline", &tr("Decline"), UNNotificationActionOptions::Destructive);
+    let answer = button(
+        "answer",
+        &tr("Accept"),
+        UNNotificationActionOptions::Foreground,
+    );
+    let decline = button(
+        "decline",
+        &tr("Decline"),
+        UNNotificationActionOptions::Destructive,
+    );
     let kind = |id: &str, actions: &[&UNNotificationAction]| {
         UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(
             &s(id),
@@ -97,7 +129,11 @@ fn set_buttons(centre: &UNUserNotificationCenter) {
             UNNotificationCategoryOptions::empty(),
         )
     };
-    let kinds = [kind(MESSAGE, &[reply]), kind(MESSAGE_NO_REPLY, &[]), kind(CALL, &[&*answer, &*decline])];
+    let kinds = [
+        kind(MESSAGE, &[reply]),
+        kind(MESSAGE_NO_REPLY, &[]),
+        kind(CALL, &[&*answer, &*decline]),
+    ];
     centre.setNotificationCategories(&NSSet::from_retained_slice(&kinds));
 }
 
@@ -107,20 +143,33 @@ fn allowed(centre: &UNUserNotificationCenter) -> bool {
     let answer = RcBlock::new(move |yes: Bool, _: *mut NSError| {
         let _ = tx.try_send(yes.as_bool());
     });
-    centre.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert | UNAuthorizationOptions::Badge, &answer);
+    centre.requestAuthorizationWithOptions_completionHandler(
+        UNAuthorizationOptions::Alert | UNAuthorizationOptions::Badge,
+        &answer,
+    );
     rx.recv_timeout(Duration::from_secs(120)).unwrap_or(false)
 }
 
 /// The sender's picture, as a copy: the centre takes the file away
 fn attachment(url: &str) -> Option<Retained<UNNotificationAttachment>> {
     let from = picture(url)?;
-    let name = format!("zrzur-{}-{}", std::process::id(), from.file_name()?.to_string_lossy());
+    let name = format!(
+        "zrzur-{}-{}",
+        std::process::id(),
+        from.file_name()?.to_string_lossy()
+    );
     let to = std::env::temp_dir().join(name);
     std::fs::copy(&from, &to).ok()?;
     let file = NSURL::fileURLWithPath(&NSString::from_str(&to.to_string_lossy()));
-    unsafe { UNNotificationAttachment::attachmentWithIdentifier_URL_options_error(&NSString::from_str("sender"), &file, None) }
-        .map_err(|e| log::debug!("notification picture: {}", e.localizedDescription()))
-        .ok()
+    unsafe {
+        UNNotificationAttachment::attachmentWithIdentifier_URL_options_error(
+            &NSString::from_str("sender"),
+            &file,
+            None,
+        )
+    }
+    .map_err(|e| log::debug!("notification picture: {}", e.localizedDescription()))
+    .ok()
 }
 
 /// Shows it (off the UI thread). `Err`: not possible here.
@@ -139,7 +188,11 @@ fn put(t: &Toast, id: &str, kind: &str) -> Result<(), String> {
     if let Some(a) = t.avatar.as_deref().and_then(attachment) {
         content.setAttachments(&NSArray::from_retained_slice(&[a]));
     }
-    let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(id), &content, None);
+    let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
+        &NSString::from_str(id),
+        &content,
+        None,
+    );
     let (tx, rx) = sync_channel::<Option<String>>(1);
     let shown = RcBlock::new(move |e: *mut NSError| {
         let _ = tx.try_send(unsafe { e.as_ref() }.map(|e| e.localizedDescription().to_string()));
@@ -162,14 +215,21 @@ pub(super) fn show(t: &Toast) -> Result<(), String> {
 static CALLS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 pub(super) fn show_call(t: &Toast) -> Result<(), String> {
-    CALLS.lock().unwrap_or_else(|e| e.into_inner()).push(t.channel.clone());
+    CALLS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(t.channel.clone());
     put(t, &format!("call-{}", t.channel), CALL)
 }
 
 pub(super) fn keep_calls(ringing: &[String]) {
     let gone: Vec<Retained<NSString>> = {
         let mut calls = CALLS.lock().unwrap_or_else(|e| e.into_inner());
-        let gone = calls.iter().filter(|c| !ringing.contains(c)).map(|c| NSString::from_str(&format!("call-{c}"))).collect();
+        let gone = calls
+            .iter()
+            .filter(|c| !ringing.contains(c))
+            .map(|c| NSString::from_str(&format!("call-{c}")))
+            .collect();
         calls.retain(|c| ringing.contains(c));
         gone
     };

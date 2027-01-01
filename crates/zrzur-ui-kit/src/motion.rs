@@ -452,7 +452,11 @@ impl MotionSettings {
 pub fn slow(ms: u64) -> u64 {
     static F: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     ms * *F.get_or_init(|| {
-        std::env::var("ZRZUR_MOTION_SLOW").ok().and_then(|v| v.parse().ok()).filter(|n: &u64| *n >= 1).unwrap_or(1)
+        std::env::var("ZRZUR_MOTION_SLOW")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .filter(|n: &u64| *n >= 1)
+            .unwrap_or(1)
     })
 }
 
@@ -514,9 +518,17 @@ fn ask_reduced() -> bool {
                     .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
             };
             if cfg!(target_os = "macos") {
-                run("/usr/bin/defaults", &["read", "com.apple.universalaccess", "reduceMotion"]).is_some_and(|v| v == "1")
+                run(
+                    "/usr/bin/defaults",
+                    &["read", "com.apple.universalaccess", "reduceMotion"],
+                )
+                .is_some_and(|v| v == "1")
             } else {
-                run("gsettings", &["get", "org.gnome.desktop.interface", "enable-animations"]).is_some_and(|v| v == "false")
+                run(
+                    "gsettings",
+                    &["get", "org.gnome.desktop.interface", "enable-animations"],
+                )
+                .is_some_and(|v| v == "false")
             }
         });
     }
@@ -541,7 +553,10 @@ pub fn settings(cx: &App) -> MotionSettings {
 /// area edits), then redraws.
 pub fn set_settings(s: MotionSettings, cx: &mut App) {
     crate::host::motion_save(&mut |m| to_store(&s, m));
-    APP_REDUCE.store(s.reduce == ReduceMotion::On, std::sync::atomic::Ordering::Relaxed);
+    APP_REDUCE.store(
+        s.reduce == ReduceMotion::On,
+        std::sync::atomic::Ordering::Relaxed,
+    );
     cx.set_global(s);
     cx.refresh_windows();
 }
@@ -632,7 +647,11 @@ pub fn from_store(m: &zrzur_logic::state::motion::Motion) -> MotionSettings {
             (*a, s.unwrap_or(d))
         })
         .collect();
-    MotionSettings { mode, reduce, areas }
+    MotionSettings {
+        mode,
+        reduce,
+        areas,
+    }
 }
 
 fn to_store(s: &MotionSettings, m: &mut zrzur_logic::state::motion::Motion) {

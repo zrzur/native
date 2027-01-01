@@ -965,7 +965,11 @@ fn apply_preset(id: &str, cx: &mut App) {
         s.apply_preset(&p);
         set_theme(s, cx);
         // and gpui-component's colours, as the Appearance page does
-        crate::ui::apply_theme(crate::ui::is_rtl(), crate::session::load_text_size().unwrap_or(16.), cx);
+        crate::ui::apply_theme(
+            crate::ui::is_rtl(),
+            crate::session::load_text_size().unwrap_or(16.),
+            cx,
+        );
     }
 }
 
@@ -1033,7 +1037,9 @@ pub fn motion_dev(cmd: &str, cx: &mut App) -> bool {
             let shown = crate::ui::chat::members_shown(cx);
             cx.set_global(crate::ui::chat::MembersShown(!shown));
         }
-        c if c.starts_with("kit-motion-area-") => crate::ui::settings::animation_areas::dev_select(&c["kit-motion-area-".len()..]),
+        c if c.starts_with("kit-motion-area-") => {
+            crate::ui::settings::animation_areas::dev_select(&c["kit-motion-area-".len()..])
+        }
         "kit-motion-play" => crate::ui::settings::animation_areas::dev_play(),
         // rail drag parting without a pointer: the line above an entry (`end`, `off`)
         c if c.starts_with("kit-motion-part-") => {
@@ -1041,9 +1047,14 @@ pub fn motion_dev(cmd: &str, cx: &mut App) -> bool {
             crate::ui::rail::dev_part((at != "off").then_some(at));
             cx.refresh_windows();
         }
-        c if c.starts_with("kit-motion-tab-") => crate::ui::tabs::glide::dev_switch(c["kit-motion-tab-".len()..].parse().unwrap_or(0), cx),
+        c if c.starts_with("kit-motion-tab-") => crate::ui::tabs::glide::dev_switch(
+            c["kit-motion-tab-".len()..].parse().unwrap_or(0),
+            cx,
+        ),
         "kit-motion-flash" | "kit-motion-arrive" | "kit-motion-leave" => {
-            let Some(state) = crate::ui::link_open::app_state(cx) else { return false };
+            let Some(state) = crate::ui::link_open::app_state(cx) else {
+                return false;
+            };
             let s = state.read(cx);
             let newest = s
                 .current_channel()

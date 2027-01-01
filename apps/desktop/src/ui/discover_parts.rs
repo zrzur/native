@@ -40,7 +40,11 @@ pub mod dz {
     pub fn glass_hover() -> Hsla {
         let t = current();
         // a light page: the chosen row's blue, not a grey of the text
-        if t.dark { mix(t.bg_sidebar, t.fg_primary, 0.9) } else { t.nav_selected }
+        if t.dark {
+            mix(t.bg_sidebar, t.fg_primary, 0.9)
+        } else {
+            t.nav_selected
+        }
     }
     /// `--dz-edge` = `--z-nav-selected`
     pub fn edge() -> Hsla {
@@ -99,23 +103,22 @@ pub fn primary_button(
     let phone = phone(window);
     use crate::ui::kit::presence::{Curve, lerp_color, lerp_paint, touch_layer, touch_sensor};
     let flat = |c: Hsla| crate::theme::tokens::Paint::vertical(c, c);
-    let (bg, hover, border, hover_border, fg) =
-        match look {
-            Look::Primary => (
-                flat(tk.accent_fill),
-                flat(tk.accent_hover),
-                gpui::transparent_black(),
-                gpui::transparent_black(),
-                tk.on_accent,
-            ),
-            Look::Secondary => (
-                tk.btn_surface_bg,
-                tk.btn_surface_hover,
-                tk.btn_surface_border,
-                tk.btn_outline_border,
-                tk.fg_primary,
-            ),
-        };
+    let (bg, hover, border, hover_border, fg) = match look {
+        Look::Primary => (
+            flat(tk.accent_fill),
+            flat(tk.accent_hover),
+            gpui::transparent_black(),
+            gpui::transparent_black(),
+            tk.on_accent,
+        ),
+        Look::Secondary => (
+            tk.btn_surface_bg,
+            tk.btn_surface_hover,
+            tk.btn_surface_border,
+            tk.btn_outline_border,
+            tk.fg_primary,
+        ),
+    };
     let focus = tk.focus;
     let radius = tk.shape_button();
     let id: gpui::ElementId = id.into();
@@ -304,7 +307,13 @@ pub fn skeletons(count: usize, window: &Window) -> Vec<AnyElement> {
                 .border_1()
                 .border_color(dz::edge())
                 .bg(dz::card_bg())
-                .child(div().flex_none().h(px(100f32.min(h))).rounded_t(px(tk.shape_card() - 1.)).bg(dz::glass_hover()))
+                .child(
+                    div()
+                        .flex_none()
+                        .h(px(100f32.min(h)))
+                        .rounded_t(px(tk.shape_card() - 1.))
+                        .bg(dz::glass_hover()),
+                )
                 .into_any_element()
         })
         .collect()
@@ -477,10 +486,20 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
 
     // (lane detailA) the band takes the card's top corners: GPUI clips square
     let top = tk.shape_card() - 1.;
-    let mut banner = div().relative().h(px(100.)).flex_none().overflow_hidden().rounded_t(px(top));
+    let mut banner = div()
+        .relative()
+        .h(px(100.))
+        .flex_none()
+        .overflow_hidden()
+        .rounded_t(px(top));
     let drawn = {
-        let (bot, category, id, count, online) =
-            (item.bot, item.category.clone(), item.id.clone(), item.count, item.online);
+        let (bot, category, id, count, online) = (
+            item.bot,
+            item.category.clone(),
+            item.id.clone(),
+            item.count,
+            item.online,
+        );
         move || {
             super::discover_art::listing_art(bot, category.as_deref(), &id, count, online, top, 0.)
                 .into_any_element()
@@ -491,11 +510,22 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
     let scale = window.scale_factor();
     // ... and at the width a card has in this window: always at 560 points an
     // animated banner of 200 frames took ~130 MB on a 274 point card (27.0.1)
-    let wide = (f32::from(window.viewport_size().width) / f32::from(super::discover::columns_for(window))).clamp(256., 560.);
-    let banner_url = input.banner.map(|url| crate::image_cache::fit(&url, wide, 100., scale));
+    let wide = (f32::from(window.viewport_size().width)
+        / f32::from(super::discover::columns_for(window)))
+    .clamp(256., 560.);
+    let banner_url = input
+        .banner
+        .map(|url| crate::image_cache::fit(&url, wide, 100., scale));
     banner = match (input.art, banner_url) {
         (Some(art), url) => banner.child(art).when_some(url, |d, url| {
-            d.child(img(url).absolute().inset_0().size_full().rounded_t(px(top)).object_fit(ObjectFit::Cover))
+            d.child(
+                img(url)
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .rounded_t(px(top))
+                    .object_fit(ObjectFit::Cover),
+            )
         }),
         // the uploaded banner alone, the drawn art only if it fails: with the
         // sky under it, its anti-aliased corners showed a coloured fringe
@@ -540,7 +570,11 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .when(!rtl, |d| d.left(px(8.)))
         .when(rtl, |d| d.right(px(8.)))
         .p(px(4.))
-        .rounded(if item.bot { px(999.) } else { super::frame::server_radius(52.) + px(4.) })
+        .rounded(if item.bot {
+            px(999.)
+        } else {
+            super::frame::server_radius(52.) + px(4.)
+        })
         .bg(tk.card_solid)
         .group_hover(group.clone(), move |d| d.bg(hover_ring))
         .child(match input.icon_el {
@@ -562,7 +596,8 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
     .flex_none()
     .text_size(px(13.))
     .line_height(px(20.))
-    .text_ellipsis().line_clamp(3);
+    .text_ellipsis()
+    .line_clamp(3);
 
     let mut tags = div()
         .flex()
@@ -647,7 +682,12 @@ pub fn listing_card(item: &Listing, input: CardInput, window: &Window, cx: &App)
         .text_size(px(15.))
         .line_height(px(24.))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(div().child(crate::ui::dir_text::name_one(&item.name)).min_w_0().truncate())
+        .child(
+            div()
+                .child(crate::ui::dir_text::name_one(&item.name))
+                .min_w_0()
+                .truncate(),
+        )
         .when_some(listing_badge(item), |d, id| {
             d.children(crate::ui::profile::badges::mark_hover(
                 id,
@@ -922,7 +962,10 @@ fn fold(c: char) -> Option<&'static str> {
         ("ё", "е"),
         ("й", "и"),
     ];
-    TABLE.iter().find(|(set, _)| set.contains(c)).map(|(_, base)| *base)
+    TABLE
+        .iter()
+        .find(|(set, _)| set.contains(c))
+        .map(|(_, base)| *base)
 }
 
 /// `score`: every word typed is found somewhere; the name counts most.

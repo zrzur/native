@@ -118,7 +118,8 @@ fn os_version() -> String {
                 &mut len,
             )
         } == 0;
-        ok.then(|| String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)])).filter(|s| !s.is_empty())
+        ok.then(|| String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)]))
+            .filter(|s| !s.is_empty())
     };
     let build = read("CurrentBuildNumber").unwrap_or_default();
     match read("DisplayVersion") {
@@ -172,16 +173,34 @@ mod report_tests {
 fn write(info: &std::panic::PanicHookInfo<'_>) {
     let _ = std::fs::write(marker(), b"");
     let path = log_path();
-    let fresh = std::fs::metadata(&path).map(|m| m.len() > MAX_BYTES).unwrap_or(false);
-    let file = std::fs::OpenOptions::new().create(true).append(!fresh).write(true).truncate(fresh).open(&path);
+    let fresh = std::fs::metadata(&path)
+        .map(|m| m.len() > MAX_BYTES)
+        .unwrap_or(false);
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(!fresh)
+        .write(true)
+        .truncate(fresh)
+        .open(&path);
     let Ok(mut file) = file else { return };
     let when = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ");
     let thread = std::thread::current();
     let thread = thread.name().unwrap_or("unnamed");
-    let place = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_else(|| "unknown".into());
-    let text = info.payload().downcast_ref::<&'static str>().copied().map(str::to_owned).or_else(|| {
-        info.payload().downcast_ref::<String>().filter(|t| is_code_only(t)).cloned()
-    });
+    let place = info
+        .location()
+        .map(|l| format!("{}:{}", l.file(), l.line()))
+        .unwrap_or_else(|| "unknown".into());
+    let text = info
+        .payload()
+        .downcast_ref::<&'static str>()
+        .copied()
+        .map(str::to_owned)
+        .or_else(|| {
+            info.payload()
+                .downcast_ref::<String>()
+                .filter(|t| is_code_only(t))
+                .cloned()
+        });
     let text = text.unwrap_or_else(|| "(text left out)".to_owned());
     let _ = writeln!(
         file,
@@ -193,7 +212,11 @@ fn write(info: &std::panic::PanicHookInfo<'_>) {
     // where in the code it came from: function names only, never text the
     // person typed or received (a GPUI double update names no data)
     let trace = std::backtrace::Backtrace::force_capture().to_string();
-    for line in trace.lines().filter(|l| l.trim_start().starts_with(|c: char| c.is_ascii_digit())).take(40) {
+    for line in trace
+        .lines()
+        .filter(|l| l.trim_start().starts_with(|c: char| c.is_ascii_digit()))
+        .take(40)
+    {
         let _ = writeln!(file, "    {}", line.trim());
     }
 }
@@ -201,17 +224,31 @@ fn write(info: &std::panic::PanicHookInfo<'_>) {
 /// A panic text that carries only names from the code: GPUI's "cannot
 /// update <type> while it is already being updated" (a type name)
 fn is_code_only(text: &str) -> bool {
-    let Some(rest) = text.strip_prefix("cannot update ").or_else(|| text.strip_prefix("cannot read ")) else { return false };
-    let Some(ty) = rest.strip_suffix(" while it is already being updated") else { return false };
-    ty.chars().all(|c| c.is_ascii_alphanumeric() || "_:<>, ".contains(c))
+    let Some(rest) = text
+        .strip_prefix("cannot update ")
+        .or_else(|| text.strip_prefix("cannot read "))
+    else {
+        return false;
+    };
+    let Some(ty) = rest.strip_suffix(" while it is already being updated") else {
+        return false;
+    };
+    ty.chars()
+        .all(|c| c.is_ascii_alphanumeric() || "_:<>, ".contains(c))
 }
 
 #[cfg(test)]
 mod code_only_tests {
     #[test]
     fn keeps_only_gpui_type_names() {
-        assert!(super::is_code_only("cannot update zrzur::voice::VoiceState while it is already being updated"));
-        assert!(!super::is_code_only("cannot update hello world! while it is already being updated"));
-        assert!(!super::is_code_only("index out of bounds: the len is 3 but the index is 5"));
+        assert!(super::is_code_only(
+            "cannot update zrzur::voice::VoiceState while it is already being updated"
+        ));
+        assert!(!super::is_code_only(
+            "cannot update hello world! while it is already being updated"
+        ));
+        assert!(!super::is_code_only(
+            "index out of bounds: the len is 3 but the index is 5"
+        ));
     }
 }

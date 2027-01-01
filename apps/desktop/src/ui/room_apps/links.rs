@@ -5,7 +5,11 @@
 use std::path::PathBuf;
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{AppContext as _, Context, Entity, IntoElement, ObjectFit, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img, px};
+use gpui::{
+    AppContext as _, Context, Entity, IntoElement, ObjectFit, ParentElement as _, Render,
+    SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img,
+    px,
+};
 use gpui_component::input::InputState;
 use gpui_component::v_flex;
 use gpui_kit_assets::IconName as L;
@@ -39,7 +43,13 @@ pub struct Links {
 
 impl Links {
     pub fn new(state: Entity<AppState>, bot: Bot) -> Self {
-        Self { state, bot, all: vec![], asked: false, error: None }
+        Self {
+            state,
+            bot,
+            all: vec![],
+            asked: false,
+            error: None,
+        }
     }
 
     /// `new`: the box
@@ -71,14 +81,32 @@ impl Links {
     }
 
     fn create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (state, bot, list) = (self.state.clone(), self.bot.clone(), cx.entity().downgrade());
+        let (state, bot, list) = (
+            self.state.clone(),
+            self.bot.clone(),
+            cx.entity().downgrade(),
+        );
         let input = |hint: String, max: usize, window: &mut Window, cx: &mut Context<Self>| {
-            cx.new(|cx| InputState::new(window, cx).placeholder(hint).validate(move |text, _| text.chars().count() <= max))
+            cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder(hint)
+                    .validate(move |text, _| text.chars().count() <= max)
+            })
         };
         let title = input(bot.name.clone(), TITLE, window, cx);
         let line = input(String::new(), LINE, window, cx);
         let custom = input(String::new(), CUSTOM, window, cx);
-        let view = cx.new(|_| NewLink { state, bot, list, title, line, custom, picture: None, busy: false, error: None });
+        let view = cx.new(|_| NewLink {
+            state,
+            bot,
+            list,
+            title,
+            line,
+            custom,
+            picture: None,
+            busy: false,
+            error: None,
+        });
         frame::open(window, cx, frame::CARD, false, view);
     }
 
@@ -109,25 +137,81 @@ impl Render for Links {
         let p = colors(cx);
         let mut sec = section(t("Links with a picture of their own").into_owned()).description(t("For a post or an announcement. In a chat the link becomes a card with this title and picture.").into_owned());
         for l in &self.all {
-            let href = crate::ui::menus::href(&ActivityLink { app: self.bot.id.clone(), link: Some(l.id.clone()), came: Came::default() }.path());
+            let href = crate::ui::menus::href(
+                &ActivityLink {
+                    app: self.bot.id.clone(),
+                    link: Some(l.id.clone()),
+                    came: Came::default(),
+                }
+                .path(),
+            );
             let id = l.id.clone();
-            let line = if l.description.is_empty() { self.bot.name.clone() } else { l.description.clone() };
+            let line = if l.description.is_empty() {
+                self.bot.name.clone()
+            } else {
+                l.description.clone()
+            };
             sec = sec.row(
-                row(SharedString::from(format!("room-app-link-{}", l.id)), l.title.clone()).icon(L::Link).description(line).control(
+                row(
+                    SharedString::from(format!("room-app-link-{}", l.id)),
+                    l.title.clone(),
+                )
+                .icon(L::Link)
+                .description(line)
+                .control(
                     hrow()
                         .gap(px(8.))
-                        .child(parts::row_button(&p, SharedString::from(format!("room-app-link-copy-{}", l.id)), t("Copy link").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
-                            crate::ui::menus::copy(cx, href.clone());
-                            crate::ui::kit::snackbar::notify(t("Link copied").into_owned(), cx);
-                        }))
-                        .child(parts::icon_button(&p, SharedString::from(format!("room-app-link-gone-{}", l.id)), L::Trash, t("Delete").into_owned(), Variant::Text).on_click(cx.listener(move |this, _, window, cx| this.delete(id.clone(), window, cx)))),
+                        .child(
+                            parts::row_button(
+                                &p,
+                                SharedString::from(format!("room-app-link-copy-{}", l.id)),
+                                t("Copy link").into_owned(),
+                                Variant::Tonal,
+                            )
+                            .on_click(move |_, _, cx| {
+                                crate::ui::menus::copy(cx, href.clone());
+                                crate::ui::kit::snackbar::notify(t("Link copied").into_owned(), cx);
+                            }),
+                        )
+                        .child(
+                            parts::icon_button(
+                                &p,
+                                SharedString::from(format!("room-app-link-gone-{}", l.id)),
+                                L::Trash,
+                                t("Delete").into_owned(),
+                                Variant::Text,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| this.delete(id.clone(), window, cx),
+                            )),
+                        ),
                 ),
             );
         }
         let sec = sec.child(
-            hrow().w_full().gap(px(12.)).children(self.error.clone().map(|e| div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).text_color(p.error).child(crate::ui::dir_text::says(e)))).when(self.all.len() < MAX_LINKS, |d| {
-                d.child(parts::button(&p, "room-app-link-new", t("New link").into_owned(), Variant::Tonal).on_click(cx.listener(|this, _, window, cx| this.create(window, cx))))
-            }),
+            hrow()
+                .w_full()
+                .gap(px(12.))
+                .children(self.error.clone().map(|e| {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(14.))
+                        .line_height(px(20.))
+                        .text_color(p.error)
+                        .child(crate::ui::dir_text::says(e))
+                }))
+                .when(self.all.len() < MAX_LINKS, |d| {
+                    d.child(
+                        parts::button(
+                            &p,
+                            "room-app-link-new",
+                            t("New link").into_owned(),
+                            Variant::Tonal,
+                        )
+                        .on_click(cx.listener(|this, _, window, cx| this.create(window, cx))),
+                    )
+                }),
         );
         sec.render(&p)
     }
@@ -157,17 +241,34 @@ fn sent(title: &str, line: &str, custom: &str) -> Result<DataCreateRoomAppLink, 
     if !custom.is_empty() && !Came::is_custom(custom) {
         return Err("custom_id");
     }
-    Ok(DataCreateRoomAppLink { title: title.to_owned(), description: line.to_owned(), picture: None, custom_id: (!custom.is_empty()).then(|| custom.to_owned()) })
+    Ok(DataCreateRoomAppLink {
+        title: title.to_owned(),
+        description: line.to_owned(),
+        picture: None,
+        custom_id: (!custom.is_empty()).then(|| custom.to_owned()),
+    })
 }
 
 impl NewLink {
     fn pick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rx = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some(t("Upload a picture").into_owned().into()) });
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(t("Upload a picture").into_owned().into()),
+        });
         cx.spawn_in(window, async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
+            let Ok(Ok(Some(paths))) = rx.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
             let _ = this.update(cx, |this, cx| {
-                let fits = image::ImageReader::open(&path).ok().and_then(|r| r.with_guessed_format().ok()?.into_dimensions().ok()).is_some_and(|(w, h)| w >= 640 && h >= 360);
+                let fits = image::ImageReader::open(&path)
+                    .ok()
+                    .and_then(|r| r.with_guessed_format().ok()?.into_dimensions().ok())
+                    .is_some_and(|(w, h)| w >= 640 && h >= 360);
                 if fits {
                     (this.picture, this.error) = (Some(path), None);
                 } else {
@@ -190,10 +291,16 @@ impl NewLink {
         };
         let picture = match &self.picture {
             None => None,
-            Some(path) => match std::fs::read(path).ok().and_then(|b| picture_kind(&b).map(|k| (b, k))) {
+            Some(path) => match std::fs::read(path)
+                .ok()
+                .and_then(|b| picture_kind(&b).map(|k| (b, k)))
+            {
                 Some(p) => Some(p),
                 None => {
-                    self.error = Some(t("This picture can't be read. Choose a PNG, JPEG, WebP or GIF.").into_owned());
+                    self.error = Some(
+                        t("This picture can't be read. Choose a PNG, JPEG, WebP or GIF.")
+                            .into_owned(),
+                    );
                     return cx.notify();
                 }
             },
@@ -203,7 +310,13 @@ impl NewLink {
         }
         self.error = None;
         cx.notify();
-        let files = self.state.read(cx).config.as_ref().and_then(|c| c.files_url()).unwrap_or_default();
+        let files = self
+            .state
+            .read(cx)
+            .config
+            .as_ref()
+            .and_then(|c| c.files_url())
+            .unwrap_or_default();
         let bot = self.bot.id.clone();
         call(
             &self.state.clone(),
@@ -211,7 +324,10 @@ impl NewLink {
             cx,
             move |api| async move {
                 if let Some((bytes, (mime, ext))) = picture {
-                    data.picture = Some(api.upload(&files, "banners", &format!("link.{ext}"), &bytes, mime).await?);
+                    data.picture = Some(
+                        api.upload(&files, "banners", &format!("link.{ext}"), &bytes, mime)
+                            .await?,
+                    );
                 }
                 api.create_room_app_link(&bot, &data).await
             },
@@ -240,7 +356,17 @@ impl Render for NewLink {
         let picture = match &self.picture {
             Some(path) => {
                 let r = crate::ui::kit::shape::field();
-                div().w(px(w)).h(px(h)).rounded(px(r)).overflow_hidden().child(img(path.clone()).size_full().rounded(px(r)).object_fit(ObjectFit::Cover))
+                div()
+                    .w(px(w))
+                    .h(px(h))
+                    .rounded(px(r))
+                    .overflow_hidden()
+                    .child(
+                        img(path.clone())
+                            .size_full()
+                            .rounded(px(r))
+                            .object_fit(ObjectFit::Cover),
+                    )
             }
             None => cover(self.state.read(cx), None, &self.bot.id, w, h),
         };
@@ -297,9 +423,19 @@ mod tests {
     #[test]
     fn what_is_sent_and_what_is_wrong_is_said() {
         let ok = sent(" Weekend ", " Two for one ", "").unwrap();
-        assert_eq!((ok.title.as_str(), ok.description.as_str(), ok.custom_id), ("Weekend", "Two for one", None));
-        assert_eq!(sent("a", "", "promo-1").unwrap().custom_id.as_deref(), Some("promo-1"));
-        for (title, line, custom, what) in [(" ", String::new(), "", "link_title"), ("a", "x".repeat(LINE + 1), "", "link_description"), ("a", String::new(), "a b", "custom_id")] {
+        assert_eq!(
+            (ok.title.as_str(), ok.description.as_str(), ok.custom_id),
+            ("Weekend", "Two for one", None)
+        );
+        assert_eq!(
+            sent("a", "", "promo-1").unwrap().custom_id.as_deref(),
+            Some("promo-1")
+        );
+        for (title, line, custom, what) in [
+            (" ", String::new(), "", "link_title"),
+            ("a", "x".repeat(LINE + 1), "", "link_description"),
+            ("a", String::new(), "a b", "custom_id"),
+        ] {
             assert_eq!(sent(title, &line, custom).unwrap_err(), what);
             assert!(rules::told(what).is_some());
         }

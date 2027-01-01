@@ -54,7 +54,11 @@ fn mix(from: [f32; 3], to: [f32; 3], amount: f32) -> [f32; 3] {
 fn luminance(c: [f32; 3]) -> f32 {
     let lin = |n: f32| {
         let c = n / 255.;
-        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
     };
     0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
 }
@@ -67,7 +71,13 @@ fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 fn hsla(c: [f32; 3], alpha: f32) -> Hsla {
-    Rgba { r: c[0] / 255., g: c[1] / 255., b: c[2] / 255., a: alpha }.into()
+    Rgba {
+        r: c[0] / 255.,
+        g: c[1] / 255.,
+        b: c[2] / 255.,
+        a: alpha,
+    }
+    .into()
 }
 
 /// `themeColours(userStyleOf(user))` then `readableTheme`: the chosen
@@ -132,7 +142,13 @@ pub fn set(theme: Option<Theme>) {
 pub fn chip_solid(t: &Theme) -> Hsla {
     let c: Rgba = t.top.into();
     let k = 1. - CHIP;
-    Rgba { r: c.r * k, g: c.g * k, b: c.b * k, a: 1. }.into()
+    Rgba {
+        r: c.r * k,
+        g: c.g * k,
+        b: c.b * k,
+        a: 1.,
+    }
+    .into()
 }
 
 pub fn current() -> Option<Theme> {
@@ -203,7 +219,11 @@ fn on_surface(colour: [f32; 3], surface: [f32; 3]) -> [f32; 3] {
 }
 
 fn on_surface_at(colour: [f32; 3], surface: [f32; 3], least: f32) -> [f32; 3] {
-    let ink = if contrast(INK, surface) >= contrast([0.; 3], surface) { INK } else { [0.; 3] };
+    let ink = if contrast(INK, surface) >= contrast([0.; 3], surface) {
+        INK
+    } else {
+        [0.; 3]
+    };
     (0..=50)
         .map(|i| mix(colour, ink, i as f32 / 50.))
         .find(|shade| contrast(*shade, surface) >= least)
@@ -219,6 +239,12 @@ pub fn on_page(ink: Hsla) -> Hsla {
     on(ink, page, least_on(rgb255(page)))
 }
 
+/// A name colour on the dark plate of a call's tile, in a light theme too
+pub fn on_plate(ink: Hsla) -> Hsla {
+    let plate = gpui::hsla(0., 0., 0.1, 1.);
+    on(ink, plate, LARGE)
+}
+
 fn least_on(page: [f32; 3]) -> f32 {
     if luminance(page) > 0.5 { AA } else { LARGE }
 }
@@ -232,13 +258,21 @@ pub fn faded_on_page(ink: Hsla, amount: f32) -> Hsla {
 
 fn faded(ink: [f32; 3], page: [f32; 3], amount: f32) -> [f32; 3] {
     let shade = mix(page, ink, amount);
-    if contrast(shade, page) >= LARGE { shade } else { on_surface(shade, page) }
+    if contrast(shade, page) >= LARGE {
+        shade
+    } else {
+        on_surface(shade, page)
+    }
 }
 
 fn on(ink: Hsla, surface: Hsla, least: f32) -> Hsla {
     let (c, s) = (rgb255(ink), rgb255(surface));
     // left exactly as it is when it reads already
-    if contrast(c, s) >= least { ink } else { hsla(on_surface_at(c, s, least), ink.a) }
+    if contrast(c, s) >= least {
+        ink
+    } else {
+        hsla(on_surface_at(c, s, least), ink.a)
+    }
 }
 
 fn rgb255(h: Hsla) -> [f32; 3] {
@@ -249,12 +283,23 @@ fn rgb255(h: Hsla) -> [f32; 3] {
 /// `profileNameStyle`: the name's colours, every one of a gradient too, each
 /// made to read where it is drawn: along their theme's gradient, else the
 /// theme's ink; with no theme, on `surface` (the card's own colour).
-pub fn name_colours(user: &zrzur_core::models::User, theme: Option<&Theme>, surface: Hsla) -> Vec<Hsla> {
-    user.style.as_ref().map(|style| style_name_colours(style, theme, surface)).unwrap_or_default()
+pub fn name_colours(
+    user: &zrzur_core::models::User,
+    theme: Option<&Theme>,
+    surface: Hsla,
+) -> Vec<Hsla> {
+    user.style
+        .as_ref()
+        .map(|style| style_name_colours(style, theme, surface))
+        .unwrap_or_default()
 }
 
 /// [`name_colours`] of a look that is still being edited
-pub fn style_name_colours(style: &zrzur_core::models::UserStyle, theme: Option<&Theme>, surface: Hsla) -> Vec<Hsla> {
+pub fn style_name_colours(
+    style: &zrzur_core::models::UserStyle,
+    theme: Option<&Theme>,
+    surface: Hsla,
+) -> Vec<Hsla> {
     let picked: Vec<[f32; 3]> = style.name_colour.iter().filter_map(|c| parse(c)).collect();
     readable_names(&picked, theme, surface)
 }
@@ -262,11 +307,17 @@ pub fn style_name_colours(style: &zrzur_core::models::UserStyle, theme: Option<&
 fn readable_names(picked: &[[f32; 3]], theme: Option<&Theme>, surface: Hsla) -> Vec<Hsla> {
     let Some(t) = theme else {
         let surface = rgb255(surface);
-        return picked.iter().map(|c| hsla(on_surface(*c, surface), 1.)).collect();
+        return picked
+            .iter()
+            .map(|c| hsla(on_surface(*c, surface), 1.))
+            .collect();
     };
     let (top, bottom) = (rgb255(t.top), rgb255(t.bottom));
     let surfaces: Vec<[f32; 3]> = (0..=8).map(|i| mix(top, bottom, i as f32 / 8.)).collect();
-    picked.iter().map(|c| readable_name(*c, &surfaces).map_or(t.ink, |c| hsla(c, 1.))).collect()
+    picked
+        .iter()
+        .map(|c| readable_name(*c, &surfaces).map_or(t.ink, |c| hsla(c, 1.)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -293,7 +344,12 @@ mod tests {
     #[test]
     fn text_reads_on_every_theme() {
         for top in cube() {
-            for bottom in [top, [0.; 3], [255.; 3], [255. - top[0], 255. - top[1], 255. - top[2]]] {
+            for bottom in [
+                top,
+                [0.; 3],
+                [255.; 3],
+                [255. - top[0], 255. - top[1], 255. - top[2]],
+            ] {
                 let t = readable(top, bottom);
                 let (a, b) = (rgb255(t.top), rgb255(t.bottom));
                 for i in 0..=8 {
@@ -301,7 +357,10 @@ mod tests {
                     for glass in [0., CHIP, CHIP * 1.5] {
                         let under = mix(ground, [0.; 3], glass);
                         let c = contrast(mix(under, INK, MUTED), under);
-                        assert!(c >= AA - 0.1, "{top:?} {bottom:?} at {i}, glass {glass}: {c}");
+                        assert!(
+                            c >= AA - 0.1,
+                            "{top:?} {bottom:?} at {i}, glass {glass}: {c}"
+                        );
                     }
                 }
             }
@@ -319,7 +378,10 @@ mod tests {
                 let name = on_surface_at(c, page, least);
                 assert!(contrast(name, page) >= least - 0.1, "{c:?} on {page:?}");
                 for amount in [0.6, 0.8] {
-                    assert!(contrast(faded(name, page, amount), page) >= LARGE - 0.1, "{c:?} offline on {page:?}");
+                    assert!(
+                        contrast(faded(name, page, amount), page) >= LARGE - 0.1,
+                        "{c:?} offline on {page:?}"
+                    );
                 }
             }
         }
@@ -329,7 +391,12 @@ mod tests {
     #[test]
     fn a_name_reads_in_every_colour() {
         let picked = cube();
-        for theme in [[224., 25., 95.], [250., 240., 90.], [8., 8., 12.], [40., 200., 220.]] {
+        for theme in [
+            [224., 25., 95.],
+            [250., 240., 90.],
+            [8., 8., 12.],
+            [40., 200., 220.],
+        ] {
             let t = readable(theme, mix(theme, DEEPEN_TO, 0.45));
             let shades = readable_names(&picked, Some(&t), gpui::black());
             assert_eq!(shades.len(), picked.len());
@@ -340,7 +407,12 @@ mod tests {
                 }
             }
         }
-        for surface in [gpui::black(), gpui::white(), gpui::rgb(0x12131c).into(), gpui::rgb(0x8a8fa0).into()] {
+        for surface in [
+            gpui::black(),
+            gpui::white(),
+            gpui::rgb(0x12131c).into(),
+            gpui::rgb(0x8a8fa0).into(),
+        ] {
             for (c, shade) in picked.iter().zip(readable_names(&picked, None, surface)) {
                 let k = contrast(rgb255(shade), rgb255(surface));
                 assert!(k >= LARGE - 0.1, "{c:?} on the app's own surface: {k}");
@@ -357,7 +429,10 @@ mod tests {
         // orange on a teal profile
         let orange = [255., 160., 50.];
         let t = readable([20., 110., 100.], [40., 130., 80.]);
-        assert_eq!(rgb255(readable_names(&[orange], Some(&t), gpui::black())[0]).map(f32::round), orange);
+        assert_eq!(
+            rgb255(readable_names(&[orange], Some(&t), gpui::black())[0]).map(f32::round),
+            orange
+        );
     }
 
     /// Near-black names were lost in the dark lists
@@ -366,7 +441,10 @@ mod tests {
         let page: Hsla = gpui::rgb(0x12131c).into();
         for c in [0x000000, 0x2a2a2e, 0x3c3c44, 0x00007f] {
             let ink: Hsla = gpui::rgb(c).into();
-            assert!(contrast(rgb255(on(ink, page, LARGE)), rgb255(page)) >= LARGE - 0.1, "{c:06x}");
+            assert!(
+                contrast(rgb255(on(ink, page, LARGE)), rgb255(page)) >= LARGE - 0.1,
+                "{c:06x}"
+            );
         }
         let red: Hsla = gpui::rgb(0xff4d6d).into();
         assert_eq!(on(red, page, LARGE), red);

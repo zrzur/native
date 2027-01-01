@@ -3,7 +3,10 @@
 //! (`StudioDesign`). Each reads the studio as it is and closes itself when
 //! the studio says its work is done (`close_asks`).
 
-use gpui::{AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px};
+use gpui::{
+    AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Render, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px,
+};
 use gpui_component::v_flex;
 use serde_json::Value;
 use zrzur_i18n::{Arg, t};
@@ -33,19 +36,34 @@ pub struct StudioAsk {
 /// studio can be read).
 pub fn open(window: &mut Window, cx: &mut App, studio: WeakEntity<Studio>, ask: Ask) {
     window.defer(cx, move |window, cx| {
-        let Some(studio) = studio.upgrade() else { return };
+        let Some(studio) = studio.upgrade() else {
+            return;
+        };
         let seen = studio.read(cx).close_asks;
-        let size = if ask == Ask::Specs { Size::Lg } else { Size::Sm };
+        let size = if ask == Ask::Specs {
+            Size::Lg
+        } else {
+            Size::Sm
+        };
         let waits = ask != Ask::Specs;
         let view = cx.new(|cx| {
-            let watch = cx.observe_in(&studio, window, |this: &mut StudioAsk, studio, window, cx| {
-                if studio.read(cx).close_asks != this.seen {
-                    this.seen = studio.read(cx).close_asks;
-                    frame::close(window, cx);
-                }
-                cx.notify();
-            });
-            StudioAsk { studio: studio.clone(), ask, seen, _watch: watch }
+            let watch = cx.observe_in(
+                &studio,
+                window,
+                |this: &mut StudioAsk, studio, window, cx| {
+                    if studio.read(cx).close_asks != this.seen {
+                        this.seen = studio.read(cx).close_asks;
+                        frame::close(window, cx);
+                    }
+                    cx.notify();
+                },
+            );
+            StudioAsk {
+                studio: studio.clone(),
+                ask,
+                seen,
+                _watch: watch,
+            }
         });
         // a list to read closes with a press outside; a question waits for its answer
         frame::open(window, cx, size, waits, view);
@@ -62,18 +80,30 @@ pub fn spec_facts(kind: &str, limits: Option<&Value>) -> AnyElement {
     };
     let lim = |k: &str| limits.and_then(|l| l.get(k)).and_then(Value::as_f64);
     let bytes = if limits.is_some() {
-        if kind == "effects" { lim("effect_max_bytes").unwrap_or(2_000_000.) } else { lim("max_bytes").unwrap_or(2_500_000.) }
+        if kind == "effects" {
+            lim("effect_max_bytes").unwrap_or(2_000_000.)
+        } else {
+            lim("max_bytes").unwrap_or(2_500_000.)
+        }
     } else {
         base_bytes as f64
     };
     let secs = if limits.is_some() {
-        if kind == "effects" { lim("effect_max_duration_ms").unwrap_or(4_000.) / 1000. } else { lim("max_duration_ms").unwrap_or(12_000.) / 1000. }
+        if kind == "effects" {
+            lim("effect_max_duration_ms").unwrap_or(4_000.) / 1000.
+        } else {
+            lim("max_duration_ms").unwrap_or(12_000.) / 1000.
+        }
     } else {
         base_secs
     };
     let one = |v: f64| {
         let r = (v * 10.).round() / 10.;
-        if r.fract() == 0. { num(r as i64) } else { zrzur_i18n::current().format_number(Arg::Float(r)) }
+        if r.fract() == 0. {
+            num(r as i64)
+        } else {
+            zrzur_i18n::current().format_number(Arg::Float(r))
+        }
     };
     let format = match kind {
         "frames" => t("PNG, animated PNG, WebP or GIF, with a transparent background"),
@@ -85,7 +115,10 @@ pub fn spec_facts(kind: &str, limits: Option<&Value>) -> AnyElement {
             "Allowed, any length, up to {FRAME_MAX_FRAMES} frames. People who turn motion off see it as a still picture.",
             &[("FRAME_MAX_FRAMES", Arg::Int(240))],
         ),
-        _ if must_move => crate::ui::tf("Plays once, up to {0} seconds, no flashing", &[kit::s(one(secs))]),
+        _ if must_move => crate::ui::tf(
+            "Plays once, up to {0} seconds, no flashing",
+            &[kit::s(one(secs))],
+        ),
         _ => crate::ui::tf("Optional, up to {0} seconds", &[kit::s(one(secs))]),
     };
     let safe = match kind {
@@ -96,9 +129,20 @@ pub fn spec_facts(kind: &str, limits: Option<&Value>) -> AnyElement {
     };
     let text = |s: String| parts::says(s);
     parts::spec_list(vec![
-        (t("Size").into_owned(), div().child(format!("{w} × {h} px")).into_any_element(), None),
+        (
+            t("Size").into_owned(),
+            div().child(format!("{w} × {h} px")).into_any_element(),
+            None,
+        ),
         (t("Format").into_owned(), text(format.into_owned()), None),
-        (t("File size").into_owned(), text(crate::ui::tf("Up to {0} MB", &[kit::s(one(bytes / 1_000_000.))])), None),
+        (
+            t("File size").into_owned(),
+            text(crate::ui::tf(
+                "Up to {0} MB",
+                &[kit::s(one(bytes / 1_000_000.))],
+            )),
+            None,
+        ),
         (t("Animation").into_owned(), text(animation), None),
         (t("Safe area").into_owned(), text(safe.into_owned()), None),
     ])
@@ -106,7 +150,13 @@ pub fn spec_facts(kind: &str, limits: Option<&Value>) -> AnyElement {
 
 /// `downloadFrameKit`: the kit is served by the web app under `frame-kit/`.
 fn frame_kit(studio: &Studio, cx: &mut App) {
-    let base = studio.state.read(cx).config.as_ref().map(|c| c.app.trim_end_matches('/').to_owned()).unwrap_or_default();
+    let base = studio
+        .state
+        .read(cx)
+        .config
+        .as_ref()
+        .map(|c| c.app.trim_end_matches('/').to_owned())
+        .unwrap_or_default();
     if base.starts_with("https://") || base.starts_with("http://") {
         cx.open_url(&format!("{base}/frame-kit/zrzur-frame-kit.zip"));
     }
@@ -167,7 +217,13 @@ impl StudioAsk {
                             .items_center()
                             .justify_between()
                             .gap(px(12.))
-                            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(parts::kind_word(kind)))
+                            .child(
+                                div()
+                                    .text_size(px(15.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(tok::fg_primary())
+                                    .child(parts::kind_word(kind)),
+                            )
                             .child(button),
                     )
                     .child(spec_facts(kind, limits.as_ref()))
@@ -189,7 +245,11 @@ impl StudioAsk {
     fn delete_many(&self, cx: &mut Context<Self>) -> Frame {
         let studio = self.studio.read(cx);
         let items = home::picked_items(studio);
-        let worn: i64 = items.iter().filter(|i| s(i, "status") == "Published").map(parts::popularity).sum();
+        let worn: i64 = items
+            .iter()
+            .filter(|i| s(i, "status") == "Published")
+            .map(parts::popularity)
+            .sum();
         let removing = studio.removing;
         let failed = studio.remove_failed;
         let weak = self.studio.downgrade();

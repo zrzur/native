@@ -6,9 +6,9 @@
 //! timeout, kick, ban) open their dialogs through `ui/menus/hooks.rs`, like
 //! every other menu.
 
+use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 #[allow(unused_imports)]
 use crate::ui::side::Side as _;
-use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
@@ -226,8 +226,19 @@ impl MembersPage {
             "members-more" => self.show_more(cx),
             "members-menu" => {
                 // `someone`: any other member
-                let me = self.state.read(cx).store.me().map(|u| u.id.clone()).unwrap_or_default();
-                if let Some(m) = self.loaded.iter().find(|m| m.id.user == arg || (arg == "someone" && m.id.user != me)).cloned() {
+                let me = self
+                    .state
+                    .read(cx)
+                    .store
+                    .me()
+                    .map(|u| u.id.clone())
+                    .unwrap_or_default();
+                if let Some(m) = self
+                    .loaded
+                    .iter()
+                    .find(|m| m.id.user == arg || (arg == "someone" && m.id.user != me))
+                    .cloned()
+                {
                     let at = gpui::point(px(600.), px(300.));
                     Self::open_menu(&self.state, &self.server, m, at, window, cx);
                 }
@@ -261,7 +272,10 @@ impl MembersPage {
         api_call(
             &self.state,
             cx,
-            move |api| async move { api.members_page::<v0::AllMemberResponse>(&server, 1000, after2.as_deref()).await },
+            move |api| async move {
+                api.members_page::<v0::AllMemberResponse>(&server, 1000, after2.as_deref())
+                    .await
+            },
             move |this: &mut Self, r, cx| {
                 this.fetching_next = false;
                 match r {
@@ -760,27 +774,46 @@ impl MembersPage {
             .pb(px(8.))
             // a narrow window: the search on its own line, the choices below
             .when(crate::ui::screens::phone(), |d| d.flex_wrap())
-            .child(div().map(|d| if crate::ui::screens::phone() { d.w_full() } else { d.flex_1() }).min_w_0().child(layout::field(
-                &p,
-                "members-search",
-                None,
-                &self.search,
-                None,
-                window,
-                cx,
-            )))
+            .child(
+                div()
+                    .map(|d| {
+                        if crate::ui::screens::phone() {
+                            d.w_full()
+                        } else {
+                            d.flex_1()
+                        }
+                    })
+                    .min_w_0()
+                    .child(layout::field(
+                        &p,
+                        "members-search",
+                        None,
+                        &self.search,
+                        None,
+                        window,
+                        cx,
+                    )),
+            )
             .child(parts::select(
                 &p,
                 "members-role",
                 role_label,
-                if crate::ui::screens::phone() { 158. } else { 180. },
+                if crate::ui::screens::phone() {
+                    158.
+                } else {
+                    180.
+                },
                 role_menu,
             ))
             .child(parts::select(
                 &p,
                 "members-sort",
                 sort_label,
-                if crate::ui::screens::phone() { 158. } else { 180. },
+                if crate::ui::screens::phone() {
+                    158.
+                } else {
+                    180.
+                },
                 sort_menu,
             ));
 
@@ -873,7 +906,13 @@ impl MembersPage {
             None => user_avatar(s, &uid, Some(&self.server)),
         };
         let handle = user
-            .map(|u| format!("{}{}", u.username, zrzur_logic::common::user_tag::user_tag(Some(u.discriminator.as_str()), false)))
+            .map(|u| {
+                format!(
+                    "{}{}",
+                    u.username,
+                    zrzur_logic::common::user_tag::user_tag(Some(u.discriminator.as_str()), false)
+                )
+            })
             .unwrap_or_default();
         let until = m.timeout.as_ref().map(unix).filter(|t| *t > now());
         let warning = p.warning;
@@ -907,11 +946,18 @@ impl MembersPage {
                             .when(is_bot, |d| {
                                 d.child(crate::ui::profile::bot_label(
                                     user.is_some_and(|u| u.official_bot),
-                                    user.and_then(|u| u.bot.as_ref()).is_some_and(|b| b.verified),
+                                    user.and_then(|u| u.bot.as_ref())
+                                        .is_some_and(|b| b.verified),
                                     &uid,
                                 ))
                             })
-                            .when(owner, |d| d.children(crate::ui::profile::badges::mark_hover("server_owner", 16., &uid))),
+                            .when(owner, |d| {
+                                d.children(crate::ui::profile::badges::mark_hover(
+                                    "server_owner",
+                                    16.,
+                                    &uid,
+                                ))
+                            }),
                     )
                     .child(
                         hrow()
@@ -1026,7 +1072,9 @@ impl MembersPage {
                     .text_color(p.fg_secondary)
                     .cursor_pointer()
                     .hover(move |d| d.text_color(hover_fg))
-                    .tooltip(crate::ui::kit::tooltip::tooltip(t("Edit roles").into_owned()))
+                    .tooltip(crate::ui::kit::tooltip::tooltip(
+                        t("Edit roles").into_owned(),
+                    ))
                     .on_click(move |_, w, cx| {
                         hooks::open(
                             Dialog::UserProfileRoles {
@@ -1051,7 +1099,9 @@ impl MembersPage {
                 18.,
             )
             .rounded(px(6.))
-            .tooltip(crate::ui::kit::tooltip::tooltip(t("Member actions").into_owned()))
+            .tooltip(crate::ui::kit::tooltip::tooltip(
+                t("Member actions").into_owned(),
+            ))
             .on_mouse_down(MouseButton::Left, move |ev: &MouseDownEvent, w, cx| {
                 cx.stop_propagation();
                 Self::open_menu(&st, &sid, member.clone(), ev.position, w, cx)
@@ -1166,7 +1216,12 @@ impl MembersPage {
                         .unwrap_or_else(|| crate::ui::people::name(s, &ban.id.user, None));
                     let tag = user
                         .as_ref()
-                        .map(|u| zrzur_logic::common::user_tag::user_tag(Some(u.discriminator.as_str()), false))
+                        .map(|u| {
+                            zrzur_logic::common::user_tag::user_tag(
+                                Some(u.discriminator.as_str()),
+                                false,
+                            )
+                        })
                         .unwrap_or_default();
                     let reason = ban
                         .reason
@@ -1177,9 +1232,14 @@ impl MembersPage {
                     sec = sec.row(
                         row(SharedString::from(format!("ban-{}", ban.id.user)), name)
                             .icon_el(avatar(url, 32., &p, None))
-                            .person(crate::ui::people::profile_click(&self.state, &ban.id.user, None))
+                            .person(crate::ui::people::profile_click(
+                                &self.state,
+                                &ban.id.user,
+                                None,
+                            ))
                             .title_extra(
-                                text(tag, 14., 20., FontWeight::NORMAL, p.fg_muted).space_start(px(-6.)),
+                                text(tag, 14., 20., FontWeight::NORMAL, p.fg_muted)
+                                    .space_start(px(-6.)),
                             )
                             .description(reason)
                             .control(

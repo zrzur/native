@@ -3,7 +3,10 @@
 //! server checks all of it again.
 
 use url::{Host, Url};
-use zrzur_core::room_app::{DataRoomApp, RoomApp, RoomAppMapping, RoomAppPermission, RoomAppPlace, RoomAppPlatform, RoomAppState};
+use zrzur_core::room_app::{
+    DataRoomApp, RoomApp, RoomAppMapping, RoomAppPermission, RoomAppPlace, RoomAppPlatform,
+    RoomAppState,
+};
 use zrzur_i18n::{t, t_args};
 
 pub const MAX_ADDRESSES: usize = 10;
@@ -13,12 +16,19 @@ pub const MAX_DEVELOPER: usize = 64;
 pub const MAX_DESCRIPTION: usize = 200;
 pub const MAX_REASON: usize = 120;
 
-pub const PERMISSIONS: [RoomAppPermission; 4] = [RoomAppPermission::VoiceRead, RoomAppPermission::PlaceRead, RoomAppPermission::PresenceWrite, RoomAppPermission::FriendsRead];
+pub const PERMISSIONS: [RoomAppPermission; 4] = [
+    RoomAppPermission::VoiceRead,
+    RoomAppPermission::PlaceRead,
+    RoomAppPermission::PresenceWrite,
+    RoomAppPermission::FriendsRead,
+];
 
 fn plain_path(path: &str) -> bool {
     path.split('/').skip(1).all(|part| {
         !part.is_empty()
-            && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~'))
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~'))
             && !part.bytes().all(|b| b == b'.')
     })
 }
@@ -30,9 +40,16 @@ pub fn host_of(raw: &str, local: bool) -> Option<String> {
     if raw.is_empty() || raw.contains(['\\', '%', '?', '#', '@']) {
         return None;
     }
-    let full = if raw.contains("://") { raw.to_owned() } else { format!("https://{raw}") };
+    let full = if raw.contains("://") {
+        raw.to_owned()
+    } else {
+        format!("https://{raw}")
+    };
     let written = full.split_once("://")?.1;
-    let written = written.find('/').map_or("", |at| &written[at..]).trim_end_matches('/');
+    let written = written
+        .find('/')
+        .map_or("", |at| &written[at..])
+        .trim_end_matches('/');
     let url = Url::parse(&full).ok()?;
     let host = match url.host()? {
         Host::Domain(name) => name.trim_end_matches('.').to_ascii_lowercase(),
@@ -45,7 +62,10 @@ pub fn host_of(raw: &str, local: bool) -> Option<String> {
     } else {
         url.scheme() == "https" && url.port().is_none() && host.contains('.')
     };
-    let file = written.rsplit('/').next().is_some_and(|last| last.contains('.'));
+    let file = written
+        .rsplit('/')
+        .next()
+        .is_some_and(|last| last.contains('.'));
     (good && plain_path(written) && !file).then_some(host)
 }
 
@@ -60,7 +80,11 @@ pub fn prefix_of(raw: &str) -> Option<String> {
         return Some("/".into());
     }
     let path = raw.trim_end_matches('/');
-    let path = if path.starts_with('/') { path.to_owned() } else { format!("/{path}") };
+    let path = if path.starts_with('/') {
+        path.to_owned()
+    } else {
+        format!("/{path}")
+    };
     let first = path[1..].split('/').next()?;
     (path.len() <= 100 && plain_path(&path) && !first.starts_with('.')).then_some(path)
 }
@@ -77,7 +101,15 @@ pub enum Step {
     Try,
 }
 
-pub const STEPS: [Step; 7] = [Step::About, Step::Sort, Step::Address, Step::Places, Step::Asks, Step::Looks, Step::Try];
+pub const STEPS: [Step; 7] = [
+    Step::About,
+    Step::Sort,
+    Step::Address,
+    Step::Places,
+    Step::Asks,
+    Step::Looks,
+    Step::Try,
+];
 
 /// What is wrong, and in which step it can be put right
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,7 +162,9 @@ pub fn told(what: &str) -> Option<Problem> {
 
 /// Where Zrzur does not run on this computer it cannot reach a page here
 pub fn needs_public() -> std::borrow::Cow<'static, str> {
-    t("Needs a public https address. To try it on your own computer first, use the test room from the SDK.")
+    t(
+        "Needs a public https address. To try it on your own computer first, use the test room from the SDK.",
+    )
 }
 
 pub fn bad_address() -> String {
@@ -150,11 +184,21 @@ pub fn why_bad(raw: &str, local: bool) -> String {
         needs_public().into_owned()
     } else if !here && scheme.eq_ignore_ascii_case("http") {
         t("This address starts with http://. Your server needs https.").into_owned()
-    } else if !here && (host.starts_with('[') || !name.is_empty() && name.bytes().all(|b| b.is_ascii_digit() || b == b'.')) {
-        t("This is an IP address. Use a name with a certificate, like draw.example.com.").into_owned()
+    } else if !here
+        && (host.starts_with('[')
+            || !name.is_empty() && name.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
+    {
+        t("This is an IP address. Use a name with a certificate, like draw.example.com.")
+            .into_owned()
     } else if !here && !port.is_empty() && port != "443" {
-        t("Leave out the port. Zrzur reaches your server only at the usual one of https, 443.").into_owned()
-    } else if path.trim_end_matches('/').rsplit('/').next().is_some_and(|last| last.contains('.') && !last.contains(['?', '#'])) {
+        t("Leave out the port. Zrzur reaches your server only at the usual one of https, 443.")
+            .into_owned()
+    } else if path
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .is_some_and(|last| last.contains('.') && !last.contains(['?', '#']))
+    {
         t("Leave out the file at the end. The folder it is in is enough.").into_owned()
     } else {
         bad_address()
@@ -184,7 +228,10 @@ impl Draft {
                     description: String::new(),
                     cover: None,
                     max_people: 8,
-                    mappings: vec![RoomAppMapping { prefix: "/".into(), target: String::new() }],
+                    mappings: vec![RoomAppMapping {
+                        prefix: "/".into(),
+                        target: String::new(),
+                    }],
                     test_target: None,
                     testers: vec![],
                     platforms: vec![RoomAppPlatform::Desktop],
@@ -205,7 +252,13 @@ impl Draft {
         // the page itself is always the first
         mappings.sort_by_key(|m| m.prefix != "/");
         if mappings.first().is_none_or(|m| m.prefix != "/") {
-            mappings.insert(0, RoomAppMapping { prefix: "/".into(), target: String::new() });
+            mappings.insert(
+                0,
+                RoomAppMapping {
+                    prefix: "/".into(),
+                    target: String::new(),
+                },
+            );
         }
         Self {
             data: DataRoomApp {
@@ -219,7 +272,11 @@ impl Draft {
                 testers: a.testers.clone(),
                 platforms: a.platforms.clone(),
                 // other places were chosen elsewhere: they stay
-                places: if a.places.is_empty() { vec![RoomAppPlace::Voice] } else { a.places.clone() },
+                places: if a.places.is_empty() {
+                    vec![RoomAppPlace::Voice]
+                } else {
+                    a.places.clone()
+                },
                 orientation: a.orientation,
                 permissions: a.permissions.clone(),
                 age: a.age,
@@ -241,15 +298,24 @@ impl Draft {
                 if d.developer.trim().is_empty() {
                     return Some(at(step, t("Enter who makes it.").into_owned()));
                 }
-                (d.developer.chars().count() > MAX_DEVELOPER || d.description.chars().count() > MAX_DESCRIPTION)
+                (d.developer.chars().count() > MAX_DEVELOPER
+                    || d.description.chars().count() > MAX_DESCRIPTION)
                     .then(|| at(step, t("This text is too long.").into_owned()))
             }
             Step::Address => {
-                let page = d.mappings.first().map(|m| m.target.as_str()).unwrap_or_default();
+                let page = d
+                    .mappings
+                    .first()
+                    .map(|m| m.target.as_str())
+                    .unwrap_or_default();
                 if page.trim().is_empty() {
                     return told("no_root_mapping");
                 }
-                if let Some(bad) = d.mappings.iter().find(|m| host_of(&m.target, local).is_none()) {
+                if let Some(bad) = d
+                    .mappings
+                    .iter()
+                    .find(|m| host_of(&m.target, local).is_none())
+                {
                     return Some(at(step, why_bad(&bad.target, local)));
                 }
                 let mut seen = vec![];
@@ -261,7 +327,11 @@ impl Draft {
                 }
                 None
             }
-            Step::Places => (d.platforms.is_empty() || d.places.is_empty() || !(1..=MAX_PEOPLE).contains(&d.max_people)).then(|| told("places")).flatten(),
+            Step::Places => (d.platforms.is_empty()
+                || d.places.is_empty()
+                || !(1..=MAX_PEOPLE).contains(&d.max_people))
+            .then(|| told("places"))
+            .flatten(),
             Step::Asks => d
                 .permissions
                 .iter()
@@ -269,16 +339,36 @@ impl Draft {
                 .then(|| told("reason"))
                 .flatten(),
             Step::Sort => None,
-            Step::Looks => d.colour.as_ref().is_some_and(|c| colour_of(c).is_none()).then(|| told("colour")).flatten(),
-            Step::Try => d.test_target.as_ref().is_some_and(|x| host_of(x, local).is_none()).then(|| {
-                at(step, if local { t("Use an https address, or http://localhost with its port.") } else { needs_public() }.into_owned())
-            }),
+            Step::Looks => d
+                .colour
+                .as_ref()
+                .is_some_and(|c| colour_of(c).is_none())
+                .then(|| told("colour"))
+                .flatten(),
+            Step::Try => d
+                .test_target
+                .as_ref()
+                .is_some_and(|x| host_of(x, local).is_none())
+                .then(|| {
+                    at(
+                        step,
+                        if local {
+                            t("Use an https address, or http://localhost with its port.")
+                        } else {
+                            needs_public()
+                        }
+                        .into_owned(),
+                    )
+                }),
         }
     }
 
     /// The first thing wrong up to and with this step
     pub fn wrong_until(&self, step: Step, local: bool) -> Option<Problem> {
-        STEPS.iter().take_while(|s| **s as usize <= step as usize).find_map(|s| self.wrong(*s, local))
+        STEPS
+            .iter()
+            .take_while(|s| **s as usize <= step as usize)
+            .find_map(|s| self.wrong(*s, local))
     }
 
     /// As it is sent: trimmed, paths with their slash
@@ -296,8 +386,14 @@ impl Draft {
             p.reason = p.reason.trim().to_owned();
         }
         d.colour = d.colour.and_then(|c| colour_of(&c));
-        d.min_people = d.min_people.map(|n| n.clamp(1, d.max_people.max(1))).filter(|n| *n > 1);
-        d.test_target = d.test_target.map(|x| x.trim().to_owned()).filter(|x| !x.is_empty());
+        d.min_people = d
+            .min_people
+            .map(|n| n.clamp(1, d.max_people.max(1)))
+            .filter(|n| *n > 1);
+        d.test_target = d
+            .test_target
+            .map(|x| x.trim().to_owned())
+            .filter(|x| !x.is_empty());
         d
     }
 }
@@ -317,10 +413,13 @@ pub fn needs_review_again(old: &RoomApp, new: &DataRoomApp) -> bool {
     let mut now = new.mappings.clone();
     before.sort_by(|a, b| a.prefix.cmp(&b.prefix));
     now.sort_by(|a, b| a.prefix.cmp(&b.prefix));
-    public && (before != now || old.places != new.places
+    public
+        && (before != now
+            || old.places != new.places
             || old.description != new.description
             || cover_id(old) != new.cover
-            || old.permissions != new.permissions || old.age != new.age
+            || old.permissions != new.permissions
+            || old.age != new.age
             || old.developer != new.developer
             || (&old.colour, &old.kind, &old.tags) != (&new.colour, &new.kind, &new.tags)
             || file_id(old.preview.as_ref()) != new.preview
@@ -340,7 +439,13 @@ pub enum Need {
     Description,
 }
 
-pub fn needs(app: &RoomApp, unproved: &[String], terms: &str, privacy: &str, support: &str) -> Vec<(Need, bool)> {
+pub fn needs(
+    app: &RoomApp,
+    unproved: &[String],
+    terms: &str,
+    privacy: &str,
+    support: &str,
+) -> Vec<(Need, bool)> {
     vec![
         (Need::Proof, unproved.is_empty()),
         (Need::Description, !app.description.trim().is_empty()),
@@ -371,13 +476,28 @@ mod tests {
 
     #[test]
     fn addresses() {
-        for (raw, host) in [("https://draw.example.com", "draw.example.com"), ("Draw.Example.com/v1/", "draw.example.com")] {
+        for (raw, host) in [
+            ("https://draw.example.com", "draw.example.com"),
+            ("Draw.Example.com/v1/", "draw.example.com"),
+        ] {
             assert_eq!(host_of(raw, false).as_deref(), Some(host), "{raw}");
         }
-        for raw in ["", "http://draw.example.com", "https://draw.example.com:8443", "https://10.0.0.1", "https://a.example.com/x.html", "https://localhost", "https://a.com/?x", "draw"] {
+        for raw in [
+            "",
+            "http://draw.example.com",
+            "https://draw.example.com:8443",
+            "https://10.0.0.1",
+            "https://a.example.com/x.html",
+            "https://localhost",
+            "https://a.com/?x",
+            "draw",
+        ] {
             assert_eq!(host_of(raw, false), None, "{raw}");
         }
-        assert_eq!(host_of("http://localhost:3000", true).as_deref(), Some("localhost"));
+        assert_eq!(
+            host_of("http://localhost:3000", true).as_deref(),
+            Some("localhost")
+        );
         assert_eq!(host_of("http://draw.example.com", true), None);
     }
 
@@ -385,9 +505,43 @@ mod tests {
     #[test]
     fn every_refusal_says_what_to_do() {
         for word in [
-            "too_many_mappings", "prefix", "no_root_mapping", "target", "max_people", "min_people", "testers", "platforms", "places", "permissions", "reason", "developer", "description", "colour", "tags", "kind",
-            "cover_size", "cover_gone", "preview", "preview_gone", "icon_gone", "changed_meanwhile", "unproved_hosts", "host", "proof_not_found", "terms_of_service_url", "privacy_policy_url", "support_url", "bot_off",
-            "nothing_new", "new_look", "state", "link_title", "link_description", "link_picture", "custom_id", "too_many_links",
+            "too_many_mappings",
+            "prefix",
+            "no_root_mapping",
+            "target",
+            "max_people",
+            "min_people",
+            "testers",
+            "platforms",
+            "places",
+            "permissions",
+            "reason",
+            "developer",
+            "description",
+            "colour",
+            "tags",
+            "kind",
+            "cover_size",
+            "cover_gone",
+            "preview",
+            "preview_gone",
+            "icon_gone",
+            "changed_meanwhile",
+            "unproved_hosts",
+            "host",
+            "proof_not_found",
+            "terms_of_service_url",
+            "privacy_policy_url",
+            "support_url",
+            "bot_off",
+            "nothing_new",
+            "new_look",
+            "state",
+            "link_title",
+            "link_description",
+            "link_picture",
+            "custom_id",
+            "too_many_links",
         ] {
             assert!(told(word).is_some(), "{word}");
         }
@@ -395,9 +549,25 @@ mod tests {
 
     #[test]
     fn every_bad_address_says_why() {
-        let said: Vec<_> = ["http://localhost:4180", "http://draw.example.com", "https://10.0.0.1", "https://draw.example.com:8443", "https://draw.example.com/index.html", "draw"].map(|raw| why_bad(raw, false)).into();
-        assert_eq!(said.iter().collect::<std::collections::BTreeSet<_>>().len(), 6, "{said:?}");
-        assert_eq!((&said[0], &said[5]), (&needs_public().into_owned(), &bad_address()));
+        let said: Vec<_> = [
+            "http://localhost:4180",
+            "http://draw.example.com",
+            "https://10.0.0.1",
+            "https://draw.example.com:8443",
+            "https://draw.example.com/index.html",
+            "draw",
+        ]
+        .map(|raw| why_bad(raw, false))
+        .into();
+        assert_eq!(
+            said.iter().collect::<std::collections::BTreeSet<_>>().len(),
+            6,
+            "{said:?}"
+        );
+        assert_eq!(
+            (&said[0], &said[5]),
+            (&needs_public().into_owned(), &bad_address())
+        );
     }
 
     #[test]
@@ -411,17 +581,32 @@ mod tests {
 
     #[test]
     fn steps_say_what_is_wrong() {
-        assert_eq!(draft("").wrong_until(Step::Try, false).unwrap().step, Step::Address);
+        assert_eq!(
+            draft("").wrong_until(Step::Try, false).unwrap().step,
+            Step::Address
+        );
         let mut d = draft("https://draw.example.com");
         assert_eq!(d.wrong_until(Step::Try, false), None);
         // a page on this computer only while the app talks to a Zrzur on this computer
         let here = draft("http://127.0.0.1:4180");
-        assert_eq!((here.wrong_until(Step::Try, true), here.wrong(Step::Address, false)), (None, Some(at(Step::Address, needs_public().into_owned()))));
-        d.data.mappings.push(RoomAppMapping { prefix: "/".into(), target: "https://api.example.com".into() });
+        assert_eq!(
+            (
+                here.wrong_until(Step::Try, true),
+                here.wrong(Step::Address, false)
+            ),
+            (None, Some(at(Step::Address, needs_public().into_owned())))
+        );
+        d.data.mappings.push(RoomAppMapping {
+            prefix: "/".into(),
+            target: "https://api.example.com".into(),
+        });
         assert_eq!(d.wrong(Step::Address, false), told("prefix"));
         d.data.mappings[1].prefix = "api".into();
         assert_eq!(d.sent().mappings[1].prefix, "/api");
-        d.data.permissions.push(RoomAppPermissionAsk { id: RoomAppPermission::VoiceRead, reason: " ".into() });
+        d.data.permissions.push(RoomAppPermissionAsk {
+            id: RoomAppPermission::VoiceRead,
+            reason: " ".into(),
+        });
         assert_eq!(d.wrong_until(Step::Looks, false).unwrap().step, Step::Asks);
         // a step that comes later does not stop an earlier one
         assert_eq!(d.wrong_until(Step::Places, false), None);
@@ -432,7 +617,16 @@ mod tests {
     #[test]
     fn the_page_comes_first_and_the_cover_stays() {
         let app = RoomApp {
-            mappings: vec![RoomAppMapping { prefix: "/api".into(), target: "a".into() }, RoomAppMapping { prefix: "/".into(), target: "b".into() }],
+            mappings: vec![
+                RoomAppMapping {
+                    prefix: "/api".into(),
+                    target: "a".into(),
+                },
+                RoomAppMapping {
+                    prefix: "/".into(),
+                    target: "b".into(),
+                },
+            ],
             cover: Some(serde_json::json!({"_id": "C1"})),
             max_people: 4,
             places: vec![RoomAppPlace::Voice],
@@ -440,7 +634,10 @@ mod tests {
             ..Default::default()
         };
         let d = Draft::of(Some(&app), "");
-        assert_eq!((d.data.mappings[0].target.as_str(), d.data.cover.as_deref()), ("b", Some("C1")));
+        assert_eq!(
+            (d.data.mappings[0].target.as_str(), d.data.cover.as_deref()),
+            ("b", Some("C1"))
+        );
         // the order alone is no change
         assert!(!needs_review_again(&app, &d.data));
         for change in [

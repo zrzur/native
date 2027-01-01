@@ -19,13 +19,39 @@ pub fn on() -> bool {
 pub fn button(window: &Window) -> AnyElement {
     let on = on();
     let (says, colour) = match privacy::sign(window) {
-        _ if !on => (if privacy::choice().viewers == Viewers::Nothing { t("Streamer mode: hide Zrzur from viewers") } else { t("Streamer mode: viewers do not see what is private") }, tok::fg_secondary()),
-        Sign::Out => (t("Viewers do not see this window. Press to turn streamer mode off."), tok::accent()),
-        Sign::Seen => (t("Viewers see this page. Private pages stay hidden. Press to turn streamer mode off."), tok::accent()),
-        Sign::Bare => (t("This window cannot be hidden here: viewers see its pages. Press to turn streamer mode off."), tok::status_warning()),
+        _ if !on => (
+            if privacy::choice().viewers == Viewers::Nothing {
+                t("Streamer mode: hide Zrzur from viewers")
+            } else {
+                t("Streamer mode: viewers do not see what is private")
+            },
+            tok::fg_secondary(),
+        ),
+        Sign::Out => (
+            t("Viewers do not see this window. Press to turn streamer mode off."),
+            tok::accent(),
+        ),
+        Sign::Seen => (
+            t("Viewers see this page. Private pages stay hidden. Press to turn streamer mode off."),
+            tok::accent(),
+        ),
+        Sign::Bare => (
+            t(
+                "This window cannot be hidden here: viewers see its pages. Press to turn streamer mode off.",
+            ),
+            tok::status_warning(),
+        ),
     };
-    crate::ui::frame::title_tool("title-streamer", if on { "eye-slash" } else { "eye" }, colour, if on { colour } else { tok::fg_primary() })
-        .tooltip(crate::ui::kit::tooltip::tooltip(hint(says.into_owned(), Action::Hide)))
-        .on_click(|_, _, cx| privacy::toggle(cx))
-        .into_any_element()
+    crate::ui::frame::title_tool(
+        "title-streamer",
+        if on { "eye-slash" } else { "eye" },
+        colour,
+        if on { colour } else { tok::fg_primary() },
+    )
+    .tooltip(crate::ui::kit::tooltip::tooltip(hint(
+        says.into_owned(),
+        Action::Hide,
+    )))
+    .on_click(|_, _, cx| privacy::toggle(cx))
+    .into_any_element()
 }

@@ -9,8 +9,8 @@ use std::rc::Rc;
 #[allow(unused_imports)]
 use gpui::StyledImage as _;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
-    prelude::FluentBuilder, px,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px,
 };
 use gpui_component::v_flex;
 use serde_json::Value;
@@ -40,12 +40,16 @@ impl Detail {
         // a bye is no match: no score, the one side goes on
         let bye = m.get("result").and_then(|r| s(r, "decided")) == Some("Bye");
         let r = m.get("result").filter(|r| r.is_object() && !bye);
-        let score = r.and_then(|r| r.get(if key == "a" { "score_a" } else { "score_b" })).and_then(Value::as_i64);
+        let score = r
+            .and_then(|r| r.get(if key == "a" { "score_a" } else { "score_b" }))
+            .and_then(Value::as_i64);
         let winner = r.and_then(|r| s(r, "winner"));
         Side {
             name: match id {
                 Some(_) => self.name(id),
-                None if s(m, "status") == Some("Done") => t_ctx("tournament match", "Bye").into_owned(),
+                None if s(m, "status") == Some("Done") => {
+                    t_ctx("tournament match", "Bye").into_owned()
+                }
                 None => t("To be decided").into_owned(),
             },
             seed: id.and_then(|i| self.seed(i)),
@@ -61,7 +65,13 @@ impl Detail {
     /// end, the winner bold with the score cell in the accent, the state's
     /// flag on the top edge. `width` None: in the flow (the list of rounds),
     /// each side a 44 px row.
-    pub(super) fn match_card(&self, m: &Value, open: Open, width: Option<f32>, cx: &gpui::App) -> AnyElement {
+    pub(super) fn match_card(
+        &self,
+        m: &Value,
+        open: Open,
+        width: Option<f32>,
+        cx: &gpui::App,
+    ) -> AnyElement {
         let mine = self.entry(cx).map(|e| data::id(&e).to_owned());
         let a = self.side(m, "a", mine.as_deref());
         let b = self.side(m, "b", mine.as_deref());
@@ -82,9 +92,21 @@ impl Detail {
                 .border_color(tok::border_subtle())
                 .when(rtl, |d| d.border_r_1())
                 .when(!rtl, |d| d.border_l_1())
-                .text_color(if x.won { tok::accent_text() } else { tok::fg_secondary() })
-                .font_weight(if x.won { FontWeight::EXTRA_BOLD } else { FontWeight::SEMIBOLD })
-                .bg(if x.won { tok::accent().opacity(0.12) } else { tok::fg_primary().opacity(0.04) });
+                .text_color(if x.won {
+                    tok::accent_text()
+                } else {
+                    tok::fg_secondary()
+                })
+                .font_weight(if x.won {
+                    FontWeight::EXTRA_BOLD
+                } else {
+                    FontWeight::SEMIBOLD
+                })
+                .bg(if x.won {
+                    tok::accent().opacity(0.12)
+                } else {
+                    tok::fg_primary().opacity(0.04)
+                });
             // the card is not clipped (the flag sits on its edge): the end cells round their own corners
             cell = match (first, rtl) {
                 (true, false) => cell.rounded_tr(px(r - 1.)),
@@ -108,7 +130,9 @@ impl Detail {
                 })
                 .when(x.won, |d| d.font_weight(FontWeight::SEMIBOLD))
                 .when(x.empty, |d| d.italic())
-                .when(!first, |d| d.border_t_1().border_color(tok::border_subtle()))
+                .when(!first, |d| {
+                    d.border_t_1().border_color(tok::border_subtle())
+                })
                 .when(x.mine, |d| {
                     // `inset 3px 0 0 var(--z-accent)` on the start edge
                     // inside the card's rounded corner, as the web's inset
@@ -166,7 +190,10 @@ impl Detail {
             _ => tok::card_border(),
         };
         let flag = match status.as_str() {
-            "Running" => Some(parts::live_badge(t_ctx("tournament status", "Live").into_owned(), true).into_any_element()),
+            "Running" => Some(
+                parts::live_badge(t_ctx("tournament status", "Live").into_owned(), true)
+                    .into_any_element(),
+            ),
             "Disputed" => Some(
                 hrow()
                     .min_h(px(18.))
@@ -178,7 +205,11 @@ impl Detail {
                     .bg(tok::warning().opacity(0.2))
                     .text_size(px(11.))
                     .text_color(tok::fg_primary())
-                    .child(super::super::super::home_kit::icon("warning", 12., tok::warning()))
+                    .child(super::super::super::home_kit::icon(
+                        "warning",
+                        12.,
+                        tok::warning(),
+                    ))
                     .child(labels::match_status("Disputed"))
                     .into_any_element(),
             ),
@@ -193,10 +224,15 @@ impl Detail {
             .rounded(px(r))
             .border_1()
             .when(bye, |d| d.border_dashed().border_color(tok::card_border()))
-            .when(!bye, |d| d.bg(tok::box_bg()).border_color(border).shadow_sm())
+            .when(!bye, |d| {
+                d.bg(tok::box_bg()).border_color(border).shadow_sm()
+            })
             .when(clickable, |d| {
                 d.cursor_pointer()
-                    .hover(|d| d.bg(tok::card_bg_hover()).border_color(tok::border_strong()))
+                    .hover(|d| {
+                        d.bg(tok::card_bg_hover())
+                            .border_color(tok::border_strong())
+                    })
                     .on_click(move |_, _, cx| open(&id, cx))
             })
             .child(line(a, true))
@@ -218,7 +254,12 @@ impl Detail {
     /// (`M x1 y1 H mid V y2 H x2`, 1.5 px, the way a winner went on
     /// brighter). Narrower than the tree and under 640 px: the list of
     /// rounds instead (`stacks`). `heads` None: no round titles (the road).
-    fn tree(&self, rounds: &[Vec<Value>], heads: Option<(&Value, Kind)>, cx: &gpui::App) -> AnyElement {
+    fn tree(
+        &self,
+        rounds: &[Vec<Value>],
+        heads: Option<(&Value, Kind)>,
+        cx: &gpui::App,
+    ) -> AnyElement {
         let tree = data::layout_tree(rounds);
         let rtl = crate::ui::is_rtl();
         let x_of = |x: f32, w: f32| if rtl { tree.width - x - w } else { x };
@@ -236,8 +277,10 @@ impl Detail {
             let bo = tv.get("best_of")?;
             let fin = bo.get("final").and_then(Value::as_i64)?;
             let last = c + 1 == columns
-                && (kind == Kind::GrandFinal || (kind == Kind::Winners && s(tv, "format") == Some("SingleElimination")));
-            (last && fin > 0 && Some(fin) != bo.get("default").and_then(Value::as_i64)).then_some(fin)
+                && (kind == Kind::GrandFinal
+                    || (kind == Kind::Winners && s(tv, "format") == Some("SingleElimination")));
+            (last && fin > 0 && Some(fin) != bo.get("default").and_then(Value::as_i64))
+                .then_some(fin)
         };
         let title = |c: usize, tv: &Value, kind: Kind| {
             hrow()
@@ -281,18 +324,41 @@ impl Detail {
         if let Some((tv, kind)) = heads {
             for c in 0..columns {
                 let x = c as f32 * (CARD + data::GAP_X);
-                canvas = canvas.child(div().absolute().left(px(x_of(x, CARD))).top(px(0.)).w(px(CARD)).child(title(c, tv, kind)));
+                canvas = canvas.child(
+                    div()
+                        .absolute()
+                        .left(px(x_of(x, CARD)))
+                        .top(px(0.))
+                        .w(px(CARD))
+                        .child(title(c, tv, kind)),
+                );
             }
         }
-        let done: std::collections::HashSet<&str> =
-            rounds.iter().flatten().filter(|m| s(m, "status") == Some("Done")).map(data::id).collect();
+        let done: std::collections::HashSet<&str> = rounds
+            .iter()
+            .flatten()
+            .filter(|m| s(m, "status") == Some("Done"))
+            .map(data::id)
+            .collect();
         const W: f32 = 1.5;
         for e in &tree.edges {
-            let line = if done.contains(e.from.as_str()) { tok::fg_secondary() } else { tok::border_strong() };
+            let line = if done.contains(e.from.as_str()) {
+                tok::fg_secondary()
+            } else {
+                tok::border_strong()
+            };
             let mid = ((e.x1 + e.x2) / 2.).round();
             let (y1, y2) = (e.y1 + top - W / 2., e.y2 + top - W / 2.);
             canvas = canvas
-                .child(div().absolute().left(px(x_of(e.x1, mid - e.x1))).top(px(y1)).w(px(mid - e.x1)).h(px(W)).bg(line))
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(x_of(e.x1, mid - e.x1)))
+                        .top(px(y1))
+                        .w(px(mid - e.x1))
+                        .h(px(W))
+                        .bg(line),
+                )
                 .child(
                     div()
                         .absolute()
@@ -302,20 +368,33 @@ impl Detail {
                         .h(px((y2 - y1).abs() + W))
                         .bg(line),
                 )
-                .child(div().absolute().left(px(x_of(mid, e.x2 - mid))).top(px(y2)).w(px(e.x2 - mid)).h(px(W)).bg(line));
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(x_of(mid, e.x2 - mid)))
+                        .top(px(y2))
+                        .w(px(e.x2 - mid))
+                        .h(px(W))
+                        .bg(line),
+                );
         }
         for node in &tree.nodes {
-            canvas = canvas.child(div().absolute().left(px(x_of(node.x, CARD))).top(px(node.y + top)).child(self.match_card(
-                &node.m,
-                open.clone(),
-                Some(CARD),
-                cx,
-            )));
+            canvas = canvas.child(
+                div()
+                    .absolute()
+                    .left(px(x_of(node.x, CARD)))
+                    .top(px(node.y + top))
+                    .child(self.match_card(&node.m, open.clone(), Some(CARD), cx)),
+            );
         }
         div()
             .id(SharedString::from(format!(
                 "tree-{}",
-                rounds.first().and_then(|r| r.first()).map(data::id).unwrap_or("x")
+                rounds
+                    .first()
+                    .and_then(|r| r.first())
+                    .map(data::id)
+                    .unwrap_or("x")
             )))
             .w_full()
             .overflow_x_scroll()
@@ -358,14 +437,22 @@ impl Detail {
         let mut col = v_flex().w_full().gap(px(24.));
         for section in data::sections(&matches) {
             let all: Vec<Value> = section.rounds.iter().flatten().cloned().collect();
-            let done = all.iter().filter(|m| s(m, "status") == Some("Done")).count() as i64;
+            let done = all
+                .iter()
+                .filter(|m| s(m, "status") == Some("Done"))
+                .count() as i64;
             let table = matches!(section.part.kind, Kind::League | Kind::Group);
             // a single knockout's one part needs no title; a table says how far it is
             let titled = !(format == "SingleElimination" && section.part.kind == Kind::Winners);
             let head = hrow()
                 .items_center()
                 .gap(px(12.))
-                .child(div().text_size(px(16.)).font_weight(FontWeight::BOLD).child(labels::part(section.part)))
+                .child(
+                    div()
+                        .text_size(px(16.))
+                        .font_weight(FontWeight::BOLD)
+                        .child(labels::part(section.part)),
+                )
                 .when(table, |d| {
                     d.child(parts::note(crate::ui::tf(
                         "{0} of {1, plural, one {# match played} other {# matches played}}",
@@ -373,10 +460,17 @@ impl Detail {
                     )))
                 });
             let body = match section.part.kind {
-                Kind::League | Kind::Group => self.table(tv, &all, section.part.kind == Kind::Group, cx),
+                Kind::League | Kind::Group => {
+                    self.table(tv, &all, section.part.kind == Kind::Group, cx)
+                }
                 _ => self.tree(&section.rounds, Some((tv, section.part.kind)), cx),
             };
-            col = col.child(v_flex().gap(px(12.)).when(titled, |d| d.child(head)).child(body));
+            col = col.child(
+                v_flex()
+                    .gap(px(12.))
+                    .when(titled, |d| d.child(head))
+                    .child(body),
+            );
         }
         // the part's own width decides between the tree and the list of rounds
         let cell = self.bracket_w.clone();
@@ -402,7 +496,8 @@ impl Detail {
     fn table(&self, tv: &Value, matches: &[Value], group: bool, cx: &gpui::App) -> AnyElement {
         let rows = data::standings(matches, |p| self.name(Some(p)));
         if rows.is_empty() {
-            return parts::empty_state("squares-four", t("No table yet").into_owned(), None, None).into_any_element();
+            return parts::empty_state("squares-four", t("No table yet").into_owned(), None, None)
+                .into_any_element();
         }
         let advance = tv.get("groups").map(|g| n(g, "advance")).filter(|a| *a > 0);
         let mine = self.entry(cx).map(|e| data::id(&e).to_owned());
@@ -418,8 +513,14 @@ impl Detail {
             .child(cell(28., t_ctx("standings: played", "P").into_owned()))
             .child(cell(28., t_ctx("standings: won", "W").into_owned()))
             .child(cell(28., t_ctx("standings: lost", "L").into_owned()))
-            .child(cell(44., t_ctx("standings: difference", "+/\u{2212}").into_owned()))
-            .child(cell(84., t_ctx("standings: recent results", "Form").into_owned()));
+            .child(cell(
+                44.,
+                t_ctx("standings: difference", "+/\u{2212}").into_owned(),
+            ))
+            .child(cell(
+                84.,
+                t_ctx("standings: recent results", "Form").into_owned(),
+            ));
         let mut table = v_flex()
             .w_full()
             .rounded(px(12.))
@@ -433,7 +534,11 @@ impl Detail {
             let mut form = hrow().w(px(84.)).flex_none().gap(px(3.)).items_center();
             for w in r.form.iter().rev().take(5).rev() {
                 // `Form`: an 8 px dot per result, won in the success colour, lost in the error colour
-                form = form.child(div().size(px(8.)).rounded(px(999.)).bg(if *w { tok::success() } else { tok::danger() }));
+                form = form.child(div().size(px(8.)).rounded(px(999.)).bg(if *w {
+                    tok::success()
+                } else {
+                    tok::danger()
+                }));
             }
             table = table.child(
                 hrow()
@@ -447,7 +552,11 @@ impl Detail {
                     .child(
                         div()
                             .w(px(24.))
-                            .text_color(if through { tok::success() } else { tok::fg_muted() })
+                            .text_color(if through {
+                                tok::success()
+                            } else {
+                                tok::fg_muted()
+                            })
                             .child(r.rank.to_string()),
                     )
                     .child(
@@ -466,7 +575,12 @@ impl Detail {
                                     .child(self.name(Some(&r.participant))),
                             )
                             .when(through, |d| {
-                                d.child(parts::chip(None, tok::success(), tok::success(), t("Goes on to the knockout").into_owned()))
+                                d.child(parts::chip(
+                                    None,
+                                    tok::success(),
+                                    tok::success(),
+                                    t("Goes on to the knockout").into_owned(),
+                                ))
                             }),
                     )
                     .child(cell(28., r.played.to_string()))
@@ -480,7 +594,10 @@ impl Detail {
             .gap(px(8.))
             .child(table)
             .when_some(advance.filter(|_| group), |d, a| {
-                d.child(parts::note(crate::ui::tf("The top {0} of each group go on to the knockout.", &[a.into()])))
+                d.child(parts::note(crate::ui::tf(
+                    "The top {0} of each group go on to the knockout.",
+                    &[a.into()],
+                )))
             })
             .into_any_element()
     }
@@ -554,16 +671,29 @@ impl Detail {
                     None if status == "Done" => t_ctx("tournament match", "Bye").into_owned(),
                     None => t("To be decided").into_owned(),
                 };
-                let score = result.and_then(|r| r.get(if slot == "a" { "score_a" } else { "score_b" })).and_then(Value::as_i64);
+                let score = result
+                    .and_then(|r| r.get(if slot == "a" { "score_a" } else { "score_b" }))
+                    .and_then(Value::as_i64);
                 let winner = result.and_then(|r| s(r, "winner"));
-                let won = if bye { sid.is_some() } else { result.is_some() && sid.is_some() && winner == sid };
+                let won = if bye {
+                    sid.is_some()
+                } else {
+                    result.is_some() && sid.is_some() && winner == sid
+                };
                 let lost = result.is_some() && sid.is_some() && winner != sid && !bye;
                 let me = sid.is_some() && sid == mine.as_deref();
                 let pic = match sid {
                     Some(i) => picture(Some(i), if fin { 26. } else { 22. }),
                     None => {
                         let z = if fin { 26. } else { 22. };
-                        div().size(px(z)).flex_none().rounded_full().border_1().border_dashed().border_color(tok::border_strong()).into_any_element()
+                        div()
+                            .size(px(z))
+                            .flex_none()
+                            .rounded_full()
+                            .border_1()
+                            .border_dashed()
+                            .border_color(tok::border_strong())
+                            .into_any_element()
                     }
                 };
                 card = card.child(
@@ -572,9 +702,19 @@ impl Detail {
                         .items_stretch()
                         .min_h(px(if fin { 40. } else { 32. }))
                         .text_size(px(if fin { 14. } else { 13. }))
-                        .font_weight(if won { FontWeight::EXTRA_BOLD } else { FontWeight::SEMIBOLD })
-                        .text_color(if lost || sid.is_none() { tok::fg_muted() } else { tok::fg_primary() })
-                        .when(k == 1, |d| d.border_t_1().border_color(tok::border_subtle()))
+                        .font_weight(if won {
+                            FontWeight::EXTRA_BOLD
+                        } else {
+                            FontWeight::SEMIBOLD
+                        })
+                        .text_color(if lost || sid.is_none() {
+                            tok::fg_muted()
+                        } else {
+                            tok::fg_primary()
+                        })
+                        .when(k == 1, |d| {
+                            d.border_t_1().border_color(tok::border_subtle())
+                        })
                         // the winner's fill and start bar take the card's
                         // corners (GPUI clips to a rectangle, not the curve)
                         .when(won, |d| {
@@ -588,18 +728,36 @@ impl Detail {
                                 .when(rtl, |d| d.border_r(px(3.)))
                                 .when(!rtl, |d| d.border_l(px(3.)));
                             let d = d.bg(tok::accent().opacity(0.18));
-                            if k == 0 { d.rounded_t(px(9.)).child(edge.rounded_t(px(9.))) } else { d.rounded_b(px(9.)).child(edge.rounded_b(px(9.))) }
+                            if k == 0 {
+                                d.rounded_t(px(9.)).child(edge.rounded_t(px(9.)))
+                            } else {
+                                d.rounded_b(px(9.)).child(edge.rounded_b(px(9.)))
+                            }
                         })
-                        .child(hrow().flex_1().min_w_0().items_center().gap(px(8.)).when(rtl, |d| d.pr(px(6.))).when(!rtl, |d| d.pl(px(6.))).child(pic).child(
-                            div()
+                        .child(
+                            hrow()
                                 .flex_1()
                                 .min_w_0()
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .whitespace_nowrap()
-                                .when(me, |d| d.underline().text_decoration_2().text_decoration_color(parts::gold()))
-                                .child(crate::ui::dir_text::auto_one(name)),
-                        ))
+                                .items_center()
+                                .gap(px(8.))
+                                .when(rtl, |d| d.pr(px(6.)))
+                                .when(!rtl, |d| d.pl(px(6.)))
+                                .child(pic)
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .whitespace_nowrap()
+                                        .when(me, |d| {
+                                            d.underline()
+                                                .text_decoration_2()
+                                                .text_decoration_color(parts::gold())
+                                        })
+                                        .child(crate::ui::dir_text::auto_one(name)),
+                                ),
+                        )
                         .child(
                             div()
                                 .flex_none()
@@ -609,7 +767,11 @@ impl Detail {
                                 .justify_center()
                                 .text_size(px(14.))
                                 .font_weight(FontWeight::EXTRA_BOLD)
-                                .bg(if won { tok::accent() } else { tok::fg_primary().opacity(0.06) })
+                                .bg(if won {
+                                    tok::accent()
+                                } else {
+                                    tok::fg_primary().opacity(0.06)
+                                })
                                 // the score cell sits in the card's end corner
                                 .map(|d| match (k == 0, rtl) {
                                     (true, false) => d.rounded_tr(px(9.)),
@@ -618,7 +780,11 @@ impl Detail {
                                     (false, true) => d.rounded_bl(px(9.)),
                                 })
                                 .when(won, |d| d.text_color(gpui::white()))
-                                .child(score.map(|v| v.to_string()).unwrap_or_else(|| "\u{2013}".into())),
+                                .child(
+                                    score
+                                        .map(|v| v.to_string())
+                                        .unwrap_or_else(|| "\u{2013}".into()),
+                                ),
                         ),
                 );
             }
@@ -629,7 +795,10 @@ impl Detail {
                         .top(px(4.))
                         .when(rtl, |d| d.left(px(36.)))
                         .when(!rtl, |d| d.right(px(36.)))
-                        .child(parts::live_badge(t_ctx("tournament status", "Live").into_owned(), true)),
+                        .child(parts::live_badge(
+                            t_ctx("tournament status", "Live").into_owned(),
+                            true,
+                        )),
                 );
             }
             card.into_any_element()
@@ -651,13 +820,22 @@ impl Detail {
                 .iter()
                 .enumerate()
                 .map(|(c, round)| {
-                    let pairs: Vec<Vec<Value>> = if round.len() > 1 { round.chunks(2).map(|p| p.to_vec()).collect() } else { vec![round.clone()] };
+                    let pairs: Vec<Vec<Value>> = if round.len() > 1 {
+                        round.chunks(2).map(|p| p.to_vec()).collect()
+                    } else {
+                        vec![round.clone()]
+                    };
                     let mut list = v_flex().flex_1();
                     for pair in pairs {
                         let single = pair.len() == 1;
                         let mut pr = v_flex().relative().flex_1();
                         for m in &pair {
-                            let mut slot = hrow().relative().flex_1().items_center().py(px(6.)).child(duel(m, false));
+                            let mut slot = hrow()
+                                .relative()
+                                .flex_1()
+                                .items_center()
+                                .py(px(6.))
+                                .child(duel(m, false));
                             if !single {
                                 // from the card to the upright
                                 slot = slot.child(
@@ -701,7 +879,13 @@ impl Detail {
                         );
                         list = list.child(pr);
                     }
-                    v_flex().flex_1().flex_basis(px(0.)).min_w(px(CARD_MIN)).child(head(c)).child(list).into_any_element()
+                    v_flex()
+                        .flex_1()
+                        .flex_basis(px(0.))
+                        .min_w(px(CARD_MIN))
+                        .child(head(c))
+                        .child(list)
+                        .into_any_element()
                 })
                 .collect();
             // the right side reads from the outside in too: its first round last
@@ -711,11 +895,18 @@ impl Detail {
             cols
         };
         let champion = if s(&road.final_match, "status") == Some("Done") {
-            road.final_match.get("result").and_then(|r| s(r, "winner")).map(str::to_owned)
+            road.final_match
+                .get("result")
+                .and_then(|r| s(r, "winner"))
+                .map(str::to_owned)
         } else {
             s(tv, "champion").map(str::to_owned)
         };
-        let ring = if champion.is_some() { parts::gold() } else { tok::accent() };
+        let ring = if champion.is_some() {
+            parts::gold()
+        } else {
+            tok::accent()
+        };
         let art = match champion.as_deref() {
             Some(id) => picture(Some(id), MEDAL - 12.),
             None => parts::game_art(st, tv, MEDAL - 12., (MEDAL - 12.) / 2.),
@@ -736,14 +927,30 @@ impl Detail {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(div().size(px(MEDAL - 6.)).rounded_full().bg(tok::box_bg()).flex().items_center().justify_center().child(art)),
+                    .child(
+                        div()
+                            .size(px(MEDAL - 6.))
+                            .rounded_full()
+                            .bg(tok::box_bg())
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(art),
+                    ),
             );
         let crowned = match champion.as_deref() {
             Some(id) => v_flex()
                 .items_center()
                 .gap(px(2.))
                 .max_w_full()
-                .child(div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::EXTRA_BOLD).text_color(parts::gold()).child(t("Champion").to_uppercase()))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(parts::gold())
+                        .child(t("Champion").to_uppercase()),
+                )
                 .child(
                     div()
                         .max_w_full()
@@ -766,7 +973,14 @@ impl Detail {
                         .text_color(parts::gold())
                         .child(labels::round(data::RoundName::Final).to_uppercase()),
                 )
-                .child(div().text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight::EXTRA_BOLD).text_color(tok::fg_secondary()).child(t("Who lifts it?").into_owned())),
+                .child(
+                    div()
+                        .text_size(px(16.))
+                        .line_height(px(22.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_color(tok::fg_secondary())
+                        .child(t("Who lifts it?").into_owned()),
+                ),
         };
         let middle = v_flex()
             .flex_1()
@@ -778,7 +992,12 @@ impl Detail {
             .py(px(8.))
             .child(medallion)
             .child(crowned)
-            .child(div().w_full().max_w(px(260.)).child(duel(&road.final_match, true)));
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(260.))
+                    .child(duel(&road.final_match, true)),
+            );
         let board = hrow()
             .items_stretch()
             .gap_x(px(GAP))
@@ -794,13 +1013,26 @@ impl Detail {
             .border_color(tok::border_subtle())
             .bg(tok::box_bg())
             .overflow_hidden()
-            .child(div().id("road").w_full().overflow_x_scroll().pt(px(20.)).px(px(12.)).pb(px(24.)).child(board))
+            .child(
+                div()
+                    .id("road")
+                    .w_full()
+                    .overflow_x_scroll()
+                    .pt(px(20.))
+                    .px(px(12.))
+                    .pb(px(24.))
+                    .child(board),
+            )
             .into_any_element()
     }
 
     /// `LiveNow`: the matches being played, in the hero.
     pub(super) fn render_live_now(&self, _tv: &Value, cx: &gpui::App) -> Option<AnyElement> {
-        let live: Vec<&Value> = self.match_list().iter().filter(|m| s(m, "status") == Some("Running")).collect();
+        let live: Vec<&Value> = self
+            .match_list()
+            .iter()
+            .filter(|m| s(m, "status") == Some("Running"))
+            .collect();
         if live.is_empty() {
             return None;
         }
@@ -813,7 +1045,12 @@ impl Detail {
             v_flex()
                 .px(px(20.))
                 .gap(px(8.))
-                .child(hrow().items_center().gap(px(8.)).child(parts::live_badge(t("Live now").into_owned(), false)))
+                .child(
+                    hrow()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(parts::live_badge(t("Live now").into_owned(), false)),
+                )
                 .child(row)
                 .into_any_element(),
         )
@@ -824,17 +1061,28 @@ impl Detail {
     /// dot), each round a box with its head ("Best of N · x of y matches
     /// played") and the matches as scoreboard lines (`MatchLine`). Round
     /// names come from all matches, so a filter never renames a round.
-    pub(super) fn render_match_groups(&mut self, _tv: &Value, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_match_groups(
+        &mut self,
+        _tv: &Value,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let this = cx.entity().downgrade();
         let mine = self.entry(cx).map(|e| data::id(&e).to_owned());
         let filter = self.match_filter;
-        let real: Vec<Value> = self.match_list().iter().filter(|m| !data::is_bye(m)).cloned().collect();
+        let real: Vec<Value> = self
+            .match_list()
+            .iter()
+            .filter(|m| !data::is_bye(m))
+            .cloned()
+            .collect();
         let test = |m: &Value, f: MatchFilter| match f {
             MatchFilter::All => true,
             MatchFilter::Live => s(m, "status") == Some("Running"),
             MatchFilter::Open => matches!(s(m, "status"), Some("Pending" | "Ready" | "Disputed")),
             MatchFilter::Done => s(m, "status") == Some("Done"),
-            MatchFilter::Mine => mine.is_some() && (s(m, "a") == mine.as_deref() || s(m, "b") == mine.as_deref()),
+            MatchFilter::Mine => {
+                mine.is_some() && (s(m, "a") == mine.as_deref() || s(m, "b") == mine.as_deref())
+            }
         };
         let count = |f: MatchFilter| real.iter().filter(|m| test(m, f)).count();
         let mut choices = vec![
@@ -861,17 +1109,39 @@ impl Detail {
                     .px(px(14.))
                     .rounded(px(999.))
                     .border_1()
-                    .border_color(if on { gpui::transparent_black() } else { tok::border_subtle() })
+                    .border_color(if on {
+                        gpui::transparent_black()
+                    } else {
+                        tok::border_subtle()
+                    })
                     .when(on, |d| d.bg(tok::nav_selected()))
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if on { tok::fg_primary() } else { tok::fg_secondary() })
+                    .text_color(if on {
+                        tok::fg_primary()
+                    } else {
+                        tok::fg_secondary()
+                    })
                     .cursor_pointer()
                     .hover(|d| d.bg(tok::nav_hover()).text_color(tok::fg_primary()))
-                    .when(f == MatchFilter::Live && n_of > 0, |d| d.child(div().flex_none().size(px(8.)).rounded_full().bg(tok::danger())))
+                    .when(f == MatchFilter::Live && n_of > 0, |d| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .size(px(8.))
+                                .rounded_full()
+                                .bg(tok::danger()),
+                        )
+                    })
                     .child(label.into_owned())
                     .when(f != MatchFilter::All, |d| {
-                        d.child(div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(labels::number(n_of as i64)))
+                        d.child(
+                            div()
+                                .text_size(px(12.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(tok::fg_muted())
+                                .child(labels::number(n_of as i64)),
+                        )
                     })
                     .on_click(move |_, _, cx| {
                         let _ = this.update(cx, |v, cx| {
@@ -889,7 +1159,14 @@ impl Detail {
             } else {
                 t("No matches here")
             };
-            return col.child(parts::empty_state("calendar", text.into_owned(), None, None)).into_any_element();
+            return col
+                .child(parts::empty_state(
+                    "calendar",
+                    text.into_owned(),
+                    None,
+                    None,
+                ))
+                .into_any_element();
         }
         for section in data::sections(&real) {
             let columns = section.rounds.len();
@@ -900,7 +1177,9 @@ impl Detail {
                     continue;
                 }
                 let name = match section.part.kind {
-                    Kind::League | Kind::Group => labels::round(data::RoundName::Round(n(first, "round"))),
+                    Kind::League | Kind::Group => {
+                        labels::round(data::RoundName::Round(n(first, "round")))
+                    }
                     _ => labels::round(data::round_name(i, columns)),
                 };
                 let head = if matches!(section.part.kind, Kind::Winners) {
@@ -908,7 +1187,10 @@ impl Detail {
                 } else {
                     format!("{} \u{b7} {name}", labels::part(section.part))
                 };
-                let done = round.iter().filter(|m| s(m, "status") == Some("Done")).count() as i64;
+                let done = round
+                    .iter()
+                    .filter(|m| s(m, "status") == Some("Done"))
+                    .count() as i64;
                 let meta = format!(
                     "{} \u{b7} {}",
                     crate::ui::tf("Best of {0}", &[n(first, "best_of").into()]),
@@ -942,7 +1224,14 @@ impl Detail {
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(tok::fg_primary()),
                             )
-                            .child(div().flex_none().whitespace_nowrap().text_size(px(12.)).text_color(tok::fg_muted()).child(meta)),
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .whitespace_nowrap()
+                                    .text_size(px(12.))
+                                    .text_color(tok::fg_muted())
+                                    .child(meta),
+                            ),
                     );
                 for m in shown {
                     group = group.child(self.match_line(m, mine.as_deref(), open.clone()));
@@ -959,7 +1248,10 @@ impl Detail {
         let status = s(m, "status").unwrap_or_default().to_owned();
         let r = m.get("result").filter(|r| r.is_object());
         let decided = r.and_then(|r| s(r, "decided")).map(str::to_owned);
-        let undecided = matches!(status.as_str(), "Pending" | "Ready" | "Running" | "Disputed");
+        let undecided = matches!(
+            status.as_str(),
+            "Pending" | "Ready" | "Running" | "Disputed"
+        );
         let is_mine = mine.is_some() && (s(m, "a") == mine || s(m, "b") == mine);
         let rtl = crate::ui::is_rtl();
         let side = |key: &str| {
@@ -991,22 +1283,44 @@ impl Detail {
                 .when(lost, |d| d.opacity(0.6))
                 .child(match id {
                     Some(_) => data::initials(&name).into_any_element(),
-                    None => parts::any_icon("question", 14., tok::fg_secondary()).into_any_element(),
+                    None => {
+                        parts::any_icon("question", 14., tok::fg_secondary()).into_any_element()
+                    }
                 });
             let label = super::super::super::home_kit::auto_dir(&name)
                 .min_w_0()
                 .overflow_hidden()
                 .text_ellipsis()
                 .whitespace_nowrap()
-                .font_weight(if won { FontWeight::BOLD } else if id.is_none() { FontWeight::MEDIUM } else { FontWeight::SEMIBOLD })
+                .font_weight(if won {
+                    FontWeight::BOLD
+                } else if id.is_none() {
+                    FontWeight::MEDIUM
+                } else {
+                    FontWeight::SEMIBOLD
+                })
                 .when(id.is_none(), |d| d.italic());
             let seed = id.and_then(|i| self.seed(i)).map(|sd| {
-                div().flex_none().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_muted()).child(sd.to_string())
+                div()
+                    .flex_none()
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(tok::fg_muted())
+                    .child(sd.to_string())
             });
             // side A reads towards the score: its picture next to the score
-            let row = hrow().flex_1().flex_basis(px(0.)).min_w_0().items_center().gap(px(10.)).text_color(color);
+            let row = hrow()
+                .flex_1()
+                .flex_basis(px(0.))
+                .min_w_0()
+                .items_center()
+                .gap(px(10.))
+                .text_color(color);
             if key == "a" {
-                crate::ui::kit::justify_row_end(row).children(seed).child(label).child(pic)
+                crate::ui::kit::justify_row_end(row)
+                    .children(seed)
+                    .child(label)
+                    .child(pic)
             } else {
                 row.child(pic).child(label).children(seed)
             }
@@ -1020,19 +1334,38 @@ impl Detail {
                 .items_center()
                 .justify_center()
                 .rounded(px(8.))
-                .bg(if won { tok::accent().opacity(0.14) } else { tok::fg_primary().opacity(0.06) })
-                .text_color(if won { tok::accent_text() } else { tok::fg_secondary() })
+                .bg(if won {
+                    tok::accent().opacity(0.14)
+                } else {
+                    tok::fg_primary().opacity(0.06)
+                })
+                .text_color(if won {
+                    tok::accent_text()
+                } else {
+                    tok::fg_secondary()
+                })
                 .text_size(px(14.))
                 .font_weight(FontWeight::BOLD)
                 .child(v.map(|x| x.to_string()).unwrap_or_default())
         };
         let winner = r.and_then(|r| s(r, "winner"));
-        let score = hrow().flex_none().w(px(76.)).items_center().justify_center().gap(px(4.));
+        let score = hrow()
+            .flex_none()
+            .w(px(76.))
+            .items_center()
+            .justify_center()
+            .gap(px(4.));
         let score = match r {
             Some(res) if decided.as_deref() != Some("Bye") => score
-                .child(score_cell(res.get("score_a").and_then(Value::as_i64), winner.is_some() && winner == s(m, "a")))
+                .child(score_cell(
+                    res.get("score_a").and_then(Value::as_i64),
+                    winner.is_some() && winner == s(m, "a"),
+                ))
                 .child(div().text_color(tok::fg_muted()).child(":"))
-                .child(score_cell(res.get("score_b").and_then(Value::as_i64), winner.is_some() && winner == s(m, "b"))),
+                .child(score_cell(
+                    res.get("score_b").and_then(Value::as_i64),
+                    winner.is_some() && winner == s(m, "b"),
+                )),
             _ => score.child(
                 div()
                     .text_size(px(12.))
@@ -1042,13 +1375,46 @@ impl Detail {
             ),
         };
         let state: Option<AnyElement> = match status.as_str() {
-            "Running" => Some(parts::live_badge(t_ctx("tournament status", "Live").into_owned(), true).into_any_element()),
-            "Disputed" => Some(parts::chip(Some("warning"), tok::warning(), tok::warning(), labels::match_status("Disputed")).into_any_element()),
-            "Ready" => Some(parts::chip(Some("hand-waving"), tok::accent(), tok::fg_primary(), labels::match_status("Ready")).into_any_element()),
-            "Pending" => Some(parts::tone_chip(labels::Tone::Quiet, labels::match_status("Pending")).into_any_element()),
+            "Running" => Some(
+                parts::live_badge(t_ctx("tournament status", "Live").into_owned(), true)
+                    .into_any_element(),
+            ),
+            "Disputed" => Some(
+                parts::chip(
+                    Some("warning"),
+                    tok::warning(),
+                    tok::warning(),
+                    labels::match_status("Disputed"),
+                )
+                .into_any_element(),
+            ),
+            "Ready" => Some(
+                parts::chip(
+                    Some("hand-waving"),
+                    tok::accent(),
+                    tok::fg_primary(),
+                    labels::match_status("Ready"),
+                )
+                .into_any_element(),
+            ),
+            "Pending" => Some(
+                parts::tone_chip(labels::Tone::Quiet, labels::match_status("Pending"))
+                    .into_any_element(),
+            ),
             _ => match decided.as_deref() {
-                Some("NoShow") => Some(parts::tone_chip(labels::Tone::Quiet, labels::decided("NoShow")).into_any_element()),
-                Some("Referee") => Some(parts::chip(Some("gavel"), tok::fg_muted(), tok::fg_muted(), labels::match_status("Done")).into_any_element()),
+                Some("NoShow") => Some(
+                    parts::tone_chip(labels::Tone::Quiet, labels::decided("NoShow"))
+                        .into_any_element(),
+                ),
+                Some("Referee") => Some(
+                    parts::chip(
+                        Some("gavel"),
+                        tok::fg_muted(),
+                        tok::fg_muted(),
+                        labels::match_status("Done"),
+                    )
+                    .into_any_element(),
+                ),
                 _ => None,
             },
         };
@@ -1067,14 +1433,32 @@ impl Detail {
             .hover(|d| d.bg(tok::nav_hover()))
             // your own match: a bar of the accent on its start edge
             .when(is_mine, |d| {
-                d.child(div().absolute().top_0().bottom_0().w(px(3.)).bg(tok::accent()).when(rtl, |d| d.right_0()).when(!rtl, |d| d.left_0()))
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .w(px(3.))
+                        .bg(tok::accent())
+                        .when(rtl, |d| d.right_0())
+                        .when(!rtl, |d| d.left_0()),
+                )
             })
             .relative()
             .child(side("a"))
             .child(score)
             .child(side("b"))
-            .child(hrow().flex_none().w(px(112.)).map(crate::ui::kit::justify_row_end).min_w_0().children(state))
-            .child(div().flex_none().w(px(16.)).flex().justify_center().child(super::super::super::home_kit::icon("caret-right", 16., tok::fg_muted())))
+            .child(
+                hrow()
+                    .flex_none()
+                    .w(px(112.))
+                    .map(crate::ui::kit::justify_row_end)
+                    .min_w_0()
+                    .children(state),
+            )
+            .child(div().flex_none().w(px(16.)).flex().justify_center().child(
+                super::super::super::home_kit::icon("caret-right", 16., tok::fg_muted()),
+            ))
             .on_click(move |_, _, cx| open(&id, cx))
             .into_any_element()
     }

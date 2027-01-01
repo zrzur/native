@@ -67,7 +67,10 @@ pub(crate) fn group(
         let slot = if !m.online {
             n + 1
         } else {
-            hoisted.iter().position(|(id, _)| m.roles.contains(id)).unwrap_or(n)
+            hoisted
+                .iter()
+                .position(|(id, _)| m.roles.contains(id))
+                .unwrap_or(n)
         };
         by[slot].push((m.name, m.uid));
     }
@@ -96,17 +99,30 @@ fn potentially_restricted(store: &zrzur_core::store::Store, channel: &str) -> bo
     let view = zrzur_core::permissions::Permission::ViewChannel as u64 as i64;
     let mut ch = store.channels.get(channel);
     // a thread uses its parent's permissions
-    if let Some(Channel::TextChannel { parent: Some(parent), .. }) = ch {
+    if let Some(Channel::TextChannel {
+        parent: Some(parent),
+        ..
+    }) = ch
+    {
         ch = store.channels.get(parent).or(ch);
     }
-    let Some(Channel::TextChannel { server, default_permissions, role_permissions, .. }) = ch else {
+    let Some(Channel::TextChannel {
+        server,
+        default_permissions,
+        role_permissions,
+        ..
+    }) = ch
+    else {
         return false;
     };
-    let Some(server) = store.servers.get(server) else { return false };
+    let Some(server) = store.servers.get(server) else {
+        return false;
+    };
     default_permissions.is_some_and(|o| o.d & view == view)
         || server.default_permissions & view != view
         || server.roles.iter().any(|(id, role)| {
-            role_permissions.get(id).is_some_and(|o| o.d & view == view) || role.permissions.d & view == view
+            role_permissions.get(id).is_some_and(|o| o.d & view == view)
+                || role.permissions.d & view == view
         })
 }
 
@@ -118,15 +134,25 @@ thread_local! {
 /// The member list of a server channel, worked out again only when a
 /// member, a name, a presence, a role or the channel's overrides changed
 /// (the web's memos): a large server is not sorted on every frame.
-fn server_items(store: &zrzur_core::store::Store, server_id: &str, channel: &str) -> std::rc::Rc<Vec<Item>> {
+fn server_items(
+    store: &zrzur_core::store::Store,
+    server_id: &str,
+    channel: &str,
+) -> std::rc::Rc<Vec<Item>> {
     use std::hash::{DefaultHasher, Hash, Hasher};
-    let Some(server) = store.servers.get(server_id) else { return Default::default() };
+    let Some(server) = store.servers.get(server_id) else {
+        return Default::default();
+    };
     let rtl = super::is_rtl();
     let lang = if rtl { "ar" } else { "en" };
     let restricted = potentially_restricted(store, channel);
     let name_of = |uid: &str, m: &zrzur_core::models::Member| {
         m.nickname.clone().unwrap_or_else(|| {
-            store.users.get(uid).map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone())).unwrap_or_default()
+            store
+                .users
+                .get(uid)
+                .map(|u| u.display_name.clone().unwrap_or_else(|| u.username.clone()))
+                .unwrap_or_default()
         })
     };
     let online_of = |uid: &str| store.users.get(uid).is_some_and(|u| u.online);
@@ -137,10 +163,23 @@ fn server_items(store: &zrzur_core::store::Store, server_id: &str, channel: &str
     let mut roles: Vec<_> = server.roles.iter().collect();
     roles.sort_by(|a, b| a.0.cmp(b.0));
     for (id, r) in &roles {
-        (id, &r.name, r.rank, r.hoist, r.permissions.a, r.permissions.d).hash(&mut h);
+        (
+            id,
+            &r.name,
+            r.rank,
+            r.hoist,
+            r.permissions.a,
+            r.permissions.d,
+        )
+            .hash(&mut h);
     }
     if restricted {
-        format!("{:?}{:?}", store.channels.get(channel), server.default_permissions).hash(&mut h);
+        format!(
+            "{:?}{:?}",
+            store.channels.get(channel),
+            server.default_permissions
+        )
+        .hash(&mut h);
     }
     let (mut sum, mut count) = (0u64, 0u64);
     for ((sid, uid), m) in &store.members {
@@ -157,14 +196,23 @@ fn server_items(store: &zrzur_core::store::Store, server_id: &str, channel: &str
     }
     (sum, count, t("Online"), t("Offline")).hash(&mut h);
     let key = h.finish();
-    if let Some(items) = ITEMS.with(|c| c.borrow().as_ref().filter(|(k, _)| *k == key).map(|(_, v)| v.clone())) {
+    if let Some(items) = ITEMS.with(|c| {
+        c.borrow()
+            .as_ref()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, v)| v.clone())
+    }) {
         return items;
     }
 
     // `orderedRoles` (highest first: the lowest rank) that are hoisted
-    let mut hoisted: Vec<(&String, &zrzur_core::models::Role)> = roles.into_iter().filter(|(_, r)| r.hoist).collect();
+    let mut hoisted: Vec<(&String, &zrzur_core::models::Role)> =
+        roles.into_iter().filter(|(_, r)| r.hoist).collect();
     hoisted.sort_by(|a, b| a.1.rank.cmp(&b.1.rank).then_with(|| a.0.cmp(b.0)));
-    let hoisted: Vec<(String, String)> = hoisted.into_iter().map(|(id, r)| (id.clone(), r.name.clone())).collect();
+    let hoisted: Vec<(String, String)> = hoisted
+        .into_iter()
+        .map(|(id, r)| (id.clone(), r.name.clone()))
+        .collect();
     let perms = zrzur_core::permissions::Perms::new(store);
     let placed: Vec<Placed> = store
         .members
@@ -176,7 +224,10 @@ fn server_items(store: &zrzur_core::store::Store, server_id: &str, channel: &str
             online: online_of(uid),
             roles: m.roles.clone(),
             sees: !restricted
-                || perms.clone().as_user(uid.clone()).can(channel, zrzur_core::permissions::Permission::ViewChannel),
+                || perms
+                    .clone()
+                    .as_user(uid.clone())
+                    .can(channel, zrzur_core::permissions::Permission::ViewChannel),
         })
         .collect();
     let items = std::rc::Rc::new(group(&hoisted, placed, &t("Online"), &t("Offline"), lang));
@@ -204,21 +255,33 @@ fn title_row(title: &str, count: usize, icon: Option<String>, cx: &App) -> gpui:
         .whitespace_nowrap()
         .children(icon.map(|url| {
             use gpui::StyledImage as _;
-            gpui::img(gpui::SharedString::from(crate::image_cache::fit_shown(&url, 16., 16.)))
-                .flex_none()
-                .size(px(16.))
-                .rounded(px(crate::ui::kit::shape::SM))
-                .object_fit(gpui::ObjectFit::Cover)
+            gpui::img(gpui::SharedString::from(crate::image_cache::fit_shown(
+                &url, 16., 16.,
+            )))
+            .flex_none()
+            .size(px(16.))
+            .rounded(px(crate::ui::kit::shape::SM))
+            .object_fit(gpui::ObjectFit::Cover)
         }))
         .child(super::dir_text::auto_line(title))
         // (lane rtlfix) `<span>{" – "}{count}</span>` in a right-to-left
         // paragraph: the dash takes the paragraph's direction ("5 –" seen)
-        .child(if rtl { format!("{count} –") } else { format!("– {count}") })
+        .child(if rtl {
+            format!("{count} –")
+        } else {
+            format!("– {count}")
+        })
         .into_any_element()
 }
 
 /// One entry drawn: a title or a member row.
-fn item_row(state: &Entity<AppState>, item: &Item, server_id: &str, channel: &str, cx: &App) -> gpui::AnyElement {
+fn item_row(
+    state: &Entity<AppState>,
+    item: &Item,
+    server_id: &str,
+    channel: &str,
+    cx: &App,
+) -> gpui::AnyElement {
     match item {
         Item::Title(title, count, role) => {
             let s = state.read(cx);
@@ -229,8 +292,21 @@ fn item_row(state: &Entity<AppState>, item: &Item, server_id: &str, channel: &st
             title_row(title, *count, icon, cx)
         }
         Item::Member(uid, online) => {
-            let owner = state.read(cx).store.servers.get(server_id).is_some_and(|s| &s.owner == uid);
-            member_row(state, cx, uid, *online, Some(server_id), owner, Some(channel.to_owned()))
+            let owner = state
+                .read(cx)
+                .store
+                .servers
+                .get(server_id)
+                .is_some_and(|s| &s.owner == uid);
+            member_row(
+                state,
+                cx,
+                uid,
+                *online,
+                Some(server_id),
+                owner,
+                Some(channel.to_owned()),
+            )
         }
     }
 }
@@ -273,7 +349,12 @@ pub fn panel(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<gpui::
     let list = gpui::uniform_list("members-rows", items.len(), move |range, _window, cx| {
         // each row as wide as the list (a long status is cut, not spilled)
         range
-            .map(|i| v_flex().w_full().min_w_0().child(item_row(&st, &items[i], &server_id, &ch, cx)))
+            .map(|i| {
+                v_flex()
+                    .w_full()
+                    .min_w_0()
+                    .child(item_row(&st, &items[i], &server_id, &ch, cx))
+            })
             .collect::<Vec<_>>()
     })
     .track_scroll(&handle)
@@ -323,7 +404,12 @@ fn rows(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<Vec<gpui::A
         _ => return None,
     };
     let items = server_items(&s.store, &server_id, channel);
-    Some(items.iter().map(|item| item_row(state, item, &server_id, channel, cx)).collect())
+    Some(
+        items
+            .iter()
+            .map(|item| item_row(state, item, &server_id, channel, cx))
+            .collect(),
+    )
 }
 
 /// (lane features) `GroupMemberSidebar`: "{n} members", then every
@@ -358,7 +444,10 @@ fn group_rows(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<Vec<g
             .whitespace_nowrap()
             // (lane features) the plural message: Arabic says "عضو واحد",
             // "عضوان", "# أعضاء"… instead of "1 عضو"
-            .child(crate::ui::tf("{0, plural, one {# member} other {# members}}", &[(ids.len() as i64).into()]))
+            .child(crate::ui::tf(
+                "{0, plural, one {# member} other {# members}}",
+                &[(ids.len() as i64).into()],
+            ))
             .into_any_element(),
     );
     for uid in ids {
@@ -400,8 +489,12 @@ fn member_row(
     let name = crate::ui::people::name_in(&s.store, &uid, server);
     let status = user
         .and_then(|u| u.status.as_ref())
-        .and_then(|st| st.text.clone())
-        .filter(|t| !t.is_empty());
+        .filter(|st| {
+            [&st.text, &st.emoji]
+                .iter()
+                .any(|v| v.as_ref().is_some_and(|v| !v.is_empty()))
+        })
+        .map(|st| st.text.clone().unwrap_or_default());
     // (lane features) `userInformation().colour`: the member's top
     // coloured role (`ServerMember.roleColour`); muted when offline
     let role = server.and_then(|sv| crate::ui::panels::role_colour(s, sv, &uid));
@@ -422,6 +515,13 @@ fn member_row(
     // row, the moving original while the row is hovered (`useDesignMotion`)
     let style = user.and_then(|u| u.style.as_ref());
     let hover_key = gpui::SharedString::from(format!("plate:{uid}"));
+    let picture_fade = if is_online {
+        1.
+    } else if light {
+        0.55
+    } else {
+        0.3
+    };
     let row_hovered = crate::ui::profile::worn::hovered(&hover_key);
     let plate = crate::ui::profile::worn::nameplate(
         s,
@@ -435,8 +535,13 @@ fn member_row(
     // `plateInk.ts`: on a plate the words take the plate's ink; a name in
     // its own or a role colour keeps it
     let ink = crate::ui::frame::tok::current().plate_ink;
-    let name_word = zrzur_logic::text::plate_ink::plate_word(plated, look.has_own_colour(), role.is_some());
-    let name_fallback = if name_word == zrzur_logic::text::plate_ink::PlateWord::Ink { if is_online { ink } else { ink.opacity(faded) } } else { colour };
+    let name_word =
+        zrzur_logic::text::plate_ink::plate_word(plated, look.has_own_colour(), role.is_some());
+    let name_fallback = if name_word == zrzur_logic::text::plate_ink::PlateWord::Ink {
+        if is_online { ink } else { ink.opacity(faded) }
+    } else {
+        colour
+    };
     let status_colour = if plated { ink } else { p.fg_muted };
     let (st, open_uid, sid) = (state.clone(), uid.clone(), server.map(str::to_owned));
     // the row's place on screen, for the card beside it
@@ -461,7 +566,10 @@ fn member_row(
         .cursor_pointer()
         .hover(|d| d.bg(p.hover))
         .on_hover({
-            let (worn, warm) = (crate::ui::profile::worn::track_hover(hover_key), crate::ui::profile::warm::on_hover(&st, &open_uid));
+            let (worn, warm) = (
+                crate::ui::profile::worn::track_hover(hover_key),
+                crate::ui::profile::warm::on_hover(&st, &open_uid),
+            );
             move |on, window, cx| {
                 worn(on, window, cx);
                 warm(on, window, cx);
@@ -482,7 +590,11 @@ fn member_row(
                 &open_uid,
                 sid.clone(),
                 gpui::point(
-                    if rtl { row.right() + gpui::px(5.) } else { row.left() - gpui::px(5.) },
+                    if rtl {
+                        row.right() + gpui::px(5.)
+                    } else {
+                        row.left() - gpui::px(5.)
+                    },
                     row.top(),
                 ),
                 if rtl {
@@ -516,22 +628,23 @@ fn member_row(
                 )
             },
         )
-        // `AvatarDecoration size 32` round the picture
-        .child(div().when(!is_online, |d| d.opacity(if light { 0.55 } else { 0.3 })).child(crate::ui::profile::worn::decorated(
+        // `AvatarDecoration size 32` round the picture, paler while offline
+        .child(crate::ui::profile::worn::person(
             s,
             style,
             32.,
             &format!("member:{uid}"),
-            avatar_on(
-                user_avatar(s, &uid, server),
-                32.,
-                &p,
-                Some(presence_of(&p, user)),
-                // the list's own surface, and the row's hover fill over it
-                Ring::on(p.bg_chat).hover(gpui::SharedString::from(format!("member-row:{uid}")), p.hover),
-            ),
+            user_avatar(s, &uid, server),
+            Some(presence_of(&p, user)),
+            Ring::on(p.bg_chat)
+                .hover(
+                    gpui::SharedString::from(format!("member-row:{uid}")),
+                    p.hover,
+                )
+                .fade(picture_fade),
+            &p,
             cx,
-        )))
+        ))
         .child(
             v_flex()
                 .flex_1()
@@ -592,7 +705,7 @@ fn member_row(
                         // (fixE) in its own direction (`dir="auto"`): an Arabic
                         // status read left to right put its "/help" first;
                         // a slash command keeps its `/` in front either way
-                        .child(crate::ui::dir_text::name_one(&st))
+                        .child(crate::ui::sidebar::status_words(s, user, &st, 14.))
                 })),
         )
         .into_any_element()
@@ -613,7 +726,10 @@ mod tests {
     }
 
     fn hoisted() -> Vec<(String, String)> {
-        vec![("BOT".into(), "Saqr".into()), ("MEM".into(), "Member".into())]
+        vec![
+            ("BOT".into(), "Saqr".into()),
+            ("MEM".into(), "Member".into()),
+        ]
     }
 
     #[test]
@@ -652,27 +768,72 @@ mod tests {
 
     #[test]
     fn the_highest_hoisted_role_wins_and_empty_groups_are_left_out() {
-        let items = group(&hoisted(), vec![m("1", "a", true, &["MEM", "BOT"])], "Online", "Offline", "en");
-        assert_eq!(items, vec![Item::Title("Saqr".into(), 1, Some("BOT".into())), Item::Member("1".into(), true)]);
+        let items = group(
+            &hoisted(),
+            vec![m("1", "a", true, &["MEM", "BOT"])],
+            "Online",
+            "Offline",
+            "en",
+        );
+        assert_eq!(
+            items,
+            vec![
+                Item::Title("Saqr".into(), 1, Some("BOT".into())),
+                Item::Member("1".into(), true)
+            ]
+        );
         assert!(group(&hoisted(), vec![], "Online", "Offline", "en").is_empty());
     }
 
     #[test]
     fn names_sort_case_blind_and_arabic_first_in_arabic() {
-        let list = || vec![m("1", "zed", false, &[]), m("2", "Adam", false, &[]), m("3", "يوسف", false, &[])];
-        let order = |items: Vec<Item>| -> Vec<String> {
-            items.into_iter().filter_map(|i| if let Item::Member(u, _) = i { Some(u) } else { None }).collect()
+        let list = || {
+            vec![
+                m("1", "zed", false, &[]),
+                m("2", "Adam", false, &[]),
+                m("3", "يوسف", false, &[]),
+            ]
         };
-        assert_eq!(order(group(&[], list(), "Online", "Offline", "en")), ["2", "1", "3"]);
-        assert_eq!(order(group(&[], list(), "متصل", "غير متصل", "ar")), ["3", "2", "1"]);
+        let order = |items: Vec<Item>| -> Vec<String> {
+            items
+                .into_iter()
+                .filter_map(|i| {
+                    if let Item::Member(u, _) = i {
+                        Some(u)
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        };
+        assert_eq!(
+            order(group(&[], list(), "Online", "Offline", "en")),
+            ["2", "1", "3"]
+        );
+        assert_eq!(
+            order(group(&[], list(), "متصل", "غير متصل", "ar")),
+            ["3", "2", "1"]
+        );
     }
 
     #[test]
     fn who_may_not_see_a_restricted_channel_is_not_listed() {
         let mut hidden = m("2", "b", true, &[]);
         hidden.sees = false;
-        let items = group(&[], vec![m("1", "a", true, &[]), hidden], "Online", "Offline", "en");
-        assert_eq!(items, vec![Item::Title("Online".into(), 1, None), Item::Member("1".into(), true)]);
+        let items = group(
+            &[],
+            vec![m("1", "a", true, &[]), hidden],
+            "Online",
+            "Offline",
+            "en",
+        );
+        assert_eq!(
+            items,
+            vec![
+                Item::Title("Online".into(), 1, None),
+                Item::Member("1".into(), true)
+            ]
+        );
     }
 }
 
@@ -684,71 +845,95 @@ pub fn slim(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<gpui::A
     let p = colors(cx);
     let rtl = super::is_rtl();
     let s = state.read(cx);
-    let (items, server_id): (std::rc::Rc<Vec<Item>>, Option<String>) = match s.store.channels.get(channel)? {
-        zrzur_core::models::Channel::TextChannel { server, .. } => (server_items(&s.store, server, channel), Some(server.clone())),
-        zrzur_core::models::Channel::Group { recipients, .. } => {
-            let mut ids = recipients.clone();
-            ids.sort_by_cached_key(|u| s.store.display_name(u, None).to_lowercase());
-            let online = |u: &String| s.store.users.get(u).is_some_and(|x| x.online);
-            (std::rc::Rc::new(ids.iter().map(|u| Item::Member(u.clone(), online(u))).collect()), None)
-        }
-        _ => return None,
-    };
+    let (items, server_id): (std::rc::Rc<Vec<Item>>, Option<String>) =
+        match s.store.channels.get(channel)? {
+            zrzur_core::models::Channel::TextChannel { server, .. } => (
+                server_items(&s.store, server, channel),
+                Some(server.clone()),
+            ),
+            zrzur_core::models::Channel::Group { recipients, .. } => {
+                let mut ids = recipients.clone();
+                ids.sort_by_cached_key(|u| s.store.display_name(u, None).to_lowercase());
+                let online = |u: &String| s.store.users.get(u).is_some_and(|x| x.online);
+                (
+                    std::rc::Rc::new(
+                        ids.iter()
+                            .map(|u| Item::Member(u.clone(), online(u)))
+                            .collect(),
+                    ),
+                    None,
+                )
+            }
+            _ => return None,
+        };
     let st = state.clone();
-    let list = gpui::uniform_list("members-slim-rows", items.len(), move |range, _window, cx| {
-        let p = colors(cx);
-        range
-            .map(|i| match &items[i] {
-                Item::Title(title, count, _) => div()
-                    .h(px(44.))
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_end()
-                    .pb(px(4.))
-                    .text_size(px(10.))
-                    .line_height(px(12.))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(p.fg_muted)
-                    .child(div().max_w(px(58.)).truncate().child(title.to_uppercase()))
-                    .child(count.to_string())
-                    .into_any_element(),
-                Item::Member(uid, online) => {
-                    let s = st.read(cx);
-                    let user = s.store.user(uid);
-                    let name = crate::ui::people::name_in(&s.store, uid, server_id.as_deref());
-                    let picture = user_avatar(s, uid, server_id.as_deref());
-                    let presence = presence_of(&p, user);
-                    let (st2, open_uid, sid) = (st.clone(), uid.clone(), server_id.clone());
-                    div()
-                        .id(gpui::SharedString::from(format!("member-slim:{uid}")))
+    let list = gpui::uniform_list(
+        "members-slim-rows",
+        items.len(),
+        move |range, _window, cx| {
+            let p = colors(cx);
+            range
+                .map(|i| match &items[i] {
+                    Item::Title(title, count, _) => div()
                         .h(px(44.))
                         .w_full()
                         .flex()
+                        .flex_col()
                         .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .when(!*online, |d| d.opacity(0.55))
-                        .tooltip(crate::ui::kit::tooltip::tooltip(name))
-                        .on_hover(crate::ui::profile::warm::on_hover(&st2, &open_uid))
-                        .on_click(move |ev, window, cx| {
-                            super::profile::open_card_at(
-                                window,
-                                cx,
-                                &st2,
-                                &open_uid,
-                                sid.clone(),
-                                ev.position(),
-                                if rtl { gpui::Anchor::TopLeft } else { gpui::Anchor::TopRight },
-                            )
-                        })
-                        .child(super::avatar::avatar(picture, 36., &p, Some(presence)))
-                        .into_any_element()
-                }
-            })
-            .collect::<Vec<_>>()
-    })
+                        .justify_end()
+                        .pb(px(4.))
+                        .text_size(px(10.))
+                        .line_height(px(12.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(p.fg_muted)
+                        .child(div().max_w(px(58.)).truncate().child(title.to_uppercase()))
+                        .child(count.to_string())
+                        .into_any_element(),
+                    Item::Member(uid, online) => {
+                        let s = st.read(cx);
+                        let user = s.store.user(uid);
+                        let name = crate::ui::people::name_in(&s.store, uid, server_id.as_deref());
+                        let picture = user_avatar(s, uid, server_id.as_deref());
+                        let presence = presence_of(&p, user);
+                        let (st2, open_uid, sid) = (st.clone(), uid.clone(), server_id.clone());
+                        div()
+                            .id(gpui::SharedString::from(format!("member-slim:{uid}")))
+                            .h(px(44.))
+                            .w_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .tooltip(crate::ui::kit::tooltip::tooltip(name))
+                            .on_hover(crate::ui::profile::warm::on_hover(&st2, &open_uid))
+                            .on_click(move |ev, window, cx| {
+                                super::profile::open_card_at(
+                                    window,
+                                    cx,
+                                    &st2,
+                                    &open_uid,
+                                    sid.clone(),
+                                    ev.position(),
+                                    if rtl {
+                                        gpui::Anchor::TopLeft
+                                    } else {
+                                        gpui::Anchor::TopRight
+                                    },
+                                )
+                            })
+                            .child(avatar_on(
+                                picture,
+                                36.,
+                                &p,
+                                Some(presence),
+                                Ring::on(p.bg_chat).fade(if *online { 1. } else { 0.55 }),
+                            ))
+                            .into_any_element()
+                    }
+                })
+                .collect::<Vec<_>>()
+        },
+    )
     .size_full();
     Some(
         v_flex()

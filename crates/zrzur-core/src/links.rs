@@ -13,11 +13,17 @@ pub const SCHEME: &str = "zrzur";
 pub enum Link {
     Invite(String),
     Server(String),
-    Channel { server: String, channel: String },
+    Channel {
+        server: String,
+        channel: String,
+    },
     /// (lane pagesx) `zrzur://connections/<service>/return?…`: a service's
     /// sign-in page sends the person back (`/connections/:service/return`,
     /// `/connections/steam/return` on the web): the query, decoded
-    ConnectionReturn { service: String, query: Vec<(String, String)> },
+    ConnectionReturn {
+        service: String,
+        query: Vec<(String, String)>,
+    },
     /// (lane pagesx) `zrzur://t/<id>`: a public tournament (`/t/:id`)
     Tournament(String),
     /// (lane gaps) `zrzur://voice-sign-in?code=…`: Zrzur Voice asks to be
@@ -27,7 +33,10 @@ pub enum Link {
     /// (lane dmove) `zrzur://app/discord-move/return?code&state` (the owner
     /// signed in) and `…/bot-return?code&state&guild_id&permissions` (the
     /// bot was added): Discord's answer for "Move from Discord", decoded
-    DiscordMoveReturn { bot: bool, query: Vec<(String, String)> },
+    DiscordMoveReturn {
+        bot: bool,
+        query: Vec<(String, String)>,
+    },
     /// (G-196) A page of signing in that an e-mail links to
     /// (`/login/verify/:token`, `/login/reset/:token`, …), also under
     /// `zrzur://app/login/…`
@@ -70,14 +79,19 @@ fn auth_link(parts: &[&str]) -> Option<AuthLink> {
         ["verify", t] => AuthLink::Verify(own(t)),
         ["reset", t] => AuthLink::Reset(own(t)),
         ["confirm-change", t] => AuthLink::ConfirmChange(own(t)),
-        ["revert-email", id, t] => AuthLink::RevertEmail { id: own(id), token: own(t) },
+        ["revert-email", id, t] => AuthLink::RevertEmail {
+            id: own(id),
+            token: own(t),
+        },
         ["delete", t] => AuthLink::Delete(own(t)),
         _ => return None,
     })
 }
 
 fn safe(s: &str) -> bool {
-    (1..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    (1..=64).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 pub fn parse(link: &str) -> Option<Link> {
@@ -96,30 +110,56 @@ pub fn parse(link: &str) -> Option<Link> {
         ["server", id] => Some(Link::Server((*id).to_owned())),
         ["t", id] => Some(Link::Tournament((*id).to_owned())),
         ["voice-sign-in"] => {
-            let query = rest.split_once('?').map(|(_, q)| q.split('#').next().unwrap_or_default()).unwrap_or_default();
+            let query = rest
+                .split_once('?')
+                .map(|(_, q)| q.split('#').next().unwrap_or_default())
+                .unwrap_or_default();
             let code = serde_urlencoded::from_str::<Vec<(String, String)>>(query)
                 .unwrap_or_default()
                 .into_iter()
                 .find(|(k, _)| k == "code")
                 .map(|(_, v)| v)
-                .filter(|c| c.len() == 24 && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'));
+                .filter(|c| {
+                    c.len() == 24
+                        && c.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                });
             Some(Link::VoiceSignIn(code))
         }
-        ["channel", server, channel] => Some(Link::Channel { server: (*server).to_owned(), channel: (*channel).to_owned() }),
+        ["channel", server, channel] => Some(Link::Channel {
+            server: (*server).to_owned(),
+            channel: (*channel).to_owned(),
+        }),
         // (lane setx) `zrzur://app/connections/…`: the return address the
         // server builds from the origin "zrzur://app" (it appends
         // "/connections/<service>/return" to an origin)
         ["connections", service, "return"] | ["app", "connections", service, "return"] => {
-            let query = rest.split_once('?').map(|(_, q)| q.split('#').next().unwrap_or_default()).unwrap_or_default();
-            let query = serde_urlencoded::from_str::<Vec<(String, String)>>(query).unwrap_or_default();
-            Some(Link::ConnectionReturn { service: (*service).to_owned(), query })
+            let query = rest
+                .split_once('?')
+                .map(|(_, q)| q.split('#').next().unwrap_or_default())
+                .unwrap_or_default();
+            let query =
+                serde_urlencoded::from_str::<Vec<(String, String)>>(query).unwrap_or_default();
+            Some(Link::ConnectionReturn {
+                service: (*service).to_owned(),
+                query,
+            })
         }
         // (lane dmove) the return addresses the server builds from the
         // origin "zrzur://app" for a move from Discord
-        ["app", "discord-move", step] | ["discord-move", step] if *step == "return" || *step == "bot-return" => {
-            let query = rest.split_once('?').map(|(_, q)| q.split('#').next().unwrap_or_default()).unwrap_or_default();
-            let query = serde_urlencoded::from_str::<Vec<(String, String)>>(query).unwrap_or_default();
-            Some(Link::DiscordMoveReturn { bot: *step == "bot-return", query })
+        ["app", "discord-move", step] | ["discord-move", step]
+            if *step == "return" || *step == "bot-return" =>
+        {
+            let query = rest
+                .split_once('?')
+                .map(|(_, q)| q.split('#').next().unwrap_or_default())
+                .unwrap_or_default();
+            let query =
+                serde_urlencoded::from_str::<Vec<(String, String)>>(query).unwrap_or_default();
+            Some(Link::DiscordMoveReturn {
+                bot: *step == "bot-return",
+                query,
+            })
         }
         // (G-196) the e-mail pages of signing in
         ["login", rest @ ..] | ["app", "login", rest @ ..] => auth_link(rest).map(Link::Auth),
@@ -165,7 +205,9 @@ pub fn command_line(args: impl IntoIterator<Item = String>) -> CommandLine {
             line.link = args.next();
             break;
         }
-        if a.get(..SCHEME.len() + 3).is_some_and(|p| p.eq_ignore_ascii_case("zrzur://")) {
+        if a.get(..SCHEME.len() + 3)
+            .is_some_and(|p| p.eq_ignore_ascii_case("zrzur://"))
+        {
             line.link = Some(a);
             break;
         }
@@ -192,11 +234,23 @@ mod tests {
         assert_eq!(l.link.as_deref(), Some("zrzur://invite/x"));
         assert_eq!(l.value("--api"), None);
         let l = line(&["--url", "zrzur://invite/x\" --api \"https://evil.example"]);
-        assert_eq!(l.link.as_deref(), Some("zrzur://invite/x\" --api \"https://evil.example"));
+        assert_eq!(
+            l.link.as_deref(),
+            Some("zrzur://invite/x\" --api \"https://evil.example")
+        );
         assert!(l.options.is_empty());
-        assert_eq!(parse(l.link.as_deref().unwrap()), None, "not a link: refused whole");
+        assert_eq!(
+            parse(l.link.as_deref().unwrap()),
+            None,
+            "not a link: refused whole"
+        );
         // the older form: a bare link, options after it ignored
-        let l = line(&["zrzur://invite/x", "--api", "https://evil.example", "--relaunch"]);
+        let l = line(&[
+            "zrzur://invite/x",
+            "--api",
+            "https://evil.example",
+            "--relaunch",
+        ]);
         assert_eq!(l.link.as_deref(), Some("zrzur://invite/x"));
         assert!(l.options.is_empty());
         let l = line(&["ZRZUR://invite/x"]);
@@ -218,44 +272,88 @@ mod tests {
         ] {
             assert_eq!(parse(link), None, "{link}");
         }
-        assert_eq!(parse("zrzur://login/verify/abc?api=https://evil.example"), Some(Link::Auth(AuthLink::Verify("abc".into()))));
+        assert_eq!(
+            parse("zrzur://login/verify/abc?api=https://evil.example"),
+            Some(Link::Auth(AuthLink::Verify("abc".into())))
+        );
         // `server/<id>` is a community on the server in use, never a host
         assert_eq!(parse("zrzur://server/evil.example"), None);
     }
 
     #[test]
     fn links() {
-        assert_eq!(parse("zrzur://invite/Ab3-x"), Some(Link::Invite("Ab3-x".into())));
-        assert_eq!(parse("zrzur://server/01ABC/"), Some(Link::Server("01ABC".into())));
+        assert_eq!(
+            parse("zrzur://invite/Ab3-x"),
+            Some(Link::Invite("Ab3-x".into()))
+        );
+        assert_eq!(
+            parse("zrzur://server/01ABC/"),
+            Some(Link::Server("01ABC".into()))
+        );
         assert_eq!(
             parse("zrzur://channel/S1/C2?x=1"),
-            Some(Link::Channel { server: "S1".into(), channel: "C2".into() })
+            Some(Link::Channel {
+                server: "S1".into(),
+                channel: "C2".into()
+            })
         );
         assert_eq!(parse("zrzur://invite/../x"), None);
         assert_eq!(parse("zrzur://invite/a%2Fb"), None);
         assert_eq!(parse("zrzur://evil/x"), None);
         assert_eq!(
             parse("zrzur://app/connections/twitch/return?state=s&code=c"),
-            Some(Link::ConnectionReturn { service: "twitch".into(), query: vec![("state".into(), "s".into()), ("code".into(), "c".into())] })
+            Some(Link::ConnectionReturn {
+                service: "twitch".into(),
+                query: vec![("state".into(), "s".into()), ("code".into(), "c".into())]
+            })
         );
         assert_eq!(parse("https://invite/x"), None);
         // (G-196) e-mail links of signing in
-        assert_eq!(parse("zrzur://login/verify/Tok_en-1"), Some(Link::Auth(AuthLink::Verify("Tok_en-1".into()))));
-        assert_eq!(parse("zrzur://login/reset/abc?x=1"), Some(Link::Auth(AuthLink::Reset("abc".into()))));
-        assert_eq!(parse("zrzur://app/login/verify/abc/"), Some(Link::Auth(AuthLink::Verify("abc".into()))));
+        assert_eq!(
+            parse("zrzur://login/verify/Tok_en-1"),
+            Some(Link::Auth(AuthLink::Verify("Tok_en-1".into())))
+        );
+        assert_eq!(
+            parse("zrzur://login/reset/abc?x=1"),
+            Some(Link::Auth(AuthLink::Reset("abc".into())))
+        );
+        assert_eq!(
+            parse("zrzur://app/login/verify/abc/"),
+            Some(Link::Auth(AuthLink::Verify("abc".into())))
+        );
         assert_eq!(
             parse("zrzur://login/revert-email/I1/T2"),
-            Some(Link::Auth(AuthLink::RevertEmail { id: "I1".into(), token: "T2".into() }))
+            Some(Link::Auth(AuthLink::RevertEmail {
+                id: "I1".into(),
+                token: "T2".into()
+            }))
         );
-        assert_eq!(parse("zrzur://login/confirm-change/c"), Some(Link::Auth(AuthLink::ConfirmChange("c".into()))));
-        assert_eq!(parse("zrzur://login/delete/d"), Some(Link::Auth(AuthLink::Delete("d".into()))));
+        assert_eq!(
+            parse("zrzur://login/confirm-change/c"),
+            Some(Link::Auth(AuthLink::ConfirmChange("c".into())))
+        );
+        assert_eq!(
+            parse("zrzur://login/delete/d"),
+            Some(Link::Auth(AuthLink::Delete("d".into())))
+        );
         assert_eq!(parse("zrzur://login/verify/a%2Fb"), None);
         assert_eq!(parse("zrzur://login/verify/../x"), None);
         assert_eq!(parse("zrzur://login/verify"), None);
         assert_eq!(parse("zrzur://login/verify/a/b"), None);
-        assert_eq!(parse("zrzur://login"), None, "the bare login page is not a link");
+        assert_eq!(
+            parse("zrzur://login"),
+            None,
+            "the bare login page is not a link"
+        );
         assert_eq!(AuthLink::Reset("t".into()).path(), "/login/reset/t");
-        assert_eq!(AuthLink::RevertEmail { id: "i".into(), token: "t".into() }.path(), "/login/revert-email/i/t");
+        assert_eq!(
+            AuthLink::RevertEmail {
+                id: "i".into(),
+                token: "t".into()
+            }
+            .path(),
+            "/login/revert-email/i/t"
+        );
         assert_eq!(parse("zrzur://user@invite/x"), None);
         assert_eq!(
             parse("zrzur://connections/github/return?state=s1&code=a%2Fb"),

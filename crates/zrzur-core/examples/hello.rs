@@ -12,7 +12,11 @@ fn main() -> zrzur_core::Result<()> {
     block_on(async {
         let client = Client::from_env()?;
         let me = client.me().await?;
-        println!("signed in as {} ({})", me.username, if me.bot.is_some() { "bot" } else { "user" });
+        println!(
+            "signed in as {} ({})",
+            me.username,
+            if me.bot.is_some() { "bot" } else { "user" }
+        );
 
         client.connect().await?; // waits for Ready: the state is filled
         let servers = client.servers();

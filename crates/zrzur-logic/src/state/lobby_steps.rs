@@ -32,13 +32,20 @@ impl StoreKind for LobbySteps {
 
     fn clean(input: &Value) -> Self {
         let mut out = BTreeMap::new();
-        let Some(m) = input.as_object() else { return Self(out) };
+        let Some(m) = input.as_object() else {
+            return Self(out);
+        };
         for (server, steps) in m.iter().skip(m.len().saturating_sub(SERVER_LIMIT)) {
             if utf16_len(server) > 64 {
                 continue;
             }
             let mut kept: Vec<String> = Vec::new();
-            for step in steps.as_array().into_iter().flatten().filter_map(Value::as_str) {
+            for step in steps
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
                 if STEPS.contains(&step) && !kept.iter().any(|k| k == step) {
                     kept.push(step.to_owned());
                 }
@@ -62,7 +69,10 @@ impl LobbySteps {
         if self.done(server_id).iter().any(|s| s == step) {
             return false;
         }
-        self.0.entry(server_id.to_owned()).or_default().push(step.to_owned());
+        self.0
+            .entry(server_id.to_owned())
+            .or_default()
+            .push(step.to_owned());
         true
     }
 }
@@ -75,13 +85,21 @@ mod tests {
     // LobbySteps.test.ts
     #[test]
     fn keeps_known_steps_once_per_server() {
-        let s = LobbySteps::clean(&json!({"s1": ["rules", "rules", "hello", "nope"], "s2": [], "s3": "bad"}));
-        assert_eq!(serde_json::to_value(&s).unwrap(), json!({"s1": ["rules", "hello"]}));
+        let s = LobbySteps::clean(
+            &json!({"s1": ["rules", "rules", "hello", "nope"], "s2": [], "s3": "bad"}),
+        );
+        assert_eq!(
+            serde_json::to_value(&s).unwrap(),
+            json!({"s1": ["rules", "hello"]})
+        );
     }
 
     #[test]
     fn starts_empty() {
-        assert_eq!(serde_json::to_value(LobbySteps::default_value()).unwrap(), json!({}));
+        assert_eq!(
+            serde_json::to_value(LobbySteps::default_value()).unwrap(),
+            json!({})
+        );
     }
 
     #[test]

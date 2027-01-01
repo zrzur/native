@@ -501,7 +501,9 @@ impl StickersPage {
                 // the server's refusal when every place is taken, with its number
                 match api.create_sticker::<Sticker>(&stickers, &id, &body).await {
                     Ok(sticker) => Ok(Ok(sticker)),
-                    Err(e) if e.kind().as_deref() == Some("TooManyStickers") => Ok(Err(e.number("max"))),
+                    Err(e) if e.kind().as_deref() == Some("TooManyStickers") => {
+                        Ok(Err(e.number("max")))
+                    }
                     Err(e) => Err(e),
                 }
             },
@@ -556,7 +558,10 @@ fn too_many_text(own: bool, max: u64) -> String {
     if own {
         t_args("You keep {0} stickers already. Remove one first.", &args)
     } else {
-        t_args("This server has {0} stickers already. Remove one first.", &args)
+        t_args(
+            "This server has {0} stickers already. Remove one first.",
+            &args,
+        )
     }
 }
 
@@ -600,7 +605,11 @@ impl Render for StickersPage {
             .id("sticker-file")
             .flex_none()
             .mt(px(28.))
-            .size(px(if crate::ui::screens::phone() { 96. } else { 128. }))
+            .size(px(if crate::ui::screens::phone() {
+                96.
+            } else {
+                128.
+            }))
             .rounded(px(12.))
             .overflow_hidden()
             .bg(p.field)
@@ -674,24 +683,34 @@ impl Render for StickersPage {
                                     .items_end()
                                     .gap(px(16.))
                                     .when(phone, |d| d.flex_col().gap(px(12.)))
-                                    .child(div().map(|d| if phone { d.w_full() } else { d.flex_1() }).min_w_0().child(field(
-                                        &p,
-                                        "sticker-name",
-                                        Some(t("Name").into_owned().into()),
-                                        &self.name,
-                                        Some(30),
-                                        window,
-                                        cx,
-                                    )))
-                                    .child(div().flex_none().map(|d| if phone { d.w_full() } else { d.w(px(160.)) }).child(field(
-                                        &p,
-                                        "sticker-emoji",
-                                        Some(t("Emoji (optional)").into_owned().into()),
-                                        &self.emoji,
-                                        None,
-                                        window,
-                                        cx,
-                                    ))),
+                                    .child(
+                                        div()
+                                            .map(|d| if phone { d.w_full() } else { d.flex_1() })
+                                            .min_w_0()
+                                            .child(field(
+                                                &p,
+                                                "sticker-name",
+                                                Some(t("Name").into_owned().into()),
+                                                &self.name,
+                                                Some(30),
+                                                window,
+                                                cx,
+                                            )),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .map(|d| if phone { d.w_full() } else { d.w(px(160.)) })
+                                            .child(field(
+                                                &p,
+                                                "sticker-emoji",
+                                                Some(t("Emoji (optional)").into_owned().into()),
+                                                &self.emoji,
+                                                None,
+                                                window,
+                                                cx,
+                                            )),
+                                    ),
                             )
                             .child(field(
                                 &p,
@@ -709,8 +728,19 @@ impl Render for StickersPage {
                     .w_full()
                     .items_center()
                     .gap(px(16.))
-                    .when(phone, |d| if crate::ui::is_rtl() { d.flex_col().items_start() } else { d.flex_col().items_end() })
-                    .child(div().map(|d| if phone { d.w_full() } else { d.flex_1() }).min_w_0().child(hint_line))
+                    .when(phone, |d| {
+                        if crate::ui::is_rtl() {
+                            d.flex_col().items_start()
+                        } else {
+                            d.flex_col().items_end()
+                        }
+                    })
+                    .child(
+                        div()
+                            .map(|d| if phone { d.w_full() } else { d.flex_1() })
+                            .min_w_0()
+                            .child(hint_line),
+                    )
                     .child(add),
             )
             // without Plus: what Plus gives, and the way to it
@@ -730,12 +760,20 @@ impl Render for StickersPage {
                             false,
                         )))
                         .child(
-                            parts::button(&p, "sticker-plus", t("See Feather").into_owned(), Variant::Outlined)
-                                .on_click(move |_, _, cx| {
-                                    st.update(cx, |s, cx| {
-                                        s.open_settings(crate::state::SettingsTarget::User("plus".into()), cx)
-                                    })
-                                }),
+                            parts::button(
+                                &p,
+                                "sticker-plus",
+                                t("See Feather").into_owned(),
+                                Variant::Outlined,
+                            )
+                            .on_click(move |_, _, cx| {
+                                st.update(cx, |s, cx| {
+                                    s.open_settings(
+                                        crate::state::SettingsTarget::User("plus".into()),
+                                        cx,
+                                    )
+                                })
+                            }),
                         ),
                 )
             });
@@ -837,9 +875,7 @@ impl Render for StickersPage {
                 grid = grid.child(
                     v_flex()
                         .id(SharedString::from(format!("sticker-{sid}")))
-                        .tooltip(move |w, cx| {
-                            crate::ui::kit::tooltip::tooltip(alt.clone())(w, cx)
-                        })
+                        .tooltip(move |w, cx| crate::ui::kit::tooltip::tooltip(alt.clone())(w, cx))
                         .w(px(132.))
                         .items_center()
                         .gap(px(8.))

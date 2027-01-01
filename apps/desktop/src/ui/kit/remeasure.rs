@@ -40,7 +40,11 @@ enum Next {
 }
 
 fn next(row: Option<Row>, now: Instant) -> (Row, Next) {
-    let mut r = row.unwrap_or(Row { last: now, count: 0, waiting: false });
+    let mut r = row.unwrap_or(Row {
+        last: now,
+        count: 0,
+        waiting: false,
+    });
     if r.waiting {
         return (r, Next::Nothing);
     }
