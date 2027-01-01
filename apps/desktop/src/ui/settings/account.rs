@@ -6,7 +6,7 @@
 
 use gpui::{StatefulInteractiveElement, 
     AppContext, Context, Entity, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
-    linear_color_stop, linear_gradient, prelude::FluentBuilder, px,
+    prelude::FluentBuilder, px,
 };
 use gpui_component::{
     Icon, WindowExt as _,
@@ -287,26 +287,6 @@ impl Render for AccountPage {
                 })
             }));
 
-        // ---- StreamerModeSection: the switch; everything about it is a page
-        // of its own (streaming.rs)
-        let streamer_on = crate::ui::voice::streamer::on();
-        let st_stream = self.state.clone();
-        let streamer = section(t("Streamer mode"))
-            .row(
-                row("acc-streamer", crate::ui::settings::streaming::title())
-                    .icon(L::EyeOff)
-                    .on_click(|_, cx| crate::ui::stream_privacy::toggle(cx))
-                    .control(parts::toggle(&p, "acc-streamer-t", streamer_on, |_, _, cx| crate::ui::stream_privacy::toggle(cx))),
-            )
-            .row(
-                row("acc-streamer-more", t("What viewers see, and when it turns on"))
-                    .icon(L::Monitor)
-                    .navigational()
-                    .on_click(move |_, cx| {
-                        st_stream.update(cx, |s, cx| s.open_settings(crate::state::SettingsTarget::User("streaming".into()), cx));
-                    }),
-            );
-
         // ---- Security
         let status = |on: Option<bool>| match on {
             None => parts::status(&p, t("Checking…"), None).into_any_element(),
@@ -396,10 +376,9 @@ impl Render for AccountPage {
         // lane setx: `ChangeRequests` under the summary
         let requests = super::account_notices::change_requests(&self.state, window, cx);
         parts::page()
-            .child(summary)
-            .child(requests)
+            // one child: with no requests there is no gap for them
+            .child(v_flex().w_full().child(summary).child(requests))
             .child(info.render(&p))
-            .child(streamer.render(&p))
             .child(security.render(&p))
             .child(manage.render(&p))
     }
@@ -419,8 +398,9 @@ pub fn user_summary<V: 'static>(p: &crate::theme::Palette, state: &Entity<AppSta
     let since = me.map(|u| time::timestamp(time::ulid_ms(&u.id) / 1000, zrzur_markdown::TimestampStyle::LongDate)).unwrap_or_default();
     let st = state.clone();
     let rtl = is_rtl();
-    // color-mix(accent 32%, #191B2A) → color-mix(accent 10%, #11121C)
-    let banner = linear_gradient(120., linear_color_stop(gpui::rgb(0x59 << 16 | 0x1A << 8 | 0x3B), 0.), linear_color_stop(gpui::rgb(0x261323), 1.));
+    // the accent, about a quarter, in the dark page
+    // (one flat colour, as everywhere: docs/design)
+    let banner = gpui::rgb(0x4A1933);
     v_flex()
         .w_full()
         .overflow_hidden()
@@ -448,8 +428,11 @@ pub fn user_summary<V: 'static>(p: &crate::theme::Palette, state: &Entity<AppSta
                         .min_w_0()
                         .when(edit && crate::ui::screens::phone(), |d| d.min_w(px(160.)))
                         .gap(px(2.))
-                        .child(crate::ui::settings::parts::text_one(name, 20., 26., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
-                        .child(crate::ui::settings::parts::text_one(username, 14., 21., FontWeight::NORMAL, p.fg_secondary).truncate().when(rtl, |d| d.text_right()))
+                        .child(crate::ui::settings::parts::text_one(name.clone(), 20., 26., FontWeight::SEMIBOLD, p.fg_primary).truncate().when(rtl, |d| d.text_right()))
+                        // the same word twice under each other says nothing
+                        .when(!username.is_empty() && username != name, |d| {
+                            d.child(crate::ui::settings::parts::text_one(format!("\u{2066}@{username}\u{2069}"), 14., 21., FontWeight::NORMAL, p.fg_secondary).truncate().when(rtl, |d| d.text_right()))
+                        })
                         .child(
                             hrow()
                                 .mt(px(4.))

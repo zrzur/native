@@ -77,12 +77,15 @@ pub mod routes_pagesx;
 pub mod errors;
 pub mod links;
 pub mod net_policy;
+// a self-hosted server's address, as typed on the sign-in screen (0087)
+pub mod own_server;
 pub mod revoke;
 // (lane e2ee) messages leave through the encryption codec when one is set
 pub mod codec;
 // (security M1) chats known to be encrypted: no plain send or call there
 pub mod known_encrypted;
 pub mod routes_core;
+pub mod routes_room_apps;
 pub mod routes_routes;
 pub mod routes_privacy;
 pub mod routes_studio;
@@ -110,6 +113,10 @@ pub use zrzur_types::models;
 pub use zrzur_types::embed_progress;
 /// Role name styles (proposal 0052)
 pub use zrzur_types::role_name_style;
+/// Activities of bots (proposal 0067)
+pub use zrzur_types::room_app;
+pub use zrzur_types::room_activity;
+pub use zrzur_types::thread_extra;
 
 /// The names most programs need: `use zrzur_core::prelude::*;`.
 pub mod prelude {

@@ -18,7 +18,9 @@ pub fn open_server_sidebar_menu(state: &Entity<AppState>, server: &str, at: Poin
     open_at(at, Some(state), build, window, cx);
 }
 
-fn entries(state: &Entity<AppState>, server: &str, cx: &App) -> Vec<Entry> {
+/// "Create channel" and "Create category", for who may; the server's own
+/// menu shows them too.
+pub(super) fn entries(state: &Entity<AppState>, server: &str, cx: &App) -> Vec<Entry> {
     let s = state.read(cx);
     let mut out = Vec::new();
     if perm::server(s, server, P::ManageChannel) {

@@ -2,6 +2,7 @@
 //! reviewer sees it. The applicant across the top; below it the answers and
 //! the private notes, and beside them the decision and the votes.
 
+use crate::ui::side::Side as _;
 use std::sync::Arc;
 
 use gpui::{
@@ -408,8 +409,7 @@ pub fn render(
             if !reason.is_empty() {
                 b = b.child(
                     kit::auto_dir(reason)
-                        .pl(px(12.))
-                        .border_l_2()
+                        .quote_line(px(12.))
                         .border_color(tok::border_strong())
                         .text_size(px(14.))
                         .line_height(px(20.))
@@ -713,14 +713,6 @@ pub fn render(
 
 // ------------------------------------------------------------- the files
 
-fn file_size(bytes: u64) -> String {
-    if bytes >= 1024 * 1024 {
-        format!("{:.1} MB", bytes as f64 / (1024. * 1024.))
-    } else {
-        format!("{:.1} kB", (bytes as f64 / 1024.).max(1.))
-    }
-}
-
 fn file_icon(content_type: &str) -> L {
     if content_type.starts_with("video/") {
         L::Video
@@ -894,7 +886,7 @@ pub fn answer_files(
                                 div()
                                     .text_size(px(12.))
                                     .text_color(tok::fg_muted())
-                                    .child(file_size(size)),
+                                    .child(crate::ui::composer_files::human_size(size)),
                             ),
                     )
                     .child(

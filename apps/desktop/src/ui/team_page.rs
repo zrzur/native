@@ -8,6 +8,7 @@
 //!
 //! It opens in place of the Teams list ([`super::teams::open_team`]).
 
+use crate::ui::side::Side as _;
 use gpui::{
     AnyElement, AppContext, Context, Entity, Focusable, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, px,
@@ -1562,7 +1563,7 @@ impl TeamPageView {
                     ),
             )
             .child(
-                div().h(px(6.)).w_full().rounded(px(3.)).bg(tok::slate1()).child(
+                div().from_start().h(px(6.)).w_full().rounded(px(3.)).bg(tok::slate1()).child(
                     div().h_full().w(gpui::relative(fill)).rounded(px(3.)).bg(tok::accent()),
                 ),
             )

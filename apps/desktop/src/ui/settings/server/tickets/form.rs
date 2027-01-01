@@ -3,6 +3,7 @@
 //! kind of answer, choices, "Must be answered", and the meter of questions.
 //! The rules are `model::form_problems`, as the server checks them.
 
+use crate::ui::side::Side as _;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
@@ -587,6 +588,8 @@ impl Render for FormBuilder {
                 .child(start(text(tf("{0} of {1} questions", &[(fields as i64).into(), (MAX_FIELDS as i64).into()]), 12., 16., FontWeight::NORMAL, p.fg_secondary)))
                 .child(
                     div()
+                        .from_start()
+                        .self_on_start()
                         .w(px(200.))
                         .h(px(4.))
                         .rounded_full()

@@ -14,6 +14,7 @@
 //! `GET /users/@me/events`, `PUT|DELETE …/rsvp`, `POST …/start|end|cancel|publish|copy`,
 //! `DELETE …/:id[?series=true]`.
 
+use crate::ui::side::Side as _;
 use std::collections::HashMap;
 
 use chrono::{DateTime, Local, Utc};
@@ -78,6 +79,14 @@ impl EventStore {
 
     pub fn answer_of(&self, id: &str) -> Option<&Rsvp> {
         self.answers.get(id)
+    }
+
+    /// Your answer to one event, before the server has said it (or taken back).
+    pub(crate) fn set_answer(&mut self, id: &str, answer: Option<Rsvp>) {
+        match answer {
+            Some(a) => self.answers.insert(id.to_owned(), a),
+            None => self.answers.remove(id),
+        };
     }
 
     pub(crate) fn put(&mut self, event: Value, rsvp: Option<Option<Rsvp>>, organiser: Option<bool>) {
@@ -604,6 +613,7 @@ pub fn seat_bar(v: &Value) -> Option<AnyElement> {
     let fill = if seats.full { tok::warning() } else { tok::success() };
     Some(
         div()
+            .from_start()
             .w_full()
             .h(px(6.))
             .rounded_full()
@@ -1176,7 +1186,7 @@ impl EventsPage {
             _ => {}
         }
 
-        let mut col = v_flex().w_full().gap(px(24.));
+        let mut col = v_flex().w_full().flex_grow(1.).gap(px(24.));
         if let Some(note) = &self.deleted_note {
             col = col.child(super::note(note.clone()));
         }
@@ -1200,12 +1210,12 @@ impl EventsPage {
                         untitled().rows(rows).render(&p)
                     }
                     Load::Done(list) if !list.is_empty() => nothing_found(),
-                    Load::Done(_) => kit::empty_state(
+                    Load::Done(_) => kit::centered(kit::empty_state(
                         Art::Communities,
                         t("Nothing in the last three months").into_owned(),
                         Some(t("Events that are over or were called off show up here.").into_owned()),
                         None,
-                    )
+                    ))
                     .into_any_element(),
                 };
                 col = col.child(body);
@@ -1213,12 +1223,12 @@ impl EventsPage {
             Tab::Drafts => {
                 let drafts = store.drafts_for_server(server);
                 if drafts.is_empty() {
-                    col = col.child(kit::empty_state(
+                    col = col.child(kit::centered(kit::empty_state(
                         Art::Communities,
                         t("No drafts").into_owned(),
                         Some(t("Save an event as a draft to finish it later. Only organisers see drafts.").into_owned()),
                         None,
-                    ));
+                    )));
                 } else {
                     let rows: Vec<Row> = drafts.iter().map(|e| event_card(&st, store, e, now, false, cx)).collect();
                     col = col.child(untitled().rows(rows).render(&p));
@@ -1248,12 +1258,12 @@ impl EventsPage {
                         col = col.child(nothing_found());
                     }
                 } else if self.tab == Tab::Mine {
-                    col = col.child(kit::empty_state(
+                    col = col.child(kit::centered(kit::empty_state(
                         Art::Communities,
                         t("You have not answered any event here").into_owned(),
                         Some(t("Events you answer Going or Maybe to are kept here.").into_owned()),
                         Some(all_servers(&p).into_any_element()),
-                    ));
+                    )));
                 } else if !live_all {
                     let description = if manage {
                         t("Plan a game night, a tournament or a meetup. Members answer once and keep their place.")
@@ -1269,12 +1279,12 @@ impl EventsPage {
                             })
                             .into_any_element()
                     });
-                    col = col.child(kit::empty_state(
+                    col = col.child(kit::centered(kit::empty_state(
                         Art::Communities,
                         t("No events planned yet").into_owned(),
                         Some(description.into_owned()),
                         action,
-                    ));
+                    )));
                 }
             }
         }
@@ -1396,7 +1406,7 @@ impl EventsPage {
             None
         };
         let heading = v_flex()
-            .items_start()
+            .items_on_start()
             .gap(px(8.))
             .when_some(state_word, |d, w| {
                 d.child(
@@ -1833,7 +1843,7 @@ impl Render for EventsPage {
                 .child(super::body(
                     "events-off",
                     // the same quiet page as a server's Tournaments when they are off
-                    kit::empty_state(
+                    kit::centered(kit::empty_state(
                         Art::Communities,
                         t("Events are off in this server.").into_owned(),
                         None,
@@ -1845,7 +1855,7 @@ impl Render for EventsPage {
                                 })
                                 .into_any_element()
                         }),
-                    ),
+                    )),
                 ))
                 .into_any_element();
         }
@@ -2118,20 +2128,20 @@ impl Render for MyEventsPage {
                             })
                             .into_any_element()
                     });
-                    kit::empty_state(
+                    kit::centered(kit::empty_state(
                         Art::Communities,
                         t("You are not taking part in any event yet").into_owned(),
                         Some(t("Answer Going or Maybe to an event in any of your servers and it is kept here.").into_owned()),
                         action,
-                    )
+                    ))
                     .into_any_element()
                 } else {
-                    kit::empty_state(
+                    kit::centered(kit::empty_state(
                         Art::Communities,
                         t("Nothing is planned in your servers").into_owned(),
                         Some(t("Events of the next 90 days in servers that use events show up here.").into_owned()),
                         None,
-                    )
+                    ))
                     .into_any_element()
                 }
             }
@@ -2280,7 +2290,7 @@ pub fn events_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<A
                             .whitespace_nowrap()
                             .child(div().flex_none().size(px(8.)).rounded_full().bg(tok::success()))
                             .child(t("Happening now").into_owned())
-                            .when_some(place, |d, name| d.child(div().overflow_hidden().text_ellipsis().child(format!("· {name}")))),
+                            .when_some(place, |d, name| d.child("·").child(div().overflow_hidden().text_ellipsis().child(name))),
                     ),
             )
             .children(join_button(state, &event, cx))

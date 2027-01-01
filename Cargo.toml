@@ -34,9 +34,9 @@ publish = false
 
 [workspace.dependencies]
 # The server's own crates (MIT), pinned to a zrzur/backend commit
-revolt-models = { git = "https://github.com/zrzur/backend", rev = "40862b9a5926aac4f21ee1c572c3a10334e05d5f", default-features = false, features = ["serde", "partials"] }
-revolt-permissions = { git = "https://github.com/zrzur/backend", rev = "40862b9a5926aac4f21ee1c572c3a10334e05d5f", features = ["serde"] }
-revolt-result = { git = "https://github.com/zrzur/backend", rev = "40862b9a5926aac4f21ee1c572c3a10334e05d5f", default-features = false, features = ["serde"] }
+revolt-models = { git = "https://github.com/zrzur/backend", rev = "b39c1d243ade9659908a28b03f2c686005efd9fc", default-features = false, features = ["serde", "partials"] }
+revolt-permissions = { git = "https://github.com/zrzur/backend", rev = "b39c1d243ade9659908a28b03f2c686005efd9fc", features = ["serde"] }
+revolt-result = { git = "https://github.com/zrzur/backend", rev = "b39c1d243ade9659908a28b03f2c686005efd9fc", default-features = false, features = ["serde"] }
 iso8601-timestamp = { version = "0.2.10", features = ["serde"] }
 anyhow = "1"
 log = "0.4"
@@ -109,6 +109,11 @@ opt-level = 2
 # in BT.709 (zrzur-voice `colour.rs`): ~6 ms a 1080p frame at this level on
 # one core, several times that unoptimised
 [profile.dev.package.zrzur-voice]
+opt-level = 2
+
+# The files kept of an activity are encrypted: unoptimised, 50 MB took 5.8 s to
+# read back (slower than from the server), so 0.09 s.
+[profile.dev.package.zrzur-cache]
 opt-level = 2
 
 # Release code with the debug-only test hooks (dev token, dev commands), to

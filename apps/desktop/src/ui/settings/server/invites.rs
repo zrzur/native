@@ -27,7 +27,7 @@ use zrzur_i18n::{t, t_args};
 use super::layout::{self, Need, anchor, bits, have, missing, page_stack};
 use super::members::{date, unix};
 use crate::state::AppState;
-use crate::theme::{MONO_FONT, Palette};
+use crate::theme::{Palette};
 use crate::ui::avatar::{avatar, file_url, user_avatar};
 use crate::ui::settings::parts::{self, Variant, hrow, row, section, text};
 use crate::ui::{api_call, arg, colors, is_rtl, tf};
@@ -738,6 +738,8 @@ impl InvitesPage {
                         div()
                             .relative()
                             .w_full()
+                            .flex()
+                            .when(is_rtl(), |d| d.justify_end())
                             .when(disabled, |d| d.opacity(0.5))
                             .child(parts::select(&p, "vanity-channel", label, 320., menu))
                             .when(disabled, |d| {
@@ -861,7 +863,9 @@ impl InvitesPage {
                 if focus { p.fg_primary } else { p.fg_secondary },
             )))
             .child(
-                hrow()
+                // a plain row: the address reads left to right in Arabic too
+                div()
+                    .flex()
                     .id("vanity-code")
                     .relative()
                     .w_full()
@@ -879,11 +883,11 @@ impl InvitesPage {
                     .when(disabled, |d| d.opacity(0.5))
                     .text_size(px(15.))
                     .text_color(p.fg_primary)
-                    // the address reads left to right in every language
                     .child(div().flex_none().text_color(p.fg_muted).child(prefix))
                     .child(
                         Input::new(&self.code)
                             .appearance(false)
+                            .text_align(gpui::TextAlign::Left)
                             .disabled(disabled)
                             .w_full(),
                     ),
@@ -1006,7 +1010,7 @@ impl InvitesPage {
                                     .when(crate::ui::is_rtl(), |d| d.items_end())
                                     .child(
                                         div()
-                                            .font_family(MONO_FONT)
+                                            .font_family(crate::ui::reading::code_font())
                                             .text_size(px(13.))
                                             .text_color(p.fg_primary)
                                             .child(inv.code.clone()),

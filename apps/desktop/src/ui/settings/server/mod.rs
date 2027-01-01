@@ -107,7 +107,7 @@ pub fn groups_for(s: &AppState, server: &str) -> Vec<Group> {
     let _ = is_owner;
 
     let mut out = vec![];
-    let mut server_pages = vec![e("overview", L::IdCard, t("Overview").into(), "Name, picture, description and notifications.")];
+    let mut server_pages = vec![e("overview", L::Info, t("Overview").into(), "Name, picture, description and notifications.")];
     if have(s, server, bits::MANAGE_CHANNEL) {
         server_pages.push(e("channels", L::Hash, t("Channels").into(), "The channels and their categories."));
     }
@@ -139,7 +139,7 @@ pub fn groups_for(s: &AppState, server: &str) -> Vec<Group> {
         server_pages.push(e("tournaments", L::Trophy, t("Tournaments").into(), "Switching tournaments on, and what new ones start with."));
     }
     if manage {
-        server_pages.push(e("insights", L::AudioWaveform, t_ctx("server insights", "Insights").into(), "Joins, messages and activity, day by day."));
+        server_pages.push(e("insights", L::ChartColumn, t_ctx("server insights", "Insights").into(), "Joins, messages and activity, day by day."));
     }
     out.push(Group { title: t_ctx("settings-group", "Server").into_owned(), entries: server_pages });
 
@@ -151,7 +151,7 @@ pub fn groups_for(s: &AppState, server: &str) -> Vec<Group> {
         if manage {
             expression.push(e("server-tag", L::IdCardLanyard, t("Server tag").into(), "A short tag members can wear after their name."));
         }
-        expression.push(e("stickers", L::Image, t("Stickers").into(), "Pictures members send on their own."));
+        expression.push(e("stickers", L::Sticker, t("Stickers").into(), "Pictures members send on their own."));
         out.push(Group { title: t("Expression").into_owned(), entries: expression });
 
         let mut people = vec![];
@@ -161,7 +161,7 @@ pub fn groups_for(s: &AppState, server: &str) -> Vec<Group> {
         people.push(e("roles", L::Key, t("Roles").into(), "Groups of members and what they may do."));
         // (lane dmove) the owner's page, where the move is switched on
         if crate::ui::discord_move::settings::listed(s, server) {
-            people.push(e("discord", L::LogIn, t("Discord").into(), "Move a server from Discord, and the roles members get back."));
+            people.push(e("discord", L::CloudDownload, t("Discord").into(), "Move a server from Discord, and the roles members get back."));
         }
         out.push(Group { title: t_ctx("settings-group", "People").into_owned(), entries: people });
 
@@ -175,7 +175,7 @@ pub fn groups_for(s: &AppState, server: &str) -> Vec<Group> {
             ),
         ];
         if lobby_on {
-            joining.push(e("lobby", L::House, t_ctx("server-settings", "Lobby").into(), "What new members see first."));
+            joining.push(e("lobby", L::Hand, t_ctx("server-settings", "Lobby").into(), "What new members see first."));
         }
         joining.push(e("discovery", L::Compass, t("Discovery").into(), "Whether people can find the server in Discover."));
         out.push(Group { title: t("Joining").into_owned(), entries: joining });
@@ -228,7 +228,7 @@ pub fn hidden_entry(page: &str) -> Option<Entry> {
             "Forms members fill in to apply, who reviews them, and the roles given on acceptance.",
         ),
         "tournaments" => e("tournaments", L::Trophy, t("Tournaments").into(), "Switching tournaments on, and what new ones start with."),
-        "lobby" => e("lobby", L::House, t_ctx("server-settings", "Lobby").into(), "What new members see first."),
+        "lobby" => e("lobby", L::Hand, t_ctx("server-settings", "Lobby").into(), "What new members see first."),
         "wings" => e("wings", L::Feather, t_ctx("server-settings", "Wings").into(), "The server's level and its perks."),
         _ => return None,
     })
@@ -241,10 +241,10 @@ pub fn groups() -> Vec<Group> {
         Group {
             title: t_ctx("settings-group", "Server").into_owned(),
             entries: vec![
-                e("overview", L::IdCard, t("Overview").into(), "Name, picture, description and notifications."),
+                e("overview", L::Info, t("Overview").into(), "Name, picture, description and notifications."),
                 e("channels", L::Hash, t("Channels").into(), "The channels and their categories."),
                 e("features", L::SlidersHorizontal, t("Features").into(), "System messages, threads, and switching the server's features on."),
-                e("insights", L::AudioWaveform, t_ctx("server insights", "Insights").into(), "Joins, messages and activity, day by day."),
+                e("insights", L::ChartColumn, t_ctx("server insights", "Insights").into(), "Joins, messages and activity, day by day."),
             ],
         },
         Group {
@@ -253,7 +253,7 @@ pub fn groups() -> Vec<Group> {
                 e("emoji", L::FaceSlightlySmiling, t("Emoji").into(), "The server's own emoji."),
                 e("soundboard", L::Music, t("Soundboard").into(), "Short sounds members upload and play in voice calls."),
                 e("server-tag", L::IdCardLanyard, t("Server tag").into(), "A short tag members can wear after their name."),
-                e("stickers", L::Image, t("Stickers").into(), "Pictures members send on their own."),
+                e("stickers", L::Sticker, t("Stickers").into(), "Pictures members send on their own."),
             ],
         },
         Group {

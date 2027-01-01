@@ -135,14 +135,15 @@ fn held_tile(cx: &EmbedCtx, key: String, id: String, gif: bool, compact: bool, f
 
 /// `shortSize`: "2.4 MB", "35 MB", "640 KB", "12 B".
 pub fn short_size(bytes: u64) -> Option<String> {
+    use crate::ui::composer_files::with_unit;
     match bytes {
         0 => None,
         b if b >= 1_000_000 => {
             let mb = b as f64 / 1_000_000.;
-            Some(if mb >= 10. { format!("{} MB", mb.round()) } else { format!("{} MB", (mb * 10.).round() / 10.) })
+            Some(with_unit(if mb >= 10. { format!("{} MB", mb.round()) } else { format!("{} MB", (mb * 10.).round() / 10.) }))
         }
-        b if b >= 1_000 => Some(format!("{} KB", (b as f64 / 1_000.).round())),
-        b => Some(format!("{b} B")),
+        b if b >= 1_000 => Some(with_unit(format!("{} KB", (b as f64 / 1_000.).round()))),
+        b => Some(with_unit(format!("{b} B"))),
     }
 }
 
@@ -379,8 +380,8 @@ fn video_box(cx: &EmbedCtx, id: String, link: String, (w, h): (f32, f32)) -> Any
         .id(SharedString::from(id))
         .flex_none()
         .w(px(fw))
-        .h(px(fh))
         .max_w_full()
+        .aspect_ratio(fw / fh)
         .rounded(px(10.))
         .overflow_hidden()
         .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
@@ -1062,6 +1063,8 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
     let rows = field_rows(&fields);
     // the stripe's colour: the progress bar fills with it too
     let accent = colour.as_deref().and_then(super::chat::css_colour);
+    let large = rich.is_some_and(|r| r.image_url.is_some() || r.media.is_some())
+        || website.is_some_and(|w| w.video.is_some() || w.image.as_ref().is_some_and(|i| matches!(i.size, v0::ImageSize::Large)));
     // a bot's live progress bar (proposal 0050): it replaces the card's
     // text bars (sent for older apps)
     let live = rich.and_then(|_| zrzur_core::embed_progress::get(cx.key, raw));
@@ -1094,7 +1097,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                 .gap(px(8.))
                 .min_w_0()
                 .when_some(pic, |d, src| d.child(img(SharedString::from(crate::image_cache::fit_shown(&src, 20., 20.))).flex_none().size(px(20.)).rounded_full().object_fit(ObjectFit::Cover)))
-                .child(link_text(format!("{key}:author"), author.name.clone(), author.url.clone(), 13., FontWeight::SEMIBOLD, p.fg_primary)),
+                .child(link_text(format!("{key}:author"), author.name.clone(), author.url.clone(), 14., FontWeight::SEMIBOLD, p.fg_primary)),
         );
     }
 
@@ -1120,7 +1123,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
                 .items_center()
                 .gap(px(8.))
                 .when_some(icon.clone().filter(|_| website.is_none()), |d, src| d.child(img(SharedString::from(crate::image_cache::fit_shown(&src, 14., 14.))).flex_none().size(px(14.))))
-                .child(link_text(format!("{key}:title"), text, url.clone(), 15., FontWeight::SEMIBOLD, colour)),
+                .child(link_text(format!("{key}:title"), text, url.clone(), 16., FontWeight::SEMIBOLD, colour)),
         );
     }
 
@@ -1152,7 +1155,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
             // from its first strong letter, else the card's words'; both
             // start on the card's side
             let frtl = card_rtl(&format!("{} {}", f.name, f.value)).unwrap_or(words_rtl);
-            let name = align(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary));
+            let name = align(div().text_size(px(14.)).line_height(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(p.fg_primary));
             line = line.child(
                 v_flex()
                     .flex_1()
@@ -1249,7 +1252,7 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
         let mut words = r.footer.as_ref().map(|f| f.text.clone()).unwrap_or_default();
         if let Some(ts) = &r.timestamp {
             if !words.is_empty() {
-                words.push_str(" · ");
+                words.push_str(" • ");
             }
             words.push_str(&super::chat::calendar_ms(ts.to_unix_timestamp_ms()).unwrap_or_default());
         }
@@ -1307,43 +1310,41 @@ fn text_embed(cx: &EmbedCtx, key: &str, raw: usize, e: &v0::Embed) -> (AnyElemen
         None
     };
 
-    let wide = !rows.is_empty();
-    let radius = px(crate::ui::kit::shape::card());
+    // the measures people know from other chats (Maher, 2026-12-31): 16 all
+    // round, as wide as its large picture (432) or up to 516 for words, the
+    // corners of a bot's card, and always a stripe, grey without a colour.
     // (Maher 2026-12-16: in the narrow side chat a card ran off the right
-    // edge) as wide as its content up to 420 / 520, never wider than the
-    // message column: it shrinks with it and its fields wrap
-    let card = row()
+    // edge) never wider than the message column: it shrinks with it and its
+    // fields wrap
+    let framed = row()
+        .relative()
         .flex_shrink(1.)
         .min_w_0()
-        .max_w(px(if wide { 520. } else { 420. }))
+        .max_w(px(if large && rows.is_empty() { 432. } else { 516. }))
         .items_start()
-        .gap(px(12.))
-        .p(px(12.))
+        .gap(px(16.))
+        .p(px(16.))
+        .rounded(px(CARD_RADIUS))
+        // no border under the stripe: GPUI draws borders over the children
+        .border_t_1()
+        .border_b_1()
+        .map(|d| if rtl { d.border_l_1() } else { d.border_r_1() })
         .bg(tokens::box_bg())
         .border_color(tokens::box_border())
         .text_color(p.fg_secondary)
         .text_size(px(13.))
         .line_height(px(20.))
         .child(content)
-        .children(thumb);
-    let Some(c) = accent else {
-        return (card.rounded(radius).border_1().into_any_element(), dir);
-    };
-    // the colour on the start edge, 4 px (`border-inline-start` of the
-    // web's TextEmbed): drawn as the card's own start edge, so it follows
-    // the card's rounded corners top and bottom (a coloured box behind the
-    // card left the card's square start corners standing in it); the
-    // content keeps its place 4 px further in
-    let framed = card
-        .relative()
-        .max_w(px(if wide { 524. } else { 424. }))
-        .rounded(radius)
-        .border_1()
-        .when(!rtl, |d| d.pl(px(16.)))
-        .when(rtl, |d| d.pr(px(16.)))
-        .child(crate::ui::kit::shape::start_stripe_dir(4., c, crate::ui::kit::shape::card(), 1., rtl));
+        .children(thumb)
+        .child({
+            let stripe = crate::ui::kit::shape::start_stripe_dir(4., accent.unwrap_or_else(tokens::border_strong), CARD_RADIUS, 1., rtl);
+            if rtl { stripe.right_0() } else { stripe.left_0() }
+        });
     (framed.into_any_element(), dir)
 }
+
+/// An embed's corners: the same as a bot's card (`interactions/components.rs`).
+const CARD_RADIUS: f32 = 8.;
 
 /// `LongDescription`: a bot's description longer than this starts folded.
 const FOLD_AT: usize = 600;
@@ -1422,7 +1423,7 @@ fn markdown_shortcodes(text: &str) -> String {
 /// never sent.
 pub fn dev_progress_preview(state: Entity<AppState>, cx: &mut App) -> gpui::AnyView {
     use zrzur_core::embed_progress::{Progress, set};
-    const KEY: &str = "embed-progress-demo";
+    const KEY: &str = DEMO_KEY;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
     set(KEY, 1, Progress { started_at: now - 44_000, duration_ms: 219_000, paused_at: None });
     set(KEY, 2, Progress { started_at: now - 150_000, duration_ms: 3_723_000, paused_at: Some(now - 20_000) });
@@ -1444,35 +1445,88 @@ pub fn dev_progress_preview(state: Entity<AppState>, cx: &mut App) -> gpui::AnyV
             "description": "`━━━━━━●──────────` [1:05/2:52]\n▰▰▰▰▱▱▱▱▱▱\n⏸ ■■■■■■□□□□ 2:00 | 4:00\n───── not a bar ─────"
         })),
     ];
-    struct Preview {
-        state: Entity<AppState>,
-        embeds: Vec<v0::Embed>,
-    }
-    impl gpui::Render for Preview {
-        fn render(&mut self, _window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
-            let p = crate::ui::colors(cx);
-            let s = self.state.read(cx);
-            let side = |rtl: bool| {
-                let ecx = EmbedCtx {
-                    s,
-                    channel: "",
-                    key: KEY,
-                    server: None,
-                    p: &p,
-                    on_view: Rc::new(|_, _, _| {}),
-                    on_menu: Rc::new(|_, _, _, _| {}),
-                    state: self.state.clone(),
-                    held: None,
-                    can_remove: false,
-                    app: cx,
-                    rtl,
-                };
-                v_flex().flex_1().min_w_0().gap(px(12.)).children(message_embeds(&ecx, Some(&self.embeds)))
+    gpui::AppContext::new(cx, |_| Preview { state, embeds, event: None }).into()
+}
+
+const DEMO_KEY: &str = "embed-progress-demo";
+
+/// Demo cards in both directions (debug windows; nothing is sent).
+struct Preview {
+    state: Entity<AppState>,
+    embeds: Vec<v0::Embed>,
+    event: Option<crate::ui::pages::event_links::EventLink>,
+}
+impl gpui::Render for Preview {
+    fn render(&mut self, _window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+        let event = self.event.clone().map(|link| crate::ui::pages::event_links::event_link_card(&self.state, &link, cx));
+        let p = crate::ui::colors(cx);
+        let s = self.state.read(cx);
+        let side = |rtl: bool| {
+            let ecx = EmbedCtx {
+                s,
+                channel: "",
+                key: DEMO_KEY,
+                server: None,
+                p: &p,
+                on_view: Rc::new(|_, _, _| {}),
+                on_menu: Rc::new(|_, _, _, _| {}),
+                state: self.state.clone(),
+                held: None,
+                can_remove: false,
+                app: cx,
+                rtl,
             };
-            h_flex().p(px(24.)).gap(px(32.)).size_full().items_start().text_color(p.fg_primary).child(side(false)).child(side(true)) // ltr-ok: both directions side by side
-        }
+            v_flex().flex_1().min_w_0().gap(px(12.)).children(message_embeds(&ecx, Some(&self.embeds)))
+        };
+        h_flex().p(px(24.)).gap(px(32.)).size_full().items_start().text_color(p.fg_primary).child(v_flex().flex_1().min_w_0().gap(px(12.)).children(event).child(side(false))).child(side(true)) // ltr-ok: both directions side by side
     }
-    gpui::AppContext::new(cx, |_| Preview { state, embeds }).into()
+}
+
+/// Embeds and an event's card side by side with other chats' (debug builds;
+/// the pictures are those of a server the account is in).
+pub fn dev_cards_preview(state: Entity<AppState>, cx: &mut App) -> gpui::AnyView {
+    use serde_json::json;
+    let embed = |v: serde_json::Value| serde_json::from_value::<v0::Embed>(v).expect("demo embed");
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    let at = |ms: i64| iso8601(ms);
+    let (server, name, me, banner) = {
+        let s = state.read(cx);
+        let found = s.store.servers.values().find(|sv| sv.banner.is_some()).or_else(|| s.store.servers.values().next());
+        (
+            found.map(|sv| sv.id.clone()).unwrap_or_default(),
+            found.map(|sv| sv.name.clone()).unwrap_or_default(),
+            s.store.me.clone().unwrap_or_default(),
+            found.and_then(|sv| sv.banner.clone()).and_then(|b| serde_json::to_value(b).ok()),
+        )
+    };
+    let embeds = vec![
+        embed(json!({
+            "type": "Text", "title": "20$", "colour": "#4263EB",
+            "description": "The Giveaway Has Ended!\nThank you to everyone who participated. Stay tuned for the winner announcement!",
+            "footer": { "text": "Ended • 753 entries" }, "timestamp": at(now - 86_400_000)
+        })),
+        embed(json!({
+            "type": "Website", "url": "https://example.org/", "site_name": "Example - Network", "title": "Example - Network",
+            "description": "A creative network for designers, developers and content creators to connect, showcase their work and grow together."
+        })),
+        embed(json!({
+            "type": "Text", "title": "تم فتح الدعم", "colour": "#4B4DED", "media": banner.clone(),
+            "description": "تم فتح الدعم الآن، ويمكنكم طلب المساعدة من فريق الإدارة.\nسيكون الدعم متاحًا من **12:00 مساءً** حتى **12:00 صباحًا**."
+        })),
+    ];
+    let id = "01J0000000000000000000000B".to_owned();
+    let event = json!({
+        "_id": id, "server": server, "creator": me, "title": "New Style", "status": "Scheduled", "starts_at": at(now + 3 * 3_600_000),
+        "description": "A New Year, A New Beginning. Join us as we welcome 2027 with fresh opportunities and creative beginnings.",
+        "place": { "type": "External", "location": name }, "cover": banner, "interested_count": 6, "counts": { "going": 4, "maybe": 2 }
+    });
+    crate::ui::pages::events::shared_store(cx).update(cx, |s, _| s.put(event, None, None));
+    let link = crate::ui::pages::event_links::EventLink { server: Some(server), id: Some(id), share: None };
+    gpui::AppContext::new(cx, |_| Preview { state, embeds, event: Some(link) }).into()
+}
+
+fn iso8601(ms: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(ms).unwrap_or_default().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 #[cfg(test)]

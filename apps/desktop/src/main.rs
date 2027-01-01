@@ -14,6 +14,7 @@ mod errors;
 use zrzur_ui_kit::image_cache; // (K38 split) in the kit crate
 mod startup;
 mod redraw;
+mod controls;
 mod game_mode;
 mod logic;
 mod media;
@@ -54,7 +55,8 @@ pub fn command_line() -> zrzur_core::links::CommandLine {
 
 /// `--api <url>` / `ZRZUR_API`: kept for people who host their own server.
 /// Another server than Zrzur's is always named on the sign-in page, and
-/// the first sign-in there asks once (ui/login.rs).
+/// the first sign-in there asks once (ui/login.rs). Without either, the
+/// server last chosen on the sign-in page (ui/login_server.rs).
 fn api_from_args() -> String {
     let chosen = command_line().value("--api").map(str::to_owned);
     let chosen = chosen.or_else(|| std::env::var("ZRZUR_API").ok());
@@ -65,7 +67,7 @@ fn api_from_args() -> String {
             log::warn!("api: the address given is not https (nor this computer); using the default");
             DEFAULT_API.to_owned()
         }
-        None => DEFAULT_API.to_owned(),
+        None => session::load_sign_in_server().unwrap_or_else(|| DEFAULT_API.to_owned()),
     }
 }
 
@@ -90,6 +92,7 @@ fn main() {
     startup::mark("crash log, single instance");
     let handle = runtime::runtime().handle().clone();
     startup::mark("tokio runtime");
+    session::accept_plain_servers();
     let api = api_from_args();
 
     // before the first window, so a start in Zrzur Voice never loads the
@@ -122,6 +125,8 @@ fn main() {
             parity::init(cx);
             #[cfg(target_os = "macos")]
             desktop::mac::init(cx);
+            #[cfg(windows)]
+            ui::activity::sweep_old();
             startup::mark("notify, logic, parity init");
             let locale = ui::system_locale();
             zrzur_i18n::set_locale(locale);
@@ -149,6 +154,8 @@ fn main() {
                 // (lane screens) down to a phone's width: the web's phone layout (ui/screens)
                 window_min_size: Some(size(px(ui::screens::MIN_WINDOW.0), px(ui::screens::MIN_WINDOW.1))),
                 titlebar: Some(TitlebarOptions { title: Some("Zrzur".into()), ..TitleBar::title_bar_options() }),
+                // a test run (`ZRZUR_WINDOW_SIZE`) stays behind what the person does
+                focus: parity::window_place::forced_size().is_none(),
                 ..TitleBar::window_options()
             };
             // (lane overlay) "Zrzur title bar" off: the system's (desktop/mod.rs)
@@ -187,6 +194,8 @@ fn main() {
                         ui::stream_privacy::start(cx);
                         ui::voice_switch::start(handle.into(), platform_state.clone(), cx);
                         parity::start(parity_state, handle.into(), cx);
+                        // the call from outside: controllers, taskbar, Touch Bar
+                        controls::start(platform_state.clone(), handle.into(), cx);
                         // (lane screens) a monitor unplugged: the window comes back
                         ui::screens::monitors::keep_on_screen(handle.into(), cx);
                         platform::start(platform_state, handle.into(), cx)

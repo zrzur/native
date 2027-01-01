@@ -277,7 +277,7 @@ pub(super) fn rich(id: &str, s: &str, size: f32, line: f32, color: Hsla, p: &Pal
             key += 1;
             match &part {
                 Some(Part::Code) => words.push(
-                    div().whitespace_nowrap().font_family(crate::theme::MONO_FONT).text_color(p.fg_primary).child(piece.trim().to_owned()).into_any_element(),
+                    div().whitespace_nowrap().font_family(crate::ui::reading::code_font()).text_color(p.fg_primary).child(piece.trim().to_owned()).into_any_element(),
                 ),
                 Some(Part::Link(handler)) => {
                     let handler = handler.clone();

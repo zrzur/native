@@ -8,6 +8,8 @@ pub use zrzur_ui_kit::selection; // (K38 split) in the kit crate
 pub mod spellcheck;
 #[cfg(debug_assertions)]
 pub mod selection_dev;
+pub mod channel_glyph;
+pub mod side;
 pub mod chat;
 pub mod composer_files;
 pub mod dock;
@@ -18,7 +20,12 @@ pub use zrzur_ui_kit::emoji_data; // (K38 split) in the kit crate
 pub mod embeds;
 // sites' own players playing in the message (WebView2 on Windows)
 pub mod web_player;
+/// (0067) activities of bots: the box, the start card, the developer's tab
+pub mod room_apps;
+/// (0067) activities in voice rooms
+pub mod activity;
 pub mod emoji_picker;
+pub mod emoji_box;
 pub mod flag_emoji;
 // (lane parity) favourites, most used, skin tone
 pub mod emoji_prefs;
@@ -97,6 +104,7 @@ pub mod panels;
 // lane kit: the shared design kit (one source of truth for every screen)
 pub mod kit;
 /// (scrolling) wheel speed, smooth scrolling, scrollbars: Settings › Accessibility
+pub mod reading;
 pub mod scrolling;
 // (lane rtlfix) test: rows mirror in Arabic (kit::hrow, or `// ltr-ok`)
 #[cfg(test)]
@@ -117,7 +125,7 @@ use gpui_component::{ActiveTheme as _, Theme, ThemeMode, v_flex};
 use zrzur_i18n::{Locale, t};
 
 use crate::state::{AppState, Connection, Phase};
-use crate::theme::{Palette, UI_FONT};
+use crate::theme::Palette;
 
 /// The palette as a global, so every view reads the same colours (in the kit crate).
 pub use zrzur_ui_kit::{Colors, colors};
@@ -179,8 +187,8 @@ pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
         t.caret = p.fg_primary;
         t.selection = p.accent.opacity(0.35);
         t.danger = p.danger;
-        t.font_family = UI_FONT.into();
-        t.mono_font_family = crate::theme::MONO_FONT.into();
+        t.font_family = reading::ui_font();
+        t.mono_font_family = reading::code_font();
         t.font_size = px(text_size);
         // `--z-shape-field` / `--z-shape-dialog`: follow the corner setting
         t.radius = px(tk.shape_field());
@@ -191,6 +199,7 @@ pub fn apply_theme(rtl: bool, text_size: f32, cx: &mut App) {
         t.scrollbar_thumb = p.fg_primary.opacity(0.22);
         t.scrollbar_thumb_hover = p.fg_primary.opacity(0.4);
     });
+    reading::theme_applied(cx);
     scrolling::apply(cx);
     let dir = if rtl { gpui_base::LayoutDirection::Rtl } else { gpui_base::LayoutDirection::Ltr };
     dir.set_global(cx);
@@ -219,6 +228,7 @@ impl ZrzurApp {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
         cx.subscribe(&state, |this, state, ev: &crate::state::StateEvent, cx| {
             if matches!(ev, crate::state::StateEvent::LanguageChanged) {
+                activity::language_changed(cx);
                 let rtl = zrzur_i18n::locale().is_rtl();
                 let size = state.read(cx).text_size;
                 apply_theme(rtl, size, cx);
@@ -248,6 +258,7 @@ impl Render for ZrzurApp {
         crate::image_cache::set_scale(window.scale_factor());
         // players not drawn in this frame hide (web_player)
         web_player::after_frame(window);
+        activity::after_frame(window);
         // start-up timing (startup.rs)
         crate::startup::mark("first render"); crate::startup::count_render();
         crate::ui::messages::scroll_perf::window_start();
@@ -373,6 +384,10 @@ impl Render for ZrzurApp {
             .filter(|_| !pages::loading_screen::covering())
             .map(|(_, color)| frame::mix(*color, frame::tok::bg_frame(), 0.18))
             .unwrap_or(frame::tok::bg_frame());
+        #[cfg(windows)]
+        let whole_screen = activity::full::here(window);
+        #[cfg(not(windows))]
+        let whole_screen = false;
         let bar = {
             let s = self.state.read(cx);
             frame::title_bar(if signed_in && !pages::loading_screen::covering() { Some(s) } else { None }, Some(&self.state), reconnecting, bar_bg, window, cx)
@@ -387,7 +402,8 @@ impl Render for ZrzurApp {
             .text_color(p.fg_primary)
             .font_family(cx.theme().font_family.clone())
             // (lane overlay) "Zrzur title bar" off: the system draws its own
-            .when(crate::desktop::started().custom_frame, |d| d.child(bar))
+            // over the whole screen an activity stands alone
+            .when(crate::desktop::started().custom_frame && !whole_screen, |d| d.child(bar))
             .when_some(error, |d, e| {
                 let state = self.state.clone();
                 // (lane people) a sentence in the interface's direction (the

@@ -135,6 +135,23 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
     // Base: margin-block 4, inline-start 32 (gap-xl), inline-end 8; outline colour
     let mut col = v_flex().min_w_0().my(px(4.)).text_color(p.channels_default).rounded(px(10.));
     col = if is_rtl() { col.mr(px(32.)).ml(px(8.)) } else { col.ml(px(32.)).mr(px(8.)) };
+    // what they say they are doing, over the people as in the room's head
+    if let Some(status) = s.store.voice_status.get(channel) {
+        col = col.child(
+            div()
+                .id(SharedString::from(format!("vc-side-status:{channel}")))
+                .min_w_0()
+                .truncate()
+                .px(px(4.))
+                .pb(px(2.))
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .text_color(p.fg_muted)
+                .when(is_rtl(), |d| d.text_right())
+                .child(crate::ui::dir_text::auto_one(status))
+                .tooltip(crate::ui::kit::tooltip::tooltip(status.clone())),
+        );
+    }
     for row in list {
         let member = server.as_deref().and_then(|sv| s.store.member(sv, &row.id));
         let name = crate::ui::people::name_in(&s.store, &row.id, server.as_deref());
@@ -158,7 +175,9 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
             focused: false,
             screen_full: false,
             live: None,
+            watchers: Vec::new(),
             joined: false,
+            ask: None,
             menu: None,
         };
         let key = (channel.to_owned(), row.id.clone());
@@ -204,7 +223,20 @@ pub fn render(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyEl
                         .line_height(px(22.4))
                         .child(name.clone()),
                 )
-                .child(crate::ui::kit::hrow().flex_none().gap(px(4.)).children(user_icons(&icons, p.channels_default)))
+                .child(
+                    crate::ui::kit::hrow()
+                        .flex_none()
+                        .gap(px(4.))
+                        .children(user_icons(&icons, p.channels_default))
+                        // (0072) plays the room's activity
+                        .children(crate::ui::activity::shown::plays(channel, &row.id).then(|| {
+                            div()
+                                .id(SharedString::from(format!("vc-side-plays:{}", row.id)))
+                                .flex_none()
+                                .child(crate::ui::kit::icon(crate::ui::room_apps::SIGN, 16., p.channels_default))
+                                .tooltip(crate::ui::kit::tooltip::tooltip(crate::ui::activity::shown::runs_in(channel).unwrap_or_default()))
+                        })),
+                )
                 .on_hover(move |inside, _, cx| {
                     let changed = HOVER.with(|h| {
                         let mut h = h.borrow_mut();

@@ -40,7 +40,7 @@ pub fn kind_key(kind: &str) -> Option<&'static str> {
         "NoEffect" => "That action had no effect.",
         "NotElevated" => "Your role ranking is too low to take this action.",
         "NotFound" => "Could not find what you requested.",
-        "ReachedMaximumBots" => "You've reached your personal bot limit.",
+        "ReachedMaximumBots" => "You can't have more bots of your own. Delete one you no longer need, then create this one.",
         "UsernameTaken" => "This username is already taken.",
         "SoundAlreadyAdded" => "This sound is on the soundboard already.",
         "GameNotFound" => "This game isn't in the game list.",

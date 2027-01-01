@@ -8,6 +8,7 @@
 //! method, start-now consent, price). Buying opens the provider's page in
 //! the browser (see `plus::start_purchase`); no card data is collected.
 
+use crate::ui::side::Side as _;
 use gpui::{
     AnyElement, App, AppContext as _, ClickEvent, Context, Entity, FontWeight, Hsla, InteractiveElement as _,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement as _, Styled, Window, div,
@@ -928,7 +929,7 @@ impl Render for SuperchargeServer {
                 );
             }
             let head = v_flex()
-                .items_start()
+                .items_on_start()
                 .gap(px(4.))
                 .pt(px(20.))
                 .px(px(20.))
@@ -1883,6 +1884,7 @@ impl Render for SuperchargeTeam {
             )
             .child(
                 div()
+                    .from_start()
                     .h(px(6.))
                     .w_full()
                     .rounded_full()

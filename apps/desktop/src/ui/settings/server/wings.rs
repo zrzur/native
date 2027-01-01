@@ -42,7 +42,7 @@ fn perk_label(id: &str) -> String {
 /// `formatMegabytes`: whole megabytes.
 fn megabytes(bytes: u64) -> String {
     // isolated left to right, so "25 MB" stays whole in Arabic
-    format!("\u{2066}{} MB\u{2069}", crate::ui::modals::plus::digits((bytes as f64 / 1_000_000.).round() as u64))
+    format!("\u{2066}{}\u{2069}", crate::ui::modals::plus::format_megabytes(bytes))
 }
 
 /// One change to the server's perks (`run`)

@@ -17,10 +17,12 @@ use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
-use gpui_component::v_flex;
+use gpui_component::{Icon, v_flex};
+use gpui_kit_assets::IconName as L;
 use serde_json::Value;
 use url::Url;
-use zrzur_i18n::{t, t_ctx};
+use zrzur_core::routes_core::EventAction;
+use zrzur_i18n::{t, t_args, t_ctx};
 
 use super::super::home_kit::{self as kit, tok};
 use crate::ui::kit::hrow;
@@ -295,42 +297,248 @@ pub fn event_link_card(state: &Entity<AppState>, link: &EventLink, cx: &mut App)
     let Some(ev) = shown else {
         return card_base().child(line(t("Loading…").into_owned())).into_any_element();
     };
+    full_card(state, link, &ev, cx)
+}
+
+/// How wide an event's card is, and how high its picture.
+const CARD_W: f32 = 432.;
+const COVER_H: f32 = 164.;
+/// The corners of the cards in a message (embeds, a bot's card, this one).
+const CARD_RADIUS: f32 = 8.;
+
+/// The card itself (Maher, 2026-12-31: like the event card people know): the
+/// picture on top, then when it is and how many are interested, the title,
+/// a few lines about it, and the server, the place and the answer.
+fn full_card(state: &Entity<AppState>, link: &EventLink, ev: &Shown, cx: &mut App) -> AnyElement {
+    let button = card_button(state, link, ev, cx);
     let p = crate::ui::colors(cx);
+    let s = state.read(cx);
+    let v = &ev.raw;
     let over = ev.status == "Completed" || ev.status == "Cancelled";
-    let (day, month) = if ev.starts_at.is_null() { (String::new(), String::new()) } else { events::event_day(&ev.raw) };
-    let when: AnyElement = match ev.status.as_str() {
-        "Active" => div().text_color(tok::success()).font_weight(FontWeight::SEMIBOLD).child(t("Happening now").into_owned()).into_any_element(),
-        "Cancelled" => div().child(t("This event was called off.").into_owned()).into_any_element(),
-        "Completed" => div().child(t("Ended").into_owned()).into_any_element(),
-        _ => div().child(events::event_when(&ev.raw)).into_any_element(),
+    let (when, ink) = match ev.status.as_str() {
+        "Active" => (t("Happening now").into_owned(), tok::success()),
+        "Cancelled" => (t("This event was called off.").into_owned(), tok::fg_muted()),
+        "Completed" => (t("Ended").into_owned(), tok::fg_muted()),
+        _ => (card_when(v), tok::fg_primary()),
     };
-    let place: Vec<String> = [ev.server_name.clone(), ev.place.clone()].into_iter().flatten().filter(|s| !s.is_empty()).collect();
-    let st = state.clone();
-    let target = ev.target.clone();
-    let share = link.share.clone();
-    let id = SharedString::from(format!("event-link-view-{}", key_of(link)));
-    card_base()
-        .child(div().flex_none().w(px(48.)).min_h(px(48.)).child(events::date_mark(day, month, over)))
+    // what only the event itself says (a share link's preview does not)
+    let interested = v.get("interested_count").and_then(Value::as_u64);
+    let creator = js(v, "creator").map(|c| crate::ui::avatar::user_avatar(s, c, js(v, "server")));
+    let about = js(v, "description").map(crate::ui::discover_parts::plain_description).filter(|d| !d.trim().is_empty());
+    let server_icon = ev
+        .target
+        .as_ref()
+        .and_then(|(id, _)| s.store.servers.get(id))
+        .and_then(|sv| sv.icon.as_ref())
+        .and_then(|f| crate::ui::avatar::file_url(s, f));
+    let cover = v.get("cover").is_some_and(|c| !c.is_null()).then(|| super::event_side::event_cover(s, v, CARD_RADIUS - 1.));
+    let server_name = ev.server_name.clone().unwrap_or_default();
+    let place = ev.place.clone().filter(|n| !n.is_empty());
+    let place_icon = match events::place_type(v) {
+        "Voice" => L::Volume2,
+        "Text" => L::Hash,
+        _ => L::Globe,
+    };
+
+    let head = hrow()
+        .w_full()
+        .gap(px(8.))
+        .items_center()
+        .child(Icon::new(L::Calendar).size(px(18.)).flex_none().text_color(if over { tok::fg_muted() } else { tok::accent() }))
+        .child(kit::start(div()).flex_1().min_w_0().truncate().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(ink).child(when))
+        .children(creator.map(|url| crate::ui::avatar::avatar(url, 20., &p, None)))
+        .when_some(interested, |d, n| {
+            d.child(
+                hrow()
+                    .flex_none()
+                    .h(px(20.))
+                    .px(px(8.))
+                    .gap(px(4.))
+                    .items_center()
+                    .rounded(px(6.))
+                    .bg(tok::bg_input())
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(tok::fg_primary())
+                    .child(Icon::new(L::Users).size(px(12.)).text_color(tok::fg_secondary()))
+                    .child(n.to_string()),
+            )
+        });
+    let foot = hrow()
+        .w_full()
+        .gap(px(12.))
+        .items_center()
+        .child(crate::ui::frame::server_icon(server_icon, &server_name, 40.))
         .child(
             v_flex()
                 .flex_1()
-                .min_w(px(160.))
+                .min_w_0()
                 .gap(px(2.))
-                .child(kit::auto_dir(&ev.title).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).overflow_hidden().text_ellipsis().whitespace_nowrap())
-                .child(line_el(when))
-                .when(!place.is_empty(), |d| d.child(line(place.join(" · ")))),
+                .child(kit::start(div()).w_full().truncate().text_size(px(14.)).line_height(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::fg_primary()).child(server_name.clone()))
+                .when_some(place, |d, name| {
+                    d.child(
+                        hrow()
+                            .w_full()
+                            .min_w_0()
+                            .gap(px(4.))
+                            .items_center()
+                            .child(Icon::new(place_icon).size(px(12.)).flex_none().text_color(tok::fg_secondary()))
+                            .child(kit::start(div()).flex_1().min_w_0().truncate().text_size(px(12.)).line_height(px(16.)).text_color(tok::fg_secondary()).child(name)),
+                    )
+                }),
         )
-        .child(
-            parts::button(&p, id, t("View event").into_owned(), if ev.status == "Active" { Variant::Filled } else { Variant::Tonal }).on_click(move |_, _, cx| {
-                let route = match (&target, &share) {
-                    (Some((s, e)), _) => Route::ServerEvents { server: s.clone(), event: Some(e.clone()) },
-                    (None, Some(sh)) => Route::EventLink { path: sh.clone() },
-                    _ => return,
-                };
+        .child(button);
+
+    let st = state.clone();
+    let route = card_route(link, ev);
+    v_flex()
+        .id(SharedString::from(format!("event-link-card-{}", key_of(link))))
+        .w_full()
+        .max_w(px(CARD_W))
+        .my(px(4.))
+        .rounded(px(CARD_RADIUS))
+        .bg(tok::box_bg())
+        .border_1()
+        .border_color(tok::card_border())
+        .cursor_pointer()
+        .hover(|s| s.border_color(tok::border_strong()))
+        .on_click(move |_, _, cx| {
+            if let Some(route) = route.clone() {
                 st.update(cx, |s, cx| s.navigate(route, cx));
-            }),
+            }
+        })
+        // the picture has the card's upper corners itself (GPUI clips children
+        // to a rectangle); its lower ones lie below the cut
+        .when_some(cover, |d, el| {
+            d.child(
+                div()
+                    .w_full()
+                    .h(px(COVER_H))
+                    .overflow_hidden()
+                    .border_b_1()
+                    .border_color(tok::card_border())
+                    .child(div().w_full().h(px(COVER_H + CARD_RADIUS)).flex_none().child(el)),
+            )
+        })
+        .child(
+            v_flex()
+                .w_full()
+                .p(px(16.))
+                .gap(px(12.))
+                .child(head)
+                .child(
+                    v_flex()
+                        .w_full()
+                        .gap(px(6.))
+                        .child(kit::auto_dir(&ev.title).w_full().text_size(px(20.)).line_height(px(26.)).font_weight(FontWeight::SEMIBOLD).text_color(tok::header_primary()))
+                        .when_some(about, |d, words| {
+                            d.child(kit::start(div()).w_full().text_size(px(14.)).line_height(px(20.)).text_color(tok::fg_secondary()).text_ellipsis().line_clamp(3).child(words))
+                        }),
+                )
+                .child(foot),
         )
         .into_any_element()
+}
+
+/// Where the card leads: the event, or the share link's page.
+fn card_route(link: &EventLink, ev: &Shown) -> Option<Route> {
+    match (&ev.target, &link.share) {
+        (Some((s, e)), _) => Some(Route::ServerEvents { server: s.clone(), event: Some(e.clone()) }),
+        (None, Some(sh)) => Some(Route::EventLink { path: sh.clone() }),
+        _ => None,
+    }
+}
+
+/// "Today, 23:00", "Tomorrow, 9:00", else the day and the time.
+fn card_when(v: &Value) -> String {
+    let start = events::starts_ms(v);
+    let (day, today) = (events::local(start).date_naive(), events::local(events::now_ms()).date_naive());
+    let time = events::fmt(start, "%H:%M");
+    if day == today {
+        t_args("Today, {time}", &[("time", kit::s(time))])
+    } else if Some(day) == today.succ_opt() {
+        t_args("Tomorrow, {time}", &[("time", kit::s(time))])
+    } else {
+        events::event_when(v)
+    }
+}
+
+/// The card's button: say (or take back) that you are interested while the
+/// event is still to come; else open it.
+fn card_button(state: &Entity<AppState>, link: &EventLink, ev: &Shown, cx: &mut App) -> AnyElement {
+    let p = crate::ui::colors(cx);
+    let id = |part: &str| SharedString::from(format!("event-link-{part}-{}", key_of(link)));
+    if let (Some((server, event)), "Scheduled") = (&ev.target, ev.status.as_str()) {
+        let mine = events::shared_store(cx).read(cx).answer_of(event).map(|a| a.answer.clone());
+        let on = matches!(mine.as_deref(), Some("Going" | "Maybe"));
+        let label = if mine.as_deref() == Some("Going") { t_ctx("event answer", "Going") } else { t("Interested") };
+        let (st, server, event) = (state.clone(), server.clone(), event.clone());
+        return parts::icon_button(&p, id("answer"), L::Bell, label.into_owned(), if on { Variant::Filled } else { Variant::Tonal })
+            .flex_none()
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                set_interested(&st, server.clone(), event.clone(), !on, cx);
+            })
+            .into_any_element();
+    }
+    let (st, route) = (state.clone(), card_route(link, ev));
+    parts::button(&p, id("view"), t("View event").into_owned(), if ev.status == "Active" { Variant::Filled } else { Variant::Tonal })
+        .flex_none()
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            if let Some(route) = route.clone() {
+                st.update(cx, |s, cx| s.navigate(route, cx));
+            }
+        })
+        .into_any_element()
+}
+
+/// The answer shows at once and goes back when the server refuses it.
+fn set_interested(state: &Entity<AppState>, server: String, event: String, on: bool, cx: &mut App) {
+    let Some(api) = state.read(cx).api.clone() else { return };
+    let store = events::shared_store(cx);
+    let before = store.read(cx).answer_of(&event).cloned();
+    store.update(cx, |s, cx| {
+        s.set_answer(&event, on.then(|| events::Rsvp { answer: "Maybe".to_owned(), ..Default::default() }));
+        cx.notify();
+    });
+    cx.refresh_windows();
+    let state = state.clone();
+    cx.spawn(async move |cx: &mut gpui::AsyncApp| {
+        let id = event.clone();
+        let result = crate::runtime::run(async move {
+            let action = if on { EventAction::Answer("Maybe".to_owned()) } else { EventAction::Unanswer };
+            api.event_action(&server, &id, &action).await
+        })
+        .await;
+        let _ = cx.update(|cx| {
+            let problem = match result {
+                Ok(Ok(v)) => {
+                    store.update(cx, |s, cx| {
+                        if v.get("event").is_some() {
+                            s.put_response(&v);
+                        } else if v.get("_id").is_some() {
+                            s.put(v, None, None);
+                        }
+                        cx.notify();
+                    });
+                    None
+                }
+                Ok(Err(e)) => Some(crate::ui::modals::error_message(&e)),
+                Err(e) => Some(e.to_string()),
+            };
+            if let Some(words) = problem {
+                store.update(cx, |s, cx| {
+                    s.set_answer(&event, before);
+                    cx.notify();
+                });
+                state.update(cx, |s, cx| s.show_error(words, cx));
+            }
+            cx.refresh_windows();
+        });
+    })
+    .detach();
 }
 
 /// The previews' entity, to observe from a view that draws cards.
@@ -376,7 +584,8 @@ pub fn ticket_stub(v: &Value, quiet: bool) -> AnyElement {
         .gap(px(2.))
         .py(px(12.))
         .px(px(8.))
-        .border_r_2()
+        .when(!crate::ui::is_rtl(), |d| d.border_r_2())
+        .when(crate::ui::is_rtl(), |d| d.border_l_2())
         .border_dashed()
         .border_color(tok::border_strong())
         .child(div().text_size(px(13.)).line_height(px(18.)).text_color(tok::fg_secondary()).child(events::fmt(ms, "%a")))

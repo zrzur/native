@@ -138,6 +138,8 @@ pub struct Store {
     pub typing: HashMap<String, HashMap<String, Instant>>,
     /// voice channel → people in it
     pub voice: HashMap<String, Vec<UserVoiceState>>,
+    /// voice channel → what its people say they are doing; gone with the last
+    pub voice_status: HashMap<String, String>,
     /// synced settings, key → (timestamp, JSON string)
     pub settings: UserSettings,
     /// Event types we received but do not keep yet (parity tracking).
@@ -309,8 +311,59 @@ impl Store {
         out
     }
 
+    /// The posts of a forum that are here: id, last activity, archived.
+    /// Empty for every other channel.
+    fn posts<'a>(&'a self, forum: &'a str) -> impl Iterator<Item = (&'a str, &'a str, bool)> {
+        let is_forum = matches!(self.channels.get(forum), Some(Channel::TextChannel { forum: Some(_), .. }));
+        self.channels.values().filter(move |_| is_forum).filter_map(move |c| match c {
+            Channel::TextChannel { id, parent: Some(p), thread: Some(t), last_message_id, .. } if p == forum => {
+                Some((id.as_str(), last_message_id.as_deref().unwrap_or(id), t.archived))
+            }
+            _ => None,
+        })
+    }
+
+    /// Whether a post has something new (`postUnread` of unreadRules.ts).
+    /// `seen`: what the reader has seen of the forum's list; it counts for
+    /// posts never opened.
+    pub fn post_unread(&self, post: &str, last: &str, archived: bool, seen: Option<&str>) -> bool {
+        if self.mention_count(post) > 0 {
+            return true;
+        }
+        // the newest message is one's own, or nobody wrote in one's own post
+        let own = self.messages.get(post).and_then(|m| m.by_id.get(last)).map(|m| m.author.as_str()).or_else(|| {
+            match self.channels.get(post) {
+                Some(Channel::TextChannel { thread: Some(t), .. }) if last == post => Some(t.owner.as_str()),
+                _ => None,
+            }
+        });
+        if archived || (own.is_some() && own == self.me.as_deref()) {
+            return false;
+        }
+        let mark = self.unreads.get(post).and_then(|u| u.last_id.as_deref()).or(seen);
+        mark.is_none_or(|mark| mark < last)
+    }
+
+    /// The posts of a forum with something new for the reader
+    pub fn unread_posts(&self, forum: &str) -> Vec<String> {
+        let seen = self.unreads.get(forum).and_then(|u| u.last_id.as_deref());
+        self.posts(forum).filter(|(id, last, old)| self.post_unread(id, last, *old, seen)).map(|(id, ..)| id.to_owned()).collect()
+    }
+
+    /// What a channel is read up to when all of it is read: its newest
+    /// message, for a forum the newest activity of its posts.
+    pub fn newest(&self, channel: &str) -> Option<String> {
+        let own = self.channels.get(channel).and_then(last_message_id);
+        own.or_else(|| self.posts(channel).map(|(_, last, _)| last).max()).map(str::to_owned)
+    }
+
     pub fn is_unread(&self, channel: &str) -> bool {
         let Some(c) = self.channels.get(channel) else { return false };
+        // a forum has no messages of its own: its posts carry them
+        if matches!(c, Channel::TextChannel { forum: Some(_), .. }) {
+            let seen = self.unreads.get(channel).and_then(|u| u.last_id.as_deref());
+            return self.posts(channel).any(|(id, last, old)| self.post_unread(id, last, old, seen));
+        }
         let Some(last) = last_message_id(c) else { return false };
         match self.unreads.get(channel).and_then(|u| u.last_id.as_deref()) {
             Some(seen) => seen < last,
@@ -322,6 +375,12 @@ impl Store {
         self.unreads.get(channel).map(|u| u.mentions.len()).unwrap_or(0)
     }
 
+    /// The mentions the channel list shows beside a channel: a forum adds
+    /// up those of its posts.
+    pub fn mentions_in(&self, channel: &str) -> usize {
+        self.mention_count(channel) + self.posts(channel).map(|(id, ..)| self.mention_count(id)).sum::<usize>()
+    }
+
     /// (unread, mentions) for a server.
     pub fn server_unread(&self, server: &str) -> (bool, usize) {
         let Some(s) = self.servers.get(server) else { return (false, 0) };
@@ -329,7 +388,7 @@ impl Store {
         let mut mentions = 0;
         for c in &s.channels {
             unread |= self.is_unread(c);
-            mentions += self.mention_count(c);
+            mentions += self.mentions_in(c);
         }
         (unread, mentions)
     }
@@ -469,6 +528,7 @@ impl Store {
                     self.emojis.insert(e.id.clone(), e);
                 }
                 for v in voice_states.unwrap_or_default() {
+                    self.set_voice_status(&v.id, v.status);
                     self.voice.insert(v.id.clone(), v.participants);
                 }
                 if let Some(s) = user_settings {
@@ -556,7 +616,12 @@ impl Store {
                         list.by_id.remove(id);
                     }
                 }
+                // a mention goes with its message, as in a single delete
+                if let Some(u) = self.unreads.get_mut(&channel) {
+                    u.mentions.retain(|x| !ids.contains(x));
+                }
                 ch.messages.insert(channel);
+                ch.unreads = true;
             }
             EventV1::MessageReact { id, channel_id, user_id, emoji_id } => {
                 if let Some(m) = self.find_message(&channel_id, &id) {
@@ -691,6 +756,7 @@ impl Store {
                     self.emojis.insert(e.id.clone(), e);
                 }
                 for v in voice_states {
+                    self.set_voice_status(&v.id, v.status);
                     self.voice.insert(v.id.clone(), v.participants);
                 }
                 self.servers.insert(id, server);
@@ -834,12 +900,18 @@ impl Store {
             EventV1::VoiceChannelLeave { id, user } => {
                 if let Some(list) = self.voice.get_mut(&id) {
                     list.retain(|s| s.id != user);
+                    if list.is_empty() {
+                        self.voice_status.remove(&id);
+                    }
                 }
                 ch.voice = true;
             }
             EventV1::VoiceChannelMove { user, from, to, state } => {
                 if let Some(list) = self.voice.get_mut(&from) {
                     list.retain(|s| s.id != user);
+                    if list.is_empty() {
+                        self.voice_status.remove(&from);
+                    }
                 }
                 let list = self.voice.entry(to).or_default();
                 list.retain(|s| s.id != user);
@@ -853,6 +925,11 @@ impl Store {
                 }
             }
 
+            EventV1::VoiceStatusUpdate { id, status, .. } => {
+                self.set_voice_status(&id, status);
+                ch.voice = true;
+            }
+
             EventV1::Logout => ch.logged_out = true,
 
             other => {
@@ -860,6 +937,13 @@ impl Store {
             }
         }
         ch
+    }
+
+    fn set_voice_status(&mut self, channel: &str, status: Option<String>) {
+        match status.filter(|s| !s.is_empty()) {
+            Some(status) => self.voice_status.insert(channel.to_owned(), status),
+            None => self.voice_status.remove(channel),
+        };
     }
 
     fn find_message(&mut self, channel: &str, id: &str) -> Option<&mut Message> {

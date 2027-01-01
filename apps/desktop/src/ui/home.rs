@@ -6,6 +6,7 @@
 //! `FirstScreen.tsx` is the loading screen before the app connects; on wide
 //! screens it is the logo alone, which the app's own start screen draws.
 
+use crate::ui::side::Side as _;
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, TimeZone, Timelike};
@@ -601,6 +602,71 @@ impl Render for HomeView {
             content = content.child(section(t("Waiting for you").into_owned(), None, rows.into_any_element()));
         }
 
+        let rooms = rooms_with_people(&s.store);
+        if !rooms.is_empty() {
+            let mut rows = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap_x(px(12.)).gap_y(px(4.));
+            for (channel, people) in rooms {
+                let v0::Channel::TextChannel { id, server, name, .. } = channel else { continue };
+                let place = s.store.servers.get(server).map(|server| server.name.clone()).unwrap_or_default();
+                let more = people.len().saturating_sub(MOST_FACES);
+                let (st, route) = (self.state.clone(), Route::Channel { server: server.clone(), channel: id.clone() });
+                rows = rows.child(
+                    hrow()
+                        .id(SharedString::from(format!("home-room-{id}")))
+                        .w(px(340.))
+                        .flex_grow_1()
+                        .min_w_0()
+                        .h(px(56.))
+                        .px(px(12.))
+                        .gap(px(12.))
+                        .items_center()
+                        .rounded(px(10.))
+                        .cursor_pointer()
+                        .hover(|d| d.bg(tok::nav_hover()))
+                        .active(|d| d.bg(tok::nav_selected()))
+                        .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(route.clone(), cx)))
+                        .child(icon("speaker-high", 20., tok::fg_secondary()))
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .child(
+                                    kit::auto_dir(name)
+                                        .truncate()
+                                        .text_size(px(15.))
+                                        .line_height(px(20.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(tok::fg_primary()),
+                                )
+                                .child(
+                                    kit::auto_dir(&place)
+                                        .truncate()
+                                        .text_size(px(13.))
+                                        .line_height(px(18.))
+                                        .text_color(tok::fg_secondary()),
+                                ),
+                        )
+                        .child(
+                            hrow()
+                                .flex_none()
+                                .items_center()
+                                .gap(px(4.))
+                                .children(people.iter().take(MOST_FACES).enumerate().map(|(i, person)| {
+                                    let face = crate::ui::people::name_in(&s.store, person, Some(server));
+                                    div()
+                                        .id(SharedString::from(format!("home-room-{id}-{i}")))
+                                        .tooltip(crate::ui::kit::tooltip::tooltip(face))
+                                        .child(avatar(user_avatar(s, person, Some(server)), 24., &p, None))
+                                }))
+                                .when(more > 0, |d| {
+                                    d.child(div().text_size(px(13.)).text_color(tok::fg_secondary()).child(format!("+{more}")))
+                                }),
+                        ),
+                );
+            }
+            content = content.child(section(t("In voice now").into_owned(), None, rows.into_any_element()));
+        }
+
         if !first_run {
             let mut grid = div().flex().flex_wrap().when(crate::ui::is_rtl(), |d| d.flex_row_reverse()).gap(px(8.));
             for server in &servers {
@@ -941,7 +1007,7 @@ impl HomeView {
                     .pb(px(6.))
                     .rounded(px(12.))
                     .bg(if is_today { tok::accent() } else { tok::nav_hover() })
-                    .when(past, |d| d.opacity(0.55))
+                    .when(past, |d| d.opacity(0.75))
                     .child(
                         div()
                             .text_size(px(11.))
@@ -1201,6 +1267,35 @@ fn section(title: String, more: Option<AnyElement>, content: AnyElement) -> gpui
         .child(content)
 }
 
+/// How many rooms the page shows, and faces in each
+const MOST_ROOMS: usize = 6;
+const MOST_FACES: usize = 4;
+
+/// The voice rooms of your servers with people in them: those with friends
+/// first, then the fuller ones. (Channel, people.)
+pub fn rooms_with_people(store: &zrzur_core::Store) -> Vec<(&v0::Channel, Vec<&str>)> {
+    let friend = |id: &str| store.users.get(id).is_some_and(|u| u.relationship == v0::RelationshipStatus::Friend);
+    let mut rooms: Vec<(&v0::Channel, Vec<&str>)> = store
+        .voice
+        .iter()
+        .filter(|(_, people)| !people.is_empty())
+        .filter_map(|(id, people)| {
+            let channel = store.channels.get(id)?;
+            let v0::Channel::TextChannel { server, .. } = channel else { return None };
+            store.servers.get(server)?;
+            let mut people: Vec<&str> = people.iter().map(|person| person.id.as_str()).collect();
+            people.sort_by_key(|id| (!friend(id), *id));
+            Some((channel, people))
+        })
+        .collect();
+    rooms.sort_by_cached_key(|(channel, people)| {
+        let friends = people.iter().filter(|id| friend(id)).count();
+        (std::cmp::Reverse(friends), std::cmp::Reverse(people.len()), channel.id().to_owned())
+    });
+    rooms.truncate(MOST_ROOMS);
+    rooms
+}
+
 /// A server tile (`ServerTile`): 104+ wide, padding 12 8, radius 14.
 fn server_tile(id: SharedString, unread: bool) -> gpui::Stateful<gpui::Div> {
     v_flex()
@@ -1224,7 +1319,7 @@ fn server_tile(id: SharedString, unread: bool) -> gpui::Stateful<gpui::Div> {
                 div()
                     .absolute()
                     .top(px(12.))
-                    .right(px(28.))
+                    .at_end_edge(px(28.))
                     .size(px(8.))
                     .rounded_full()
                     .bg(tok::unread()),
@@ -1355,5 +1450,46 @@ pub fn dev(cmd: &str, _arg: &str, state: &Entity<AppState>, cx: &mut gpui::App) 
             true
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod room_tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Friends' rooms come first, then the fuller ones; empty rooms and rooms
+    /// of a server you left are not shown
+    #[test]
+    fn rooms_with_friends_come_first() {
+        let mut store = zrzur_core::Store::default();
+        let server = json!({ "_id": "S", "owner": "O", "name": "Crew", "channels": [], "default_permissions": 0, "approximate_member_count": 4 });
+        store.servers.insert("S".into(), serde_json::from_value(server).unwrap());
+        for (id, relationship) in [("friend", "Friend"), ("other", "None")] {
+            let user = json!({ "_id": id, "username": id, "discriminator": "0001", "relationship": relationship, "online": true });
+            store.users.insert(id.into(), serde_json::from_value(user).unwrap());
+        }
+        for (id, server, people) in [
+            ("empty", "S", vec![]),
+            ("full", "S", vec!["other", "b", "c"]),
+            ("with-friend", "S", vec!["other", "friend"]),
+            ("left", "gone", vec!["friend"]),
+        ] {
+            let channel = json!({ "channel_type": "TextChannel", "_id": id, "server": server, "name": id, "voice": {} });
+            store.channels.insert(id.into(), serde_json::from_value(channel).unwrap());
+            let people = people.iter().map(|person| {
+                serde_json::from_value(json!({
+                    "id": person, "joined_at": "2026-12-31T00:00:00Z", "is_receiving": true, "is_publishing": true,
+                    "screensharing": false, "camera": false
+                }))
+                .unwrap()
+            });
+            store.voice.insert(id.into(), people.collect());
+        }
+
+        let rooms = rooms_with_people(&store);
+        let order: Vec<&str> = rooms.iter().map(|(channel, _)| channel.id()).collect();
+        assert_eq!(order, ["with-friend", "full"]);
+        assert_eq!(rooms[0].1, ["friend", "other"], "a friend's face is the first");
     }
 }

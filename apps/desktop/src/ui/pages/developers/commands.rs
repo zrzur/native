@@ -984,7 +984,7 @@ impl CommandsTab {
                         .bg(p.field)
                         .border_1()
                         .border_color(parts::field_border())
-                        .font_family(crate::theme::MONO_FONT)
+                        .font_family(crate::ui::reading::code_font())
                         .text_size(px(13.))
                         .line_height(px(20.))
                         .text_color(tok::fg_primary())
@@ -997,7 +997,7 @@ impl CommandsTab {
                     .gap(px(8.))
                     .child(field_label(t("Import").into_owned()))
                     // (lane inputs) the app's one field look
-                    .child(div().w_full().font_family(crate::theme::MONO_FONT).child(crate::ui::kit::text_field::textarea_field("cmd-import", &self.import, crate::ui::kit::text_field::FieldLook::default().invalid(self.import_problem.is_some()), window, cx)))
+                    .child(div().w_full().font_family(crate::ui::reading::code_font()).child(crate::ui::kit::text_field::textarea_field("cmd-import", &self.import, crate::ui::kit::text_field::FieldLook::default().invalid(self.import_problem.is_some()), window, cx)))
                     .children(self.import_problem.clone().map(field_error)),
             )
             .when(self.import_changed, |d| {

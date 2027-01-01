@@ -619,6 +619,17 @@ impl DirectWriteState {
                 layout
             };
 
+            // (Zrzur) Windows chooses the font of Chinese characters by the
+            // text's locale; with a western one it mixes a Japanese and a
+            // Chinese font within a word, in two weights.
+            if let Some(east_asian) = east_asian_locale(text, &components.locale) {
+                let all = DWRITE_TEXT_RANGE {
+                    startPosition: 0,
+                    length: text_wide.len() as u32,
+                };
+                text_layout.SetLocaleName(east_asian, all)?;
+            }
+
             let (ascent, descent) = {
                 let mut first_metrics = [DWRITE_LINE_METRICS::default(); 4];
                 let mut line_count = 0u32;
@@ -1913,6 +1924,60 @@ fn is_color_glyph(
 }
 
 const DEFAULT_LOCALE_NAME: PCWSTR = windows::core::w!("en-US");
+
+/// (Zrzur) The locale a text with Chinese characters is laid out in: Japanese when it
+/// holds kana, else simplified Chinese; none for a text without them, and
+/// none where the system's own locale already says it (zh, ja, ko).
+fn east_asian_locale(text: &str, system: &HSTRING) -> Option<PCWSTR> {
+    if text.is_ascii() {
+        return None;
+    }
+    let mut han = false;
+    let mut kana = false;
+    for c in text.chars() {
+        match c {
+            '\u{3040}'..='\u{30FF}' => kana = true,
+            '\u{3000}'..='\u{303F}'
+            | '\u{3400}'..='\u{4DBF}'
+            | '\u{4E00}'..='\u{9FFF}'
+            | '\u{F900}'..='\u{FAFF}'
+            | '\u{FF00}'..='\u{FFEF}'
+            | '\u{20000}'..='\u{3FFFF}' => han = true,
+            _ => {}
+        }
+    }
+    if !han && !kana {
+        return None;
+    }
+    let system = system.to_string_lossy();
+    if ["zh", "ja", "ko"].iter().any(|l| system.starts_with(l)) {
+        return None;
+    }
+    Some(if kana {
+        windows::core::w!("ja-JP")
+    } else {
+        windows::core::w!("zh-CN")
+    })
+}
+
+#[cfg(test)]
+mod east_asian_tests {
+    use super::*;
+
+    #[core::prelude::v1::test]
+    fn chinese_and_japanese_get_their_own_fonts() {
+        let german = HSTRING::from("de-DE");
+        let of = |text: &str, system: &HSTRING| {
+            east_asian_locale(text, system).map(|l| unsafe { l.to_string().unwrap() })
+        };
+        assert_eq!(of("外观", &german).as_deref(), Some("zh-CN"));
+        assert_eq!(of("Steam 上", &german).as_deref(), Some("zh-CN"));
+        assert_eq!(of("設定を開く", &german).as_deref(), Some("ja-JP"));
+        assert_eq!(of("Übersicht", &german), None);
+        assert_eq!(of("المظهر", &german), None);
+        assert_eq!(of("外观", &HSTRING::from("ja-JP")), None);
+    }
+}
 
 fn is_line_separator(character: char) -> bool {
     matches!(character, '\u{2028}' | '\u{2029}')

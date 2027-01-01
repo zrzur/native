@@ -4,6 +4,55 @@ Every version of Zrzur Desktop, newest first. The files of each version are on i
 
 ## [Unreleased]
 
+## [27.1.0] - 2027-01-01
+
+Zrzur 27.1.0 for the desktop: forums, private threads, followed channels, activities, and better screen sharing. It works with a server of 27.0 too; what needs a newer server stays hidden or works as before.
+
+### New
+
+- Activities: a link to one is shown as a card with a picture and **Play** in chats, with the title and the picture its developer gave the link. An activity can also be shared from a private chat, and it is told by which link somebody came and when a friend who plays it comes or goes.
+- **Private threads.** A thread can be for the people you add only: switch on "Private thread" when you start it, and add or remove people later from the thread's menu.
+- **Forums.** Every post shows who wrote it, its first line, its first picture and the reaction most people chose. Search in the titles, sort by last activity or by date, filter by several tags, load older posts; pinned posts stay on top. A new post takes files: pick, drop or paste them. Inside a post its tags stand at the top and whoever started it is marked "Author". A forum has its own icon, is unread when one of its posts is, and stays marked in the channel list while a post is open; a thread names its channel in the header, and a click leads back. Stages and announcement channels have their icons too. A muted channel no longer shows as unread in the list.
+- Right-click a thread or a post to rename it, change its tags, archive, lock or pin it.
+- Threads archive themselves after a quiet time, from an hour to a week. The channel's settings hold the choice for new ones.
+- **Follow announcement channels.** Right-click one and choose "Follow channel": what is published there arrives in a channel of your own server. Whoever manages messages publishes with "Publish" in the message's menu.
+- Screen share: 1440p and 4K where your server allows them, 24 pictures a second for films, and "Internet use" for a slow or a fast upload.
+- The volume you set for a person stays after a restart, and somebody you silenced stays silent when they leave a call and come back.
+- Voice: "Even out voices" makes quiet and loud people about equally loud, "Voices over streams" turns a shared screen down while someone talks.
+- Windows: with a shared window others hear only its app, not your music or messages.
+- Windows: games and video you share are compressed by the graphics card, so the game keeps its frame rate. Without one, the share takes only what the processor can carry.
+- **Your own server.** A community that runs its own Zrzur server signs in there: the sign-in and sign-up pages name the server in use, and **Change** takes another address (`chat.example.org`). The app looks for a Zrzur server behind it, says what is wrong when there is none it can use, and names the host before anything is sent there. The choice stays for the next sign-in; accounts already signed in keep their own server, and the account lists show where an account is when it is not on zrzur.com.
+- On another server the captcha, passkeys, terms, privacy policy and contact are that server's own; what it does not offer is not shown.
+- **Calls from a Stream Deck.** Mute, deafen, camera, share, leave and push to talk on the keys of a Stream Deck, with our plugins for Elgato's app (Windows, macOS) and for StreamController (Linux). Switch it on in Settings › Keyboard shortcuts; a new controller asks you first and never learns who you talk to. Programs of your own can use it too: [docs/CALL-CONTROL.md](./docs/CALL-CONTROL.md).
+- **Call buttons on the Windows taskbar.** During a call the preview of Zrzur has the microphone, headphones, camera, share and leave under it. Windows 11 shows that a call is on beside its clock, and its own mute works with Zrzur.
+- **Touch Bar and menu bar on a Mac.** During a call the same buttons are in the Touch Bar and in a menu at the top of the screen. Not yet tried on a real Mac.
+
+### Changed
+
+- An invitation in a message is a full card: the banner, the icon, the name with the server's tag, who is online and how many members there are, since when, the description, keywords behind **Show details**, and one wide button. Up to five invitations in one message.
+- Cards of bots, gifts and events are equally wide.
+- Server lobby: the banner stands on its own as a rounded picture, with the icon, the name and the buttons in one row under it; no bar above it.
+- A new server's picture is chosen and cropped in the shape servers have, a rounded square.
+- A small sprout beside the name of someone who joined the server in the last day, as in the web app.
+- The server's menu has **Create channel** and **Create category**, for who may do so.
+- New event, new channel and new server: each choice is a box of its own with its sign, and a button that cannot be pressed yet has no glow.
+- Polls: choose first, then vote; the results on request, after voting or when the poll is over.
+- Right to left: cards in messages, event pages, dialogs, bars and settings start on the right.
+- A link to an activity: the card stands in its place, without the bare address above it, and its button says **Start** when nothing is open there and **Join** when people play.
+- Embeds and bots' cards: the coloured stripe is equally wide to its ends and cut only by the card's corners, instead of thinning out along them. More room inside, titles and field names a size larger, a grey stripe where an embed has no colour.
+- A link to an event is a full card: its picture, when it is, how many are interested, a few lines about it, the server and the place, and **Interested**, which answers right there.
+- File sizes are written in the units of your language (Mo, МБ, م.ب).
+- English dates in numbers have the day first (14/11/2026), like the long ones and the web app.
+- Profiles open at once: the last 60 you looked at are kept in the encrypted store of the account, and a profile is asked for while the pointer rests on somebody, its banner too.
+- Your profile in the settings: the name, the pronouns and the text about you are written on the card itself, see-through, at the same place and in the same letters. The name is never an empty field.
+- Lobby: the server's banner has its own shape again (3 to 1, up to 320 px high) instead of a strip that showed only its middle.
+- The repository's front page is shorter and its README says what is where: `BUILDING.md` and `MODIFICATIONS.md` are in `docs/`, how to contribute and the security policy in `.github/`.
+- Plain `http` to a server on a private network is possible once you agreed to it, and the sign-in page says that it is not encrypted. Everywhere else the app still needs `https`.
+
+### Fixed
+
+- The red number of a mention goes away when the message it was in is deleted.
+
 ## [27.0.4] - 2026-12-31
 
 Zrzur 27.0.4 for the desktop: a security fix and small corrections, for Windows, macOS and Linux. **Everyone should update.** The server and the web app stay as they are.
@@ -14,6 +63,16 @@ Zrzur 27.0.4 for the desktop: a security fix and small corrections, for Windows,
 
 ### Fixed
 
+- Icons and emoji in buttons, tags and lists stand exactly in the middle of their line. The emoji of a bot's button hung too low, the microphone jumped when it was muted.
+- Appearance > Fonts: the interface and the code font can be chosen from those this computer has. The two lists stood there without doing anything.
+- Accessibility > High Contrast works: pure black and white, larger messages, underlined links. Turned off, the theme and size from before come back.
+- Advanced > Compact mode works: each message on one line of its own, the time and the name in front of it, no pictures.
+- Two choices that never did anything are gone: "Transparency and blur" and "Emoji style".
+- The dot before a post's date and before an event's place stands on the right side in Arabic; a button in a bot's card ends where the card does.
+- File sizes read the same everywhere, in the unit of the language; a limit of exactly one megabyte is "1 MB".
+- What is kept in memory of profiles belongs to one account on one server and goes when the account is left.
+- Chinese on Windows: every character of a word has the same font and weight.
+- Wrong words in the translations (Spanish "Everyone" and Discover, French Discard, Russian theme modes, Chinese Paid and Full), Arabic texts of the screen share in dialect; words with two meanings have a translation for each place.
 - **Full screen** stays over the whole screen instead of shrinking a moment later.
 - **A deleted channel** is left at once instead of staying open and empty.
 - **Loading placeholders** come to rest instead of moving for ever, which saves power.
@@ -113,6 +172,8 @@ Servers with text and voice channels, direct messages and groups (end-to-end enc
 
 
 
+[27.1.0]: https://github.com/zrzur/native/releases/tag/v27.1.0
+[27.0.4]: https://github.com/zrzur/native/releases/tag/v27.0.4
 [27.0.3]: https://github.com/zrzur/native/releases/tag/v27.0.3
 [27.0.2]: https://github.com/zrzur/native/releases/tag/v27.0.2
 [27.0.1]: https://github.com/zrzur/native/releases/tag/v27.0.1

@@ -349,6 +349,11 @@ impl Api {
         zrzur_types::embed_progress::note_bytes(&bytes);
         // role name styles (proposal 0052), not in the pinned models yet
         zrzur_types::role_name_style::note_bytes(&bytes);
+        // activities of bots (proposal 0067): the server's switch
+        zrzur_types::room_app::note_bytes(&bytes);
+        zrzur_types::room_activity::note_bytes(&bytes);
+        // private threads and the quiet time of threads
+        zrzur_types::thread_extra::note_bytes(&bytes);
         let slice: &[u8] = if bytes.is_empty() { b"null" } else { &bytes };
         serde_json::from_slice(slice).map_err(|e| {
             ApiError::Decode(format!("{path}: {e}; body: {}", body_preview(slice)))

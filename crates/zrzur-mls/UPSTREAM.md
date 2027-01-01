@@ -5,11 +5,11 @@
 
 | | |
 |---|---|
-| Source branch | `release/26.5.2` |
-| Source commit | `61d8b42a6b6baaa37eb2b5bbff1ec1ea60adff9d` |
-| `lib.rs` SHA-256 | `8b0226c37a7f7855231366ee973d4b25eeab130534c7c2fdb05ebfeb7f4a7430` |
+| Source branch | `main` |
+| Source commit | `dff82bd06583258d7479a65ddfca14a84cc86e37` |
+| `lib.rs` SHA-256 | `78cddd761d0a5f8f2556605a35075d33b44927a65351934bdafe1f037b4ede74` |
 | `bundle.rs` SHA-256 | `8e351ae09b42f826d92a5ab2c6a2daa48eabf560c8e0cccde344091de746bacb` |
-| `wasm.rs` SHA-256 | `30e6e58a7ff1cb4d370a44a3cf6929fc13b8d2060fbd5891d7425869b6333fda` |
+| `wasm.rs` SHA-256 | `ad470508ce2270aa1c81303e1159ec53162e9661b41b6d602863b5b57b02270a` |
 
 Never edit these files here. Change the web's copy, then run
 `bash scripts/sync-e2ee-core.sh <path to the web checkout>`: it copies the files and

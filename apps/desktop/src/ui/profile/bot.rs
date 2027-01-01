@@ -29,6 +29,8 @@ pub struct Bot {
     pub loading: bool,
     /// (name, description), by name
     pub commands: Vec<(String, String)>,
+    /// (0067) it has an activity that can be opened from here
+    pub activity: bool,
 }
 
 fn text(c: &Value, field: &str) -> String {
@@ -74,10 +76,20 @@ pub fn load<V: 'static>(
         None => (Some(bot.to_owned()), String::new()),
     };
     let from_server = server.is_some();
+    let entries = crate::ui::room_apps::offered(state.read(cx));
     cx.spawn_in(window, async move |this, cx| {
-        let result = crate::runtime::run(async move { api.commands_for(dm.as_deref(), &sv, None).await }).await;
+        let result = crate::runtime::run(async move {
+            if entries { api.commands_with_entries(dm.as_deref(), &sv, None).await } else { api.commands_for(dm.as_deref(), &sv, None).await }
+        })
+        .await;
         let Ok(Ok(v)) = result else { return };
         let list = if from_server { v.get("commands").cloned().unwrap_or_default() } else { v };
+        let activity = entries
+            && list.as_array().is_some_and(|l| {
+                l.iter().any(|c| c["type"] == "EntryPoint" && c["application_id"].as_str() == Some(id.as_str()))
+            });
+        #[cfg(debug_assertions)]
+        let activity = activity || crate::ui::room_apps::dev::on();
         let mut commands: Vec<(String, String)> = list
             .as_array()
             .cloned()
@@ -91,6 +103,7 @@ pub fn load<V: 'static>(
         commands.dedup_by(|a, b| a.0 == b.0);
         let _ = this.update(cx, |view, cx| {
             get(view).commands = commands;
+            get(view).activity = activity;
             cx.notify();
         });
     })
@@ -113,7 +126,7 @@ pub fn commands(bot: &Bot) -> Option<gpui::Div> {
             .items_start()
             .gap(px(8.))
             .min_w(px(0.))
-            .child(div().flex_shrink_0().font_family("monospace").text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_primary()).child(format!("\u{200E}/{name}\u{200E}")))
+            .child(div().flex_shrink_0().font_family(crate::ui::reading::code_font()).text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(super::tone::fg_primary()).child(format!("\u{200E}/{name}\u{200E}")))
             .when(!description.is_empty(), |d| {
                 d.child(div().flex_1().min_w(px(0.)).truncate().text_size(px(13.)).text_color(super::tone::fg_muted()).child(crate::ui::dir_text::auto_one(description)))
             })

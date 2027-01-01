@@ -169,8 +169,8 @@ pub fn page_stack() -> gpui::Div {
     v_flex().w_full().min_w_0().gap(px(32.))
 }
 
-/// `Anchor`: a section of a page. Head (18/24 600 title, 14/20 muted
-/// line, 2 apart), the read-only reason, then the body (16 apart; at 0.6
+/// `Anchor`: a section of a page. Head (the small 13/20 600 title every
+/// settings page has, yours and the server's, a 13/18 muted line, 2 apart), the read-only reason, then the body (16 apart; at 0.6
 /// and closed to the pointer when the person lacks the permission).
 pub fn anchor(
     p: &Palette,
@@ -184,8 +184,9 @@ pub fn anchor(
     let head = title.map(|title| {
         v_flex()
             .gap(px(2.))
-            .child(start(text(title, 18., 24., FontWeight::SEMIBOLD, p.fg_primary)))
-            .when_some(description, |d, s| d.child(start(text(parts::rtl_sentence(s), 14., 20., FontWeight::NORMAL, p.fg_muted))))
+            .px(px(2.))
+            .child(start(text(title, 13., 20., FontWeight::SEMIBOLD, p.fg_secondary)))
+            .when_some(description, |d, s| d.child(start(text(parts::rtl_sentence(s), 13., 18., FontWeight::NORMAL, p.fg_muted))))
     });
     let body = v_flex()
         .id(SharedString::from(format!("sec-{id}")))
@@ -201,7 +202,7 @@ pub fn anchor(
     v_flex()
         .w_full()
         .min_w_0()
-        .gap(px(12.))
+        .gap(px(8.))
         .children(head)
         .when_some(needs, |d, need| d.child(read_only_reason(p, need)))
         .child(body)
@@ -672,7 +673,7 @@ pub fn confirm(
     window.open_dialog(cx, move |dialog, _, cx| {
         let dialog = dialog.entrance(motion_entrance);
         // (lane kit, review item 2) the web Dialog surface, in the theme in effect
-        crate::ui::modals::frame::shell(dialog.w(px(440.)).p_0().close_button(false), cx).child(v.clone())
+        crate::ui::modals::frame::shell(dialog.w(px(474.)).p_0().close_button(false), cx).child(v.clone())
     });
     view
 }
@@ -691,7 +692,7 @@ impl Render for Confirm {
             .w_full()
             .p(px(24.))
             .gap(px(16.))
-            .child(start(text(self.title.clone(), 20., 28., FontWeight::BOLD, p.fg_primary)))
+            .child(start(text(self.title.clone(), 24., 32., FontWeight::BOLD, p.fg_primary)))
             .when(!self.text.is_empty(), |d| d.child(start(text(self.text.clone(), 14., 20., FontWeight::NORMAL, p.fg_secondary))))
             .children(field_el)
             .when_some(self.error.clone(), |d, e| d.child(error_text(&p, e)))
@@ -702,11 +703,11 @@ impl Render for Confirm {
                     .gap(px(8.))
                     .child(
                         parts::button(&p, "confirm-cancel", t("Cancel").into_owned(), Variant::Text)
-                            .h(px(36.))
+                            .h(px(40.)).min_w(px(100.))
                             .on_click(|_, w, cx| w.close_dialog(cx)),
                     )
                     .child(
-                        parts::button(&p, "confirm-ok", self.action.clone(), variant).h(px(36.)).when(busy, |d| d.opacity(0.5)).when(
+                        parts::button(&p, "confirm-ok", self.action.clone(), variant).h(px(40.)).min_w(px(100.)).when(busy, |d| d.opacity(0.5)).when(
                             !busy,
                             |d| {
                                 d.on_click(move |_, w, cx| {
@@ -872,17 +873,5 @@ pub fn upload_limit(s: &AppState, tag: &str) -> u64 {
         .unwrap_or(0)
 }
 
-/// `humanFileSize`: "4 MB", "3.5 MB", no trailing zeros.
-pub fn human_size(size: u64) -> String {
-    let number = |v: f64| {
-        let s = format!("{v:.2}");
-        s.trim_end_matches('0').trim_end_matches('.').to_owned()
-    };
-    if size > 1_000_000 {
-        format!("{} MB", number(size as f64 / 1e6))
-    } else if size > 1_000 {
-        format!("{} KB", number(size as f64 / 1e3))
-    } else {
-        format!("{size} B")
-    }
-}
+/// A file size as everywhere in the app
+pub use crate::ui::composer_files::human_size;

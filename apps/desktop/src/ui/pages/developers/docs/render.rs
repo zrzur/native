@@ -27,7 +27,7 @@ use super::DocsPortal;
 use super::highlight::{Tok, highlight};
 use super::inventory::{self as inv, arr, get, s};
 use super::pages::{self, heading_id, heading_text, text_of};
-use crate::theme::{MONO_FONT, Palette};
+use crate::theme::{Palette};
 use crate::ui::bidi_text::BidiText;
 use crate::ui::home_kit::tok;
 use crate::ui::kit::icon::icon;
@@ -614,7 +614,7 @@ pub fn code_block(cx: &Ctx, code: &str, lang: Option<&str>, title: Option<&str>)
         .border_color(tok::border_subtle())
         .text_size(px(12.))
         .text_color(p.fg_muted)
-        .font_family(MONO_FONT)
+        .font_family(crate::ui::reading::code_font())
         .text_left()
         .child(title.or(lang).unwrap_or("").to_owned())
         .child(copy);
@@ -626,7 +626,7 @@ pub fn code_block(cx: &Ctx, code: &str, lang: Option<&str>, title: Option<&str>)
         .py(px(12.))
         .text_size(px(13.))
         .line_height(px(20.15))
-        .font_family(MONO_FONT)
+        .font_family(crate::ui::reading::code_font())
         .text_color(p.fg_primary)
         .text_left()
         .child(div().whitespace_nowrap().text_left().child(StyledText::new(code.trim_end_matches('\n').to_owned()).with_highlights(styles)));
@@ -1129,13 +1129,13 @@ fn endpoint_card(cx: &Ctx, e: &Value) -> gpui::Div {
                         .rounded(px(6.))
                         .border_1()
                         .border_color(tok::border_strong())
-                        .font_family(MONO_FONT)
+                        .font_family(crate::ui::reading::code_font())
                         .text_size(px(12.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(p.fg_primary)
                         .child(method),
                 )
-                .child(div().font_family(MONO_FONT).text_size(px(14.)).text_color(p.fg_primary).child(s(e, "path").to_owned())),
+                .child(div().font_family(crate::ui::reading::code_font()).text_size(px(14.)).text_color(p.fg_primary).child(s(e, "path").to_owned())),
         )
         .when(!description.is_empty(), |d| d.child(text_el(cx, plain_runs(&inv::plain_text(description)), cx.base(), 16., 27.2, p.fg_secondary)))
         .child(fields)

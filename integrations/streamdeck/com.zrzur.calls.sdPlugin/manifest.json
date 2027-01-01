@@ -1,0 +1,216 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.zrzur.calls",
+  "Name": "Zrzur Calls",
+  "Version": "0.1.0.0",
+  "Author": "Zrzur",
+  "Description": "Mute, deafen, camera, screen share and leave for your call in Zrzur.",
+  "Icon": "imgs/plugin",
+  "Category": "Zrzur Calls",
+  "CategoryIcon": "imgs/category",
+  "URL": "https://zrzur.com",
+  "SupportURL": "https://github.com/zrzur",
+  "CodePath": "bin/plugin.mjs",
+  "PropertyInspectorPath": "ui/inspector.html",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "Nodejs": {
+    "Version": "24"
+  },
+  "OS": [
+    {
+      "Platform": "mac",
+      "MinimumVersion": "13"
+    },
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.zrzur.calls.mute",
+      "Name": "Mute",
+      "Tooltip": "Mute your microphone, or push to talk",
+      "Icon": "imgs/actions/mute",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "layouts/dial.json",
+        "Icon": "imgs/keys/mute-0",
+        "TriggerDescription": {
+          "Push": "Mute",
+          "Touch": "Mute"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/keys/mute-0",
+          "Name": "Unmute",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        },
+        {
+          "Image": "imgs/keys/mute-1",
+          "Name": "Mute",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ],
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.zrzur.calls.deafen",
+      "Name": "Deafen",
+      "Tooltip": "Hear nobody, and mute your microphone",
+      "Icon": "imgs/actions/deafen",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "layouts/dial.json",
+        "Icon": "imgs/keys/deafen-0",
+        "TriggerDescription": {
+          "Push": "Deafen",
+          "Touch": "Deafen"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/keys/deafen-0",
+          "Name": "Undeafen",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        },
+        {
+          "Image": "imgs/keys/deafen-1",
+          "Name": "Deafen",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ],
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.zrzur.calls.camera",
+      "Name": "Camera",
+      "Tooltip": "Turn your camera on or off in a call",
+      "Icon": "imgs/actions/camera",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "layouts/dial.json",
+        "Icon": "imgs/keys/camera-0",
+        "TriggerDescription": {
+          "Push": "Camera",
+          "Touch": "Camera"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/keys/camera-0",
+          "Name": "Camera off",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        },
+        {
+          "Image": "imgs/keys/camera-1",
+          "Name": "Camera on",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ],
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.zrzur.calls.share",
+      "Name": "Share screen",
+      "Tooltip": "Choose in Zrzur what to share, or stop the share",
+      "Icon": "imgs/actions/share",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "layouts/dial.json",
+        "Icon": "imgs/keys/share-0",
+        "TriggerDescription": {
+          "Push": "Share screen",
+          "Touch": "Share screen"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/keys/share-0",
+          "Name": "Stop sharing",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        },
+        {
+          "Image": "imgs/keys/share-1",
+          "Name": "Share screen",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ],
+      "DisableAutomaticStates": true
+    },
+    {
+      "UUID": "com.zrzur.calls.leave",
+      "Name": "Leave call",
+      "Tooltip": "Leave the call you are in",
+      "Icon": "imgs/actions/leave",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "layouts/dial.json",
+        "Icon": "imgs/keys/leave",
+        "TriggerDescription": {
+          "Push": "Leave call",
+          "Touch": "Leave call"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/keys/leave",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "com.zrzur.calls.show",
+      "Name": "Show Zrzur",
+      "Tooltip": "Bring the Zrzur window forward",
+      "Icon": "imgs/actions/show",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "layouts/dial.json",
+        "Icon": "imgs/keys/show",
+        "TriggerDescription": {
+          "Push": "Show Zrzur",
+          "Touch": "Show Zrzur"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/keys/show",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    }
+  ]
+}

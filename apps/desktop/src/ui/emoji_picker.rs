@@ -231,15 +231,7 @@ impl EmojiPicker {
                                 None => div().into_any_element(),
                             },
                             // (G-004) flags as pictures, as in messages
-                            Pick::Unicode(text) if let Some(flag) = super::flag_emoji::key(text).and_then(super::flag_emoji::image) => {
-                                img(flag).size(px(28.)).object_fit(ObjectFit::Contain).into_any_element()
-                            }
-                            Pick::Unicode(text) => div()
-                                .text_size(px(24.))
-                                .line_height(px(30.))
-                                .when(cfg!(target_os = "windows"), |d| d.font_family("Segoe UI Emoji"))
-                                .child(super::emoji_prefs::toned(text))
-                                .into_any_element(),
+                            Pick::Unicode(text) => super::emoji_box::unicode(super::emoji_prefs::toned(text), 28.),
                         };
                         let pick3 = pick.clone();
                         div()
@@ -363,9 +355,7 @@ impl Render for EmojiPicker {
                             .rounded(px(6.))
                             .cursor_pointer()
                             .hover(|d| d.bg(p.box_top))
-                            .text_size(px(18.))
-                            .when(cfg!(target_os = "windows"), |d| d.font_family("Segoe UI Emoji"))
-                            .child(super::emoji_prefs::tone_sample())
+                            .child(super::emoji_box::unicode(super::emoji_prefs::tone_sample(), 20.))
                             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
                                 super::emoji_prefs::next_tone();
                                 cx.notify();

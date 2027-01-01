@@ -563,13 +563,7 @@ impl Page {
             .border_color(tok::border_subtle())
             // a step darker than the other floating boxes
             .bg(tok::box_bg().blend(super::designs_page().opacity(0.35)))
-            .shadow(vec![gpui::BoxShadow {
-                color: gpui::black().opacity(0.45),
-                offset: point(px(0.), px(12.)),
-                blur_radius: px(32.),
-                spread_radius: px(0.),
-                inset: false,
-            }])
+            .shadow(crate::ui::frame::tok::current().popover_lift())
             .children(sheet)
             .children(status)
             .child(hrow().gap(px(8.)).items_center().min_w_0().child(you).when(changed, |d| d.child(self.save_button("designs-save", cx))));

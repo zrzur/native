@@ -10,6 +10,7 @@
 //! connected apps (local RPC), the browser extension, games made for other
 //! chat apps.
 
+use crate::ui::side::Side as _;
 use gpui::{
     StatefulInteractiveElement as _, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Window, div,
     prelude::FluentBuilder, px,
@@ -309,7 +310,7 @@ impl Render for ActivityPage {
                         .rounded(px(4.))
                         .bg(p.field)
                         .text_color(p.fg_primary)
-                        .font_family("Consolas")
+                        .font_family(crate::ui::reading::code_font())
                         .child(code.clone()),
                 )
                 .into_any_element(),
@@ -368,7 +369,7 @@ impl ActivityPage {
         });
         let kinds = [("Playing", t("Game")), ("Using", t("App")), ("Listening", t("Music")), ("Watching", t("Video"))];
         let kind_now = self.pick_kind;
-        let kind_row = div().flex().flex_row().gap(px(6.)).children(kinds.into_iter().map(|(k, label)| {
+        let kind_row = crate::ui::kit::hrow().gap(px(6.)).children(kinds.into_iter().map(|(k, label)| {
             let me = me.clone();
             div()
                 .id(SharedString::from(format!("act-kind-{k}")))
@@ -400,16 +401,13 @@ impl ActivityPage {
             .flex_col()
             .gap(px(10.))
             .child(div().text_size(px(12.)).text_color(p.fg_muted).child(t("Running program").into_owned()))
-            .child(div().flex().flex_row().flex_wrap().gap(px(6.)).children(programs))
-            .child(div().w(px(280.)).child(crate::ui::kit::text_field::input_field("act-pick-name", &self.pick_name, crate::ui::kit::text_field::FieldLook::default().height(36.).text_size(14.), false, window, cx)))
+            .child(crate::ui::kit::hrow().flex_wrap().gap(px(6.)).children(programs))
+            .child(div().w(px(280.)).self_on_start().child(crate::ui::kit::text_field::input_field("act-pick-name", &self.pick_name, crate::ui::kit::text_field::FieldLook::default().height(36.).text_size(14.), false, window, cx)))
             .child(div().text_size(px(12.)).text_color(p.fg_muted).child(t("Kind").into_owned()))
             .child(kind_row)
             .child(
-                div()
-                    .flex()
-                    .flex_row()
+                crate::ui::kit::justify_row_end(crate::ui::kit::hrow())
                     .gap(px(8.))
-                    .justify_end()
                     .child(parts::button(p, "act-add-cancel", t("Cancel"), Variant::Text).on_click(move |_, _, cx| {
                         let _ = me_c.update(cx, |this, cx| {
                             this.adding = false;

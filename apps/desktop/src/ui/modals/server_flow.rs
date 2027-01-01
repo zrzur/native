@@ -26,9 +26,9 @@ use gpui_component::{
 };
 use serde_json::{Value, json};
 use zrzur_core::models as v0;
-use zrzur_i18n::{RichNode, t, t_args};
+use zrzur_i18n::{t, t_args};
 
-use super::frame::{self, Action, ActionVariant, Frame, Size};
+use super::frame::{self, Action, ActionVariant, Frame};
 use super::call;
 use crate::state::{AppState, Route};
 use crate::ui::home_kit::tok;
@@ -654,6 +654,9 @@ impl CreateServerFlow {
                     .child(div().child(t("Got an invite?").into_owned()))
                     .child(
                         parts::button(&p, "join-instead", t("Join with an invite").into_owned(), parts::Variant::Tonal)
+                            // as wide and high as the box's own buttons under it
+                            .min_w(px(100.))
+                            .h(px(40.))
                             .on_click(move |_, window, cx| {
                                 frame::close(window, cx);
                                 super::server::join_server(window, cx, &state);
@@ -703,7 +706,7 @@ impl CreateServerFlow {
         let weak = cx.entity().downgrade();
         let busy = self.busy;
         let p = colors(cx);
-        // `IconPicker`: the 80 px round picture (dashed while empty), the
+        // `IconPicker`: the 80 px picture in the shape of a server icon (dashed while empty), the
         // upload sign over it (no plus badge: a cross shape in a coloured
         // box, and it took no click; Maher 2026-12-20)
         let empty = self.icon.is_none();
@@ -713,7 +716,7 @@ impl CreateServerFlow {
             .relative()
             .size(px(80.))
             .flex_none()
-            .rounded_full()
+            .rounded(crate::ui::frame::server_radius(80.))
             .overflow_hidden()
             .bg(tok::bg_input())
             .border_1()
@@ -723,7 +726,7 @@ impl CreateServerFlow {
             .on_click(move |_, window, cx| {
                 let _ = w.update(cx, |v, cx| v.pick_icon(window, cx));
             })
-            .when_some(self.icon.clone(), |d, path| d.child(img(path).size_full().rounded_full().object_fit(gpui::ObjectFit::Cover)))
+            .when_some(self.icon.clone(), |d, path| d.child(img(path).size_full().rounded(crate::ui::frame::server_radius(80.)).object_fit(gpui::ObjectFit::Cover)))
             .child(
                 div()
                     .absolute()

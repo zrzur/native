@@ -9,7 +9,7 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-use gpui::{AnyElement, App, AppContext as _, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px};
+use gpui::{AnyElement, App, Entity, IntoElement, ParentElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px};
 use zrzur_i18n::t;
 
 use crate::state::AppState;
@@ -104,7 +104,7 @@ pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, 
         .flex_none()
         .child(control(
             "vcf-mic",
-            if unmuted { "microphone" } else { "microphone-slash" },
+            if unmuted { "call-mic" } else { "call-mic-off" },
             if !vs.can_speak { t("Server muted") } else if unmuted { t("Mute") } else { t("Unmute") }.into_owned(),
             if unmuted { Tone::Neutral } else { Tone::Off },
             !vs.can_speak,
@@ -112,7 +112,7 @@ pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, 
         ))
         .child(control(
             "vcf-deafen",
-            if deaf { "headphones-slash" } else { "speaker-high" },
+            if deaf { "call-headphones-off" } else { "call-headphones" },
             if !vs.can_hear { t("Server deafened") } else if vs.deafened() { t("Undeafen") } else { t("Deafen") }.into_owned(),
             if deaf { Tone::Off } else { Tone::Neutral },
             !vs.can_hear,
@@ -121,7 +121,7 @@ pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, 
         .when(more, |r| {
             r.child(control(
                 "vcf-camera",
-                if vs.camera_on() { "video-camera" } else { "video-camera-slash" },
+                if vs.camera_on() { "call-camera" } else { "call-camera-off" },
                 if vs.camera_on() { t("Stop camera") } else { t("Start camera") }.into_owned(),
                 if vs.camera_on() { Tone::On } else { Tone::Neutral },
                 !connected || vs.camera_busy,
@@ -129,7 +129,7 @@ pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, 
             ))
             .child(control(
                 "vcf-share",
-                "monitor-arrow-up",
+                "call-share",
                 if vs.sharing() { t("Stop sharing") } else { t("Share screen") }.into_owned(),
                 if vs.sharing() { Tone::On } else { Tone::Neutral },
                 !connected || vs.share_busy,
@@ -141,7 +141,7 @@ pub fn essentials(state: &Entity<AppState>, vs: &VoiceState, server_call: bool, 
             MORE.with(|m| m.set(!m.get()));
             cx.refresh_windows();
         }))
-        .child(control("vcf-leave", "phone-disconnect", t("Disconnect").into_owned(), Tone::Danger, false, |cx| voice::leave(cx)))
+        .child(crate::ui::voice::room::leave_control("vcf-leave", state))
         .into_any_element()
 }
 

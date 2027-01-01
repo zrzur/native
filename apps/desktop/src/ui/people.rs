@@ -302,6 +302,7 @@ pub fn chip(state: &Entity<AppState>, id: &str, server: Option<&str>, size: f32,
                 .text_color(if muted { p.fg_muted } else { p.fg_primary })
                 .child(crate::ui::dir_text::name_one(&label)),
         )
+        .when(looks_like_id(&user), |d| d.on_hover(crate::ui::profile::warm::on_hover(&st, &user)))
         .on_click(move |e, window, cx| {
             if looks_like_id(&user) {
                 let el = place.get().unwrap_or(gpui::Bounds::new(e.position(), gpui::size(px(0.), px(0.))));

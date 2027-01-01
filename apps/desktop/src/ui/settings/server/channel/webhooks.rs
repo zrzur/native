@@ -3,6 +3,7 @@
 //! `webhookFilter.ts` and `webhookName.ts`. A token is shown once, when it
 //! is made: it is stored as a hash, so a lost address can only be replaced.
 
+use crate::ui::side::Side as _;
 use std::path::PathBuf;
 
 use gpui::{
@@ -80,6 +81,8 @@ pub struct WebhooksPanel {
     create_error: Option<String>,
     creating: bool,
     testing: Option<String>,
+    /// The announcement channels this channel follows, as the server sends them
+    follows: Vec<serde_json::Value>,
 }
 
 impl WebhooksPanel {
@@ -154,8 +157,10 @@ impl WebhooksPanel {
             create_error: None,
             creating: false,
             testing: None,
+            follows: vec![],
         };
         this.refresh(cx);
+        this.refresh_follows(cx);
         this
     }
 
@@ -235,6 +240,53 @@ impl WebhooksPanel {
                     hooks
                 }));
                 cx.notify();
+            },
+        );
+    }
+
+    /// What this channel follows (one channel's page only).
+    fn refresh_follows(&mut self, cx: &mut Context<Self>) {
+        let Some(channel) = self.channel.clone() else { return };
+        if !crate::ui::modals::thread_follow::known(self.state.read(cx)) {
+            return;
+        }
+        api_call(
+            &self.state,
+            cx,
+            move |api| async move { api.channel_follows(&channel).await },
+            |this: &mut Self, r, cx| {
+                match r {
+                    Ok(follows) => this.follows = follows,
+                    Err(e) => this.action_error = Some(e),
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    fn open_unfollow(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(channel) = self.channel.clone() else { return };
+        let weak = cx.entity().downgrade();
+        let state = self.state.clone();
+        layout::confirm(
+            window,
+            cx,
+            t("Unfollow this channel?").into_owned(),
+            t("Nothing new arrives from it. The messages already here stay.").into_owned(),
+            t("Unfollow").into_owned(),
+            true,
+            move |dialog, window, cx| {
+                let (id, channel, weak) = (id.clone(), channel.clone(), weak.clone());
+                layout::confirm_call(
+                    &state,
+                    dialog,
+                    window,
+                    cx,
+                    move |api| async move { api.unfollow_channel(&channel, &id).await },
+                    move |cx| {
+                        let _ = weak.update(cx, |this, cx| this.refresh_follows(cx));
+                    },
+                );
             },
         );
     }
@@ -436,7 +488,7 @@ impl WebhooksPanel {
         window.open_dialog(cx, move |dialog, _, cx| {
             let dialog = dialog.entrance(motion_entrance);
             // (lane kit, review item 2) the web Dialog surface, in the theme in effect
-            crate::ui::modals::frame::shell(dialog.w(px(440.)).p_0().close_button(false), cx).child(view.clone())
+            crate::ui::modals::frame::shell(dialog.w(px(474.)).p_0().close_button(false), cx).child(view.clone())
         });
     }
 }
@@ -449,7 +501,7 @@ fn open_fresh(window: &mut Window, cx: &mut gpui::App, name: String, url: String
     window.open_dialog(cx, move |dialog, _, cx| {
         let dialog = dialog.entrance(motion_entrance);
         // (lane kit, review item 2) the web Dialog surface, in the theme in effect
-        crate::ui::modals::frame::shell(dialog.w(px(440.)).p_0().close_button(false), cx).child(view.clone())
+        crate::ui::modals::frame::shell(dialog.w(px(474.)).p_0().close_button(false), cx).child(view.clone())
     });
 }
 
@@ -480,7 +532,7 @@ impl Render for Fresh {
             .w_full()
             .p(px(24.))
             .gap(px(16.))
-            .child(layout::start(text(tf("Address of {0}", &[arg(self.name.clone())]), 20., 28., FontWeight::BOLD, p.fg_primary)))
+            .child(layout::start(text(tf("Address of {0}", &[arg(self.name.clone())]), 24., 32., FontWeight::BOLD, p.fg_primary)))
             .child(layout::start(text(
                 t("Copy it now: it is not shown again. Anyone who has it can post here, so keep it private.").into_owned(),
                 14.,
@@ -494,10 +546,11 @@ impl Render for Fresh {
                     .w_full()
                     .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
-                    .child(parts::button(&p, "fresh-done", t("Done").into_owned(), Variant::Text).h(px(36.)).on_click(|_, w, cx| w.close_dialog(cx)))
+                    .child(parts::button(&p, "fresh-done", t("Done").into_owned(), Variant::Text).h(px(40.)).min_w(px(100.)).on_click(|_, w, cx| w.close_dialog(cx)))
                     .child(
                         parts::button(&p, "fresh-copy", if self.copied { t("Copied") } else { t("Copy") }.into_owned(), Variant::Filled)
-                            .h(px(36.))
+                            .h(px(40.))
+                            .min_w(px(100.))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
                                 this.copied = true;
@@ -676,8 +729,8 @@ impl Render for EditWebhook {
             .gap(px(16.))
             .child(layout::start(text(
                 t("Edit webhook").into_owned(),
-                20.,
-                28.,
+                24.,
+                32.,
                 FontWeight::BOLD,
                 p.fg_primary,
             )))
@@ -752,7 +805,8 @@ impl Render for EditWebhook {
                             t("Cancel").into_owned(),
                             Variant::Text,
                         )
-                        .h(px(36.))
+                        .h(px(40.))
+                        .min_w(px(100.))
                         .on_click(|_, w, cx| w.close_dialog(cx)),
                     )
                     .child(
@@ -762,7 +816,8 @@ impl Render for EditWebhook {
                             t("Save").into_owned(),
                             Variant::Filled,
                         )
-                        .h(px(36.))
+                        .h(px(40.))
+                        .min_w(px(100.))
                         .when(blocked, |d| d.opacity(0.5))
                         .when(!blocked, |d| {
                             d.on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))
@@ -792,6 +847,45 @@ impl Render for WebhooksPanel {
                         .render(&p),
                 )
                 .into_any_element();
+        }
+
+        // ------------------------------------------------ followed channels
+        if !self.follows.is_empty() {
+            let mut sec = parts::section(t("Followed channels").into_owned());
+            for follow in &self.follows {
+                let get = |key: &str| follow.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_owned();
+                let (id, server) = (get("_id"), get("origin_server_name"));
+                let icon = follow
+                    .get("origin_server_icon")
+                    .and_then(|f| serde_json::from_value::<v0::File>(f.clone()).ok())
+                    .and_then(|f| crate::ui::avatar::file_url(s, &f));
+                let w = weak.clone();
+                let one = id.clone();
+                sec = sec.row(
+                    row(SharedString::from(format!("follow-{id}")), channel_label(&get("origin_name")))
+                        .icon_el(
+                            crate::ui::kit::avatar::Avatar::new(
+                                Some(icon.unwrap_or_else(|| crate::ui::avatar::default_avatar_for(&id))),
+                                server.clone(),
+                                32.,
+                            )
+                            .into_any_element(),
+                        )
+                        .description(server)
+                        .control(
+                            parts::button(
+                                &p,
+                                SharedString::from(format!("unfollow-{id}")),
+                                t("Unfollow").into_owned(),
+                                Variant::Text,
+                            )
+                            .on_click(move |_, window, cx| {
+                                let _ = w.update(cx, |this, cx| this.open_unfollow(one.clone(), window, cx));
+                            }),
+                        ),
+                );
+            }
+            col = col.child(sec.render(&p));
         }
 
         // ------------------------------------------------ new webhook
@@ -998,7 +1092,7 @@ impl Render for WebhooksPanel {
                         if Self::made_by_bot(s, &hook.creator_id) {
                             // (lane badges) ServerWebhooks.tsx: `BotLabel` of the creator
                             let u = s.store.users.get(&hook.creator_id);
-                            description = description.child(div().flex().mt(px(4.)).child(crate::ui::profile::bot_label(
+                            description = description.child(div().from_start().mt(px(4.)).child(crate::ui::profile::bot_label(
                                 u.is_some_and(|u| u.official_bot),
                                 u.and_then(|u| u.bot.as_ref()).is_some_and(|b| b.verified),
                                 &hook.id,

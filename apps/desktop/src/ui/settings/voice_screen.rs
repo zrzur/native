@@ -76,7 +76,7 @@ impl Render for ScreenSharePage {
         let offered = self.offered.clone();
         let quality = {
             let view = view.clone();
-            select(&p, "ss-quality-s", shown.label(), 220., move |mut menu, _, _| {
+            select(&p, "ss-quality-s", shown.label(), 280., move |mut menu, _, _| {
                 for q in offered.iter().rev() {
                     let (name, v) = (quality_name(*q), view.clone());
                     menu = menu.item(SelectItem::new(q.label()).checked(*q == shown).on_click(move |_, _, cx| {
@@ -92,7 +92,7 @@ impl Render for ScreenSharePage {
         let current = prefs.screen_share_content.clone();
         let content = {
             let view = view.clone();
-            select(&p, "ss-content-s", content_label, 220., move |mut menu, _, _| {
+            select(&p, "ss-content-s", content_label, 280., move |mut menu, _, _| {
                 for (value, label) in [("detail", t("Text and slides")), ("motion", t("Video and games"))] {
                     let v = view.clone();
                     menu = menu.item(SelectItem::new(label.into_owned()).checked(current == value).on_click(move |_, _, cx| {

@@ -40,7 +40,7 @@ use serde_json::Value;
 /// letter spacing in em, and the scripts it has
 pub struct NameFont {
     pub id: &'static str,
-    family: &'static str,
+    pub family: &'static str,
     pub weight: u16,
     file: Option<&'static [u8]>,
     upper: bool,
@@ -371,6 +371,9 @@ fn fill_at(look: &NameLook, fallback: Hsla, f: f32, t: Option<f32>) -> Hsla {
     }
 }
 
+/// The glow is drawn from this letter size on
+const HALO_FROM: f32 = 18.;
+
 /// CSS `ease-in-out` (`cubic-bezier(0.42, 0, 0.58, 1)`) at `x` in 0..1
 fn ease_in_out(x: f32) -> f32 {
     let x = x.clamp(0., 1.);
@@ -562,6 +565,8 @@ impl Element for StyledName {
                     copies.push((x, y, ring));
                 }
             }
+            // small letters: the glow only smeared them (lists, chat)
+            Some(Effect::Halo) if self.size < HALO_FROM => {}
             Some(Effect::Halo) => {
                 for (r, a) in [(2.5, 0.10), (1.5, 0.16), (0.8, 0.22)] {
                     for k in 0..8 {

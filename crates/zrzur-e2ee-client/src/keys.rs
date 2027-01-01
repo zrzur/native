@@ -235,15 +235,16 @@ impl Keys {
         Ok(self.device_mut()?.forget(b(group))?)
     }
 
-    /// `join`: a Welcome → the chat's id
-    pub fn join(&mut self, welcome: &[u8]) -> Result<String, KeyError> {
-        let group = self.device_mut()?.join(welcome)?;
+    /// `join`: a Welcome that came for `chat` → the chat's id
+    pub fn join(&mut self, chat: &str, welcome: &[u8]) -> Result<String, KeyError> {
+        let group = self.device_mut()?.join_as(Some(b(chat)), welcome)?;
         Ok(String::from_utf8_lossy(&group).into_owned())
     }
 
-    /// `joinExternal`: from a GroupInfo → the chat's id and the commit
-    pub fn join_external(&mut self, group_info: &[u8]) -> Result<(String, Change), KeyError> {
-        let (group, change) = self.device_mut()?.join_external_with_info(group_info)?;
+    /// `joinExternal`: from the GroupInfo asked for `chat` → the chat's id and
+    /// the commit
+    pub fn join_external(&mut self, chat: &str, group_info: &[u8]) -> Result<(String, Change), KeyError> {
+        let (group, change) = self.device_mut()?.join_external_as(Some(b(chat)), group_info)?;
         Ok((String::from_utf8_lossy(&group).into_owned(), change.into()))
     }
 

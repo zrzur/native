@@ -176,6 +176,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                 .child(crate::ui::pages::tournaments::parts::level_lock(state, server.as_ref().map(|(id, _)| id.clone()), 3))
             })
     });
+    let activities = (!super::voice_mode::on()).then(|| super::room_apps::panel_button(state, vs, cx)).flatten();
     let st = state.clone();
     // voiceTarget: 4 px 6 px inside, pulled 6 px to the start
     let target = |id: &'static str| {
@@ -212,6 +213,8 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
             .when(rtl, |d| d.pr(px(8.)).pl(px(6.)))
             .border_b_1()
             .border_color(tok::border_subtle())
+            // (0072) the activity you are in, above the call
+            .children((!super::voice_mode::on()).then(|| super::activity::shown::line(state, &super::colors(cx), cx)).flatten())
             .child(
                 crate::ui::kit::hrow()
                     .gap(px(4.))
@@ -280,7 +283,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             .on_click(|_, _, cx| voice::leave(cx))
                             // (lane fixJ) Discord's hang up rocks as the pointer arrives
                             .child(crate::ui::kit::alive::layer("voice-disconnect", crate::ui::kit::alive::Feel::wiggle(), |pose| {
-                                icon("phone-disconnect-filled", 20.).transform(pose.transformation()).into_any_element()
+                                icon("call-end", 20.).transform(pose.transformation()).into_any_element()
                             }))
                             .child(crate::ui::kit::alive::sensor("voice-disconnect")),
                     ),
@@ -293,7 +296,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                     .child(
                         action(
                             "voice-camera",
-                            if camera { "video-camera" } else { "video-camera-slash" },
+                            if camera { "call-camera" } else { "call-camera-off" },
                             if camera { t("Stop camera") } else { t("Start camera") }.into_owned(),
                             camera_disabled,
                             camera,
@@ -307,7 +310,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                     .child(
                         action(
                             "voice-screen",
-                            "monitor-arrow-up",
+                            "call-share",
                             if sharing { t("Stop sharing") } else { t("Share screen") }.into_owned(),
                             screen_disabled,
                             sharing,
@@ -327,6 +330,14 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                             }
                         }),
                     )
+                    // Zrzur Voice is only for talking: no activities there
+                    .children(activities.map(|(label, inside, press)| {
+                        action("voice-activities", super::room_apps::SIGN, label, not_ready, inside).on_click(move |_, _, cx| {
+                            if !not_ready {
+                                press(cx)
+                            }
+                        })
+                    }))
                     .children(share_quality)
                     // Zrzur Voice is only for talking: no soundboard there
                     .when(in_server && !super::voice_mode::on(), |d| {
@@ -355,7 +366,7 @@ pub fn render(state: &Entity<AppState>, cx: &App) -> Option<AnyElement> {
                         d.child(
                             action(
                                 "voice-room",
-                                if room_locked { "lock-simple" } else { "lock-simple-open" },
+                                if room_locked { "call-lock" } else { "call-lock-open" },
                                 t("Room controls").into_owned(),
                                 false,
                                 super::modals::voice_dialogs::room_panel_open(),

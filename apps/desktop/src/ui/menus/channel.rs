@@ -21,6 +21,145 @@ pub fn open_channel_menu(state: &Entity<AppState>, channel: &str, at: Point<Pixe
     open_at(at, Some(state), build, window, cx);
 }
 
+/// A thread's own rows: who sees a private one, leaving it, when it is
+/// archived, and opening or archiving it now.
+fn thread_entries(state: &Entity<AppState>, s: &AppState, id: &str, thread: &v0::ThreadInformation) -> Vec<Entry> {
+    use zrzur_core::thread_extra::{self, DEFAULT_QUIET, QUIET};
+    let mut out: Vec<Entry> = Vec::new();
+    let extra = thread_extra::of(id);
+    let mine = s.store.me.as_ref() == Some(&thread.owner);
+    let moderates = perm::channel(s, id, P::ManageMessages);
+    if extra.private {
+        let (st, c) = (state.clone(), id.to_owned());
+        out.push(
+            Item::new("thread-people", t("People in this thread").into_owned())
+                .icon("group")
+                .on(move |w, cx| hooks::open(Dialog::ThreadPeople { thread: c.clone() }, w, cx, &st))
+                .into(),
+        );
+    }
+    let edit = |state: &Entity<AppState>, id: &str, body: serde_json::Value| {
+        let (st, id) = (state.clone(), id.to_owned());
+        move |_: &mut Window, cx: &mut App| {
+            let (id, body, after) = (id.clone(), body.clone(), st.clone());
+            super::message::call_with::<v0::Channel>(
+                &st,
+                cx,
+                move |api| Box::pin(async move { api.edit_thread_as(&id, &body).await }),
+                move |channel, _, cx| after.update(cx, |s, cx| s.upsert_channel(channel, cx)),
+            );
+        }
+    };
+    let forum = match s.store.channels.get(id) {
+        Some(v0::Channel::TextChannel { parent: Some(parent), .. }) => match s.store.channels.get(parent) {
+            Some(v0::Channel::TextChannel { forum: Some(forum), .. }) => Some((parent.clone(), forum.clone())),
+            _ => None,
+        },
+        _ => None,
+    };
+    let post = forum.is_some();
+    if mine && !thread.locked || moderates {
+        let (st, c) = (state.clone(), id.to_owned());
+        out.push(
+            Item::new("thread-rename", if post { t("Rename post") } else { t("Rename thread") }.into_owned())
+                .icon("edit")
+                .on(move |w, cx| crate::ui::forum::open_rename(&st, &c, w, cx))
+                .into(),
+        );
+        if let Some((_, forum)) = forum.as_ref().filter(|(_, f)| !f.tags.is_empty()) {
+            let rows = forum
+                .tags
+                .iter()
+                .map(|tag| {
+                    let on = thread.tags.contains(&tag.id);
+                    let next: Vec<&String> =
+                        thread.tags.iter().filter(|t| **t != tag.id).chain((!on).then_some(&tag.id)).collect();
+                    // at most five, and one where the forum asks for it
+                    let refused = next.len() > 5 || (forum.require_tag && next.is_empty());
+                    Item::new(format!("post-tag-{}", tag.id), tag.name.clone())
+                        .selected(on)
+                        .disabled(refused)
+                        .keep_open()
+                        .on(edit(state, id, serde_json::json!({ "tags": next })))
+                        .into()
+                })
+                .collect();
+            out.push(Entry::Sub(Item::new("post-tags", t("Tags").into_owned()).icon("tag"), rows));
+        }
+        let words = match (thread.archived, post) {
+            (false, false) => t("Archive thread"),
+            (true, false) => t("Reopen thread"),
+            (false, true) => t("Archive post"),
+            (true, true) => t("Reopen post"),
+        };
+        out.push(
+            Item::new("thread-archive", words.into_owned())
+                .icon("inventory_2")
+                .on(edit(state, id, serde_json::json!({ "archived": !thread.archived })))
+                .into(),
+        );
+    }
+    if moderates {
+        let words = match (thread.locked, post) {
+            (false, false) => t("Lock thread"),
+            (true, false) => t("Unlock thread"),
+            (false, true) => t("Lock post"),
+            (true, true) => t("Unlock post"),
+        };
+        out.push(
+            Item::new("thread-lock", words.into_owned())
+                .icon(if thread.locked { "lock_open" } else { "lock" })
+                .on(edit(state, id, serde_json::json!({ "locked": !thread.locked })))
+                .into(),
+        );
+        if let Some((parent, _)) = forum.as_ref().filter(|_| crate::ui::forum::pages_known()) {
+            let full = !extra.pinned && crate::ui::forum::pinned_in(s, parent) >= crate::ui::forum::MAX_PINNED;
+            out.push(
+                Item::new("post-pin", if extra.pinned { t("Unpin post") } else { t("Pin post") }.into_owned())
+                    .icon("pin")
+                    .disabled(full)
+                    .on(edit(state, id, serde_json::json!({ "pinned": !extra.pinned })))
+                    .into(),
+            );
+        }
+    }
+    if (mine && !thread.locked || moderates) && crate::ui::modals::thread_follow::known(s) {
+        let now = extra.quiet.unwrap_or(DEFAULT_QUIET);
+        let rows = QUIET
+            .iter()
+            .map(|minutes| {
+                Item::new(format!("quiet-{minutes}"), crate::ui::modals::thread_follow::quiet_label(*minutes))
+                    .selected(*minutes == now)
+                    .on(edit(state, id, serde_json::json!({ "auto_archive_minutes": minutes })))
+                    .into()
+            })
+            .collect();
+        out.push(Entry::Sub(Item::new("thread-quiet", t("Archive when quiet for").into_owned()).icon("schedule"), rows));
+    }
+    if extra.private && !mine && !moderates && let Some(me) = s.store.me.clone() {
+        let (st, c) = (state.clone(), id.to_owned());
+        out.push(
+            Item::new("thread-leave", t("Leave thread").into_owned())
+                .icon("logout")
+                .destructive()
+                .on(move |_, cx| {
+                    let (c, me) = (c.clone(), me.clone());
+                    super::message::call::<()>(
+                        &st,
+                        cx,
+                        move |api| Box::pin(async move { api.remove_thread_member(&c, &me).await }),
+                        |_, cx| crate::ui::panels::close(cx),
+                    );
+                })
+                .into(),
+        );
+    }
+    if !out.is_empty() {
+        out.push(Entry::Divider);
+    }
+    out
+}
+
 /// The category a channel is in (`getCategory`).
 fn category_of(s: &AppState, server: &str, channel: &str) -> Option<String> {
     let sv = s.store.servers.get(server)?;
@@ -68,7 +207,16 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
     let news = unread::channel_has_news(s, &id, cx);
     let mut out: Vec<Entry> = Vec::new();
 
-    out.push(pin_entry(state, &id, cx));
+    let is_thread = matches!(channel, v0::Channel::TextChannel { thread: Some(_), .. });
+    let is_post = is_thread
+        && crate::ui::channel_glyph::parent(s, &id)
+            .and_then(|p| s.store.channels.get(&p))
+            .is_some_and(|p| matches!(p, v0::Channel::TextChannel { forum: Some(_), .. }));
+
+    // a post is pinned in its forum, not in the channel list
+    if !is_post || prefs::is_pinned(cx, &id) {
+        out.push(pin_entry(state, &id, cx));
+    }
     if news || invite {
         if news {
             let (st, c) = (state.clone(), id.clone());
@@ -88,6 +236,31 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
                     .into(),
             );
         }
+        out.push(Entry::Divider);
+    }
+
+    if crate::ui::voice_channel::may_set_status(s, &id) {
+        let (st, c) = (state.clone(), id.clone());
+        out.push(
+            Item::new("voice-status", t("Set room status").into_owned())
+                .icon("edit")
+                .on(move |w, cx| hooks::open(Dialog::VoiceStatus { channel: c.clone() }, w, cx, &st))
+                .into(),
+        );
+        out.push(Entry::Divider);
+    }
+
+    if let v0::Channel::TextChannel { thread: Some(thread), .. } = &channel {
+        out.extend(thread_entries(state, s, &id, thread));
+    }
+    if crate::ui::modals::thread_follow::can_follow(s, &id) {
+        let (st, c) = (state.clone(), id.clone());
+        out.push(
+            Item::new("follow-channel", t("Follow channel").into_owned())
+                .icon("campaign")
+                .on(move |w, cx| hooks::open(Dialog::FollowChannel { channel: c.clone() }, w, cx, &st))
+                .into(),
+        );
         out.push(Entry::Divider);
     }
 
@@ -114,7 +287,8 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
         out.push(Entry::Divider);
     }
 
-    if server_manage && let Some(sv) = &server {
+    // new channels and categories are made in the channel list
+    if server_manage && !is_thread && let Some(sv) = &server {
         let (st, sid, cat) = (state.clone(), sv.clone(), category_of(s, sv, &id));
         out.push(
             Item::new("create-channel", t("Create channel").into_owned())
@@ -144,7 +318,14 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
     if is_group || manage_channel {
         let (st, c) = (state.clone(), id.clone());
         out.push(
-            Item::new("delete-channel", if is_group { t("Leave group") } else { t("Delete channel") }.into_owned())
+            Item::new("delete-channel", 
+                match (is_group, is_post, is_thread) {
+                    (true, ..) => t("Leave group"),
+                    (_, true, _) => t("Delete post"),
+                    (_, _, true) => t("Delete thread"),
+                    _ => t("Delete channel"),
+                }
+                .into_owned())
                 .icon(if is_group { "logout" } else { "delete" })
                 .destructive()
                 .on(move |w, cx| hooks::open(Dialog::DeleteChannel { channel: c.clone() }, w, cx, &st))
@@ -171,7 +352,7 @@ fn entries(state: &Entity<AppState>, channel_id: &str, cx: &App) -> Vec<Entry> {
         out.push(Entry::Divider);
         let (st, c, name) = (state.clone(), id.clone(), channel_name(&channel));
         out.push(
-            Item::new("report-channel", t("Report channel").into_owned())
+            Item::new("report-channel", (if is_post { t("Report post") } else if is_thread { t("Report thread") } else { t("Report channel") }).into_owned())
                 .icon("report")
                 .destructive()
                 .on(move |w, cx| {

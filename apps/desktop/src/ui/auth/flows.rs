@@ -20,9 +20,9 @@ use crate::theme::Palette;
 use crate::ui::{arg, tf};
 
 const SUPPORT: &str = "support@zrzur.com";
-const GUIDELINES: &str = "https://zrzur.com/legal/community-guidelines";
-const TERMS: &str = "https://zrzur.com/legal/terms";
-const PRIVACY: &str = "https://zrzur.com/legal/privacy";
+pub const GUIDELINES: &str = "https://zrzur.com/legal/community-guidelines";
+pub const TERMS: &str = "https://zrzur.com/legal/terms";
+pub const PRIVACY: &str = "https://zrzur.com/legal/privacy";
 
 /// The flows' requests, typed in the core (lane core, step 9).
 pub(in crate::ui) use zrzur_core::routes_core::AuthRequest;
@@ -64,8 +64,14 @@ fn full_date(d: chrono::DateTime<chrono::FixedOffset>) -> String {
 }
 
 /// A text with the support address filled in.
-fn support(key: &str) -> String {
-    zrzur_i18n::t_args(key, &[("SUPPORT", arg(SUPPORT))])
+fn support(key: &str, address: &str) -> String {
+    zrzur_i18n::t_args(key, &[("SUPPORT", arg(address))])
+}
+
+/// Where the people who run a server are reached: as shown, and its link.
+struct Contact {
+    shown: String,
+    link: String,
 }
 
 /// `dir="auto"`: text from the server reads in the direction of its first
@@ -249,18 +255,49 @@ impl LoginView {
         done: impl FnOnce(&mut Self, Result<Value, ApiError>, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let base = self.state.read(cx).api_base.clone();
+        let login = matches!(request, AuthRequest::Login(_));
         cx.spawn_in(window, async move |this, cx| {
-            let result = match run(call(base, request)).await {
+            let result = match run(call(base.clone(), request)).await {
                 Ok(r) => r,
                 Err(e) => Err(ApiError::Network(e.to_string())),
             };
-            let _ = this.update_in(cx, |this, window, cx| {
+            let left = this.update_in(cx, |this, window, cx| {
+                // another server was chosen meanwhile: this answer (a session
+                // of the one before, above all) is not for it
+                if this.state.read(cx).api_base != base {
+                    return result.ok();
+                }
                 this.busy = false;
                 done(this, result, window, cx);
                 cx.notify();
+                None
             });
+            // a session no one will use signs itself out
+            if login
+                && let Ok(Some(value)) = left
+                && let Some(token) = super::super::login_qr::unused_session_token(value)
+            {
+                let _ = run(async move { Api::new(&base).with_token(Some(&token)).logout().await }).await;
+            }
         })
         .detach();
+    }
+
+    /// The support of the server in use: Zrzur's address, or the contact
+    /// page another server names.
+    fn contact(&self, cx: &gpui::App) -> Option<Contact> {
+        if self.other_server(cx).is_none() {
+            return Some(Contact { shown: SUPPORT.into(), link: format!("mailto:{SUPPORT}") });
+        }
+        let link = self.legal("contact", cx)?;
+        let shown = link.split_once("://").map_or(link.as_str(), |(_, rest)| rest).trim_end_matches('/').to_owned();
+        Some(Contact { shown, link })
+    }
+
+    /// The pages a new account accepts, those the server in use has:
+    /// terms, community guidelines, privacy policy.
+    fn rules(&self, cx: &gpui::App) -> [Option<String>; 3] {
+        ["terms_of_service", "guidelines", "privacy_policy"].map(|name| self.legal(name, cx))
     }
 
     /// FlowVerify's first step: ask whether the link needs a password, then
@@ -334,9 +371,12 @@ impl LoginView {
 
     /// The captcha is a web widget: where the instance asks for one, the
     /// step is finished in the browser (the same page of the web app).
-    fn captcha_in_browser(&self, path: &str, cx: &mut Context<Self>) -> bool {
+    fn captcha_in_browser(&mut self, path: &str, cx: &mut Context<Self>) -> bool {
         if self.captcha {
-            cx.open_url(&crate::ui::own_links::web_page(path));
+            match self.web_page(path, cx) {
+                Some(page) => cx.open_url(&page),
+                None => self.error = Some(t("Something went wrong.").into_owned()),
+            }
             return true;
         }
         false
@@ -351,11 +391,23 @@ impl LoginView {
         let new_password = self.new_password.read(cx).value().to_string();
         match &self.flow {
             Flow::Create { .. } => {
+                // what another server asks of a new account (its rules, an
+                // invite, a captcha) has to be known first
+                if self.config.is_none()
+                    && let Some(host) = self.other_server(cx)
+                {
+                    self.error = Some(super::super::login_server::unreachable_text(&host));
+                    Self::load_config(self.state.clone(), cx);
+                    cx.notify();
+                    return;
+                }
                 let mut fields = vec![Field::Email, Field::NewPassword];
                 if self.invite_only {
                     fields.push(Field::Invite);
                 }
-                fields.push(Field::Consent);
+                if self.rules(cx).iter().any(Option::is_some) {
+                    fields.push(Field::Consent);
+                }
                 if !self.check(&fields, cx) || self.captcha_in_browser("/login/create", cx) {
                     return;
                 }
@@ -705,15 +757,38 @@ impl LoginView {
                 this.problems.retain(|(f, _)| *f != Field::Consent);
                 cx.notify();
             }));
-        let words = rich(
-            &t("I accept the <0>Terms of Service</0> and the <1>Community Guidelines</1> and have read the <2>Privacy Policy</2>."),
-            14.,
-            20.,
-            p.fg_secondary,
-            p.accent_text,
-            vec![TERMS.into(), GUIDELINES.into(), PRIVACY.into()],
-            rtl,
-        );
+        let words = match self.rules(cx) {
+            [Some(terms), Some(guidelines), Some(privacy)] => rich(
+                &t("I accept the <0>Terms of Service</0> and the <1>Community Guidelines</1> and have read the <2>Privacy Policy</2>."),
+                14.,
+                20.,
+                p.fg_secondary,
+                p.accent_text,
+                vec![terms, guidelines, privacy],
+                rtl,
+            ),
+            // another server: the pages it has, by name
+            [terms, guidelines, privacy] => {
+                let host = self.other_server(cx).unwrap_or_default();
+                let line = zrzur_i18n::t_args("I accept the rules of {host}.", &[("host", arg(format!("\u{2068}{host}\u{2069}")))]);
+                let pages = [("auth-rules-terms", t("Terms"), terms), ("auth-rules-guidelines", t("Guidelines"), guidelines), ("auth-rules-privacy", t("Privacy"), privacy)];
+                v_flex()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .w_full()
+                            .text_size(px(14.))
+                            .line_height(px(20.))
+                            .text_color(p.fg_secondary)
+                            .when(rtl, |d| d.text_right())
+                            .child(crate::ui::dir_text::says(&line)),
+                    )
+                    .child(row(rtl).w_full().flex_wrap().gap_x(px(16.)).children(pages.into_iter().filter_map(|(id, name, url)| {
+                        let url = url?;
+                        Some(Self::help_link(id, p, name.into_owned()).on_click(move |_, _, cx| cx.open_url(&url)))
+                    })))
+            }
+        };
         v_flex()
             .w_full()
             .gap(px(6.))
@@ -738,8 +813,9 @@ impl LoginView {
                 let email = self.plain_field("auth-email", p, rtl, Field::Email, window, cx);
                 let password = self.password_field("auth-new-password", p, rtl, Field::NewPassword, None, window, cx);
                 let invite = self.invite_only.then(|| self.plain_field("auth-invite", p, rtl, Field::Invite, window, cx));
-                let consent = self.consent_box(p, rtl, cx);
+                let consent = self.rules(cx).iter().any(Option::is_some).then(|| self.consent_box(p, rtl, cx).into_any_element());
                 let error = self.error_box(p, rtl);
+                let server = self.server_line(p, rtl, cx);
                 let button = self.primary_button(p, t("Create account").into_owned(), cx);
                 card.child(self.heading(
                     p,
@@ -755,8 +831,9 @@ impl LoginView {
                         .child(email)
                         .child(password)
                         .children(invite)
-                        .child(consent)
+                        .children(consent)
                         .children(error)
+                        .child(server)
                         .child(self.actions(p, rtl, None, Some(button.into_any_element()))),
                 )
                 .child(self.account_switch(p, rtl, true, cx))
@@ -935,23 +1012,23 @@ impl LoginView {
                     .child(self.actions(p, rtl, None, Some(go)))
                 }
                 Revert::Error { kind, message } => {
-                    let body: Div = match kind.as_deref() {
-                        Some("InvalidToken") => rich(
-                            &support("This link is invalid, has run out or was already used. If someone else changed your e-mail address, write to <0>{SUPPORT}</0>."),
+                    let body: Div = match (kind.as_deref(), self.contact(cx)) {
+                        (Some("InvalidToken"), Some(to)) => rich(
+                            &support("This link is invalid, has run out or was already used. If someone else changed your e-mail address, write to <0>{SUPPORT}</0>.", &to.shown),
                             15.,
                             if rtl { 28. } else { 24. },
                             p.fg_secondary,
                             p.accent_text,
-                            vec![format!("mailto:{SUPPORT}")],
+                            vec![to.link],
                             rtl,
                         ),
-                        Some("InvalidOperation") => rich(
-                            &support("Another account uses this e-mail address now. Write to <0>{SUPPORT}</0> from this address and we'll help you."),
+                        (Some("InvalidOperation"), Some(to)) => rich(
+                            &support("Another account uses this e-mail address now. Write to <0>{SUPPORT}</0> from this address and we'll help you.", &to.shown),
                             15.,
                             if rtl { 28. } else { 24. },
                             p.fg_secondary,
                             p.accent_text,
-                            vec![format!("mailto:{SUPPORT}")],
+                            vec![to.link],
                             rtl,
                         ),
                         _ => self.flow_text(p, rtl, message, window),
@@ -1016,8 +1093,9 @@ impl LoginView {
                 .child(self.heading(p, ar, t("Your account is waiting to be deleted").into_owned(), Some(subtitle), window))
                 .child(self.actions(p, rtl, Some(back), Some(keep)));
         }
+        let own = self.other_server(cx).is_none();
         let (title, subtitle) = match r.kind.as_str() {
-            "Banned" => (t("Your account is banned").into_owned(), t("Zrzur closed this account for breaking the Community Guidelines.").into_owned()),
+            "Banned" if own => (t("Your account is banned").into_owned(), t("Zrzur closed this account for breaking the Community Guidelines.").into_owned()),
             "Suspended" => (
                 t("Your account is suspended").into_owned(),
                 match &until {
@@ -1044,7 +1122,7 @@ impl LoginView {
                 .py(px(2.))
                 .rounded(px(6.))
                 .bg(gpui::white().opacity(0.06))
-                .font_family("Consolas")
+                .font_family(crate::ui::reading::code_font())
                 .text_size(px(14.))
                 .text_color(p.fg_primary)
                 .child(reference.clone());
@@ -1053,22 +1131,26 @@ impl LoginView {
         let details = (!entries.is_empty()).then(|| {
             v_flex().w_full().gap(px(12.)).p(px(16.)).rounded(px(12.)).bg(p.field).border_1().border_color(hairline(p, 0.08)).children(entries)
         });
-        let (help, mail) = if r.appealable == Some(false) {
-            (support("Questions? Write to <0>{SUPPORT}</0>."), format!("mailto:{SUPPORT}"))
-        } else if let Some(reference) = &r.reference {
-            (
-                support("Think this is a mistake? Write to <0>{SUPPORT}</0> with the reference above. A person reviews every appeal."),
-                format!("mailto:{SUPPORT}?subject={}", encode(&format!("Appeal {reference}"))),
-            )
-        } else {
-            (support("Think this is a mistake? Write to <0>{SUPPORT}</0>. A person reviews every appeal."), format!("mailto:{SUPPORT}"))
-        };
+        // how another server handles appeals is not ours to promise
+        let help = self.contact(cx).map(|to| {
+            if r.appealable == Some(false) || !own {
+                (support("Questions? Write to <0>{SUPPORT}</0>.", &to.shown), to.link)
+            } else if let Some(reference) = &r.reference {
+                (
+                    support("Think this is a mistake? Write to <0>{SUPPORT}</0> with the reference above. A person reviews every appeal.", &to.shown),
+                    format!("{}?subject={}", to.link, encode(&format!("Appeal {reference}"))),
+                )
+            } else {
+                (support("Think this is a mistake? Write to <0>{SUPPORT}</0>. A person reviews every appeal.", &to.shown), to.link)
+            }
+        });
+        let guidelines = self.legal("guidelines", cx);
         let line = 15. * 1.55;
         let help = v_flex()
             .w_full()
             .when(rtl, |d| d.items_end())
-            .child(rich(&help, 15., line, p.fg_muted, p.accent_text, vec![mail], rtl))
-            .child(
+            .children(help.map(|(words, link)| rich(&words, 15., line, p.fg_muted, p.accent_text, vec![link], rtl)))
+            .children(guidelines.map(|url| {
                 div()
                     .id("auth-guidelines")
                     .mt(px(12.))
@@ -1079,8 +1161,8 @@ impl LoginView {
                     .underline()
                     .cursor_pointer()
                     .child(t("Read the Community Guidelines").into_owned())
-                    .on_click(|_, _, cx| cx.open_url(GUIDELINES)),
-            );
+                    .on_click(move |_, _, cx| cx.open_url(&url))
+            }));
         let back = self.action_button("auth-back-to-sign-in", p, t("Back to sign in").into_owned(), false, Self::back_to_form, cx);
         card.child(self.heading(p, ar, title, Some(subtitle), window))
             .children(details)

@@ -149,6 +149,8 @@ pub fn options(slot: &str, default: (f32, f32), tall_fill: bool, min: (f32, f32)
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         display_id,
         window_min_size: Some(size(px(min.0), px(min.1))),
+        // a test run does not take the front from whoever sits here
+        focus: !(cfg!(debug_assertions) && std::env::var_os("ZRZUR_DEV_COMMANDS").is_some()),
         titlebar: Some(TitlebarOptions { title: Some(crate::platform::identity::NAME.into()), appears_transparent: false, traffic_light_position: None }),
         ..Default::default()
     })
@@ -255,7 +257,7 @@ impl gpui::Render for Frame {
             .flex_col()
             .bg(p.bg_chat)
             .text_color(p.fg_primary)
-            .font_family(crate::theme::UI_FONT)
+            .font_family(crate::ui::reading::ui_font())
             .children(crate::ui::frame::window_bar(centre, window, cx))
             .child(gpui::div().flex_1().min_h_0().w_full().child(self.view.clone()))
     }

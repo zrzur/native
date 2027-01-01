@@ -194,7 +194,9 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
         .flex_wrap()
         .items_center()
         .gap(px(12.))
-        .max_w(px(420.))
+        // the width of every link card (event, gift, bot)
+        .w(px(432.))
+        .max_w_full()
         .min_h(px(72.))
         .my(px(4.))
         .px(px(16.))
@@ -277,14 +279,15 @@ pub fn render(state: &Entity<AppState>, code: &str, _window: &mut Window, cx: &m
                                 .child(crate::ui::bidi_text::BidiText::new(
                                     SharedString::from(format!("gift-note-{code}")),
                                     format!("\u{201C}{n}\u{201D}"),
-                                )),
+                                )
+                                .align(crate::ui::side::of_text())),
                         )
                     }),
             )
             // your own gift waits for someone else: no Redeem, as in its window
             .when(open && !mine, |d| {
                 d.child(
-                    div().flex_none().ml_auto().child(
+                    div().flex_none().when(!crate::ui::is_rtl(), |d| d.ml_auto()).when(crate::ui::is_rtl(), |d| d.mr_auto()).child(
                         parts::button(
                             &p,
                             SharedString::from(format!("gift-redeem-{code}")),
@@ -395,7 +398,8 @@ pub fn redeem_frame(state: &Entity<AppState>, code: &str, cx: &mut App) -> frame
                             .child(crate::ui::bidi_text::BidiText::new(
                                 SharedString::from(format!("gift-dlg-note-{code}")),
                                 n,
-                            )),
+                            )
+                                .align(crate::ui::side::of_text())),
                     )
                 })
                 .when_some(status, |d, s| d.child(sentence(s, p.fg_muted)));

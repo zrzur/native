@@ -10,14 +10,15 @@
 //! `ConversationStart.tsx`, `composition/MessageBox.tsx` +
 //! `text/Composition.tsx` (composer) and `CompositionInfo.tsx` (typing).
 
+use crate::ui::side::Side as _;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    AnyElement, AppContext, BoxShadow, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle, Focusable as _,
+    AnyElement, AppContext, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle, Focusable as _,
     FollowMode, FontWeight, Hsla, InteractiveElement, MouseButton, MouseDownEvent, Pixels, Point, IntoElement, ListAlignment, ListState, ObjectFit, ParentElement,
     PathPromptOptions, Render, SharedString, StatefulInteractiveElement, Styled, StyledImage, Subscription,
-    Task, WeakEntity, Window, deferred, div, img, list, point,
+    Task, WeakEntity, Window, deferred, div, img, list,
     prelude::FluentBuilder, px,
 };
 use gpui_component::{
@@ -44,7 +45,7 @@ use super::image_viewer::{self, Viewer};
 use super::markdown::{self, Ctx};
 use super::{colors, time};
 use crate::state::{AppState, StateEvent};
-use crate::theme::{MONO_FONT, Palette, sizes};
+use crate::theme::{Palette, sizes};
 
 /// Messages from the same person within this many minutes join one group.
 const GROUP_MINUTES: i64 = 7;
@@ -154,13 +155,9 @@ pub mod tokens {
         t.nav_hover
     }
 
-    /// `var(--z-float-sheen), base`: the light top fading into the base
-    /// (linear-gradient(180deg, rgb(255 255 255 / .025), transparent)).
+    /// The fill of a floating box: one flat colour (docs/design)
     pub fn sheen(base: Hsla) -> gpui::Background {
-        let b: Rgba = base.into();
-        let k = 0.025;
-        let top = Rgba { r: b.r + (1. - b.r) * k, g: b.g + (1. - b.g) * k, b: b.b + (1. - b.b) * k, a: b.a };
-        gpui::linear_gradient(180., gpui::linear_color_stop(top, 0.), gpui::linear_color_stop(base, 1.))
+        base.into()
     }
 }
 
@@ -196,6 +193,7 @@ pub mod icons {
         drawing!("magnifying-glass"),
         drawing!("plus"),
         drawing!("poll"),
+        drawing!("activities"),
         drawing!("gif"),
         drawing!("sticker"),
         drawing!("smiley"),
@@ -1981,10 +1979,18 @@ impl ChatView {
                     div().text_size(px(28.)).line_height(px(36.)).font_weight(FontWeight::BOLD).text_color(p.fg_primary).child(name),
                 )
             })
-            .child(div().text_size(px(16.)).line_height(px(24.)).text_color(p.fg_secondary).child(if saved {
-                t("This is the start of your notes.").into_owned()
-            } else {
-                t("This is the start of your conversation.").into_owned()
+            // a post begins with its tags, then its first message
+            .child(crate::ui::forum::post_tags(s, &channel).unwrap_or_else(|| {
+                div()
+                    .text_size(px(16.))
+                    .line_height(px(24.))
+                    .text_color(p.fg_secondary)
+                    .child(if saved {
+                        t("This is the start of your notes.").into_owned()
+                    } else {
+                        t("This is the start of your conversation.").into_owned()
+                    })
+                    .into_any_element()
             }))
             .into_any_element()
     }
@@ -2023,14 +2029,11 @@ impl ChatView {
         }
         // PollCard (poll.rs): needs `&mut App`, so before the store is read
         let poll = crate::ui::poll::render(&self.state, &channel, id, cx);
+        // invite links: the text stays, a card under it for each (invite_card.rs)
+        let invites = crate::ui::invite_card::cards(&self.state, &content, window, cx);
         // a gift link: its card in place of the text (gift_card.rs)
         let gift = crate::ui::gift_card::code_in_message(&content)
             .map(|code| crate::ui::gift_card::render(&self.state, &code, window, cx))
-            // an invite link alone: its invite card (anchors.tsx, invite_card.rs)
-            .or_else(|| {
-                crate::ui::invite_card::message_invite_code(&content)
-                    .map(|code| crate::ui::invite_card::render(&self.state, &code, window, cx))
-            })
             // a bot link alone: its bot card (messages/bot_invite.rs)
             .or_else(|| {
                 crate::ui::messages::bot_invite::message_bot_link(&content)
@@ -2042,6 +2045,12 @@ impl ChatView {
                     Some(crate::ui::pages::event_links::event_link_card(&self.state, &link, cx))
                 }
                 _ => None,
+            })
+            // a link to an activity alone: its card says it all (activity/invite.rs)
+            .or_else(|| {
+                let m = state.read(cx).store.messages.get(&channel)?.by_id.get(id)?;
+                crate::ui::activity::invite_card(&self.state, m, p, cx)
+                    .or_else(|| crate::ui::room_apps::link_card::of(&self.state, m, p, cx))
             });
 
         let s = state.read(cx);
@@ -2091,8 +2100,11 @@ impl ChatView {
         // (Maher 2026-12-18) one direction for the whole message: its text,
         // files, cards and bot components start on the interface's side
         let msg_rtl = super::embeds::message_rtl(rtl);
+        // (Maher 2026-12-31) a card with a width of its own (poll, event, invite,
+        // gift …) stands on the message's start side, not always on the left
+        let at_start = |card: AnyElement| div().w_full().min_w_0().flex().when(msg_rtl, |d| d.justify_end()).child(card).into_any_element();
         let body = if gift.is_some() {
-            gift
+            gift.map(at_start)
         } else if content.is_empty() || only_media {
             None
         } else {
@@ -2121,6 +2133,14 @@ impl ChatView {
         let new_user = m.masquerade.is_none()
             && m.webhook.is_none()
             && (chrono::Utc::now().timestamp_millis() - time::ulid_ms(&m.author)) < 24 * 3_600_000;
+        // "New to the server": a member who joined in the last day
+        let new_member = !new_user
+            && m.masquerade.is_none()
+            && m.webhook.is_none()
+            && !m.user.as_ref().is_some_and(|u| u.bot.is_some())
+            && server.as_deref().and_then(|sv| s.store.member(sv, &m.author)).is_some_and(|member| {
+                chrono::Utc::now().timestamp_millis() - (member.joined_at.to_unix_timestamp_ms() as i64) < 24 * 3_600_000
+            });
         let actions = MessageActions {
             view: cx.weak_entity(),
             state: state.clone(),
@@ -2238,14 +2258,15 @@ impl ChatView {
                     cx.stop_propagation();
                     fa.open_menu(Some(crate::ui::menus::message::MenuFile::Attachment(file.clone())), ev.position, window, cx);
                 };
-                Some(div().flex_none().when(!msg_rtl, |d| d.self_start()).when(msg_rtl, |d| d.self_end()).flex().on_mouse_down(MouseButton::Right, on_menu).child(if matches!(f.metadata, v0::Metadata::Image { .. }) || f.content_type.starts_with("image/") {
+                Some(div().flex_none().max_w_full().when(!msg_rtl, |d| d.self_start()).when(msg_rtl, |d| d.self_end()).flex().on_mouse_down(MouseButton::Right, on_menu).child(if matches!(f.metadata, v0::Metadata::Image { .. }) || f.content_type.starts_with("image/") {
                     let (w, h) = fit_message_media(&f.metadata);
                     let viewer = viewer_for(s, f, &channel);
                     let picture = div()
                         .id(SharedString::from(format!("img:{id}:{ix}")))
                         .flex_none()
                         .w(px(w))
-                        .h(px(h))
+                        .max_w_full()
+                        .aspect_ratio(w / h)
                         .rounded(px(10.))
                         .overflow_hidden()
                         .cursor_pointer()
@@ -2272,7 +2293,7 @@ impl ChatView {
                     if matches!(f.metadata, v0::Metadata::Video { .. }) {
                         let (w, h) = fit_message_media(&f.metadata);
                         let player = if is_spoiler(f) {
-                            div().relative().child(player).child(spoiler_cover(&f.id, "Video", cx)).into_any_element()
+                            div().relative().max_w_full().child(player).child(spoiler_cover(&f.id, "Video", cx)).into_any_element()
                         } else {
                             player
                         };
@@ -2310,7 +2331,7 @@ impl ChatView {
                     .flatten();
                 let label: AnyElement = match custom {
                     Some(url) => img(SharedString::from(crate::image_cache::fit_shown(&url, 18., 18.))).size(px(18.)).object_fit(ObjectFit::Contain).into_any_element(),
-                    None => emoji.clone().into_any_element(),
+                    None => crate::ui::emoji_box::unicode(emoji, 18.),
                 };
                 let chip_hover = p.fg_primary.opacity(0.12);
                 let st = state.clone();
@@ -2395,7 +2416,7 @@ impl ChatView {
                     .flatten();
                 let label: AnyElement = match custom {
                     Some(url) => img(SharedString::from(crate::image_cache::fit_shown(&url, 18., 18.))).size(px(18.)).object_fit(ObjectFit::Contain).into_any_element(),
-                    None => emoji.clone().into_any_element(),
+                    None => crate::ui::emoji_box::unicode(emoji, 18.),
                 };
                 let e = crate::ui::kit::presence::Curve::Bezier(0.4, 0., 1., 1.).ease(*t);
                 crate::ui::kit::hrow()
@@ -2472,7 +2493,10 @@ impl ChatView {
         let user_card2 = card_for(avatar_box.clone());
         let author_official = s.store.users.get(&m.author).is_some_and(|u| u.official);
         let is_webhook = m.webhook.is_some();
-        let name_row = head.then(|| {
+        // Advanced > Compact mode: every message is one line of its own, the
+        // time and the name in front of the words, no picture and no gap
+        let compact = compact_mode();
+        let name_row = (head || compact).then(|| {
             crate::ui::kit::hrow()
                 .h(px(24.))
                 .min_h(px(20.))
@@ -2480,6 +2504,7 @@ impl ChatView {
                 .items_center()
                 .child(
                     div()
+                        .id(SharedString::from(format!("who-name:{id}")))
                         .min_w_0()
                         .flex()
                         .text_size(px(16.))
@@ -2491,6 +2516,7 @@ impl ChatView {
                         // `floatingUserMenusFromMessage`: a webhook is no person, nothing opens
                         .when(!is_webhook, |d| {
                             d.cursor_pointer()
+                                .on_hover(crate::ui::profile::warm::on_hover(&state, &m.author))
                                 .on_mouse_down(MouseButton::Left, user_card)
                                 .on_mouse_down(MouseButton::Right, user_menu)
                         })
@@ -2523,6 +2549,10 @@ impl ChatView {
                     (!author_official).then(|| s.store.user(&m.author)).flatten().filter(|u| u.bot.is_some()),
                     |d, u| d.child(crate::ui::profile::sections::bot_label_for(u)),
                 )
+                // who started this post of a forum
+                .when(!is_webhook && m.masquerade.is_none() && crate::ui::forum::is_author(s, &m.channel, &m.author), |d| {
+                    d.child(crate::ui::forum::author_label())
+                })
                 // Message.tsx: the webhook mark beside a webhook's name
                 .when(is_webhook && !author_official, |d| {
                     d.child(
@@ -2537,14 +2567,18 @@ impl ChatView {
                             .child(crate::ui::menus::icons::filled("webhook", 16., crate::ui::frame::tok::current().icon_muted)),
                     )
                 })
-                .when(new_user, |d| {
+                .when(new_user || new_member, |d| {
                     d.child(
                         div()
                             .id(SharedString::from(format!("new:{id}")))
                             .flex_none()
                             .w(px(16.))
                             .h(px(20.))
-                            .tooltip(crate::ui::kit::tooltip::tooltip(t("New to Zrzur").into_owned()))
+                            .flex()
+                            .items_center()
+                            .tooltip(crate::ui::kit::tooltip::tooltip(
+                                if new_user { t("New to Zrzur") } else { t("New to the server") }.into_owned(),
+                            ))
                             .child(icons::filled("sprout", 16., crate::ui::frame::tok::current().icon_muted)),
                     )
                 })
@@ -2555,8 +2589,11 @@ impl ChatView {
                         .text_size(px(12.))
                         .line_height(px(16.))
                         .text_color(p.fg_muted)
-                        .child(div().id(SharedString::from(format!("time-full:{id}"))).tooltip(full_tip(full_time.clone())).child(calendar))
+                        .when(!compact, |d| {
+                            d.child(div().id(SharedString::from(format!("time-full:{id}"))).tooltip(full_tip(full_time.clone())).child(calendar))
+                        })
                         .when(edited, |d| d.child(t("(edited)").into_owned()))
+                        .when(m.poll.is_some(), |d| d.child(crate::ui::poll::poll_label()))
                         .when(plain_in_encrypted, |d| {
                             d.child(
                                 crate::ui::kit::hrow()
@@ -2627,8 +2664,9 @@ impl ChatView {
             .children(crate::ui::messages::sticker::view(&self.state, id, m.sticker.as_ref(), p, cx))
             .children(files)
             .children(embeds)
-            .children(poll)
-            .children(invite)
+            .children(invites.map(at_start))
+            .children(poll.map(at_start))
+            .children(invite.map(|card| at_start(card.into_any_element())))
             .children(components);
         // ForwardedFrame: the note above, the copy in a frame
         let inner = match &m.forwarded {
@@ -2644,7 +2682,7 @@ impl ChatView {
         };
         // Container.tsx `threadSpine`: the line from under the avatar to the
         // thread's card, on the first message of a group only (`!tail`)
-        let spine = (head && thread.is_some()).then(|| crate::ui::panels::threads::thread_spine(rtl));
+        let spine = (head && !compact && thread.is_some()).then(|| crate::ui::panels::threads::thread_spine(rtl));
         // Message.tsx: the reactions, then the thread's card last (the
         // spine meets the card in its middle)
         let content_col = v_flex()
@@ -2656,16 +2694,37 @@ impl ChatView {
             .child(inner)
             .children(reactions)
             .children(thread);
+        let (name_above, name_beside) = if compact { (None, name_row) } else { (name_row, None) };
         let body_col = v_flex()
             .flex_1()
             .min_w_0()
             .when(!rtl, |d| d.pr(px(16.)))
             .when(rtl, |d| d.pl(px(16.)))
-            .children(name_row)
+            .children(name_above)
             .child(content_col);
 
         // Info: the avatar, or on a grouped row the time on hover
-        let info = if head {
+        let info = if compact {
+            crate::ui::kit::hrow()
+                .flex_none()
+                .max_w(gpui::relative(0.4))
+                .overflow_hidden()
+                .items_center()
+                .gap(px(8.))
+                .when(!rtl, |d| d.pl(px(16.)))
+                .when(rtl, |d| d.pr(px(16.)))
+                .child(
+                    div()
+                        .id(SharedString::from(format!("time-front:{id}")))
+                        .flex_none()
+                        .text_size(px(12.))
+                        .line_height(px(line))
+                        .text_color(p.fg_muted)
+                        .tooltip(full_tip(full_time.clone()))
+                        .child(time_short),
+                )
+                .children(name_beside)
+        } else if head {
             div()
                 .w(px(60.))
                 .flex_none()
@@ -2674,10 +2733,12 @@ impl ChatView {
                 .pt(px(2.))
                 .child(
                     div()
+                        .id(SharedString::from(format!("who-picture:{id}")))
                         .relative()
                         .child(probe(&avatar_box))
                         .when(!is_webhook, |d| {
                             d.cursor_pointer()
+                                .on_hover(crate::ui::profile::warm::on_hover(&state, &m.author))
                                 .on_mouse_down(MouseButton::Left, user_card2)
                                 .on_mouse_down(MouseButton::Right, user_menu2)
                         })
@@ -2773,7 +2834,7 @@ impl ChatView {
                 menu_actions.open_menu(None, ev.position, window, cx)
             });
         // margin-top: --message-group-spacing (12) + 4 above a group
-        div().w_full().when(head, |d| d.pt(px(16.))).child(row).into_any_element()
+        div().w_full().when(head && !compact, |d| d.pt(px(16.))).child(row).into_any_element()
     }
 
     fn render_pending(&mut self, nonce: &str, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
@@ -2793,6 +2854,7 @@ impl ChatView {
             v_flex()
                 .gap_1()
                 .w(px(360.))
+                .self_on_start()
                 .py(px(8.))
                 .px(px(12.))
                 .rounded(px(crate::ui::kit::shape::card()))
@@ -2908,6 +2970,16 @@ impl ChatView {
             Some(v0::Channel::SavedMessages { .. }) => {
                 Some(crate::ui::menus::icons::icon("notebook", 22., tokens::icon_muted()).into_any_element())
             }
+            // the same drawings as in the channel list
+            Some(v0::Channel::TextChannel { server, .. })
+                if s.store.servers.get(server).is_some_and(|sv| sv.rules_channel.as_deref() == Some(channel.as_str())) =>
+            {
+                Some(crate::ui::kit::icon::rules_icon(22., tokens::icon_muted()).into_any_element())
+            }
+            Some(v0::Channel::TextChannel { .. }) => {
+                let glyph = crate::ui::channel_glyph::channel_glyph(s, &channel);
+                Some(crate::ui::menus::icons::icon(glyph, 22., tokens::icon_muted()).into_any_element())
+            }
             _ => None,
         };
         // (lane sweep) ChannelHeader.tsx: a DM's name is followed by the
@@ -2990,6 +3062,32 @@ impl ChatView {
             .line_height(px(20.))
             .text_color(p.fg_primary)
             .child(name);
+        // ChannelHeader.tsx `ParentLink`: a thread or a post names where it
+        // belongs, and leads back there
+        let parent = crate::ui::channel_glyph::parent(s, &channel).and_then(|id| {
+            let Some(v0::Channel::TextChannel { name, server, .. }) = s.store.channels.get(&id) else { return None };
+            let (st, route) = (state.clone(), crate::state::Route::Channel { server: server.clone(), channel: id.clone() });
+            Some(
+                crate::ui::kit::hrow()
+                    .flex_none()
+                    .gap(px(6.))
+                    .text_size(px(16.))
+                    .line_height(px(20.))
+                    .text_color(p.fg_muted)
+                    .child(
+                        div()
+                            .id("header-parent")
+                            .max_w(px(200.))
+                            .truncate()
+                            .font_weight(FontWeight::MEDIUM)
+                            .cursor_pointer()
+                            .hover(|d| d.text_color(p.fg_primary))
+                            .on_click(move |_, _, cx| st.update(cx, |s, cx| s.navigate(route.clone(), cx)))
+                            .child(name.clone()),
+                    )
+                    .child(crate::ui::menus::icons::icon(if rtl { "caret-left" } else { "caret-right" }, 14., p.fg_muted)),
+            )
+        });
         // `isOfficialChannel`: a DM with an official account wears `OfficialLabel`
         let official_dm = matches!(s.store.channels.get(&channel), Some(c @ v0::Channel::DirectMessage { .. }) if s.store.dm_partner(c).is_some_and(|u| u.official));
         // (header) ChannelHeader.tsx: the name keeps its width (`NonBreakingText`)
@@ -3000,6 +3098,7 @@ impl ChatView {
             .min_w(px(name_floor))
             .gap(px(6.))
             .items_center()
+            .children(parent)
             .child(title)
             .children(dm_status)
             .when(official_dm, |d| d.child(crate::ui::profile::official_label()));
@@ -3060,6 +3159,9 @@ impl ChatView {
                     );
                 })
         });
+        // ChannelPage.tsx: a forum is a page of posts, with a search of its
+        // own; pins, threads and members belong to a conversation
+        let is_forum = matches!(s.store.channels.get(&channel), Some(v0::Channel::TextChannel { forum: Some(_), .. }));
         let active = tokens::icon_active();
         let threads_open = matches!(crate::ui::panels::open_panel(&channel, cx), Some(crate::ui::panels::Panel::Threads));
         let pins_open = crate::ui::panels::pins::is_open(&channel, cx);
@@ -3078,7 +3180,7 @@ impl ChatView {
             btn.build().on_click(move |_, window, cx| crate::ui::panels::toggle(&st, &ch, crate::ui::panels::Panel::Pins, window, cx))
         };
         // (lane features) `canIHasSidebar`: a group has its member list too
-        let members = (in_server || is_group).then(|| {
+        let members = ((in_server && !is_forum) || is_group).then(|| {
             let active = tokens::icon_active();
             let btn = IconBtn::new("header-members", "users", 32., 20.).tooltip(t("Member list").into_owned());
             // pressed only while the list shows (desktop: no panel in its place)
@@ -3106,7 +3208,7 @@ impl ChatView {
         });
         // (lane screens) narrow: the search field is an icon until searching
         let searching = matches!(crate::ui::panels::open_panel(&channel, cx), Some(crate::ui::panels::Panel::Search(_)));
-        let search_icon = (overlay && !searching).then(|| {
+        let search_icon = (overlay && !searching && !is_forum).then(|| {
             let (st, ch) = (state.clone(), channel.clone());
             IconBtn::new("header-search-icon", "magnifying-glass", 32., 20.)
                 .tooltip(t("Search").into_owned())
@@ -3178,17 +3280,18 @@ impl ChatView {
             // name keeps room (the channel list's gear opens the same)
             .children(settings.filter(|_| !phone && !(self.view_w.get() > 0. && self.view_w.get() < 420.)))
             .children(add_members.filter(|_| !phone))
-            .when(!phone, |d| d.child(threads).child(pins))
+            .when(!phone && !is_forum, |d| d.child(threads).child(pins))
             .children(members)
             .map(|d| match (search_icon, &self.search) {
+                _ if is_forum => d,
                 (Some(icon), _) => d.child(icon),
                 (None, Some(b)) => d.child(b.clone()),
-                (None, None) => d.child(search),
+                (None, None) => d.when(!is_forum, |d| d.child(search)),
             })
             .into_any_element()
     }
 
-    fn render_composer(&self, p: &Palette, window: &mut Window, cx: &Context<Self>) -> AnyElement {
+    fn render_composer(&self, p: &Palette, dialog: bool, window: &mut Window, cx: &Context<Self>) -> AnyElement {
         let s = self.state.read(cx);
         let channel = self.channel.clone().unwrap_or_default();
         let can_send = can(&s.store, &channel, Permission::SendMessage);
@@ -3336,7 +3439,7 @@ impl ChatView {
                     // a narrow box: "+" offers what stepped out of the row
                     if compact {
                         let (w6, st6, ch6) = (w5.clone(), st5.clone(), ch5.clone());
-                        let build: crate::ui::menus::Build = std::rc::Rc::new(move |_, _| {
+                        let build: crate::ui::menus::Build = std::rc::Rc::new(move |_, cx| {
                             let (w7, st7, ch7) = (w6.clone(), st6.clone(), ch6.clone());
                             let (st8, ch8, st9, ch9, ch10) = (st6.clone(), ch6.clone(), st6.clone(), ch6.clone(), ch6.clone());
                             let mut entries: Vec<crate::ui::menus::Entry> = vec![
@@ -3497,6 +3600,15 @@ impl ChatView {
             } else {
                 emoji.tooltip(t("Open emoji picker").into_owned())
             };
+            // everything that can be started here: activities and apps
+            let launcher = crate::ui::room_apps::shelf::offers(self.state.read(cx), &channel).then(|| {
+                let open = crate::ui::room_apps::shelf::is_open(&channel, cx);
+                let words = crate::ui::room_apps::shelf::label(self.state.read(cx), &channel);
+                let button = IconBtn::new("composer-launcher", crate::ui::room_apps::SIGN, 40., 22.).feel(crate::ui::kit::alive::Feel::lift());
+                let button = if open { button.aria_label(words).colors(tokens::icon_active(), tokens::icon_active()) } else { button.tooltip(words) };
+                let (st, ch, back) = (self.state.clone(), channel.clone(), self.composer.read(cx).focus_handle(cx));
+                button.build().on_click(move |_, window, cx| crate::ui::room_apps::shelf::toggle(&st, &ch, back.clone(), window, cx))
+            });
             // SilentMark: `@silent` typed; pressing it takes the word out
             let text = self.composer.read(cx).value().to_string();
             let composer = self.composer.downgrade();
@@ -3547,6 +3659,7 @@ impl ChatView {
                 .child(emoji.build().on_click(move |_, window, cx| {
                     w.update(cx, |this, cx| this.toggle_picker(PickerTarget::Composer, window, cx)).ok();
                 }))
+                .children(launcher)
                 .when(!compact || !can_upload, |d| d.child(IconBtn::new("composer-mic", "microphone", 40., 22.).tooltip(t("Record a voice message").into_owned()).build().on_click({
                     // VoiceRecorder (messages/recorder.rs)
                     let ch = channel.clone();
@@ -3884,6 +3997,7 @@ impl ChatView {
             )
             .children(picker)
             .children(crate::ui::messages::media_picker::overlay(&channel, cx))
+            .children(crate::ui::room_apps::shelf::overlay(&channel, dialog, cx))
             .into_any_element()
     }
 }
@@ -3960,7 +4074,7 @@ fn attachment_card(
             .text_color(p.fg_secondary)
             .text_size(px(13.))
             .line_height(px(18.))
-            .font_family(MONO_FONT)
+            .font_family(crate::ui::reading::code_font())
             // code stays left to right in Arabic too (the web's `pre` is LTR)
             .text_left()
             .overflow_hidden()
@@ -4133,17 +4247,17 @@ fn day_locale() -> chrono::Locale {
     }
 }
 
-/// dayjs's `L` in the app's language: 12/05/2026 in English, 05.12.2026 in
+/// dayjs's `L` in the app's language: 05/12/2026 in English (the web's
+/// English is the British one, its long dates too), 05.12.2026 in
 /// German and Russian, 05/12/2026 in French and Spanish, 2026/12/05 in
-/// Chinese, 5/12/2026 in Arabic (it was the English order everywhere)
+/// Chinese, 5/12/2026 in Arabic
 fn numeric_date(y: i32, m: u32, d: u32) -> String {
     use zrzur_i18n::Locale as L;
     match zrzur_i18n::locale() {
         L::De | L::Ru => format!("{d:02}.{m:02}.{y}"),
-        L::Fr | L::Es => format!("{d:02}/{m:02}/{y}"),
         L::ZhHans => format!("{y}/{m:02}/{d:02}"),
         L::Ar => format!("{d}/{m}/{y}"),
-        _ => format!("{m:02}/{d:02}/{y}"),
+        _ => format!("{d:02}/{m:02}/{y}"),
     }
 }
 
@@ -4257,6 +4371,11 @@ fn urlencode(s: &str) -> String {
     out
 }
 
+/// `appearance:compact_mode` (settings > Advanced)
+fn compact_mode() -> bool {
+    crate::logic::stores().lock().settings.get_bool("appearance:compact_mode").unwrap_or(false)
+}
+
 fn human_size(bytes: isize) -> String {
     composer_files::human_size(bytes.max(0) as u64)
 }
@@ -4281,6 +4400,7 @@ fn system_text(s: &AppState, m: &v0::SystemMessage, server: Option<&str>) -> Str
 
 impl Render for ChatView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let dialog = gpui_component::WindowExt::has_active_dialog(window, cx);
         crate::ui::messages::scroll_perf::frame_start();
         // (scrolling) the scrollbar and the keys move the list without a wheel
         // event: near the top the older page loads, as when scrolled there
@@ -4396,7 +4516,7 @@ impl Render for ChatView {
             None if crate::ui::messages::recorder::is_open(&channel, cx) => {
                 crate::ui::messages::recorder::dock(&self.state, &channel, &p, cx).unwrap_or_else(|| div().into_any_element())
             }
-            None => self.render_composer(&p, window, cx),
+            None => self.render_composer(&p, dialog, window, cx),
         };
         // the bots' private answers and commands on their way are rows at the
         // end of the list (`Row::Interaction`): built again when they change
@@ -4417,7 +4537,7 @@ impl Render for ChatView {
         // search open as a card of their own on the right, from the top of
         // the window, and take the member list's place (`!besidePanel()`)
         let split = beside.is_some() && !overlay && !self.bare;
-        let want_members = if overlay { crate::ui::screens::members_overlay() } else { members_shown(cx) && !split };
+        let want_members = if overlay { crate::ui::screens::members_overlay() } else { members_shown(cx) && !split && !is_forum };
         // (lane motion) MotionPresence area "panels", appear=false: it
         // slides in and out from the end when toggled, not on arrival
         let members = crate::ui::kit::presence::presence(
@@ -4437,7 +4557,11 @@ impl Render for ChatView {
             self.state.read(cx).store.channels.get(&channel),
             Some(v0::Channel::DirectMessage { .. } | v0::Channel::Group { .. })
         );
-        let call = if dm_like { crate::ui::voice::dm_call::render(&self.state, &channel, window, cx) } else { None };
+        // (0072) an activity of this chat has the same fixed place, under the
+        // call where there is one: the stage of the one you are in, else the line
+        let playing = if self.bare { None } else { crate::ui::activity::chat::above(&self.state, &channel, cx.entity_id(), window, cx) };
+        let (activity, low) = playing.map_or((None, false), |(el, stage)| (Some(el), stage));
+        let call = if dm_like { crate::ui::voice::dm_call::render(&self.state, &channel, low, window, cx) } else { None };
         // JumpToBottom / NewMessages (messages/bars.rs)
         let (jump_bar, new_bar) = if is_forum || loading {
             (None, None)
@@ -4556,6 +4680,7 @@ impl Render for ChatView {
                             .min_w_0()
                             .h_full()
                             .children(call)
+                            .children(activity)
                             .children(new_bar)
                             .child(if let Some(forum) = forum {
                                 div().flex_1().min_h_0().w_full().child(forum).into_any_element()
@@ -4815,13 +4940,7 @@ fn message_toolbar(a: &MessageActions, p: &Palette) -> AnyElement {
         .border_1()
         .border_color(tokens::popover_border())
         .bg(tokens::sheen(tokens::popover_bg()))
-        .shadow(vec![BoxShadow {
-            color: tokens::rgba(0, 0, 0, 0.45),
-            offset: point(px(0.), px(12.)),
-            blur_radius: px(32.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
+        .shadow(crate::ui::frame::tok::current().popover_lift())
         .when(a.can_react, |d| {
             d.child(tool("react", "smiley", t("Add reaction").into_owned(), false).on_click(move |_, window, cx| a1.react(window, cx)))
         })

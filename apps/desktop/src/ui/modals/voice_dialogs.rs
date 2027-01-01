@@ -1805,6 +1805,29 @@ pub enum ScreenShareContent {
     Motion,
 }
 
+/// How much of the connection a share takes
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShareData {
+    /// For a slow upload
+    Less,
+    #[default]
+    Automatic,
+    /// Sharper in fast games, for a fast upload
+    More,
+}
+
+impl ShareData {
+    /// Of the usual rate
+    pub fn percent(self) -> u32 {
+        match self {
+            ShareData::Less => 50,
+            ShareData::Automatic => 100,
+            ShareData::More => 160,
+        }
+    }
+}
+
 /// The saved screen share choice (the web's `state.voice.screenShare*`):
 /// `data_dir/screen_share.json`. The voice code reads it to skip the dialog
 /// when `ask` is off.
@@ -1815,6 +1838,7 @@ pub struct ScreenShareSaved {
     pub content: ScreenShareContent,
     pub ask: bool,
     pub audio: bool,
+    pub data: ShareData,
 }
 
 impl Default for ScreenShareSaved {
@@ -1825,6 +1849,7 @@ impl Default for ScreenShareSaved {
             ask: true,
             // the computer's sound: off until chosen for a share (K35)
             audio: false,
+            data: ShareData::Automatic,
         }
     }
 }
@@ -1949,6 +1974,7 @@ impl ScreenShareSettings {
                 content: self.content,
                 ask: false,
                 audio: self.audio,
+                data: screen_share_saved().data,
             });
         }
         self.started = true;

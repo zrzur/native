@@ -967,7 +967,7 @@ fn search_help(in_server: bool) -> gpui::Div {
                                 .rounded(px(4.))
                                 .bg(z::bg_raised())
                                 .text_color(z::fg_primary())
-                                .font_family(crate::theme::MONO_FONT)
+                                .font_family(crate::ui::reading::code_font())
                                 .child(code),
                         )
                         .child(start_text(div()).child(words))

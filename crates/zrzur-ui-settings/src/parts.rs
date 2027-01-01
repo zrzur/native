@@ -866,7 +866,7 @@ pub fn slider_value(p: &Palette, s: impl Into<SharedString>) -> AnyElement {
 }
 
 fn slider_value_el(p: &Palette, s: impl Into<SharedString>) -> impl IntoElement {
-    div().w(px(40.)).text_size(px(12.)).line_height(px(18.)).text_color(p.fg_secondary).when(!is_rtl(), |d| d.text_right()).child(s.into())
+    div().w(px(40.)).text_size(px(12.)).line_height(px(18.)).text_color(p.fg_secondary).when(!is_rtl(), |d| d.text_right()).when(is_rtl(), |d| d.text_left()).child(s.into())
 }
 
 // ------------------------------------------------------------- tabs

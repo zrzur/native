@@ -32,7 +32,7 @@ enum Entry {
     Custom { id: String, shortcode: String },
     User { id: String, name: String, handle: Option<String>, avatar: Option<String> },
     Role { name: String, colour: Option<String> },
-    Channel { name: String, voice: bool },
+    Channel { name: String, glyph: &'static str },
 }
 
 #[derive(Clone)]
@@ -222,11 +222,11 @@ fn search(s: &AppState, channel: &str, op: char, query: &str) -> Vec<Match> {
                 Some(srv) => srv.channels.clone(),
                 None => s.store.channels.keys().cloned().collect(),
             };
-            let mut chans: Vec<(String, String, bool)> = ids
+            let mut chans: Vec<(String, String, &'static str)> = ids
                 .iter()
                 .filter_map(|id| match s.store.channels.get(id)? {
-                    v0::Channel::TextChannel { name, voice, .. } => Some((id.clone(), name.clone(), voice.is_some())),
-                    v0::Channel::Group { name, .. } => Some((id.clone(), name.clone(), false)),
+                    v0::Channel::TextChannel { name, .. } => Some((id.clone(), name.clone(), crate::ui::channel_glyph::channel_glyph(s, id))),
+                    v0::Channel::Group { name, .. } => Some((id.clone(), name.clone(), "hash")),
                     _ => None,
                 })
                 .collect();
@@ -235,7 +235,7 @@ fn search(s: &AppState, channel: &str, op: char, query: &str) -> Vec<Match> {
                 .into_iter()
                 .filter(|(_, n, _)| text_matches(Some(n), query))
                 .take(10)
-                .map(|(id, name, voice)| Match { replacement: format!("<#{id}>"), entry: Entry::Channel { name, voice } })
+                .map(|(id, name, glyph)| Match { replacement: format!("<#{id}>"), entry: Entry::Channel { name, glyph } })
                 .collect()
         }
         _ => vec![],
@@ -309,7 +309,7 @@ fn entry(i: usize, m: &Match, selected: bool, p: &Palette, state: &Entity<AppSta
     let name = |s: String| div().text_size(px(14.4)).child(s);
     let body: Vec<AnyElement> = match &m.entry {
         Entry::Unicode { emoji, shortcode } => vec![
-            div().text_size(px(22.4)).line_height(px(24.)).child(emoji.clone()).into_any_element(),
+            crate::ui::emoji_box::unicode(emoji, 22.4),
             name(format!(":{shortcode}:")).into_any_element(),
         ],
         Entry::Custom { id, shortcode } => vec![
@@ -332,13 +332,13 @@ fn entry(i: usize, m: &Match, selected: bool, p: &Palette, state: &Entity<AppSta
             let c = colour.as_deref().and_then(crate::ui::chat::css_colour).unwrap_or(p.fg_primary);
             vec![name(n.clone()).text_color(c).font_weight(FontWeight::MEDIUM).into_any_element()]
         }
-        Entry::Channel { name: n, voice } => vec![
+        Entry::Channel { name: n, glyph } => vec![
             div()
                 .w(px(20.))
                 .flex_none()
                 .when(!rtl, |d| d.mr(px(8.)))
                 .when(rtl, |d| d.ml(px(8.)))
-                .child(icons::icon(if *voice { "speaker-high" } else { "hash" }, 20., p.fg_muted))
+                .child(crate::ui::menus::icons::icon(glyph, 20., p.fg_muted))
                 .into_any_element(),
             name(n.clone()).into_any_element(),
         ],

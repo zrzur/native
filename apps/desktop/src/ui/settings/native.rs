@@ -32,12 +32,37 @@ pub struct NativePage {
     autostart: bool,
     config: DesktopConfig,
     keys: Entity<super::voice_switch_rows::SwitchKeys>,
+    /// what the account's activities take on this computer, once counted
+    kept: Option<u64>,
 }
 
 impl NativePage {
     pub fn new(state: Entity<AppState>, cx: &mut Context<Self>) -> Self {
         let keys = cx.new(|cx| super::voice_switch_rows::SwitchKeys::new(&[Action::Switch, Action::Show], cx));
-        Self { keys, state, autostart: crate::platform::autostart::enabled(), config: desktop::load() }
+        let page = Self { keys, state, autostart: crate::platform::autostart::enabled(), config: desktop::load(), kept: None };
+        page.count_kept(cx);
+        page
+    }
+
+    /// Counted away from the app's own thread: it can be many files
+    fn count_kept(&self, cx: &mut Context<Self>) {
+        let Some(account) = self.state.read(cx).open_account_key().filter(|_| crate::ui::activity::supported()) else { return };
+        cx.spawn(async move |this, cx| {
+            let size = cx.background_executor().spawn(async move { crate::ui::activity::cache::size(&account) }).await;
+            let _ = this.update(cx, |page, cx| {
+                page.kept = Some(size);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn forget_kept(&mut self, cx: &mut Context<Self>) {
+        if let Some(account) = self.state.read(cx).open_account_key() {
+            crate::ui::activity::cache::forget_account(&account);
+            self.kept = Some(0);
+            cx.notify();
+        }
     }
 
     /// `toggleAutostart`: the switch shows what the system kept.
@@ -232,9 +257,9 @@ impl Render for NativePage {
         let c = self.config.clone();
         let mut window = window;
         for r in [
-            self.extra(&p, "native-remember", L::AppWindow, NATIVE_STRINGS[0], c.remember_window, |c| c.remember_window = !c.remember_window, cx),
+            self.extra(&p, "native-remember", L::Maximize, NATIVE_STRINGS[0], c.remember_window, |c| c.remember_window = !c.remember_window, cx),
             self.extra(&p, "native-flash", L::Bell, NATIVE_STRINGS[1], c.taskbar_flash, |c| c.taskbar_flash = !c.taskbar_flash, cx),
-            self.extra(&p, "native-badge", L::Inbox, NATIVE_STRINGS[2], c.taskbar_badge, |c| c.taskbar_badge = !c.taskbar_badge, cx),
+            self.extra(&p, "native-badge", L::MessageCircleMore, NATIVE_STRINGS[2], c.taskbar_badge, |c| c.taskbar_badge = !c.taskbar_badge, cx),
         ]
         .into_iter()
         .flatten()
@@ -259,7 +284,7 @@ impl Render for NativePage {
         startup = startup.row(self.switch(
             &p,
             "native-crash-dumps",
-            L::Bug,
+            L::FileText,
             t("Keep a crash report").into_owned(),
             t("A small helper process watches Zrzur and saves a report on this computer if it crashes. It uses some memory. Changes after a restart.").into_owned(),
             c.crash_dumps,
@@ -302,6 +327,27 @@ impl Render for NativePage {
                     move |_, _, cx| page.update(cx, |this, cx| this.set(flip_most_used, cx))
                 })),
         );
+
+        // files of activities kept for the next start (`activity/cache.rs`)
+        let kept = self.kept.map(|size| {
+            let page = cx.entity();
+            section(t("Activities")).row(
+                row("native-activity-files", t("Files of activities"))
+                    .icon(L::Gamepad2)
+                    .description(t("Large activities keep files on this computer, so that they open faster the next time."))
+                    .control(
+                        crate::ui::kit::hrow()
+                            .gap(gpui::px(12.))
+                            .child(format!("\u{2066}{}\u{2069}", crate::ui::composer_files::human_size(size)))
+                            .when(size > 0, |d| {
+                                d.child(
+                                    parts::row_button(&p, "native-activity-files-b", t("Delete"), Variant::Tonal)
+                                        .on_click(move |_, _, cx| page.update(cx, |this, cx| this.forget_kept(cx))),
+                                )
+                            }),
+                    ),
+            )
+        });
 
         let mut more = section(t("More for the desktop app")).description(t("These live with the settings they belong to."));
         if crate::overlay::settings_rows::available() {
@@ -354,6 +400,7 @@ impl Render for NativePage {
             .child(window.render(&p))
             .children(status.map(|s| s.render(&p)))
             .child(typing.render(&p))
+            .children(kept.map(|s| s.render(&p)))
             .child(more.render(&p))
             .child(about.render(&p))
             .child(div().h_0())

@@ -15,6 +15,7 @@
 //! (`GET /servers/:id/members?limit=100&newest=true`) and, for the team,
 //! every member (`GET /servers/:id/members`); the rest comes from the store.
 
+use crate::ui::side::Side as _;
 use std::collections::{HashMap, HashSet};
 
 use gpui::{
@@ -188,7 +189,7 @@ pub fn lobby_link(state: &Entity<AppState>, server: &str, cx: &App) -> Option<An
     Some(
         pinned_row(
             SharedString::from(format!("lobby-link-{server}")),
-            kit::icon("house", 20., colour).into_any_element(),
+            kit::icon("hand-waving", 20., colour).into_any_element(),
             t("Lobby").into_owned(),
             current,
         )
@@ -842,6 +843,7 @@ impl Page {
                     .gap(px(8.))
                     .child(
                         div()
+                            .from_start()
                             .w(px(80.))
                             .h(px(6.))
                             .rounded_full()
@@ -887,26 +889,18 @@ impl Page {
                                 }
                             })
                             .child(
+                                // a finished step is a green dot
                                 div()
                                     .flex_none()
-                                    .size(px(20.))
-                                    .rounded_full()
+                                    .w(px(20.))
                                     .flex()
-                                    .items_center()
                                     .justify_center()
-                                    .border_1()
-                                    .border_color(if step.done {
-                                        tok::success()
-                                    } else {
-                                        tok::border_strong()
-                                    })
-                                    .when(step.done, |d| {
-                                        d.bg(tok::success()).child(kit::icon(
-                                            "check",
-                                            14.,
-                                            gpui::white(),
-                                        ))
-                                    }),
+                                    .child(
+                                        div()
+                                            .size(px(8.))
+                                            .rounded_full()
+                                            .bg(if step.done { tok::success() } else { tok::border_strong() }),
+                                    ),
                             )
                             .child(
                                 div()
@@ -1046,7 +1040,7 @@ impl Page {
                     let faces =
                         hrow().children(people.iter().take(FACES).enumerate().map(|(i, u)| {
                             div()
-                                .when(i > 0, |d| d.ml(px(-6.)))
+                                .when(i > 0, |d| d.space_start(px(-6.)))
                                 .child(crate::ui::avatar::avatar(
                                     crate::ui::avatar::user_avatar(s, u, Some(server)),
                                     26.,
@@ -1393,6 +1387,9 @@ impl Page {
     }
 }
 
+/// The banner's corners (`--lobby-radius`)
+const BANNER_RADIUS: f32 = 14.;
+
 /// The hero's buttons (`ActionButton`).
 fn action_button(id: impl Into<gpui::ElementId>, main: bool) -> gpui::Stateful<gpui::Div> {
     hrow()
@@ -1401,9 +1398,9 @@ fn action_button(id: impl Into<gpui::ElementId>, main: bool) -> gpui::Stateful<g
         .items_center()
         .gap(px(8.))
         .h(px(40.))
-        .px(px(14.))
-        .rounded(px(12.))
-        .text_size(px(14.))
+        .px(px(16.))
+        .rounded(px(10.))
+        .text_size(px(15.))
         .font_weight(FontWeight::SEMIBOLD)
         .cursor_pointer()
         .map(|d| {
@@ -1476,7 +1473,7 @@ impl Render for Page {
                 .items_start()
                 .gap(px(16.))
                 .child(main)
-                .child(side.w(px(320.)).flex_none())
+                .child(side.w(px(300.)).flex_none())
         };
 
         let state = self.state.clone();
@@ -1503,20 +1500,31 @@ impl Render for Page {
                     .and_then(|b| crate::ui::avatar::file_url(s, b))
             })
             .flatten();
-        let banner_h = ap.banner_height.map(|h| h as f32).unwrap_or(200.);
+        let banner_h = ap.banner_height.map(|h| h as f32);
         let banner = (!hidden).then(|| {
-            let frame = div().w_full().h(px(banner_h)).overflow_hidden().relative();
+            // the picture in its own shape, 3 to 1, up to 320 high: a strip of
+            // 200 showed only its middle. A height the managers chose wins
+            let frame = div().w_full().overflow_hidden().relative().rounded(px(BANNER_RADIUS)).map(|d| match banner_h {
+                Some(h) => d.h(px(h)),
+                None if banner_url.is_some() => d.max_h(px(320.)).child(div().w_full().aspect_ratio(3.)),
+                None => d.h(px(200.)),
+            });
             match banner_url {
                 Some(url) => frame
                     .child(
                         img(SharedString::from(url))
+                            .absolute()
+                            .inset_0()
                             .size_full()
+                            // the picture is cut by its own corners
+                            .rounded(px(BANNER_RADIUS))
                             .object_fit(ObjectFit::Cover),
                     )
-                    .child(div().absolute().inset_0().bg(gpui::linear_gradient(
+                    // a little shade at its foot (`BannerVeil`)
+                    .child(div().absolute().inset_0().rounded(px(BANNER_RADIUS)).bg(gpui::linear_gradient(
                         180.,
-                        gpui::linear_color_stop(tok::rgba(0, 0, 0, 0.), 0.4),
-                        gpui::linear_color_stop(tok::bg_page(), 1.),
+                        gpui::linear_color_stop(tok::rgba(0, 0, 0, 0.), 0.45),
+                        gpui::linear_color_stop(tok::rgba(0, 0, 0, 0.28), 1.),
                     ))),
                 None => frame.bg(gpui::linear_gradient(
                     ap.angle.map(|a| a as f32).unwrap_or(135.),
@@ -1539,11 +1547,11 @@ impl Render for Page {
             .and_then(|i| crate::ui::avatar::file_url(s, i));
         let icon = div()
             .flex_none()
-            .size(px(76.))
-            .rounded(px(20.))
+            .size(px(88.))
+            .rounded(px(26.))
             .overflow_hidden()
-            .bg(tok::bg_raised())
-            .border_2()
+            .bg(if icon_url.is_some() { tok::bg_page() } else { tok::bg_raised() })
+            .border(px(6.))
             .border_color(tok::bg_page())
             .flex()
             .items_center()
@@ -1552,7 +1560,7 @@ impl Render for Page {
                 Some(url) => d.child(
                     img(SharedString::from(url))
                         .size_full()
-                        .rounded(px(18.))
+                        .rounded(px(20.))
                         .object_fit(ObjectFit::Cover),
                 ),
                 None => d
@@ -1603,14 +1611,16 @@ impl Render for Page {
                     .child(crate::ui::dir_text::says_line(crate::ui::tf("Wings level {0}", &[(level as i64).into()]))),
             );
         }
-        let identity = hrow().items_end().gap(px(16.)).child(icon).child(
+        let identity = hrow().flex_1().flex_basis(px(320.)).min_w_0().items_center().gap(px(10.)).child(icon).child(
             v_flex()
                 .flex_1()
                 .min_w_0()
-                .gap(px(4.))
+                .gap(px(6.))
+                // beside the icon's lower half, under the banner's edge
+                .when(!hidden, |d| d.pt(px(40.)))
                 .child(
                     kit::auto_dir(&srv.name)
-                        .text_size(px(26.))
+                        .text_size(px(24.))
                         .line_height(px(32.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(tok::fg_primary())
@@ -1710,13 +1720,20 @@ impl Render for Page {
             );
         }
 
-        let hero = v_flex().w_full().children(banner).child(
-            v_flex()
+        // the name over the banner's edge, the buttons at the end of the same
+        // row, a line under both (`Glass`)
+        let hero = v_flex().w_full().pt(px(28.)).children(banner).child(
+            hrow()
                 .w_full()
-                .gap(px(16.))
-                .px(px(24.))
-                .when(!hidden, |d| d.mt(px(-48.)))
-                .when(hidden, |d| d.pt(px(24.)))
+                .flex_wrap()
+                .items_end()
+                .justify_between()
+                .gap_x(px(24.))
+                .gap_y(px(16.))
+                .when(!hidden, |d| d.mt(px(-32.)))
+                .pb(px(24.))
+                .border_b_1()
+                .border_color(tok::border_subtle())
                 .child(identity)
                 .child(actions),
         );
@@ -1746,9 +1763,12 @@ impl Render for Page {
                     )
                 };
                 kit::start(div())
-                    .text_size(px(16.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(tok::fg_primary())
+                    // a quiet line under the hero, not a heading of its own
+                    .px(px(2.))
+                    .text_size(px(15.))
+                    .line_height(px(22.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(tok::fg_secondary())
                     // (lane sweep) a name in an Arabic sentence: right to left
                     .child(crate::ui::dir_text::says(text))
             });
@@ -1760,18 +1780,8 @@ impl Render for Page {
                 .child(crate::ui::dir_text::says(t("Make this page yours in Server settings, Lobby: a welcome text, buttons, questions and your team.")))
         });
 
+        // no bar above it (Maher 2026-12-31): the page begins with the picture
         super::page()
-            .child(
-                super::applications::header().child(
-                    hrow()
-                        .items_center()
-                        .gap(px(8.))
-                        .child(kit::icon("house", 20., tok::fg_secondary()))
-                        .child(
-                            kit::header_title(t("Lobby").into_owned(), 16.),
-                        ),
-                ),
-            )
             .child(
                 div()
                     .id("lobby-scroll")
@@ -1779,21 +1789,16 @@ impl Render for Page {
                     .min_h_0()
                     .overflow_y_scroll()
                     .child(
-                        v_flex()
-                            .w_full()
-                            .pb(px(32.))
-                            .gap(px(20.))
-                            .child(hero)
-                            .child(
-                                v_flex()
-                                    .w_full()
-                                    .max_w(px(1100.))
-                                    .px(px(24.))
-                                    .gap(px(16.))
-                                    .children(greeting)
-                                    .child(columns)
-                                    .children(hint),
-                            ),
+                        v_flex().w_full().items_center().px(px(32.)).pb(px(48.)).child(
+                            v_flex()
+                                .w_full()
+                                .max_w(px(1120.))
+                                .gap(px(18.))
+                                .child(hero)
+                                .children(greeting)
+                                .child(columns)
+                                .children(hint),
+                        ),
                     ),
             )
             .into_any_element()

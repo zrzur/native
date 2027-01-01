@@ -3,6 +3,7 @@
 //! year price, buy and gift), what Feather gives next to free, the
 //! feathers by how long you have had it, and why Plus exists.
 
+use crate::ui::side::Side as _;
 use gpui::{
     AnyElement, App, Context, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement, ParentElement, Render,
     StatefulInteractiveElement as _, Styled, Window, div, linear_color_stop, linear_gradient, prelude::FluentBuilder,
@@ -413,7 +414,7 @@ impl Render for PlusPage {
             let s4 = state.clone();
             page = page.child(
                 v_flex()
-                    .items_start()
+                    .items_on_start()
                     .gap(px(8.))
                     .child(pink_button("plus-buy-2", grad, tf("Get Feather for {0}/month", &[arg(price.clone())]), move |w, cx| {
                         billing::open_plus_checkout(w, cx, &s4);
@@ -435,7 +436,7 @@ impl Render for PlusPage {
         }
 
         // ---------------------------------------------------- story
-        let para = |text: String| div().max_w(px(560.)).text_size(px(14.)).line_height(px(24.)).text_color(p.fg_secondary).child(text);
+        let para = |text: String| div().max_w(px(560.)).self_on_start().text_size(px(14.)).line_height(px(24.)).text_color(p.fg_secondary).child(text);
         let item = |glyph: &str, color: Hsla, text: String| {
             hrow()
                 .items_start()

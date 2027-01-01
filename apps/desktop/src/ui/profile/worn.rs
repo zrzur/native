@@ -283,7 +283,7 @@ fn paint_plate(bounds: Bounds<Pixels>, url: &str, until: Option<&str>, file: &st
     // the fade's own steps, each edge on a whole device pixel
     let scale = window.scale_factor();
     let snap = |v: f32| (v * scale).round() / scale;
-    let stops = row_look::PLATE_FADE;
+    let stops = row_look::plate_fade(ground.l > 0.6);
     for (i, pair) in stops.windows(2).enumerate() {
         let (a, b) = (snap(pair[0].0 * bw), snap(pair[1].0 * bw));
         if b <= a {

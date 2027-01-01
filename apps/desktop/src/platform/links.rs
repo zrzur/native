@@ -74,7 +74,10 @@ fn open_auth(link: &AuthLink, state: &Entity<AppState>, cx: &mut App) {
     if state.read(cx).phase == Phase::SignedOut {
         crate::ui::login::auth::open_link(&path, cx);
     } else {
-        cx.open_url(&crate::ui::own_links::web_page(&path));
+        let s = state.read(cx);
+        if let Some(page) = crate::ui::own_links::server_page(&s.api_base, s.config.as_ref(), &path) {
+            cx.open_url(&page);
+        }
     }
 }
 

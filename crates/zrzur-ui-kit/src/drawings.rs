@@ -290,6 +290,10 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         include_str!("../../../apps/desktop/assets/hugeicons/funnel.svg"),
     ),
     (
+        "activities",
+        include_str!("../../../apps/desktop/assets/hugeicons/activities.svg"),
+    ),
+    (
         "game-controller",
         include_str!("../../../apps/desktop/assets/hugeicons/game-controller.svg"),
     ),
@@ -331,6 +335,18 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         "hourglass",
         include_str!("../../../apps/desktop/assets/hugeicons/hourglass.svg"),
     ),
+    ("call-answer", include_str!("../../../apps/desktop/assets/hugeicons/call-answer.svg")),
+    ("call-camera", include_str!("../../../apps/desktop/assets/hugeicons/call-camera.svg")),
+    ("call-camera-off", include_str!("../../../apps/desktop/assets/hugeicons/call-camera-off.svg")),
+    ("call-end", include_str!("../../../apps/desktop/assets/hugeicons/call-end.svg")),
+    ("call-headphones", include_str!("../../../apps/desktop/assets/hugeicons/call-headphones.svg")),
+    ("call-headphones-off", include_str!("../../../apps/desktop/assets/hugeicons/call-headphones-off.svg")),
+    ("call-lock", include_str!("../../../apps/desktop/assets/hugeicons/call-lock.svg")),
+    ("call-lock-open", include_str!("../../../apps/desktop/assets/hugeicons/call-lock-open.svg")),
+    ("call-mic", include_str!("../../../apps/desktop/assets/hugeicons/call-mic.svg")),
+    ("call-mic-off", include_str!("../../../apps/desktop/assets/hugeicons/call-mic-off.svg")),
+    ("call-react", include_str!("../../../apps/desktop/assets/hugeicons/call-react.svg")),
+    ("call-share", include_str!("../../../apps/desktop/assets/hugeicons/call-share.svg")),
     ("house", include_str!("../../../apps/desktop/assets/hugeicons/house.svg")),
     (
         "identification-badge",
@@ -473,6 +489,7 @@ pub(super) const DRAWINGS: &[(&str, &str)] = &[
         include_str!("../../../apps/desktop/assets/hugeicons/plus-square.svg"),
     ),
     ("plus", include_str!("../../../apps/desktop/assets/hugeicons/plus.svg")),
+    ("chart-bar", include_str!("../../../apps/desktop/assets/hugeicons/chart-bar.svg")),
     ("poll", include_str!("../../../apps/desktop/assets/hugeicons/poll.svg")),
     ("power", include_str!("../../../apps/desktop/assets/hugeicons/power.svg")),
     (

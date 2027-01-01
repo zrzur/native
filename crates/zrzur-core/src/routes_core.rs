@@ -2,6 +2,7 @@
 //! core, step 9 of `native-test/inv/core-plan.md`): the path, the verb and
 //! the body live here, the UI only says which request it means.
 
+use crate::room_activity::{RoomActivities, RoomActivityInfo, RoomActivityKind};
 use serde_json::{Value, json};
 
 use crate::api::{Api, Result, seg};
@@ -231,6 +232,37 @@ impl Api {
     /// `PATCH /webhooks/:id` with the settings page's fields as they are
     pub async fn edit_webhook_raw(&self, id: &str, body: &Value) -> Result<Value> {
         self.patch(&format!("/webhooks/{}", seg(id)), body).await
+    }
+}
+
+/// Activities in voice rooms and chats (0067, 0072: `/channels/:id/activity`)
+impl Api {
+    pub async fn room_activity(&self, channel: &str) -> Result<RoomActivityInfo> {
+        self.get(&format!("/channels/{}/activity", seg(channel))).await
+    }
+
+    /// Start it, or join the one that runs
+    pub async fn join_room_activity(&self, channel: &str, kind: RoomActivityKind) -> Result<RoomActivityInfo> {
+        self.put(&format!("/channels/{}/activity/{}", seg(channel), kind.path()), &json!({})).await
+    }
+
+    pub async fn leave_room_activity(&self, channel: &str) -> Result<()> {
+        self.delete(&format!("/channels/{}/activity", seg(channel))).await
+    }
+
+    /// What runs in a server, by channel
+    pub async fn server_activities(&self, server: &str) -> Result<RoomActivities> {
+        self.get(&format!("/servers/{}/activities", seg(server))).await
+    }
+
+    /// What runs in the person's private chats and groups, by channel
+    pub async fn private_activities(&self) -> Result<RoomActivities> {
+        self.get("/users/@me/activities").await
+    }
+
+    /// One step of "watch together" (`{ "do": "pause", "position_ms": … }`)
+    pub async fn steer_watch(&self, channel: &str, step: &Value) -> Result<RoomActivityInfo> {
+        self.post(&format!("/channels/{}/activity/watch", seg(channel)), step).await
     }
 }
 
@@ -515,6 +547,19 @@ impl Api {
     pub async fn play_sound(&self, channel: &str, sound: &str) -> Result<()> {
         let path = format!("/channels/{}/soundboard/{}", seg(channel), seg(sound));
         self.send_empty(reqwest::Method::POST, &path, None).await
+    }
+
+    /// `POST /channels/:id/call_reactions/:emoji`: an emoji shown to the call
+    /// for a moment
+    pub async fn react_in_call(&self, channel: &str, emoji: &str) -> Result<()> {
+        let path = format!("/channels/{}/call_reactions/{}", seg(channel), seg(emoji));
+        self.send_empty(reqwest::Method::POST, &path, None).await
+    }
+
+    /// `PUT /channels/:id/voice_status`: the room's status line; empty clears it
+    pub async fn set_voice_status(&self, channel: &str, status: &str) -> Result<()> {
+        let path = format!("/channels/{}/voice_status", seg(channel));
+        self.send_empty(reqwest::Method::PUT, &path, Some(serde_json::json!({ "status": status }))).await
     }
 
     /// `PATCH /channels/:id` with the caller's body (the answer as sent)
@@ -827,9 +872,60 @@ impl Api {
         self.get(&format!("/channels/{}/threads{q}", seg(channel))).await
     }
 
+    /// `GET /channels/:id/posts?…`: a page of a forum's posts with their first
+    /// messages, read into the caller's type. A server before 27.1 has no
+    /// such route (404)
+    pub async fn forum_posts_as<T: serde::de::DeserializeOwned>(&self, channel: &str, query: &[(&str, String)]) -> Result<T> {
+        let q: Vec<String> = query.iter().map(|(key, value)| format!("{key}={}", seg(value))).collect();
+        let q = if q.is_empty() { String::new() } else { format!("?{}", q.join("&")) };
+        self.get(&format!("/channels/{}/posts{q}", seg(channel))).await
+    }
+
     /// `POST /channels/:id/threads` as sent, read into the caller's type
     pub async fn create_thread_as<T: serde::de::DeserializeOwned>(&self, channel: &str, body: &Value) -> Result<T> {
         self.post(&format!("/channels/{}/threads", seg(channel)), body).await
+    }
+
+    /// `PATCH /channels/:id/thread`: name, archived, locked, tags or
+    /// `auto_archive_minutes`
+    pub async fn edit_thread_as<T: serde::de::DeserializeOwned>(&self, thread: &str, body: &Value) -> Result<T> {
+        self.patch(&format!("/channels/{}/thread", seg(thread)), body).await
+    }
+
+    /// `PUT /channels/:id/thread/members/:user`: lets somebody into a private
+    /// thread
+    pub async fn add_thread_member(&self, thread: &str, user: &str) -> Result<()> {
+        let path = format!("/channels/{}/thread/members/{}", seg(thread), seg(user));
+        self.send_empty(reqwest::Method::PUT, &path, None).await
+    }
+
+    /// `DELETE /channels/:id/thread/members/:user`: takes somebody out of a
+    /// private thread; yourself to leave it
+    pub async fn remove_thread_member(&self, thread: &str, user: &str) -> Result<()> {
+        self.delete(&format!("/channels/{}/thread/members/{}", seg(thread), seg(user))).await
+    }
+
+    /// `POST /channels/:id/followers`: what is published in the announcement
+    /// channel `origin` arrives in `channel` from now on
+    pub async fn follow_channel(&self, origin: &str, channel: &str) -> Result<Value> {
+        self.post(&format!("/channels/{}/followers", seg(origin)), &json!({ "channel": channel })).await
+    }
+
+    /// `GET /channels/:id/follows`: the announcement channels it follows
+    pub async fn channel_follows(&self, channel: &str) -> Result<Vec<Value>> {
+        self.get(&format!("/channels/{}/follows", seg(channel))).await
+    }
+
+    /// `DELETE /channels/:id/follows/:follow`
+    pub async fn unfollow_channel(&self, channel: &str, follow: &str) -> Result<()> {
+        self.delete(&format!("/channels/{}/follows/{}", seg(channel), seg(follow))).await
+    }
+
+    /// `POST /channels/:id/messages/:message/publish`: to every channel that
+    /// follows this one
+    pub async fn publish_message(&self, channel: &str, message: &str) -> Result<()> {
+        let path = format!("/channels/{}/messages/{}/publish", seg(channel), seg(message));
+        self.send_empty(reqwest::Method::POST, &path, None).await
     }
 
     /// `PATCH /servers/:id` as sent, read into the caller's type

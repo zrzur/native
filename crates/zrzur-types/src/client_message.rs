@@ -29,6 +29,9 @@ pub enum ClientMessage {
     BeginTyping { channel: String },
     EndTyping { channel: String },
     Subscribe { server_id: String },
+    /// Zrzur: still in the activity of this chat, said every 25 s. There is
+    /// no call that shows it; without it the seat is free after 75 s
+    ActivityHere { channel: String, session: String },
     Ping { data: Ping, responded: Option<()> },
     /// Set what you are doing right now, or clear it with `activity: null`.
     /// People only, from their own session; `source` is `Rpc` (an app over
@@ -62,6 +65,9 @@ impl std::fmt::Debug for ClientMessage {
                 .finish(),
             ClientMessage::BeginTyping { channel } => f.debug_struct("BeginTyping").field("channel", channel).finish(),
             ClientMessage::EndTyping { channel } => f.debug_struct("EndTyping").field("channel", channel).finish(),
+            ClientMessage::ActivityHere { channel, session } => {
+                f.debug_struct("ActivityHere").field("channel", channel).field("session", session).finish()
+            }
             ClientMessage::Subscribe { server_id } => f.debug_struct("Subscribe").field("server_id", server_id).finish(),
             ClientMessage::Ping { data, responded } => {
                 f.debug_struct("Ping").field("data", data).field("responded", responded).finish()
@@ -76,6 +82,12 @@ impl std::fmt::Debug for ClientMessage {
 #[cfg(test)]
 mod redact_tests {
     use super::*;
+
+    #[test]
+    fn still_in_an_activity_as_the_server_reads_it() {
+        let m = ClientMessage::ActivityHere { channel: "C".into(), session: "S".into() };
+        assert_eq!(serde_json::to_value(&m).unwrap(), serde_json::json!({"type": "ActivityHere", "channel": "C", "session": "S"}));
+    }
 
     #[test]
     fn debug_hides_the_token() {

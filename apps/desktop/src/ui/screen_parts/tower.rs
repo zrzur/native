@@ -424,7 +424,7 @@ pub fn chips(state: &Entity<AppState>, line_under: bool, cx: &App) -> AnyElement
             for id in crate::ui::sidebar::visible_channels(s, &server) {
                 let Some(v0::Channel::TextChannel { name, .. }) = s.store.channels.get(&id) else { continue };
                 let voice = crate::ui::voice_channel::is_voice(s, &id);
-                let glyph = if voice { "speaker-high" } else { "hash" };
+                let glyph = crate::ui::channel_glyph::channel_glyph(s, &id);
                 let open = here.as_deref() == Some(id.as_str());
                 if open {
                     open_at = Some(n);

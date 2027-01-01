@@ -553,6 +553,7 @@ pub fn voice_message(
         .text_size(px(12.))
         .text_color(p.fg_muted)
         .when(!rtl, |d| d.text_right())
+        .when(rtl, |d| d.text_left())
         .child(if failed {
             t("Try again").into_owned()
         } else {
@@ -843,8 +844,10 @@ pub fn video_player_with(
             }
         })
         .relative()
+        // in a narrow chat (beside a call) smaller, in its own shape
         .w(px(w))
-        .h(px(h))
+        .max_w_full()
+        .aspect_ratio(w / h)
         .overflow_hidden()
         .rounded(px(8.))
         .bg(tokens::hex(0x080A10))

@@ -5,6 +5,7 @@
 //! one and unlocking with one wait for the desktop's passkey PRF (the web
 //! hides them where `passkeysAvailable()` is false, as here).
 
+use crate::ui::side::Side as _;
 use gpui::{AppContext, Context, Entity, Focusable, FontWeight, IntoElement, StatefulInteractiveElement, ParentElement, Render, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder, px};
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_kit_assets::IconName as L;
@@ -259,7 +260,7 @@ impl EncryptionPage {
             .py(px(14.))
             .rounded(px(crate::ui::kit::shape::field()))
             .bg(p.boxed)
-            .font_family(crate::theme::MONO_FONT)
+            .font_family(crate::ui::reading::code_font())
             .text_size(px(14.));
         for (r, line) in words.chunks(3).enumerate() {
             // left to right in Arabic too: the words are English
@@ -337,6 +338,7 @@ impl EncryptionPage {
                         div()
                             .flex()
                             .flex_col()
+                            .items_on_start()
                             .child(
                                 div()
                                     .text_size(px(12.))
@@ -356,7 +358,7 @@ impl EncryptionPage {
                                     .border_1()
                                     .border_color(if focused { p.accent } else { parts::field_border() })
                                     .bg(p.field)
-                                    .font_family(crate::theme::MONO_FONT)
+                                    .font_family(crate::ui::reading::code_font())
                                     .text_color(p.fg_primary)
                                     .child(Input::new(input).appearance(false).w_full()),
                             ),

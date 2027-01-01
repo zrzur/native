@@ -20,7 +20,7 @@ use super::home_kit::{self as kit, hrow, icon};
 /// `paletteTokens` (palette.ts) and Discover's `Base` overrides, from the
 /// theme in effect.
 pub mod dz {
-    use gpui::{Background, Hsla, linear_color_stop, linear_gradient};
+    use gpui::{Background, Hsla};
 
     use crate::ui::frame::{mix, tok::current};
 
@@ -39,7 +39,8 @@ pub mod dz {
     /// `--dz-glass-hover`: sidebar 90% with the text colour
     pub fn glass_hover() -> Hsla {
         let t = current();
-        mix(t.bg_sidebar, t.fg_primary, 0.9)
+        // a light page: the chosen row's blue, not a grey of the text
+        if t.dark { mix(t.bg_sidebar, t.fg_primary, 0.9) } else { t.nav_selected }
     }
     /// `--dz-edge` = `--z-nav-selected`
     pub fn edge() -> Hsla {
@@ -53,18 +54,14 @@ pub mod dz {
     pub fn on_art() -> Hsla {
         crate::ui::home_kit::tok::hex(0xF7F8FC)
     }
-    /// Discover's `--z-card-bg`: linear-gradient(180deg, #151623, #12131E)
+    /// Discover's `--z-card-bg`: one flat colour
     /// in a light theme its own box (dark words stood on the dark card)
     pub fn card_bg() -> Background {
         if !current().dark {
             return current().card_solid.into();
         }
         use crate::ui::home_kit::tok::hex;
-        linear_gradient(
-            180.,
-            linear_color_stop(hex(0x151623), 0.),
-            linear_color_stop(hex(0x12131E), 1.),
-        )
+        hex(0x141521).into()
     }
     /// Discover's `--z-card-border`: rgb(160 170 255 / 0.08)
     pub fn card_border() -> Hsla {
@@ -855,7 +852,7 @@ pub fn hero(lit: usize, title: String, line: String, width: f32) -> AnyElement {
                 .when(rtl, |d| d.items_end())
                 .child(
                     kit::start(div())
-                        .max_w(px(520.))
+                        .max_w(px(760.))
                         .text_size(px(size))
                         .line_height(px(size * if rtl { 1.25 } else { 1.15 }))
                         .font_weight(FontWeight::BOLD)

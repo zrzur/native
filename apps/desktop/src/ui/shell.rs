@@ -359,6 +359,12 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // (lane buttons) the soundboard above the voice card hides under a dialog
         crate::ui::voice::soundboard::note_dialog(window.has_active_dialog(cx));
+        // what you play, over the whole screen: only it, and who calls you
+        #[cfg(windows)]
+        if let Some(game) = crate::ui::activity::full::layer(&self.state, window, cx) {
+            let ringing = crate::ui::voice::ringing::render(&self.state, window, cx);
+            return div().relative().size_full().child(game).children(ringing).into_any_element();
+        }
         let route = self.state.read(cx).route.clone();
         let route_now = route.clone();
         // (lane screens) the web's phone / tablet / desktop layouts, read once
@@ -521,9 +527,11 @@ impl Render for Shell {
         // the quieter notice (web snackbar) over the bottom centre of the main area
         // the call's card, unless its own page is on screen
         // (fixL) or a part / split view's side shows the call already
-        let on_call_page = matches!(&route_now, Route::Channel { channel, .. } if crate::voice::current_channel(cx).as_deref() == Some(channel.as_str()))
+        let on_call_page = matches!(&route_now, Route::Channel { channel, .. } | Route::Conversation(channel) if crate::voice::current_channel(cx).as_deref() == Some(channel.as_str()))
             || crate::ui::voice::float::call_shown_elsewhere(&route_now, cx);
         let float = crate::ui::voice::float::render(&self.state, on_call_page, window, cx);
+        // (0072) the activity of a chat, while another place is open
+        let playing = crate::ui::activity::chat::card(&self.state, &route_now, float.is_some(), window, cx);
         // (lane voicex) Screen layout's parts on a tall window, else split view's side
         crate::ui::screen_parts::set_window(window, cx);
         crate::ui::tabs::set_wide(window.viewport_size().width >= px(crate::ui::tabs::WIDE));
@@ -536,6 +544,7 @@ impl Render for Shell {
             .child(main)
             .child(crate::ui::voice::float::area_probe())
             .children(float)
+            .children(playing)
             .into_any_element();
         let main = if crate::ui::screen_parts::framed(&route_now) {
             crate::ui::screen_parts::render(&self.state, main, window, cx)
@@ -550,7 +559,7 @@ impl Render for Shell {
         let folded = !phone
             && !tall
             && (matches!(route_now, Route::Video { .. })
-                || (!full_page && !matches!(route_now, Route::Badges) && !(list_shown && !crate::ui::screen_parts::list_in_parts())));
+                || (!full_page && !(list_shown && !crate::ui::screen_parts::list_in_parts())));
         let main = div()
             .relative()
             .flex_1()
@@ -568,7 +577,7 @@ impl Render for Shell {
         // the channel list is folded away or a full page has none: one
         // straight 1 px divider down the whole height, at every width
         let list_beside = !full_page && list_shown && !crate::ui::screen_parts::list_in_parts();
-        let divider = (!phone && !tall && !list_beside && !folded && !matches!(route_now, Route::Badges))
+        let divider = (!phone && !tall && !list_beside && !folded)
             .then(|| div().flex_none().w(px(1.)).h_full().bg(super::frame::tok::border_subtle()));
         let ringing = crate::ui::voice::ringing::render(&self.state, window, cx);
         div()
@@ -599,6 +608,11 @@ impl Render for Shell {
                     cx.stop_propagation();
                     return;
                 }
+                #[cfg(windows)]
+                if crate::ui::activity::full::on_key(ev, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
                 // (lane tall) Ctrl+Shift+Y: wide to tall or back on this screen
                 if crate::ui::screen_parts::is_toggle_key(&ev.keystroke) {
                     crate::ui::screen_parts::toggle(cx);
@@ -621,13 +635,13 @@ impl Render for Shell {
                     .size_full()
                     .bg(super::frame::tok::bg_frame())
                     // (lane screens) phones: the menu or the page, not both
-                    // (lane badges) `/badges` sits outside the app (app.tsx): no rail
-                    .when((!phone || menu) && !tall && !matches!(route_now, Route::Badges), |d| d.child(main_bar))
+                    .when((!phone || menu) && !tall, |d| d.child(main_bar))
                     .children(divider)
                     .when(!phone || !menu, |d| d.child(main))
                     .when(!phone, |d| d.children(members)),
             )
             // drawn last: on top of everything
             .children(ringing)
+            .into_any_element()
     }
 }

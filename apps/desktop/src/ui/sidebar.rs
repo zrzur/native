@@ -190,7 +190,13 @@ fn banner_or_header(banner: Option<String>, row: impl IntoElement) -> AnyElement
     let Some(url) = banner else { return header().child(row).into_any_element() };
     use gpui::StyledImage as _;
     let base = tok::bg_sidebar();
-    let (light, mid) = (base.opacity(0.15), base.opacity(if tok::current().dark { 0.70 } else { 0.85 }));
+    // on a light theme a light veil turned the picture muddy grey: there it
+    // keeps its own colours to its edge, with a dark foot under white words
+    let (light, mid, foot) = if tok::current().dark {
+        (base.opacity(0.15), base.opacity(0.70), base)
+    } else {
+        (gpui::black().opacity(0.), gpui::black().opacity(0.45), gpui::black().opacity(0.62))
+    };
     div()
         .relative()
         .flex_none()
@@ -235,7 +241,7 @@ fn banner_or_header(banner: Option<String>, row: impl IntoElement) -> AnyElement
                 .top(gpui::relative(0.78))
                 .w_full()
                 .h(gpui::relative(0.22))
-                .bg(gpui::linear_gradient(180., gpui::linear_color_stop(mid, 0.), gpui::linear_color_stop(base, 1.))),
+                .bg(gpui::linear_gradient(180., gpui::linear_color_stop(mid, 0.), gpui::linear_color_stop(foot, 1.))),
         )
         .child(crate::ui::kit::hrow().relative().w_full().child(row))
         .into_any_element()
@@ -443,7 +449,7 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
             let partner = s.store.dm_partner(channel);
             let name = partner.map(|u| crate::ui::people::name_in(&s.store, &u.id, None)).unwrap_or_default();
             let url = partner.and_then(|u| user_avatar(s, &u.id, None));
-            let line = partner.map(|u| crate::ui::dir_text::auto_line(status_text(u)).to_string()).unwrap_or_default();
+            let line = partner.map(status_text).unwrap_or_default();
             (id.clone(), name, url, Some(presence_of(&p, partner)), line, false)
         }
         v0::Channel::Group { id, name, icon, recipients, .. } => {
@@ -525,10 +531,12 @@ fn conversation(state: &Entity<AppState>, s: &AppState, channel: &v0::Channel, p
                         .when(official, |d| d.child(crate::ui::profile::official_label())),
                 )
                 .when(!line.is_empty(), |d| {
-                    d.child(div().truncate().text_size(px(12.)).line_height(px(18.)).font_weight(FontWeight::NORMAL).child(line))
+                    d.child(div().truncate().text_size(px(12.)).line_height(px(18.)).font_weight(FontWeight::NORMAL).child(crate::ui::dir_text::name_one(&line)))
                 })
                 .children(activity),
         )
+        // (0072) somebody plays in this chat
+        .children(super::activity::shown::in_row(&id))
         .when(!active && unread, |d| d.child(alert(mentions)))
         // DM: the person's menu for this row; group: the channel's menu
         .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
@@ -730,13 +738,17 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
         let toggle_key = category.as_ref().map(|(cid, _)| format!("cat:{cid}"));
         let mut moving = 0;
         for id in channels {
-            let active = current.as_deref() == Some(id.as_str());
-            let kept = active || s.store.is_unread(&id);
+            // the forum of an open post stays marked, like the channel of a thread
+            let active = current.as_deref() == Some(id.as_str())
+                || current.as_deref().and_then(|c| super::channel_glyph::parent(s, c)).as_deref() == Some(id.as_str());
+            let news = s.store.is_unread(&id) && !super::menus::prefs::is_muted(cx, &s.store, &id);
+            let mentions = s.store.mentions_in(&id);
+            let kept = active || news || mentions > 0;
             if (!open && !kept && !super::dnd::channels::is_slot(&id)) || (dnd.folded && category.is_some()) {
                 continue;
             }
             let row = channel_entry(state, s, server_id, &id, active, cx);
-            let row = super::messages::unread_callout::mark(&id, !active && s.store.is_unread(&id), s.store.mention_count(&id), row);
+            let row = super::messages::unread_callout::mark(&id, !active && (news || mentions > 0), mentions, row);
             match &toggle_key {
                 Some(key) => {
                     let ix = moving;
@@ -795,8 +807,8 @@ fn server_list(state: &Entity<AppState>, server_id: &str, cx: &App) -> impl Into
     // (lane features) `Header image`: the server's banner, 16:9, the name on its fade
     let banner = server.banner.as_ref().and_then(|f| super::avatar::file_url(s, f));
     let on_banner = banner.is_some();
-    // the fade ends in the list's colour: white words only on a dark one
-    let white_words = on_banner && tok::current().dark;
+    // the foot of the picture is dark on every theme
+    let white_words = on_banner;
     let white = gpui::white();
     let header_bounds = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<gpui::Pixels>>));
     v_flex()
@@ -1119,8 +1131,10 @@ fn channel_entry(
         || perms.can(id, Permission::ManagePermissions)
         || perms.can(id, Permission::ManageWebhooks);
     let tools = can_invite || can_edit;
-    let unread = s.store.is_unread(id);
-    let mentions = s.store.mention_count(id);
+    // a muted channel only shows mentions
+    let muted = super::menus::prefs::is_muted(cx, &s.store, id);
+    let mentions = s.store.mentions_in(id);
+    let unread = mentions > 0 || (!muted && s.store.is_unread(id));
     let in_call = crate::voice::current_channel(cx).as_deref() == Some(id);
     // ServerSidebar.tsx `locked`: read-only for you, or a room you can't join;
     // `hidden`: kept from people with no role, so private rooms read as
@@ -1136,9 +1150,9 @@ fn channel_entry(
     let closed_voice = is_voice && locked;
     let attention = if active {
         Attention::Selected
-    } else if in_call || unread {
+    } else if in_call || (unread && !muted) {
         Attention::Active
-    } else if locked {
+    } else if locked || muted {
         Attention::Muted
     } else {
         Attention::Normal
@@ -1147,7 +1161,7 @@ fn channel_entry(
     let maker = is_voice && crate::voice::is_room_maker(state, id, cx);
     // (fixV) ServerSidebar.tsx: a locked room shows a lock instead of the speaker
     let locked_room = voice.as_ref().is_some_and(|v| v.locked);
-    let glyph = if maker { "speaker-plus" } else if locked_room { "lock-simple" } else if is_voice { "speaker-high" } else { "hash" };
+    let glyph = if maker { "speaker-plus" } else if locked_room { "lock-simple" } else { super::channel_glyph::channel_glyph(s, id) };
     let rules = s.store.servers.get(server_id).is_some_and(|sv| sv.rules_channel.as_deref() == Some(id));
     let group: SharedString = format!("ch:{id}").into();
     let st = state.clone();
@@ -1202,21 +1216,24 @@ fn channel_entry(
             .child(crate::ui::dir_text::auto_one(&name)),
     )
     // (fixK) Discord's call timer: how long the call has been going; the
-    // tools take its place too
-    .children(is_voice.then(|| super::voice::preview::call_timer(state, id, cx)).flatten().map(|timer| {
-        div().flex_none().when(tools && active, |d| d.opacity(0.)).group_hover(group.clone(), |d| d.opacity(0.)).child(timer)
+    // tools take its place too, all of it: the name gets that room
+    .children((is_voice && !(tools && active)).then(|| super::voice::preview::call_timer(state, id, cx)).flatten().map(|timer| {
+        div().flex_none().group_hover(group.clone(), move |d| if tools { d.absolute().opacity(0.) } else { d }).child(timer)
     }))
     // VoiceOccupancy: the people in it, and the limit; the tools take its place
-    .children(voice.as_ref().and_then(|info| {
+    .children(voice.as_ref().filter(|_| !(tools && active)).and_then(|info| {
         let count = s.store.voice.get(id).map(|l| l.len()).unwrap_or(0);
         occupancy(count, info.max_users.map(|m| m as usize).filter(|m| *m > 0), rtl).map(|pill| {
             div()
                 .flex_none()
-                .when(tools && active, |d| d.opacity(0.))
                 // `hover-hide`: gone while the row is hovered
-                .group_hover(group.clone(), |d| d.opacity(0.))
+                .group_hover(group.clone(), move |d| if tools { d.absolute().opacity(0.) } else { d })
                 .child(pill)
         })
+    }))
+    // (0072) somebody plays in this chat
+    .children((!is_voice && !(tools && active)).then(|| super::activity::shown::in_row(id)).flatten().map(|sign| {
+        div().flex_none().group_hover(group.clone(), move |d| if tools { d.absolute().opacity(0.) } else { d }).child(sign)
     }))
     .when(!active && unread && mentions > 0, |d| d.child(div().group_hover(group.clone(), |d| d.opacity(0.)).child(alert(mentions))))
     .when(!active && unread && mentions == 0, |d| d.child(div().group_hover(group.clone(), |d| d.opacity(0.)).child(alert(0))))
@@ -1261,6 +1278,8 @@ fn channel_entry(
         .flex_none()
         .gap(px(4.))
         .child(super::dnd::channels::face(id, div().group(group.clone()).relative().mx(px(8.)).child(row).children(tools_el)))
+        // (0072) what runs in the room, under its name
+        .children(is_voice.then(|| super::activity::shown::under_room(id)).flatten())
         .children(if is_voice { super::voice_channel::sidebar_participants(state, id, cx) } else { None })
         .into_any_element()
 }

@@ -830,6 +830,13 @@ impl AppCore {
         }
     }
 
+    /// Still in the activity of this chat
+    pub fn activity_here(&self, channel: &str, session: &str) {
+        if let Some(s) = self.inner.socket.lock().as_ref() {
+            s.activity_here(channel, session);
+        }
+    }
+
     pub fn begin_typing(&self, channel: &str) {
         if let Some(s) = self.inner.socket.lock().as_ref() {
             s.begin_typing(channel);

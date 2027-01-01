@@ -76,6 +76,16 @@ pub fn notes_key(user_id: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cac
     secret_key(&format!("notes-key/{user_id}"))
 }
 
+/// The key of the files kept of activities (`ui/activity/cache.rs`). It goes
+/// with the cache key.
+pub fn activity_key(user_id: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
+    secret_key(&activity_key_name(user_id))
+}
+
+fn activity_key_name(user_id: &str) -> String {
+    format!("activity-files-key/{user_id}")
+}
+
 fn secret_key(name: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KEY_LEN]>, bool)> {
     let entry = keyring::Entry::new(SERVICE, name).ok()?;
     if let Ok(stored) = entry.get_password() {
@@ -83,12 +93,12 @@ fn secret_key(name: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KE
         if let Some(key) = from_hex(stored.trim()) {
             return Some((key, false));
         }
-        log::warn!("{name}: unreadable, making a new one");
+        log::warn!("the key of the local cache is unreadable, making a new one");
     }
     let key = zrzur_cache::XChaCha::new_key().ok()?;
     let hex = zrzur_cache::Zeroizing::new(key.iter().map(|b| format!("{b:02x}")).collect::<String>());
     if let Err(e) = entry.set_password(&hex) {
-        log::warn!("{name}: the credential store refused it: {e}");
+        log::warn!("the credential store refused the key of the local cache: {e}");
         return None;
     }
     // read back: a store that forgets would leave a cache nobody can open
@@ -96,8 +106,11 @@ fn secret_key(name: &str) -> Option<(zrzur_cache::Zeroizing<[u8; zrzur_cache::KE
     (back.trim() == hex.as_str()).then_some((key, true))
 }
 
+/// Every way an account ends here comes by: the key of its cache goes, and
+/// the files kept of its activities with their key.
 pub fn delete_cache_key(user_id: &str) {
-    if let Ok(entry) = cache_key_entry(user_id) {
+    crate::ui::activity::cache::forget_account(user_id);
+    for entry in [cache_key_entry(user_id), keyring::Entry::new(SERVICE, &activity_key_name(user_id))].into_iter().flatten() {
         match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => {}
             Err(e) => log::warn!("cache key: {e}"),
@@ -149,6 +162,7 @@ pub fn server_approved(api: &str) -> bool {
 
 /// Remembers that the person agreed to sign in to `api`'s server.
 pub fn approve_server(api: &str) {
+    zrzur_core::net_policy::accept_plain(api);
     if server_approved(api) {
         return;
     }
@@ -159,6 +173,41 @@ pub fn approve_server(api: &str) {
     list.push_str(&zrzur_core::accounts::origin_of(api));
     list.push('\n');
     let _ = std::fs::write(servers_file(), list);
+}
+
+/// At start: the servers on a private network the person agreed to use
+/// without encryption may be talked to again (their saved accounts too).
+pub fn accept_plain_servers() {
+    for origin in std::fs::read_to_string(servers_file()).unwrap_or_default().lines() {
+        zrzur_core::net_policy::accept_plain(origin.trim());
+    }
+}
+
+fn sign_in_server_file() -> PathBuf {
+    data_dir().join("sign-in-server")
+}
+
+/// Keeps the server chosen on the sign-in page for the next sign-in. Saved
+/// accounts keep their own ([`Accounts`]).
+pub fn save_sign_in_server(api: &str) {
+    let done = if zrzur_core::accounts::is_default_server(api) {
+        match std::fs::remove_file(sign_in_server_file()) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            r => r,
+        }
+    } else {
+        std::fs::write(sign_in_server_file(), api)
+    };
+    if let Err(e) = done {
+        log::warn!("the server chosen for signing in was not kept: {e}");
+    }
+}
+
+/// The server chosen last, when it is not Zrzur's own. Only one the person
+/// agreed to, and only an address the app may talk to.
+pub fn load_sign_in_server() -> Option<String> {
+    let api = std::fs::read_to_string(sign_in_server_file()).ok()?.trim().to_owned();
+    (zrzur_core::net_policy::api_url_allowed(&api) && server_approved(&api)).then_some(api)
 }
 
 /// The chosen interface language, kept outside any account (the sign-in

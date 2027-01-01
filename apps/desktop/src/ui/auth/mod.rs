@@ -20,7 +20,7 @@
 //! Links from e-mails (`https://<app>/login/verify/…` and the same path
 //! under `zrzur://`) come in through [`open_link`].
 
-pub(super) mod flows;
+pub(crate) mod flows;
 pub(super) mod invite;
 // (G-194, G-195) username and age after signing in
 pub(crate) mod steps;
@@ -336,6 +336,21 @@ mod tests {
         assert_eq!(Route::parse("/login/verify/a%2Fb"), None);
         assert_eq!(Route::parse("/server/x"), None);
         assert_eq!(Route::parse("zrzur://invite/Ab12"), Some(Route::Invite { code: "Ab12".into() }));
+    }
+
+    /// A link opens a page, never a server: the host in it is dropped, and
+    /// no [`Route`] carries one.
+    #[test]
+    fn a_link_cannot_choose_the_server() {
+        for link in [
+            "zrzur://login/verify/abc?api=https://evil.example",
+            "https://evil.example/login/verify/abc",
+            "/i/evil.example/login/verify/abc#server=evil.example",
+        ] {
+            assert_eq!(Route::parse(link), Some(Route::Verify { token: "abc".into() }), "{link}");
+        }
+        assert_eq!(Route::parse("zrzur://login/server/evil.example"), Some(Route::Login));
+        assert_eq!(Route::parse("zrzur://connect/evil.example"), None);
     }
 
     #[test]

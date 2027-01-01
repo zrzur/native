@@ -1182,7 +1182,7 @@ impl ServerImport {
             .relative()
             .size(px(80.))
             .flex_none()
-            .rounded_full()
+            .rounded(crate::ui::frame::server_radius(80.))
             .overflow_hidden()
             .bg(tok::bg_input())
             .border_1()
@@ -1192,7 +1192,7 @@ impl ServerImport {
             .on_click(move |_, window, cx| {
                 let _ = w.update(cx, |v, cx| v.pick_icon(window, cx));
             })
-            .when_some(self.icon.clone(), |d, path| d.child(img(path).size_full().rounded_full().object_fit(gpui::ObjectFit::Cover)))
+            .when_some(self.icon.clone(), |d, path| d.child(img(path).size_full().rounded(crate::ui::frame::server_radius(80.)).object_fit(gpui::ObjectFit::Cover)))
             .child(
                 div()
                     .absolute()
@@ -1487,7 +1487,7 @@ fn copy_row(id: &'static str, value: String, copied: bool, on_copy: impl Fn(&mut
                 .bg(p.field)
                 .text_color(p.fg_primary)
                 .text_size(px(14.))
-                .font_family("Consolas")
+                .font_family(crate::ui::reading::code_font())
                 .child(div().w_full().truncate().child(value)),
         )
         .child(

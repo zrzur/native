@@ -100,7 +100,7 @@ fn notify(window: &mut Window, cx: &mut App, text: String) {
 }
 
 /// Runs a request; an error goes to the app's error line, `done` runs after.
-fn call<T: serde::de::DeserializeOwned + Send + 'static>(
+pub(crate) fn call<T: serde::de::DeserializeOwned + Send + 'static>(
     state: &Entity<AppState>,
     cx: &mut App,
     f: impl FnOnce(zrzur_core::Api) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send>>
@@ -108,15 +108,27 @@ fn call<T: serde::de::DeserializeOwned + Send + 'static>(
     + 'static,
     done: impl FnOnce(&mut Window, &mut App) + 'static,
 ) {
+    call_with(state, cx, f, move |_, window, cx| done(window, cx));
+}
+
+/// The same, with the answer
+pub(crate) fn call_with<T: serde::de::DeserializeOwned + Send + 'static>(
+    state: &Entity<AppState>,
+    cx: &mut App,
+    f: impl FnOnce(zrzur_core::Api) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<T, zrzur_core::ApiError>> + Send>>
+    + Send
+    + 'static,
+    done: impl FnOnce(T, &mut Window, &mut App) + 'static,
+) {
     let Some(api) = state.read(cx).api.clone() else { return };
     let st = state.downgrade();
     let window = cx.active_window();
     cx.spawn(async move |cx| {
         let result = crate::runtime::run(async move { f(api).await }).await;
         match result {
-            Ok(Ok(_)) => {
+            Ok(Ok(answer)) => {
                 if let Some(w) = window {
-                    let _ = w.update(cx, |_, window, cx| done(window, cx));
+                    let _ = w.update(cx, |_, window, cx| done(answer, window, cx));
                 }
             }
             Ok(Err(e)) => {
@@ -307,6 +319,14 @@ fn entries(state: &Entity<AppState>, target: &MessageMenuTarget, cx: &mut App) -
     let can_end_poll = message.poll.is_some() && !poll_closed && (author_self || manage);
     let can_pin = !official && (is_dm || manage);
     let has_previews = message.embeds.as_ref().is_some_and(|e| e.iter().any(|e| !matches!(e, v0::Embed::Text(_))));
+    // to the channels that follow this announcement channel
+    let published = message.flags & crate::ui::modals::thread_follow::PUBLISHED != 0;
+    let can_publish = manage
+        && !system
+        && feature("channel_follows")
+        && matches!(&channel, Some(v0::Channel::TextChannel { announcement: true, voice: None, forum: None, parent: None, .. }))
+        && message.forwarded.is_none()
+        && message.poll.is_none();
     let can_remove_previews = has_previews && !official && (author_self || manage);
     let can_manage_reactions = !message.reactions.is_empty() && manage;
     let can_delete = author_self || manage;
@@ -428,7 +448,7 @@ fn entries(state: &Entity<AppState>, target: &MessageMenuTarget, cx: &mut App) -
     // plugins' message actions: the desktop app has no plugins yet
 
     // 3 · manage
-    if can_edit || can_pin || can_end_poll || can_remove_previews {
+    if can_edit || can_pin || can_end_poll || can_remove_previews || can_publish {
         out.push(Entry::Divider);
     }
     if can_edit && let Some(edit) = target.edit.clone() {
@@ -450,6 +470,16 @@ fn entries(state: &Entity<AppState>, target: &MessageMenuTarget, cx: &mut App) -
                         hooks::open(Dialog::PinMessage { channel: c.clone(), message: m.clone() }, w, cx, &st);
                     }
                 })
+                .into(),
+        );
+    }
+    if can_publish {
+        let (st, c, m) = (state.clone(), channel_id.clone(), id.clone());
+        out.push(
+            Item::new("publish", if published { t("Published") } else { t("Publish") }.into_owned())
+                .icon("campaign")
+                .disabled(published)
+                .on(move |w, cx| hooks::open(Dialog::PublishMessage { channel: c.clone(), message: m.clone() }, w, cx, &st))
                 .into(),
         );
     }

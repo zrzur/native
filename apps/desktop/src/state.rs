@@ -120,6 +120,9 @@ pub enum StateEvent {
 /// through one task ([`AppState::on_core`]).
 pub struct AppState {
     pub api_base: String,
+    /// The server a new account signs in to: the one chosen on the sign-in
+    /// page (or given at the start). An open account may be elsewhere.
+    pub sign_in_api: String,
     /// The accounts on this computer (a copy of the core's).
     pub accounts: Accounts,
     /// The session's API client (a copy of the core's).
@@ -168,6 +171,7 @@ impl AppState {
         // (lane people) the one queue that asks for unknown people
         crate::ui::people::start(cx);
         let mut state = Self {
+            sign_in_api: api_base.clone(),
             api_base,
             accounts: core.accounts(),
             core,
@@ -560,6 +564,19 @@ impl AppState {
         self.open_account(user_id, token, cx);
     }
 
+    /// The person chose the server to sign in to (`ui/login_server.rs`, the
+    /// only caller: no link and no server answer sets it).
+    pub fn choose_server(&mut self, api: &str, cx: &mut Context<Self>) {
+        if self.phase != Phase::SignedOut {
+            return;
+        }
+        session::approve_server(api);
+        session::save_sign_in_server(api);
+        self.api_base = api.to_owned();
+        self.sign_in_api = api.to_owned();
+        cx.notify();
+    }
+
     /// (lane accounts) "Back to {name}" on the sign-in page: open an account
     /// already signed in here (the web's `returnToAccount`).
     pub fn return_to_account(&mut self, user_id: &str, cx: &mut Context<Self>) {
@@ -577,6 +594,7 @@ impl AppState {
             return;
         }
         self.leave_account(cx);
+        self.api_base = self.sign_in_api.clone();
         self.phase = Phase::SignedOut;
         cx.notify();
     }
@@ -1225,8 +1243,13 @@ impl AppState {
             "server-settings" => {
                 let mut it = command.arg.split_whitespace();
                 if let Some(server) = it.next() {
+                    // `.`: the server on screen
+                    let server = match &self.route {
+                        Route::Channel { server: on, .. } if server == "." => on.clone(),
+                        _ => server.to_owned(),
+                    };
                     let page = it.next().unwrap_or("overview").to_owned();
-                    self.open_settings(SettingsTarget::Server { server: server.to_owned(), page }, cx);
+                    self.open_settings(SettingsTarget::Server { server, page }, cx);
                 }
             }
             "channel-settings" => {
@@ -1415,8 +1438,16 @@ impl AppState {
 
     /// Marks one channel read up to its last message (menu "Mark as read").
     pub fn ack_channel(&mut self, channel: &str, cx: &mut Context<Self>) {
-        let Some(last) = self.store.channels.get(channel).and_then(zrzur_core::store::last_message_id).map(str::to_owned)
-        else {
+        // posts opened before have a mark of their own
+        for post in self.store.unread_posts(channel) {
+            if self.store.unreads.contains_key(&post)
+                && let Some(last) = self.store.newest(&post)
+            {
+                self.store.mark_read(&post, &last);
+                self.core.ack(&post, &last);
+            }
+        }
+        let Some(last) = self.store.newest(channel) else {
             return;
         };
         self.store.mark_read(channel, &last);
@@ -1428,7 +1459,12 @@ impl AppState {
     pub fn ack_server(&mut self, server: &str, cx: &mut Context<Self>) {
         let channels = self.store.servers.get(server).map(|s| s.channels.clone()).unwrap_or_default();
         for c in channels {
-            if let Some(last) = self.store.channels.get(&c).and_then(zrzur_core::store::last_message_id).map(str::to_owned) {
+            for post in self.store.unread_posts(&c) {
+                if let Some(last) = self.store.newest(&post) {
+                    self.store.mark_read(&post, &last);
+                }
+            }
+            if let Some(last) = self.store.newest(&c) {
                 self.store.mark_read(&c, &last);
             }
         }

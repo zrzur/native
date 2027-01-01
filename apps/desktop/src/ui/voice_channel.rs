@@ -15,7 +15,7 @@ use std::cell::Cell;
 
 use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder, px,
+    Styled, Window, div, prelude::FluentBuilder, px, relative,
 };
 use gpui_component::{h_flex, v_flex};
 use zrzur_core::models as v0;
@@ -98,8 +98,34 @@ fn toggle_chat(cx: &mut App) {
 
 /// The room's header (the web's `ChannelHeader` on the call: no band, no
 /// line): the speaker, the name, and the room chat button
-fn header(name: &str) -> AnyElement {
+/// where there is a place for that chat (`roomy`)
+fn header(state: &Entity<AppState>, channel: &str, name: &str, roomy: bool, runs: Option<AnyElement>, tools: Vec<AnyElement>, cx: &App) -> AnyElement {
     let open = chat_open();
+    let s = state.read(cx);
+    let (now, may) = (s.store.voice_status.get(channel).cloned(), may_set_status(s, channel));
+    // the room's status after its name, as a channel's topic; a click changes it
+    // (what runs in the room needs the place: then only a status somebody set)
+    let status = (now.is_some() || may && runs.is_none()).then(|| {
+        let (st, ch) = (state.clone(), channel.to_owned());
+        let text = now.clone().unwrap_or_else(|| t("Set room status").into_owned());
+        div()
+            .id("vc-room-status")
+            .min_w_0()
+            .truncate()
+            .px(px(8.))
+            .py(px(4.))
+            .rounded(px(8.))
+            .text_size(px(14.))
+            .font_weight(FontWeight::NORMAL)
+            .text_color(if now.is_some() { tok::fg_secondary() } else { tok::fg_muted() })
+            .child(crate::ui::dir_text::auto_one(&text))
+            .when_some(now, |d, now| d.tooltip(crate::ui::kit::tooltip::tooltip(now)))
+            .when(may, |d| {
+                d.cursor_pointer().hover(|d| d.bg(tok::nav_hover())).on_click(move |_, window, cx| {
+                    crate::ui::modals::manage::open_voice_status(window, cx, &st, &ch);
+                })
+            })
+    });
     crate::ui::kit::hrow()
         .h(px(sizes::HEADER))
         .flex_none()
@@ -108,8 +134,10 @@ fn header(name: &str) -> AnyElement {
         .text_color(tok::fg_primary())
         .font_weight(FontWeight::SEMIBOLD)
         .child(icon("speaker-high", 22., tok::icon_muted())) // (lane icons) ChannelHeader.tsx HeaderIcon: 22
-        .child(div().flex_1().min_w_0().truncate().child(name.to_owned()))
-        .child(
+        .child(div().flex_none().max_w(relative(0.5)).truncate().child(name.to_owned()))
+        .child(crate::ui::kit::hrow().flex_1().min_w_0().gap(px(8.)).children(runs).children(status))
+        .children(tools)
+        .children(roomy.then(|| {
             div()
                 .id("vc-room-chat")
                 .size(px(36.))
@@ -122,8 +150,8 @@ fn header(name: &str) -> AnyElement {
                 .when(open, |d| d.bg(tok::nav_selected()))
                 .child(icon("chat-circle", 20., if open { tok::fg_primary() } else { tok::icon_neutral() }))
                 .tooltip(crate::ui::kit::tooltip::tooltip(t("Room chat").into_owned()))
-                .on_click(|_, _, cx| toggle_chat(cx)),
-        )
+                .on_click(|_, _, cx| toggle_chat(cx))
+        }))
         .into_any_element()
 }
 
@@ -272,6 +300,7 @@ pub fn render_with(state: &Entity<AppState>, channel: &str, chat: Option<AnyElem
     if in_call {
         voice::mark_seen(cx);
         super::voice::stage::ensure(state, cx);
+        super::activity::ensure(state, false, window, cx);
     }
     let fullscreen = in_call && voice::get(cx).is_some_and(|v| v.read(cx).fullscreen || v.read(cx).screen_full.is_some());
     let stage = if in_call {
@@ -319,7 +348,7 @@ fn page(state: &Entity<AppState>, channel: &str, name: &str, stage: AnyElement, 
         .bg(tok::call_bg())
         .when(beside && !crate::ui::is_rtl(), |c| c.rounded_r(px(16.)).overflow_hidden())
         .when(beside && crate::ui::is_rtl(), |c| c.rounded_l(px(16.)).overflow_hidden())
-        .child(header(name))
+        .child(header(state, channel, name, roomy, super::activity::shown::in_head(state, channel, cx), super::activity::tools(state, channel, cx), cx))
         .children(strip)
         .child(div().relative().flex().flex_1().min_h_0().min_w_0().bg(tok::call_bg()).child(stage));
     crate::ui::kit::hrow()
@@ -443,7 +472,7 @@ fn action(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
                         .shadow(crate::ui::kit::button::neutral_edge(None, &crate::ui::frame::tok::current()))
                         .cursor_pointer()
                         .hover(|d| d.bg(tok::nav_hover()))
-                        .child(icon(if mic_on { "microphone" } else { "microphone-slash" }, 20., if mic_on { tok::fg_primary() } else { tok::danger() }))
+                        .child(icon(if mic_on { "call-mic" } else { "call-mic-off" }, 22., if mic_on { tok::fg_primary() } else { tok::danger() }))
                         .tooltip(crate::ui::kit::tooltip::tooltip(label.clone()))
                         .on_click(move |_, _, cx| voice::toggle_mute(&st2, cx)),
                 )
@@ -456,6 +485,19 @@ fn action(state: &Entity<AppState>, channel: &str, cx: &App) -> AnyElement {
 /// (nothing when nobody is there).
 pub fn sidebar_participants(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<AnyElement> {
     super::voice::preview::render(state, channel, cx)
+}
+
+/// May you change the room's status line? The people in it who may speak
+/// there, and anyone with Manage Channel; a stage has a topic instead.
+pub fn may_set_status(s: &AppState, channel: &str) -> bool {
+    use zrzur_core::permissions::Permission as P;
+    let Some(people) = s.store.voice.get(channel).filter(|l| !l.is_empty()) else { return false };
+    // a server before 27.1 has no status lines
+    if !crate::ui::modals::thread_follow::known(s) || !is_voice(s, channel) || super::voice::stage::is_stage(s, channel) {
+        return false;
+    }
+    let here = s.store.me.as_ref().is_some_and(|me| people.iter().any(|p| &p.id == me));
+    crate::ui::menus::perm::channel(s, channel, P::ManageChannel) || (here && crate::ui::menus::perm::channel(s, channel, P::Speak))
 }
 
 /// Is this channel a voice channel? (the shell shows [`render`] for it)
@@ -485,7 +527,7 @@ impl gpui::Render for Preview {
             .relative()
             .size_full()
             .text_color(p.fg_primary)
-            .font_family(crate::theme::UI_FONT)
+            .font_family(crate::ui::reading::ui_font())
             .child(side)
             .child(div().flex_1().h_full().child(page))
             .children(rings)

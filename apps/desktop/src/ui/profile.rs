@@ -18,7 +18,7 @@ pub mod activity;
 pub mod badges;
 mod bot;
 mod card;
-mod chip_row;
+pub(crate) mod chip_row;
 mod designs;
 #[cfg(debug_assertions)]
 pub mod dev_seed;
@@ -40,6 +40,7 @@ pub mod name_style;
 pub mod server_card;
 pub(crate) mod sections;
 pub mod tone;
+pub mod warm;
 
 pub use card::{close as close_card, is_open as card_is_open, overlay as card_overlay};
 #[allow(unused_imports)]
@@ -80,6 +81,11 @@ pub fn is_open_for(user: &str, _cx: &App) -> bool {
 
 /// Opens the profile of `user`, as a member of `server` when given.
 pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: &str, server: Option<String>) {
+    #[cfg(windows)]
+    if crate::ui::activity::full::here(window) {
+        let (state, user) = (state.clone(), user.to_owned());
+        return crate::ui::activity::full::leave_first(window, cx, move |window, cx| open(window, cx, &state, &user, server));
+    }
     crate::ui::menus::close(cx);
     card::close(cx);
     let view = cx.new(|cx| ProfileView::new(state.clone(), user.to_owned(), server, false, window, cx));
@@ -91,7 +97,7 @@ pub fn open(window: &mut Window, cx: &mut App, state: &Entity<AppState>, user: &
         let (x, _, _) = view.read(cx).frame_room(cx);
         let room = if x > 0. { 2. * (x + 12.) } else { 0. };
         let width = px(full_width(f32::from(window.viewport_size().width), room));
-        dialog.entrance(motion_entrance).w(width).centered().p_0().close_button(false).child(view.clone())
+        crate::ui::modals::frame::enter_answers_nothing(dialog).entrance(motion_entrance).w(width).centered().p_0().close_button(false).child(view.clone())
     });
     // a dialog whose own handle has the focus moves it to its first field:
     // right for a form, but a profile opened with its note or message box
@@ -278,6 +284,7 @@ impl ProfileView {
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let state = self.state.clone();
         let user = self.user.clone();
+        warm::restore(&state, cx);
         let (me, known, bot) = {
             let s = state.read(cx);
             (
@@ -322,7 +329,8 @@ impl ProfileView {
             });
         }
         let u = user.clone();
-        super::modals::call(&state, window, cx, move |api| async move { api.profile(&u).await }, |this: &mut Self, r, window, cx| {
+        let asked_by = warm::asker(&state, cx);
+        super::modals::call(&state, window, cx, move |api| async move { api.profile(&u).await }, move |this: &mut Self, r, window, cx| {
             match r {
                 Ok(profile) => {
                     if profile.creator
@@ -332,7 +340,7 @@ impl ProfileView {
                         designs::load(&state, &user, window, cx, |v: &mut Self| &mut v.designs);
                     }
                     this.bio = profile.content.as_deref().filter(|c| !c.trim().is_empty()).map(zrzur_markdown::parse);
-                    keep_profile(&this.user, &profile);
+                    warm::keep(&this.state, asked_by.as_deref(), &this.user, &profile, cx);
                     this.profile = Load::Ready(profile);
                 }
                 // the last copy stays when there is one
@@ -346,10 +354,13 @@ impl ProfileView {
         }
         if me != user && !bot {
             let u = user.clone();
-            super::modals::call(&state, window, cx, move |api| async move { api.mutual(&u).await }, |this: &mut Self, r, _, cx| {
+            let (asked_by, my_id) = (warm::asker(&state, cx), me.clone());
+            super::modals::call(&state, window, cx, move |api| async move { api.mutual(&u).await }, move |this: &mut Self, r, _, cx| {
                 if let Ok(m) = r {
-                    let me = this.state.read(cx).store.me.clone().unwrap_or_default();
-                    keep_mutual(&me, &this.user, &m);
+                    // kept only while the account that asked is the open one
+                    if asked_by == warm::asker(&this.state, cx) {
+                        keep_mutual(&my_id, &this.user, &m);
+                    }
                     this.mutual = Some(m);
                     cx.notify();
                 }
@@ -821,11 +832,14 @@ impl Render for ProfileView {
                 }));
             }
             let (st, u, sv) = (state.clone(), uid.clone(), server.clone());
-            actions = actions.child(edge_button("more", "dots-three", t("More").into_owned(), move |ev, window, cx| {
+            let more = edge_button("more", "dots-three", t("More").into_owned(), move |ev, window, cx| {
                 let target = UserMenuTarget { user: u.clone(), server: sv.clone(), from_profile: true, ..Default::default() };
                 crate::ui::menus::look::tint_next(menu_tint);
                 open_user_menu(&st, target, ev.position(), window, cx);
-            }));
+            });
+            // long words (German, Russian, Spanish) take a second line; the
+            // "…" button stays on the first instead of standing alone below
+            actions = crate::ui::kit::hrow().items_start().gap(px(8.)).child(actions.min_w_0()).child(more);
         }
         // the card's edge has Add friend alone (`ProfileAddFriend`); the rest
         // is in its corner and its foot
@@ -1153,6 +1167,21 @@ impl Render for ProfileView {
                     _ => {}
                 }
             }
+            // (0067) its activity, in the voice room this person is in. Not in
+            // the foot: a long profile hides that in the small card
+            if bot && self.bot.activity {
+                let (st, u) = (state.clone(), uid.clone());
+                parts.push(
+                    text_button("play", Some(crate::ui::room_apps::SIGN), crate::ui::room_apps::play().into_owned(), tone::current().is_none(), move |_, window, cx| {
+                        close_profile(card, window, cx);
+                        crate::ui::room_apps::launch(&st, &u, cx);
+                    })
+                    .w_full()
+                    .min_h(px(36.))
+                    .justify_center()
+                    .into_any_element(),
+                );
+            }
             if bot && let Some(commands) = bot::commands(&self.bot) {
                 parts.push(commands.into_any_element());
             }
@@ -1319,7 +1348,7 @@ impl Render for ProfileView {
                         let _ = entity.update(cx, |this, cx| this.copy("id", text, cx));
                     })
                     .child(t("User ID").into_owned())
-                    .child(div().font_family("monospace").child(uid.clone()))
+                    .child(div().font_family(crate::ui::reading::code_font()).child(uid.clone()))
                     .child(icons::icon("copy", 12., tone::fg_muted()))
                     .when(copied_id, |d| d.child(t("Copied!").into_owned())),
             ));
@@ -1460,8 +1489,26 @@ pub(crate) fn cached_profile(user: &str) -> Option<v0::UserProfile> {
     PROFILES.with(|l| l.borrow().iter().find(|(k, _)| k == user).map(|(_, v)| v.clone()))
 }
 
-pub(crate) fn keep_profile(user: &str, profile: &v0::UserProfile) {
+fn keep_profile(user: &str, profile: &v0::UserProfile) {
     PROFILES.with(|l| keep(l, user.to_owned(), profile));
+}
+
+/// The kept profiles of another account go, these come (`warm.rs`)
+fn replace_profiles(list: Vec<(String, v0::UserProfile)>) {
+    PROFILES.with(|l| *l.borrow_mut() = list);
+}
+
+/// The account is being left (`warm::forget`)
+fn forget_mutuals() {
+    MUTUALS.with(|l| l.borrow_mut().clear());
+}
+
+/// The newest `n`, the newest last
+fn newest_profiles(n: usize) -> Vec<(String, v0::UserProfile)> {
+    PROFILES.with(|l| {
+        let l = l.borrow();
+        l[l.len().saturating_sub(n)..].to_vec()
+    })
 }
 
 fn cached_mutual(me: &str, user: &str) -> Option<v0::MutualResponse> {

@@ -360,7 +360,7 @@ fn connection_panel(s: &AppState, c: &v0::ProfileConnection, ui: &Ui, set: &Set)
             if !c.repos.is_empty() {
                 out = out.child(v_flex().gap(px(8.)).children(c.repos.iter().map(|repo| {
                     let url = service_url("github", &repo.url);
-                    let name = div().truncate().font_family("monospace").child(repo.name.clone());
+                    let name = div().truncate().font_family(crate::ui::reading::code_font()).child(repo.name.clone());
                     let name: gpui::AnyElement = match url {
                         Some(url) => name
                             .id(SharedString::from(format!("repo-{}", repo.id)))

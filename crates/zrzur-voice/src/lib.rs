@@ -26,6 +26,10 @@ mod call;
 pub mod camera;
 // (lane e2ee) end-to-end encrypted calls (0029)
 pub mod e2ee;
+#[cfg(windows)]
+pub mod gpu_encode;
+#[cfg(all(windows, feature = "screen"))]
+pub mod gpu_share;
 pub mod keys;
 pub mod loopback;
 // (fixU) rejoining a dropped call, and what a failed join says
@@ -36,6 +40,7 @@ pub mod screen;
 pub mod sound;
 pub mod stats;
 pub mod video;
+pub mod watching;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -81,6 +86,10 @@ pub struct Settings {
     pub suppression: Suppression,
     pub echo_cancellation: bool,
     pub auto_gain: bool,
+    /// Everybody in a call about equally loud
+    pub even_voices: bool,
+    /// A shared screen's sound steps back while somebody talks
+    pub voices_over_streams: bool,
 }
 
 impl Default for Settings {
@@ -93,6 +102,8 @@ impl Default for Settings {
             suppression: Suppression::Standard,
             echo_cancellation: true,
             auto_gain: true,
+            even_voices: false,
+            voices_over_streams: false,
         }
     }
 }
@@ -233,6 +244,12 @@ impl Voice {
         self.shared.set_gain(user, v);
     }
 
+    /// The volumes changed for people, without the sounds of shared screens
+    /// (those are turned off and on by watching)
+    pub fn people_volumes(&self) -> std::collections::BTreeMap<&str, f32> {
+        self.volumes.iter().filter(|(id, v)| **v != 1. && !id.contains('#')).map(|(id, v)| (id.as_str(), *v)).collect()
+    }
+
     pub fn volume(&self, user: &str) -> f32 {
         self.volumes.get(user).copied().unwrap_or(1.0)
     }
@@ -301,6 +318,7 @@ impl Voice {
     fn sync_flags(&mut self) {
         let s = &self.settings;
         self.shared.set_volumes(s.input_volume, s.output_volume);
+        self.shared.set_listening(s.even_voices, s.voices_over_streams);
         let in_test = self.test.is_some() && self.call.is_none();
         let send = in_test || (!self.muted && !self.deafened && self.can_speak);
         self.shared.transmit.store(send, Ordering::Relaxed);

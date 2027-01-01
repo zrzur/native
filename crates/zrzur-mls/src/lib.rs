@@ -37,6 +37,8 @@ pub enum E2eeError {
     NoGroup,
     #[error("saved state is not valid")]
     BadState,
+    #[error("an invitation to another group, or to one this device is already in")]
+    OtherGroup,
 }
 
 pub mod bundle;
@@ -371,19 +373,27 @@ impl Device {
 
     /// Join a group from a Welcome; returns the group id
     pub fn join(&mut self, welcome: &[u8]) -> Result<Vec<u8>, E2eeError> {
+        self.join_as(None, welcome)
+    }
+
+    /// [`Device::join`], for a Welcome that came for the chat `expected`: one
+    /// for another group is refused, and so is one for a group this device
+    /// already has (it is forgotten first, or joined again from outside).
+    pub fn join_as(&mut self, expected: Option<&[u8]>, welcome: &[u8]) -> Result<Vec<u8>, E2eeError> {
         let message = MlsMessageIn::tls_deserialize_exact(welcome).map_err(|_| E2eeError::Malformed)?;
         let MlsMessageBodyIn::Welcome(welcome) = message.extract() else {
             return Err(E2eeError::Malformed);
         };
-        let group = StagedWelcome::new_from_welcome(&self.provider, &Self::join_config(), welcome, None)
-            .map_err(crypto)?
-            .into_group(&self.provider)
-            .map_err(crypto)?;
-        let id = group.group_id().as_slice().to_vec();
-        if let Some(mut old) = self.groups.remove(&id) {
-            // a stale copy of the same chat: the Welcome replaces it
-            let _ = old.delete(self.provider.storage());
+        let staged = StagedWelcome::new_from_welcome(&self.provider, &Self::join_config(), welcome, None).map_err(|error| match error {
+            WelcomeError::GroupAlreadyExists => E2eeError::OtherGroup,
+            error => crypto(error),
+        })?;
+        // looked at before anything is stored under the group's name
+        let id = staged.group_context().group_id().as_slice().to_vec();
+        if expected.is_some_and(|expected| expected != id) {
+            return Err(E2eeError::OtherGroup);
         }
+        let group = staged.into_group(&self.provider).map_err(crypto)?;
         self.groups.insert(id.clone(), group);
         Ok(id)
     }
@@ -398,11 +408,20 @@ impl Device {
 
     /// [`Device::join_external`], with the GroupInfo of the epoch it starts
     pub fn join_external_with_info(&mut self, group_info: &[u8]) -> Result<(Vec<u8>, Change), E2eeError> {
+        self.join_external_as(None, group_info)
+    }
+
+    /// [`Device::join_external_with_info`], for a GroupInfo asked for the chat
+    /// `expected`: one of another group is refused and changes nothing
+    pub fn join_external_as(&mut self, expected: Option<&[u8]>, group_info: &[u8]) -> Result<(Vec<u8>, Change), E2eeError> {
         let message = MlsMessageIn::tls_deserialize_exact(group_info).map_err(|_| E2eeError::Malformed)?;
         let MlsMessageBodyIn::GroupInfo(info) = message.extract() else {
             return Err(E2eeError::Malformed);
         };
         let id = info.group_id().as_slice().to_vec();
+        if expected.is_some_and(|expected| expected != id) {
+            return Err(E2eeError::OtherGroup);
+        }
         if let Some(mut old) = self.groups.remove(&id) {
             let _ = old.delete(self.provider.storage());
         }
@@ -532,6 +551,79 @@ mod tests {
         let (_, second) = a.add(FOURTH, &[once]).unwrap();
         c.join(&first).unwrap();
         assert!(c.join(&second).is_err());
+    }
+
+    #[test]
+    fn an_invitation_never_takes_the_place_of_a_chat() {
+        const OTHER: &[u8] = b"01STRANGER";
+        let mut layla = Device::new(b"layla:s1").unwrap();
+        let mut omar = Device::new(b"omar:s1").unwrap();
+        layla.create_group(CHAT).unwrap();
+        let (_, welcome) = layla.add(CHAT, &[omar.key_package().unwrap()]).unwrap();
+        omar.join_as(Some(CHAT), &welcome).unwrap();
+
+        // a stranger's group under the same name, sent for the stranger's own
+        // chat and for this one
+        let forged = |omar: &Device, name: &[u8]| {
+            let mut stranger = Device::new(name).unwrap();
+            stranger.create_group(CHAT).unwrap();
+            stranger.add(CHAT, &[omar.key_package().unwrap()]).unwrap().1
+        };
+        let first = forged(&omar, b"stranger:s1");
+        assert!(matches!(omar.join_as(Some(OTHER), &first), Err(E2eeError::OtherGroup)));
+        let second = forged(&omar, b"stranger:s2");
+        assert!(matches!(omar.join_as(Some(CHAT), &second), Err(E2eeError::OtherGroup)));
+
+        // a chat this device has no group of: nothing is stored under either name
+        let mut mina = Device::new(b"mina:s1").unwrap();
+        let swapped = forged(&mina, b"stranger:s3");
+        assert!(matches!(mina.join_as(Some(OTHER), &swapped), Err(E2eeError::OtherGroup)));
+        let mut mina = Device::restore(&mina.export_state()).unwrap();
+        assert!(!mina.has_group(CHAT) && !mina.has_group(OTHER));
+        // so the real invitation still works
+        let (joined, welcome) = layla.add(CHAT, &[mina.key_package().unwrap()]).unwrap();
+        assert_eq!(mina.join_as(Some(CHAT), &welcome).unwrap(), CHAT);
+
+        // the chat goes on, also after a restart
+        let mut omar = Device::restore(&omar.export_state()).unwrap();
+        omar.read(CHAT, &joined).unwrap();
+        let sealed = layla.encrypt(CHAT, b"still us").unwrap();
+        assert_eq!(omar.read(CHAT, &sealed).unwrap(), Incoming::Text { sender: b"layla:s1".to_vec(), text: b"still us".to_vec() });
+    }
+
+    #[test]
+    fn a_device_with_an_old_copy_comes_back_from_outside() {
+        let mut layla = Device::new(b"layla:s1").unwrap();
+        let mut omar = Device::new(b"omar:s1").unwrap();
+        layla.create_group(CHAT).unwrap();
+        let (_, welcome) = layla.add(CHAT, &[omar.key_package().unwrap()]).unwrap();
+        omar.join_as(Some(CHAT), &welcome).unwrap();
+        layla.change(CHAT, &[], &[b"omar:s1".to_vec()]).unwrap();
+        layla.confirm(CHAT).unwrap();
+        // never saw its removal: an invitation does not replace the old copy,
+        // the chat's own GroupInfo does
+        let (_, welcome) = layla.add(CHAT, &[omar.key_package().unwrap()]).unwrap();
+        assert!(matches!(omar.join_as(Some(CHAT), &welcome), Err(E2eeError::OtherGroup)));
+        let info = layla.group_info(CHAT).unwrap();
+        let (_, change) = omar.join_external_as(Some(CHAT), &info).unwrap();
+        omar.confirm(CHAT).unwrap();
+        layla.read(CHAT, &change.commit).unwrap();
+        assert_eq!(omar.epoch(CHAT).unwrap(), layla.epoch(CHAT).unwrap());
+    }
+
+    #[test]
+    fn group_info_of_another_chat_changes_nothing() {
+        const OTHER: &[u8] = b"01STRANGER";
+        let mut layla = Device::new(b"layla:s1").unwrap();
+        let mut omar = Device::new(b"omar:s1").unwrap();
+        layla.create_group(CHAT).unwrap();
+        let (_, welcome) = layla.add(CHAT, &[omar.key_package().unwrap()]).unwrap();
+        omar.join_as(Some(CHAT), &welcome).unwrap();
+
+        let info = layla.group_info(CHAT).unwrap();
+        assert!(matches!(omar.join_external_as(Some(OTHER), &info), Err(E2eeError::OtherGroup)));
+        let sealed = layla.encrypt(CHAT, b"still us").unwrap();
+        assert!(matches!(omar.read(CHAT, &sealed).unwrap(), Incoming::Text { .. }));
     }
 
     #[test]

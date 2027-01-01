@@ -335,6 +335,7 @@ fn entries(
                 .into(),
         );
     }
+    out.extend(super::server_sidebar::entries(state, &id, cx));
     if edit_identity {
         let (st, sid, me) = (state.clone(), id.clone(), me.clone());
         out.push(

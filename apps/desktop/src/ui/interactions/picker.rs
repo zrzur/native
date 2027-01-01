@@ -256,6 +256,21 @@ fn current_text(cx: &App) -> String {
 
 /// `pick(command, path)`: the bar for the command, its start in the box.
 fn pick(command: v0::ApplicationCommand, path: &[String], window: &mut Window, cx: &mut App) {
+    // (0067) it opens its bot's activity: the start card, nothing is sent
+    if zrzur_core::room_app::is_entry(&command.id) {
+        let state = now(cx).and_then(|p| p.state.as_ref()?.upgrade());
+        if current_text(cx).starts_with('/') {
+            g(cx).dismissed = true;
+            set_text(String::new(), window, cx);
+            // a text set from here is no edit: its draft would come back
+            let channel = g(cx).channel.clone();
+            crate::logic::stores().lock().update("draft", |st| st.draft.clear_draft(&channel));
+        }
+        if let Some(state) = state {
+            crate::ui::room_apps::launch(&state, &command.application_id, cx);
+        }
+        return;
+    }
     let app = application_of(&command, cx);
     let start = ct::command_start(&command, path, &lang());
     {
@@ -876,10 +891,51 @@ fn moved(to: gpui::Point<gpui::Pixels>, cx: &mut App) -> bool {
     true
 }
 
+/// The bots of this server or chat with the commands of each, for the
+/// launcher; `None`: on its way, `Err`: it did not come (asked again by
+/// [`apps_again`]). It keeps nothing of its own.
+pub(crate) fn apps_here(state: &Entity<AppState>, channel: &str, cx: &mut App) -> Option<Result<Vec<(v0::CommandApplication, Vec<v0::ApplicationCommand>)>, ()>> {
+    let Some(key) = commands_key(state.read(cx), channel) else { return Some(Ok(vec![])) };
+    load_commands(state, channel, cx);
+    match store(cx)?.commands.get(&key)? {
+        CommandsLoad::Loading => None,
+        CommandsLoad::Failed => Some(Err(())),
+        CommandsLoad::Ready(list) => Some(Ok(by_app(list, channel_nsfw(state.read(cx), channel)))),
+    }
+}
+
+/// Those that did not come are asked for once more
+pub(crate) fn apps_again(state: &Entity<AppState>, channel: &str, cx: &mut App) {
+    if let Some(key) = commands_key(state.read(cx), channel)
+        && matches!(store(cx).and_then(|s| s.commands.get(&key)), Some(CommandsLoad::Failed))
+    {
+        store_mut(cx).commands.remove(&key);
+    }
+    load_commands(state, channel, cx);
+}
+
+/// The bots that have a command one may use, by name, each with its commands
+fn by_app(list: &v0::ServerCommands, nsfw: bool) -> Vec<(v0::CommandApplication, Vec<v0::ApplicationCommand>)> {
+    let usable = ct::usable(&list.commands, nsfw);
+    let mut apps: Vec<_> = list
+        .applications
+        .iter()
+        .map(|a| (a.clone(), usable.iter().filter(|c| c.application_id == a.id).cloned().collect::<Vec<_>>()))
+        .filter(|(_, c)| !c.is_empty())
+        .collect();
+    apps.sort_by_key(|(a, _)| app_name(a).to_lowercase());
+    apps
+}
+
+/// Name and line of a command as the list shows them
+pub(crate) fn words_of(c: &v0::ApplicationCommand) -> (String, String) {
+    (lang().command(c), lang().command_text(c))
+}
+
 /// `CommandRow`: 6 × 8, radius 6, the hover colour when active: the one of
 /// floating panels, as in the menus (the sidebar's is this panel's own colour
 /// in some themes, so the chosen row could not be seen).
-fn command_row(id: SharedString, active: bool) -> gpui::Stateful<gpui::Div> {
+pub(crate) fn command_row(id: SharedString, active: bool) -> gpui::Stateful<gpui::Div> {
     row()
         .id(id)
         .flex_none()
@@ -893,24 +949,28 @@ fn command_row(id: SharedString, active: bool) -> gpui::Stateful<gpui::Div> {
 }
 
 /// `CommandText`: the name, then a muted line.
-fn command_text(name: String, line: Option<String>) -> gpui::Div {
+pub(crate) fn command_text(name: String, line: Option<String>) -> gpui::Div {
     v_flex()
         .flex_1()
         .min_w_0()
         .text_color(z::fg_primary())
-        .child(div().font_weight(FontWeight::BOLD).text_size(px(14.)).child(format!("\u{2068}{name}\u{2069}")))
+        .child(div().font_weight(FontWeight::BOLD).text_size(px(14.)).child(match name.chars().find(|c| c.is_alphabetic()) {
+            // the slash stands before an Arabic name, not after it
+            Some('\u{590}'..='\u{8FF}') => format!("\u{200F}{name}\u{200F}"),
+            _ => format!("\u{2068}{name}\u{2069}"),
+        }))
         .children(line.filter(|l| !l.is_empty()).map(|l| {
             panels::start_text(div()).text_size(px(13.)).text_color(z::fg_muted()).truncate().child(l)
         }))
 }
 
 /// `AppAvatar`: the bot's picture (its default one when it has none).
-fn app_avatar(state: &AppState, app: Option<&v0::CommandApplication>, size: f32, p: &crate::theme::Palette) -> AnyElement {
+pub(crate) fn app_avatar(state: &AppState, app: Option<&v0::CommandApplication>, size: f32, p: &crate::theme::Palette) -> AnyElement {
     let url = app.and_then(|a| crate::ui::avatar::user_avatar(state, &a.id, None));
     crate::ui::avatar::avatar(url, size, p, None)
 }
 
-fn app_name(a: &v0::CommandApplication) -> String {
+pub(crate) fn app_name(a: &v0::CommandApplication) -> String {
     a.display_name.clone().unwrap_or_else(|| a.username.clone())
 }
 
@@ -1514,4 +1574,24 @@ fn bar(
             .into_any_element(),
     );
     out
+}
+
+#[cfg(test)]
+mod app_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn apps_are_those_with_a_command_to_use() {
+        zrzur_core::room_app::note_entry("open-2");
+        let cmd = |id: &str, app: &str, name: &str| json!({ "_id": id, "application_id": app, "type": "ChatInput", "name": name, "description": "does it", "version": "1" });
+        let app = |id: &str, name: &str| json!({ "_id": id, "username": name, "display_name": name });
+        let list: v0::ServerCommands = serde_json::from_value(json!({
+            "applications": [app("z", "Zoo"), app("a", "ants"), app("e", "Only opens")],
+            "commands": [cmd("1", "z", "feed"), cmd("2", "a", "dig"), cmd("3", "z", "count"), cmd("open-2", "e", "launch")],
+        }))
+        .unwrap();
+        let got: Vec<_> = by_app(&list, false).into_iter().map(|(a, c)| (a.id, c.len())).collect();
+        assert_eq!(got, [("a".to_owned(), 1), ("z".to_owned(), 2)]);
+    }
 }

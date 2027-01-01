@@ -410,7 +410,7 @@ fn member_row(
     let faded = if light { 0.8 } else { 0.6 };
     let colour = match role {
         Some(c) if is_online => c,
-        Some(c) => c.opacity(faded),
+        Some(c) => crate::ui::profile::tone::faded_on_page(c, faded),
         None if is_online => p.fg_primary,
         None => p.fg_muted,
     };
@@ -460,7 +460,13 @@ fn member_row(
         .rounded(px(8.))
         .cursor_pointer()
         .hover(|d| d.bg(p.hover))
-        .on_hover(crate::ui::profile::worn::track_hover(hover_key))
+        .on_hover({
+            let (worn, warm) = (crate::ui::profile::worn::track_hover(hover_key), crate::ui::profile::warm::on_hover(&st, &open_uid));
+            move |on, window, cx| {
+                worn(on, window, cx);
+                warm(on, window, cx);
+            }
+        })
         // the plate first: the row's content sits over it
         .children(plate)
         // `floatingUserMenus`: the card beside the row (`UserCard`,
@@ -725,6 +731,7 @@ pub fn slim(state: &Entity<AppState>, channel: &str, cx: &App) -> Option<gpui::A
                         .cursor_pointer()
                         .when(!*online, |d| d.opacity(0.55))
                         .tooltip(crate::ui::kit::tooltip::tooltip(name))
+                        .on_hover(crate::ui::profile::warm::on_hover(&st2, &open_uid))
                         .on_click(move |ev, window, cx| {
                             super::profile::open_card_at(
                                 window,

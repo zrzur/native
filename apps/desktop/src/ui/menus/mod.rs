@@ -116,16 +116,17 @@ pub mod look {
     pub fn tint() -> Option<Tint> { NOW.with(|c| c.get()) }
     /// The next menu opened (by `open_at`) wears `tint`
     pub fn tint_next(tint: Option<Tint>) { NEXT.with(|c| c.set(tint)) }
-    /// `--z-float-sheen` over the popover colour: 2.5 % white at the top
+    /// The fill of a menu: the popover colour, flat
     pub fn sheen() -> gpui::Background {
-        let base: gpui::Rgba = popover_bg().into();
-        let k = 0.025;
-        let top = gpui::Rgba { r: base.r + (1. - base.r) * k, g: base.g + (1. - base.g) * k, b: base.b + (1. - base.b) * k, a: 1. };
-        gpui::linear_gradient(180., gpui::linear_color_stop(top, 0.), gpui::linear_color_stop(base, 1.))
+        popover_bg().into()
     }
     /// `0 18px 40px -12px rgb(0 0 0 / .6), 0 2px 6px rgb(0 0 0 / .25)`
     /// (the inset light edge is drawn as a 1 px line inside the top)
     pub fn shadow() -> Vec<BoxShadow> {
+        // on a light page the same black was a dirty cloud round the menu
+        if !crate::ui::frame::tok::current().dark {
+            return crate::ui::frame::tok::current().popover_lift();
+        }
         vec![
             BoxShadow { color: gpui::black().opacity(0.6), offset: point(px(0.), px(18.)), blur_radius: px(40.), spread_radius: px(-12.), inset: false },
             BoxShadow { color: gpui::black().opacity(0.25), offset: point(px(0.), px(2.)), blur_radius: px(6.), spread_radius: px(0.), inset: false },
@@ -633,6 +634,11 @@ impl Render for MenuHost {
     }
 }
 
+/// Its outermost line as it looks on its own ground
+pub fn edge() -> gpui::Hsla {
+    look::popover_bg().blend(look::popover_border())
+}
+
 /// The `Base` box of `ContextMenu.tsx`.
 fn surface(min_w: &f32, max_w: Option<f32>) -> gpui::Div {
     v_flex()
@@ -878,7 +884,7 @@ pub mod unread {
 
     /// `channelUnread(...) || mentions`: something to mark read.
     pub fn channel_has_news(s: &AppState, channel: &str, cx: &App) -> bool {
-        (s.store.is_unread(channel) && !prefs::is_muted(cx, &s.store, channel)) || s.store.mention_count(channel) > 0
+        (s.store.is_unread(channel) && !prefs::is_muted(cx, &s.store, channel)) || s.store.mentions_in(channel) > 0
     }
 
     /// `serverHasNews`

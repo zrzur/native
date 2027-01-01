@@ -31,6 +31,9 @@ mod login_passkey;
 // lane qr: "Sign in with your phone" (proposal 0058 D2)
 #[path = "login_qr.rs"]
 mod login_qr;
+// proposal 0087, point 1: the address of a community's own server
+#[path = "login_server.rs"]
+mod login_server;
 use auth::{Flow, Route};
 use crate::runtime::run;
 use crate::state::AppState;
@@ -75,6 +78,8 @@ pub struct LoginView {
     /// `features.join_by_link`, and the file server for the invite page
     join_by_link: bool,
     files: Option<String>,
+    /// the server's whole answer: its web app, its terms, its contact
+    config: Option<zrzur_core::InstanceConfig>,
     art: Art,
     cells: Vec<Cell>,
     /// (lane passkey) the instance's `app` address where passkeys work
@@ -169,6 +174,7 @@ impl LoginView {
             email_on: true,
             join_by_link: false,
             files: None,
+            config: None,
             art: Art::default(),
             cells: pattern(),
             passkey_app: None,
@@ -188,15 +194,24 @@ impl LoginView {
     fn load_config(state: Entity<AppState>, cx: &mut Context<Self>) {
         let base = state.read(cx).api_base.clone();
         cx.spawn(async move |this, cx| {
-            let config = run(async move { zrzur_core::Api::new(&base).config().await }).await;
+            let config = run({
+                let base = base.clone();
+                async move { zrzur_core::Api::new(&base).config().await }
+            })
+            .await;
             if let Ok(Ok(config)) = config {
                 let _ = this.update(cx, |this, cx| {
+                    // the answer of a server left meanwhile
+                    if this.state.read(cx).api_base != base {
+                        return;
+                    }
                     this.captcha = config.captcha_key().is_some_and(|k| !k.is_empty());
                     this.invite_only = config.feature("invite_only");
                     this.email_on = config.features.get("email").and_then(serde_json::Value::as_bool).unwrap_or(true);
                     this.join_by_link = config.feature("join_by_link");
                     this.files = config.files_url();
                     this.passkey_app = Some(config.app.clone()).filter(|a| super::passkey_flow::supported(a));
+                    this.config = Some(config);
                     cx.notify();
                 });
             }
@@ -211,7 +226,96 @@ impl LoginView {
         if zrzur_core::accounts::is_default_server(&base) {
             return None;
         }
-        Some(url::Url::parse(&base).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or(base))
+        Some(zrzur_core::own_server::shown_host(&base))
+    }
+
+    /// The person chose the server to sign in to ([`login_server`]): the
+    /// form starts anew, so nothing typed or answered for the one before
+    /// reaches it.
+    pub(super) fn change_server(&mut self, api: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.update(cx, |s, cx| s.choose_server(api, cx));
+        // an invite kept for after signing in belongs to the server before
+        let _ = auth::take_pending_invite();
+        self.server_ok = true;
+        self.captcha = false;
+        self.invite_only = false;
+        self.email_on = true;
+        self.join_by_link = false;
+        self.files = None;
+        self.config = None;
+        self.passkey_app = None;
+        self.passkey_error = None;
+        self.passkey_last = false;
+        let to = if matches!(self.flow, Flow::Create { .. }) { Route::Create { code: None } } else { Route::Login };
+        self.navigate(to, window, cx);
+        Self::load_config(self.state.clone(), cx);
+    }
+
+    /// A page of the web app of the server in use.
+    fn web_page(&self, path: &str, cx: &gpui::App) -> Option<String> {
+        super::own_links::server_page(&self.state.read(cx).api_base, self.config.as_ref(), path)
+    }
+
+    /// A page the people who run the server in use wrote
+    /// (`InstanceConfig::legal_link`); Zrzur's own has its known addresses.
+    fn legal(&self, name: &str, cx: &gpui::App) -> Option<String> {
+        self.config.as_ref().and_then(|c| c.legal_link(name)).or_else(|| {
+            let own = match name {
+                "terms_of_service" => auth::flows::TERMS,
+                "privacy_policy" => auth::flows::PRIVACY,
+                "guidelines" => auth::flows::GUIDELINES,
+                _ => return None,
+            };
+            self.other_server(cx).is_none().then(|| own.to_owned())
+        })
+    }
+
+    /// The page shows the server beside its main button ([`Self::server_line`])
+    fn names_server(&self) -> bool {
+        match &self.flow {
+            Flow::Login => matches!(self.step, Step::Password) && self.qr.is_none() && !self.busy,
+            Flow::Create { .. } => true,
+            _ => false,
+        }
+    }
+
+    /// The server in use and "Change", over the main button: quiet for
+    /// Zrzur's own, clear for another one.
+    fn server_line(&self, p: &Palette, rtl: bool, cx: &mut Context<Self>) -> Div {
+        let other = self.other_server(cx);
+        let plain = self.state.read(cx).api_base.starts_with("http://");
+        let host = other.clone().unwrap_or_else(|| zrzur_core::own_server::DEFAULT_NAME.to_owned());
+        let shown = format!("\u{2068}{host}\u{2069}");
+        let line = zrzur_i18n::t_args("Server: {host}", &[("host", zrzur_i18n::Arg::from(shown.as_str()))]);
+        let (size, weight, color) =
+            if other.is_some() { (14., FontWeight::SEMIBOLD, p.fg_primary) } else { (13., FontWeight::NORMAL, p.fg_muted) };
+        let change = Self::help_link("auth-server-change", p, t("Change").into_owned()).on_click(cx.listener(|this, _, window, cx| {
+            if !this.busy {
+                login_server::open(this.state.clone(), cx.entity().downgrade(), window, cx);
+            }
+        }));
+        let words = |s: &str, size: f32, weight, color| {
+            div()
+                .w_full()
+                .text_size(px(size))
+                .line_height(px(20.))
+                .font_weight(weight)
+                .text_color(color)
+                .when(rtl, |d| d.text_right())
+                .child(crate::ui::dir_text::says(s))
+        };
+        v_flex()
+            .w_full()
+            .gap(px(4.))
+            .child(
+                row(rtl)
+                    .w_full()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(div().flex_1().min_w_0().child(words(&line, size, weight, color)))
+                    .child(change),
+            )
+            .when(plain, |d| d.child(words(&t("This connection is not encrypted."), 13., FontWeight::MEDIUM, p.warning)))
     }
 
     /// (secfix) "Connect to another server?": the person agrees once per
@@ -237,15 +341,7 @@ impl LoginView {
             cx,
         );
         let home = Self::help_link("auth-server-default", p, t("Use Zrzur's server").into_owned()).on_click(cx.listener(
-            |this, _, _, cx| {
-                this.state.update(cx, |s, cx| {
-                    s.api_base = crate::DEFAULT_API.to_owned();
-                    cx.notify();
-                });
-                this.server_ok = true;
-                Self::load_config(this.state.clone(), cx);
-                cx.notify();
-            },
+            |this, _, window, cx| this.change_server(crate::DEFAULT_API, window, cx),
         ));
         v_flex()
             .w_full()
@@ -284,8 +380,9 @@ impl LoginView {
             return self.server_prompt(p, rtl, host, window, cx);
         }
         let inner = self.card_inner(p, rtl, window, cx);
-        let Some(host) = host else { return inner };
-        // (secfix) another server than Zrzur's: always named above the form
+        // (secfix) another server than Zrzur's is always named: beside the
+        // main button, else above the form
+        let Some(host) = host.filter(|_| !self.names_server()) else { return inner };
         let shown = format!("\u{2068}{host}\u{2069}");
         let line = zrzur_i18n::t_args("Server: {host}", &[("host", zrzur_i18n::Arg::from(shown.as_str()))]);
         v_flex()
@@ -392,7 +489,9 @@ impl LoginView {
                         *state = auth::Verify::Success { ticket: None, login_error: Some(login_error(&e)) };
                     } else if auth::error_kind(&e).as_deref() == Some("CaptchaFailed") && this.captcha {
                         // the captcha the server now asks for is a web widget
-                        cx.open_url(&super::own_links::web_page("/login"));
+                        if let Some(page) = this.web_page("/login", cx) {
+                            cx.open_url(&page);
+                        }
                         this.error = Some(login_error(&e));
                     } else {
                         this.error = Some(login_error(&e));
@@ -788,9 +887,12 @@ impl LoginView {
         }
         match &self.step {
             Step::Password => {
-                let forgot = Self::help_link("auth-forgot", p, t("Forgot password?").into_owned())
-                    .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Reset, window, cx)))
-                    .into_any_element();
+                // a server without e-mail can send neither link
+                let forgot = self.email_on.then(|| {
+                    Self::help_link("auth-forgot", p, t("Forgot password?").into_owned())
+                        .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Reset, window, cx)))
+                        .into_any_element()
+                });
                 let email = self.email.clone();
                 let email_field = self.field(
                     "auth-email",
@@ -804,11 +906,13 @@ impl LoginView {
                     window,
                     cx,
                 );
-                let password_field = self.password_field("auth-password", p, rtl, Field::Password, Some(forgot), window, cx);
-                let help = row(rtl).w_full().justify_between().mt(px(-8.)).child(
-                    Self::help_link("auth-resend", p, t("Resend verification").into_owned())
-                        .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Resend, window, cx))),
-                )
+                let password_field = self.password_field("auth-password", p, rtl, Field::Password, forgot, window, cx);
+                let help = row(rtl).w_full().justify_between().mt(px(-8.)).when(self.email_on, |d| {
+                    d.child(
+                        Self::help_link("auth-resend", p, t("Resend verification").into_owned())
+                            .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Resend, window, cx))),
+                    )
+                })
                 // (lane passkey) only where passkeys work, as the web's `passkeysSupported()`
                 .when(self.passkey_app.is_some(), |d| {
                     d.child(
@@ -822,6 +926,7 @@ impl LoginView {
                     paragraph(&e, 15., if ar { 26. } else { 24. }, FontWeight::NORMAL, p.fg_secondary, 400., align, window)
                 });
                 let error = self.error_box(p, rtl);
+                let server = self.server_line(p, rtl, cx);
                 let button = self.primary_button(p, t("Log in").into_owned(), cx);
                 card = card
                     .child(self.heading(
@@ -839,9 +944,10 @@ impl LoginView {
                             .child(password_field)
                             .child(help)
                             .children(error)
-                            .child(row(rtl).w_full().mt(px(8.)).child(button))
+                            .child(server)
+                            .child(row(rtl).w_full().child(button))
                             // (lane qr) the phone approves it, no password typed here
-                            .children(login_qr::PHONE_CAN_SCAN.then(|| self.qr_button(p, cx))),
+                            .children(self.qr_offered(cx).then(|| self.qr_button(p, cx))),
                     )
                     .children(passkey_error)
                     .children(self.back_to_accounts(p, rtl, cx))
@@ -1070,9 +1176,11 @@ impl LoginView {
             .child(row(rtl).items_center().gap(px(8.)).child(language))
     }
 
-    fn footer(&mut self, p: &Palette, rtl: bool) -> impl IntoElement + use<> {
+    fn footer(&mut self, p: &Palette, rtl: bool, cx: &gpui::App) -> impl IntoElement + use<> {
         let github = self.art.github(18., p.fg_muted);
-        let link = |id: &'static str, label: String, url: &'static str| {
+        let terms = self.legal("terms_of_service", cx);
+        let privacy = self.legal("privacy_policy", cx);
+        let link = |id: &'static str, label: String, url: String| {
             div()
                 .id(id)
                 .flex()
@@ -1081,7 +1189,7 @@ impl LoginView {
                 .cursor_pointer()
                 .hover(|s| s.text_color(p.fg_primary))
                 .child(label)
-                .on_click(open(url))
+                .on_click(move |_, _, cx| cx.open_url(&url))
         };
         row(rtl)
             .w_full()
@@ -1097,9 +1205,10 @@ impl LoginView {
                     .items_center()
                     .flex_wrap()
                     .gap(px(16.))
-                    .child(link("auth-terms", t("Terms").into_owned(), "https://zrzur.com/legal/terms"))
-                    .child(link("auth-privacy", t("Privacy").into_owned(), "https://zrzur.com/legal/privacy"))
-                    .child(link("auth-help", t("Help").into_owned(), "https://zrzur.com/guide")),
+                    .children(terms.map(|url| link("auth-terms", t("Terms").into_owned(), url)))
+                    .children(privacy.map(|url| link("auth-privacy", t("Privacy").into_owned(), url)))
+                    // the guide to the app, whatever the server
+                    .child(link("auth-help", t("Help").into_owned(), "https://zrzur.com/guide".to_owned())),
             )
             .child(
                 div()
@@ -1171,7 +1280,7 @@ impl LoginView {
             .border_color(gpui::white().opacity(0.06))
             .px(px(pad_x))
             .py(px(56.))
-            .text_color(gpui::rgb(0xF4F4FB))
+            .text_color(p.fg_primary)
             .child(div().absolute().inset_0().children(icons))
             .child(
                 div()
@@ -1217,7 +1326,10 @@ impl LoginView {
 
 impl Render for LoginView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(route) = auth::take_pending() {
+        // a link's token goes to the server in use, once it is agreed to
+        if self.server_ok
+            && let Some(route) = auth::take_pending()
+        {
             self.navigate(route, window, cx);
         }
         let p = colors(cx);
@@ -1234,7 +1346,7 @@ impl Render for LoginView {
 
         let top = self.top_bar(&p, rtl, cx);
         let card = self.card(&p, rtl, window, cx);
-        let footer = self.footer(&p, rtl);
+        let footer = self.footer(&p, rtl, cx);
         let form = v_flex()
             .w(px(form_w))
             .flex_none()

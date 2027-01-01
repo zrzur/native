@@ -831,7 +831,7 @@ impl Render for ResetBotToken {
                                     .py(px(8.))
                                     .rounded(px(8.))
                                     .bg(p.bg_input)
-                                    .font_family(crate::theme::MONO_FONT)
+                                    .font_family(crate::ui::reading::code_font())
                                     .text_size(px(13.))
                                     .text_color(p.fg_primary)
                                     .child(shown),
@@ -1146,7 +1146,7 @@ impl Render for InteractionsEndpoint {
                 .py(px(8.))
                 .rounded(px(8.))
                 .bg(p.bg_input)
-                .font_family(crate::theme::MONO_FONT)
+                .font_family(crate::ui::reading::code_font())
                 .text_size(px(13.))
                 .text_color(p.fg_primary)
                 .child(s)

@@ -451,6 +451,9 @@ fn cover_all(cx: &mut App) {
         }
     });
     taskbar();
+    if let Some(controls) = crate::controls::get(cx) {
+        controls.read(cx).again();
+    }
     cx.refresh_windows();
 }
 

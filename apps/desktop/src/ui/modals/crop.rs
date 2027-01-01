@@ -97,7 +97,7 @@ impl CropOptions {
     }
     /// server Overview: the icon
     pub fn server_icon() -> Self {
-        Self::new(1., t("Square").into_owned()).fixed().circle().title(t("Crop server icon").into_owned())
+        Self::new(1., t("Square").into_owned()).fixed().title(t("Crop server icon").into_owned())
     }
     /// server Overview: the banner (16:9, at most 2560 wide; the web encodes
     /// WebP 0.92, here PNG or the source's JPEG)

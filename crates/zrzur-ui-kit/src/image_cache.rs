@@ -207,6 +207,10 @@ pub fn held(child: impl gpui::IntoElement, cx: &mut App) -> gpui::AnyElement {
 /// size is ~8 MB a frame. Sizes go up to the next 64 device pixels, so a
 /// window resized a little keeps the same cached picture.
 pub fn fit(url: &str, w: f32, h: f32, scale: f32) -> String {
+    // a picture of ours in the app (a default avatar) is found by its name alone
+    if !url.contains("://") {
+        return url.to_owned();
+    }
     let device = |v: f32| -> u32 {
         let px = (v.max(1.) * scale.clamp(1., 4.)).ceil() as u32;
         px.div_ceil(64) * 64
@@ -243,5 +247,6 @@ mod tests {
         assert_eq!(fit("https://f/banners/a", 480., 100., 1.5), "https://f/banners/a#zrzur-fit=768x192");
         // a hint already there is replaced, not stacked
         assert_eq!(fit("https://f/a#zrzur-fit=64x64", 10., 10., 1.), "https://f/a#zrzur-fit=64x64");
+        assert_eq!(fit("frame/avatars/a.webp", 10., 10., 1.), "frame/avatars/a.webp");
     }
 }

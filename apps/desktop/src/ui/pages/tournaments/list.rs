@@ -282,7 +282,7 @@ impl Render for TournamentList {
             new_button.into_iter().collect(),
         );
 
-        let mut body = v_flex().w_full().gap(px(20.));
+        let mut body = v_flex().w_full().flex_grow(1.).gap(px(20.));
         if organiser && at_limit {
             body = body.child(
                 parts::problem()
@@ -300,7 +300,7 @@ impl Render for TournamentList {
             body = body.child(if off {
                 // switched off is not an error: the page's quiet empty state
                 let (st, sv) = (self.state.clone(), server.clone());
-                kit::empty_state(
+                kit::centered(kit::empty_state(
                     kit::Art::Communities,
                     t("Tournaments are turned off in this server.").into_owned(),
                     None,
@@ -309,7 +309,7 @@ impl Render for TournamentList {
                             .on_click(move |_, window, cx| parts::open_server_settings(&st, &sv, "tournaments", window, cx))
                             .into_any_element()
                     }),
-                )
+                ))
             } else {
                 parts::problem().child(parts::error_line(&self.state, e, Some(server.clone()))).child(
                     sp::button(&p, "tournaments-retry", t("Try again").into_owned(), Variant::Tonal).on_click(move |_, _, cx| {
@@ -329,7 +329,7 @@ impl Render for TournamentList {
                 ListKind::Finished => t("No finished tournaments yet."),
             };
             let invite = organiser && self.tab == ListKind::Upcoming && !at_limit;
-            body = body.child(parts::empty_state(
+            body = body.child(kit::centered(parts::empty_state(
                 "trophy",
                 title.into_owned(),
                 invite.then(|| t("Set one up: registration, check-in, the bracket and the match rooms all run here.").into_owned()),
@@ -338,7 +338,7 @@ impl Render for TournamentList {
                         .on_click(create.clone())
                         .into_any_element()
                 }),
-            ));
+            )));
         } else {
             // (lane events) `Cards`: a real grid, as many 320+ columns as fit,
             // the cards of a row equally high, a last odd card one column wide

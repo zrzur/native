@@ -166,13 +166,31 @@ pub fn human_size(bytes: u64) -> String {
         }
     };
     let b = bytes as f64;
-    if b > 1e6 {
+    with_unit(if b >= 1e6 {
         format!("{} MB", number(b / 1e6))
-    } else if b > 1e3 {
+    } else if b >= 1e3 {
         format!("{} KB", number(b / 1e3))
     } else {
         format!("{bytes} B")
-    }
+    })
+}
+
+/// A size ("4 MB") with the unit as the language writes it, the same as in
+/// the catalogs ("{0} Mo", "{0} МБ")
+pub fn with_unit(size: String) -> String {
+    unit_in(size, zrzur_i18n::locale().code())
+}
+
+fn unit_in(size: String, code: &str) -> String {
+    let Some((number, unit)) = size.rsplit_once(' ') else { return size };
+    let Some(at) = ["B", "KB", "MB", "GB"].iter().position(|u| u.eq_ignore_ascii_case(unit)) else { return size };
+    let units = match code {
+        "ar" => ["بايت", "ك.ب", "م.ب", "ج.ب"],
+        "fr" => ["o", "Ko", "Mo", "Go"],
+        "ru" => ["Б", "КБ", "МБ", "ГБ"],
+        _ => return size,
+    };
+    format!("{number} {}", units[at])
 }
 
 /// Splits files into those under the limit and the error for the rest,
@@ -301,4 +319,18 @@ pub fn carousel(tiles: Vec<AnyElement>, p: &Palette) -> impl IntoElement {
         .border_color(p.border_soft)
         .overflow_x_scroll()
         .children(tiles)
+}
+
+#[cfg(test)]
+mod unit_tests {
+    use super::unit_in;
+
+    #[test]
+    fn a_size_carries_the_unit_of_the_language() {
+        let of = |code| unit_in("4 MB".to_owned(), code);
+        assert_eq!((of("en"), of("de")), ("4 MB".to_owned(), "4 MB".to_owned()));
+        assert_eq!((of("fr"), of("ru"), of("ar")), ("4 Mo".to_owned(), "4 МБ".to_owned(), "4 م.ب".to_owned()));
+        assert_eq!(unit_in("12 B".to_owned(), "fr"), "12 o");
+        assert_eq!(unit_in("nothing".to_owned(), "fr"), "nothing");
+    }
 }

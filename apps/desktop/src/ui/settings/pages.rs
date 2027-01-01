@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px};
+use gpui::{AppContext as _, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div, px};
 use gpui_kit_assets::IconName as L;
 use zrzur_i18n::t;
 
@@ -22,6 +22,7 @@ pub struct StaticPage {
     /// (`ShortcutRow`'s phase); the key listener while recording.
     kb: Option<(ShortcutId, KbPhase)>,
     kb_listen: Option<gpui::Subscription>,
+    controllers: Option<Entity<crate::controls::settings::Rows>>,
 }
 
 use zrzur_logic::keybinds::keymap::{Combo, ShortcutId};
@@ -38,22 +39,24 @@ enum KbPhase {
 impl StaticPage {
     pub fn new(state: Entity<AppState>, page: String, cx: &mut Context<Self>) -> Self {
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        let flags = HashMap::from([("profile_effects", false), ("name_styles", false), ("blur", false)]);
-        Self { state, page, flags, choice: HashMap::new(), kb: None, kb_listen: None }
+        let flags = HashMap::from([("profile_effects", false), ("name_styles", false)]);
+        let controllers = (page == "keybinds").then(|| cx.new(crate::controls::settings::Rows::new));
+        Self { state, page, flags, choice: HashMap::new(), kb: None, kb_listen: None, controllers }
     }
 
     /// A switch that keeps its state in this page.
     fn switch(&self, key: &'static str, cx: &mut Context<Self>) -> impl IntoElement {
         let p = colors(cx);
         let page = cx.entity();
+        let state = self.state.clone();
         // Save data lives in a global the chat reads (lane chatfx)
         // (lane toggles) the web's settings keys live in the settings store
         // (saved, synced like the web's), read by what they switch
         let stored = store_key(key);
         let on = if key == "save_data" {
             crate::ui::embeds::save_data(cx)
-        } else if key == "blur" {
-            crate::logic::stores().lock().theme.blur
+        } else if key == "high_contrast" {
+            crate::ui::reading::high_contrast(cx)
         } else if let Some(k) = stored {
             crate::logic::stores().lock().settings.get_bool(k).unwrap_or(false)
         } else {
@@ -63,8 +66,10 @@ impl StaticPage {
             if key == "save_data" {
                 crate::ui::embeds::set_save_data(v, cx);
             }
-            if key == "blur" {
-                crate::logic::stores().lock().update("theme", |s| s.theme.blur = v);
+            if key == "high_contrast" {
+                let size = crate::ui::reading::set_high_contrast(v, state.read(cx).text_size, cx);
+                state.update(cx, |s, cx| s.set_text_size(size, cx));
+                crate::ui::apply_theme(crate::ui::is_rtl(), size, cx);
             }
             if let Some(k) = stored {
                 crate::logic::stores().lock().update("settings", |s| {
@@ -130,7 +135,15 @@ impl StaticPage {
                     .row(
                         row("ac-motion", t("Reduce motion"))
                             .icon(L::PersonStanding)
-                            .description(format!("{} {}", t("Swaps movement and zoom for short fades."), t("Your device allows full motion.")))
+                            .description(format!(
+                                "{} {}",
+                                t("Swaps movement and zoom for short fades."),
+                                if crate::ui::kit::motion::system_reduced() {
+                                    t("Your device asks for less motion.")
+                                } else {
+                                    t("Your device allows full motion.")
+                                }
+                            ))
                             .control({
                                 // `reduceMotion` in the kit's motion settings (ui/kit/motion.rs)
                                 use crate::ui::kit::motion::{self, ReduceMotion};
@@ -243,12 +256,6 @@ impl StaticPage {
                             .icon(L::SunMoon)
                             .description(t("Pure black and white with a bright accent, larger text, clear focus rings and underlined links, for low vision and bright screens."))
                             .control(self.switch("high_contrast", cx)),
-                    )
-                    .row(
-                        row("ac-blur", t("Transparency and blur"))
-                            .icon(L::Sparkles)
-                            .description(t("Frosted menus and overlays. Turn off on older computers."))
-                            .control(self.switch("blur", cx)),
                     )
                     .render(&p),
             )
@@ -499,7 +506,7 @@ impl StaticPage {
                 }),
             ),
         );
-        let mut out = parts::page().child(reset.render(&p));
+        let mut out = parts::page().child(reset.render(&p)).children(self.controllers.clone());
         for (g, group) in crate::logic::keys::groups(false).into_iter().enumerate() {
             let mut sec = section(t(group.title));
             for (i, r) in group.rows.into_iter().enumerate() {

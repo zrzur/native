@@ -145,7 +145,7 @@ impl Render for Gallery {
             .size_full()
             .bg(t.bg_chat)
             .text_color(t.fg_primary)
-            .font_family(crate::theme::UI_FONT)
+            .font_family(crate::ui::reading::ui_font())
             .child(
                 v_flex()
                     .id("kit-gallery")

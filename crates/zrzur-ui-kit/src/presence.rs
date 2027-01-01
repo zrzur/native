@@ -437,14 +437,21 @@ impl gpui::RenderOnce for Ring {
             .left_0()
             .size_full()
             .rounded(px(self.radius))
+            // the glow is a line around the tile: a shadow is also painted
+            // under its own box, and this box has no fill, so it coloured
+            // the whole tile and the picture on it
             .when(edge.a > 0.001, |d| {
-                d.border_2().border_color(edge).shadow(vec![gpui::BoxShadow {
-                    color: glow,
-                    offset: gpui::point(px(0.), px(0.)),
-                    blur_radius: px(0.),
-                    spread_radius: px(3.),
-                    inset: false,
-                }])
+                d.border_2().border_color(edge).child(
+                    div()
+                        .absolute()
+                        .top(px(-5.))
+                        .bottom(px(-5.))
+                        .left(px(-5.))
+                        .right(px(-5.))
+                        .rounded(px(self.radius + 3.))
+                        .border(px(3.))
+                        .border_color(glow),
+                )
             })
     }
 }

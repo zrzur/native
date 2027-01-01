@@ -5,6 +5,7 @@
 //! permissions it asks for, its legal links, Report). Everything shown
 //! comes from the listing and, for a bot, its public invite and commands.
 
+use crate::ui::side::Side as _;
 use gpui::{
     AnyElement, Context, Entity, FontWeight, InteractiveElement, IntoElement, ObjectFit, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, StyledImage, Window, div, img, prelude::FluentBuilder, px,
@@ -62,7 +63,6 @@ enum Load {
 
 // ------------------------------------------------------------------ parts
 
-/// `BannerArea` with `ListingArt`: its own banner, or its portrait in birds.
 thread_local! {
     /// The window is a phone's (600 px or less) while a page draws
     static PHONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -129,9 +129,9 @@ fn loading_page(s: &AppState, compact: bool, cx: &gpui::App) -> AnyElement {
     v_flex()
         .gap(px(16.))
         .child(banner_area(s, None, compact))
-        .child(div().mt(px(24.)).child(skeleton(0.4, 32., cx)))
-        .child(skeleton(0.7, 16., cx))
-        .child(skeleton(0.7, 16., cx))
+        .child(div().from_start().mt(px(24.)).child(skeleton(0.4, 32., cx)))
+        .child(div().from_start().child(skeleton(0.7, 16., cx)))
+        .child(div().from_start().child(skeleton(0.7, 16., cx)))
         .into_any_element()
 }
 
@@ -424,13 +424,7 @@ fn thumb_button(button: gpui::Stateful<gpui::Div>, window: &Window) -> AnyElemen
                 button
                     .w(px((vw - 32.).max(0.)))
                     .h(px(44.))
-                    .shadow(vec![gpui::BoxShadow {
-                        color: gpui::hsla(0., 0., 0., 0.45),
-                        offset: gpui::point(px(0.), px(12.)),
-                        blur_radius: px(32.),
-                        spread_radius: px(0.),
-                        inset: false,
-                    }]),
+                    .shadow(crate::ui::frame::tok::current().popover_lift()),
             ),
     )
     .with_priority(1)
@@ -1080,7 +1074,7 @@ impl Render for BotPage {
         if !commands.is_empty() {
             let code = |name: &str| {
                 div()
-                    .font_family(crate::theme::MONO_FONT)
+                    .font_family(crate::ui::reading::code_font())
                     .text_size(px(14.))
                     .text_color(tok::fg_secondary())
                     .child(format!("\u{200E}/{name}\u{200E}"))

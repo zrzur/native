@@ -11,8 +11,8 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 use gpui_component::{
-    Icon,
-    input::{InputEvent, InputState, TextareaState},
+    Icon, Sizable as _,
+    input::{InputEvent, InputState, RopeExt as _, TextareaState},
     v_flex,
 };
 use gpui_kit_assets::IconName as L;
@@ -113,7 +113,8 @@ impl ProfilePage {
         });
         let bio = cx.new(|cx| {
             TextareaState::new(window, cx).spell_checker(crate::ui::spellcheck::checker())
-                .rows(5)
+                // as tall as its words: opening it moves nothing
+                .auto_grow(1, 12)
                 .placeholder(t("Something cool about me...").into_owned())
         });
         let blur = |this: &mut Self, ev: &InputEvent, cx: &mut Context<Self>| {
@@ -178,6 +179,7 @@ impl ProfilePage {
             return;
         };
         // a profile seen before shows at once, as the profile card does
+        crate::ui::profile::warm::restore(&self.state, cx);
         if !self.ready
             && let Some(profile) = crate::ui::profile::cached_profile(&me)
         {
@@ -185,6 +187,7 @@ impl ProfilePage {
         }
         self.failed = false;
         let who = me.clone();
+        let asked_by = crate::ui::profile::warm::asker(&self.state, cx);
         api_call(
             &self.state,
             cx,
@@ -192,7 +195,7 @@ impl ProfilePage {
             move |this: &mut Self, r, cx| {
                 match r {
                     Ok(profile) => {
-                        crate::ui::profile::keep_profile(&me, &profile);
+                        crate::ui::profile::warm::keep(&this.state, asked_by.as_deref(), &me, &profile, cx);
                         this.take_profile(&profile, cx);
                     }
                     Err(_) => this.failed = !this.ready,
@@ -214,9 +217,17 @@ impl ProfilePage {
         self.ready = true;
     }
 
+    fn username(&self, cx: &Context<Self>) -> String {
+        self.state.read(cx).store.me().map(|u| u.username.clone()).unwrap_or_default()
+    }
+
     fn values(&self, cx: &Context<Self>) -> (String, String, String) {
+        let name = self.display_name.read(cx).value().trim().to_owned();
+        // the username stands in the field of somebody without a display
+        // name (see `edit`); left as it is, it is none
+        let none = self.saved.0.trim().is_empty() && self.username(cx) == name;
         (
-            self.display_name.read(cx).value().trim().to_owned(),
+            if none { String::new() } else { name },
             self.pronouns.read(cx).value().trim().to_owned(),
             self.bio.read(cx).value().trim().to_owned(),
         )
@@ -267,10 +278,24 @@ impl ProfilePage {
 
     fn edit(&mut self, what: Editing, window: &mut Window, cx: &mut Context<Self>) {
         self.editing = Some(what);
+        // the name the card shows is the one to change, never an empty field
+        if what == Editing::Name && self.display_name.read(cx).value().trim().is_empty() {
+            let name = self.username(cx);
+            self.display_name.update(cx, |s, cx| s.set_value(name, window, cx));
+        }
+        // to write on where the text ends, not in front of it
+        macro_rules! at_the_end {
+            ($field:expr) => {
+                $field.update(cx, |s, cx| {
+                    let end = s.text().offset_to_position(s.text().len());
+                    s.set_cursor_position(end, window, cx);
+                })
+            };
+        }
         match what {
-            Editing::Name => self.display_name.update(cx, |s, cx| s.focus(window, cx)),
-            Editing::Pronouns => self.pronouns.update(cx, |s, cx| s.focus(window, cx)),
-            Editing::Bio => self.bio.update(cx, |s, cx| s.focus(window, cx)),
+            Editing::Name => at_the_end!(self.display_name),
+            Editing::Pronouns => at_the_end!(self.pronouns),
+            Editing::Bio => at_the_end!(self.bio),
         }
         cx.notify();
     }
@@ -382,6 +407,11 @@ impl ProfilePage {
 /// strong-border ring on hover (the 1px border stands in for the inset
 /// shadow, so the padding is one less).
 fn inline(id: &'static str, small: bool) -> gpui::Stateful<gpui::Div> {
+    inline_box(id, small).border_color(gpui::transparent_black()).hover(|d| d.border_color(border_strong()))
+}
+
+/// The measures of [`inline`] and [`in_place`]: one box for both
+fn inline_box(id: &'static str, small: bool) -> gpui::Stateful<gpui::Div> {
     let (m, pad_x, pad_y) = if small { (4., 3., 0.) } else { (6., 5., 1.) };
     div()
         .id(id)
@@ -389,12 +419,33 @@ fn inline(id: &'static str, small: bool) -> gpui::Stateful<gpui::Div> {
         .px(px(pad_x))
         .py(px(pad_y))
         .border_1()
-        .border_color(gpui::transparent_black())
         .rounded(px(6.))
         .cursor(gpui::CursorStyle::IBeam)
-        .hover(|d| d.border_color(border_strong()))
 }
 
+/// The same place while it is written in: see-through, so the profile's own
+/// colours stay, with a thin line in the text's colour round it. Nothing
+/// moves, because the measures are those of [`inline`].
+fn in_place(id: &'static str, small: bool, ink: gpui::Hsla) -> gpui::Stateful<gpui::Div> {
+    inline_box(id, small).border_color(ink.opacity(0.4)).text_color(ink)
+}
+
+/// The text box inside [`in_place`], in `ink`, without a look or a padding of
+/// its own (the smallest size has none), and as high as the line it stands
+/// for: the card must not grow under the pointer.
+fn on_card(state: &Entity<InputState>, size: f32, line: f32, ink: gpui::Hsla) -> gpui::Div {
+    div().h(px(line)).child(
+        gpui_component::input::Input::new(state)
+            .xsmall()
+            .appearance(false)
+            .w_full()
+            .h(px(line))
+            .p_0()
+            .text_size(px(size))
+            .line_height(px(line))
+            .text_color(ink),
+    )
+}
 
 impl Render for ProfilePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -420,8 +471,9 @@ impl Render for ProfilePage {
             (None, Some(url)) => Some(SharedString::from(url.clone()).into()),
             _ => None,
         };
-        let banner_img = |w: f32, h: f32| {
-            banner_src.clone().map(|src| img(src).w(px(w)).h(px(h)).object_fit(ObjectFit::Cover).into_any_element())
+        // a picture is not cut by its box's corners: it needs its own
+        let banner_img = |w: f32, h: f32, corner: gpui::Pixels| {
+            banner_src.clone().map(|src| img(src).w(px(w)).h(px(h)).rounded(corner).object_fit(ObjectFit::Cover).into_any_element())
         };
         let my_avatar = me.and_then(|u| user_avatar(s, &u.id, None));
         let presence = presence_of(&p, me);
@@ -461,10 +513,9 @@ impl Render for ProfilePage {
                 .overflow_hidden()
                 .when(round, |d| d.rounded_full())
                 .when(!round, |d| d.rounded(px(crate::ui::kit::shape::field())))
-                .bg(p.bg_input)
-                .border_1()
-                .border_color(border_strong())
-                .when(!filled_now, |d| d.border_dashed())
+                // a line only round an empty one: inside it the round picture
+                // lost its top and bottom
+                .when(!filled_now, |d| d.bg(p.bg_input).border_1().border_color(border_strong()).border_dashed())
                 .flex()
                 .items_center()
                 .justify_center()
@@ -472,7 +523,7 @@ impl Render for ProfilePage {
                 .when(!filled_now, |d| d.child(Icon::new(L::Upload).size(px(20.)).text_color(p.fg_muted)))
         };
         // the number and its unit stay together in Arabic ("4 MB", not "MB 4")
-        let size_line = |key: &str, size: &str| zrzur_i18n::t_args(key, &[("0", zrzur_i18n::Arg::Str(format!("\u{2068}{size}\u{2069}").into()))]);
+        let size_line = |key: &str, size: &str| zrzur_i18n::t_args(key, &[("0", zrzur_i18n::Arg::Str(format!("\u{2068}{}\u{2069}", crate::ui::composer_files::with_unit(size.to_owned())).into()))]);
         let images = section(t("Images")).child(
             v_flex()
                 .child(
@@ -485,6 +536,8 @@ impl Render for ProfilePage {
                                 .id("pf-avatar-slot")
                                 .w(px(176.))
                                 .flex_none()
+                                .flex()
+                                .when(rtl, |d| d.justify_end())
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, window, cx| this.pick(false, window, cx)))
                                 .child(slot(
@@ -514,6 +567,8 @@ impl Render for ProfilePage {
                                 .id("pf-banner-slot")
                                 .w(px(176.))
                                 .flex_none()
+                                .flex()
+                                .when(rtl, |d| d.justify_end())
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, window, cx| this.pick(true, window, cx)))
                                 .child(slot(
@@ -521,7 +576,7 @@ impl Render for ProfilePage {
                                     56.,
                                     false,
                                     // still loading: no upload arrow over a banner that is there
-                                    banner_img(56. * 680. / 240., 56.).or_else(|| (!self.ready && !self.failed).then(|| div().size_full().into_any_element())),
+                                    banner_img(56. * 680. / 240., 56., px(crate::ui::kit::shape::field())).or_else(|| (!self.ready && !self.failed).then(|| div().size_full().into_any_element())),
                                 )),
                         )
                         .child(media_text(
@@ -605,8 +660,16 @@ impl Render for ProfilePage {
             look
         };
         let name_el = if editing == Some(Editing::Name) {
-            // (lane inputs) the app's one field look, text where the card shows it
-            div().mx(px(-10.)).font_weight(FontWeight(650.)).child(crate::ui::kit::text_field::input_field("pf-edit-name", &self.display_name, crate::ui::kit::text_field::FieldLook::default().height(34.).text_size(18.), false, window, cx))
+            // on the card itself: the name's own font and first colour, no box
+            let (family, weight) = name_look.font.map_or((None, 650.), |f| (Some(f.family), f.weight as f32));
+            let first = name_look.inks.first().copied().unwrap_or(ink);
+            in_place("pf-edit-name", false, first)
+                .self_stretch()
+                .text_size(px(18.))
+                .line_height(px(24.))
+                .font_weight(FontWeight(weight))
+                .when_some(family, |d, f| d.font_family(f))
+                .child(on_card(&self.display_name, 18., 24., first))
                 .into_any_element()
         } else {
             inline("pf-card-name", false)
@@ -622,7 +685,12 @@ impl Render for ProfilePage {
                 .into_any_element()
         };
         let pronoun_el = if editing == Some(Editing::Pronouns) {
-            div().mx(px(-10.)).w(px(170.)).child(crate::ui::kit::text_field::input_field("pf-edit-pronouns", &self.pronouns, crate::ui::kit::text_field::FieldLook::default().height(28.).text_size(13.), false, window, cx))
+            in_place("pf-edit-pronouns", true, ink2)
+                .flex_1()
+                .min_w_0()
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .child(on_card(&self.pronouns, 13., 18., ink2))
                 .into_any_element()
         } else {
             let empty = pronouns.is_empty();
@@ -645,7 +713,22 @@ impl Render for ProfilePage {
                 .into_any_element()
         };
         let bio_el = if editing == Some(Editing::Bio) {
-            div().mx(px(-14.)).child(crate::ui::kit::text_field::textarea_field("pf-edit-bio", &self.bio, crate::ui::kit::text_field::FieldLook::default().height(60.).text_size(13.), window, cx))
+            in_place("pf-edit-bio", false, ink2)
+                .text_size(px(13.))
+                .line_height(px(19.))
+                .child(
+                    // the smallest size keeps 4 px at each side, which the text does not have
+                    div().mx(px(-4.)).child(
+                        gpui_component::input::Textarea::new(&self.bio)
+                            .xsmall()
+                            .appearance(false)
+                            .w_full()
+                            .p_0()
+                            .text_size(px(13.))
+                            .line_height(px(19.))
+                            .text_color(ink2),
+                    ),
+                )
                 .into_any_element()
         } else if self.failed {
             v_flex()
@@ -704,7 +787,7 @@ impl Render for ProfilePage {
                     .overflow_hidden()
                     .rounded_t(px((crate::ui::kit::shape::menu() - 1.).max(0.)))
                     .when(theme.is_none(), |d| d.bg(banner))
-                    .children(banner_img(card_w - 2., banner_h)),
+                    .children(banner_img(card_w - 2., banner_h, px(0.))),
             )
             .child(
                 v_flex()
@@ -733,6 +816,7 @@ impl Render for ProfilePage {
                     .child(
                         hrow()
                             .items_center()
+                            .when(editing == Some(Editing::Pronouns), |d| d.w_full())
                             .child(text(username, 13., 18., FontWeight::NORMAL, ink2))
                             .when(!tag.is_empty(), |d| {
                                 d.child(text(tag.clone(), 13., 18., FontWeight::NORMAL, muted))

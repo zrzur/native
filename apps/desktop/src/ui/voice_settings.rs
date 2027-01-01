@@ -9,6 +9,7 @@
 //! view that observes `voice::entity`.
 
 #[allow(unused_imports)]
+use crate::ui::side::Side as _;
 use crate::ui::kit::select::{SelectItem, SelectMenu}; // (lane controls) the app's one select
 use gpui::{StatefulInteractiveElement, AnyElement, App, Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, px, relative};
 use gpui_kit_assets::IconName as L;
@@ -54,13 +55,12 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
     let level = vs.map(|v| v.level()).unwrap_or(0.0);
     let hear = vs.is_some_and(|v| v.hear_yourself);
 
-    // `VoiceInputOptions`
+    // `VoiceInputOptions`: each device and how loud it is, in one box
     let devices = section(t("Devices"))
         .row(row("vs-mic", t("Microphone")).icon(L::Mic).control(device_select(&p, "vs-mic-s", &inputs, &settings.input, true)))
-        .row(row("vs-out", t("Speaker")).icon(L::Volume2).control(device_select(&p, "vs-out-s", &outputs, &settings.output, false)));
-    let volume = section(t("Volume"))
-        .row(row("vs-in-vol", t("Input volume")).icon(L::Mic).control(volume(&p, "vs-in-vol-s", settings.input_volume, true)))
-        .row(row("vs-out-vol", t("Output volume")).icon(L::Volume2).control(volume(&p, "vs-out-vol-s", settings.output_volume, false)));
+        .row(row("vs-in-vol", t("Input volume")).icon_el(gpui::div()).control(volume(&p, "vs-in-vol-s", settings.input_volume, true)))
+        .row(row("vs-out", t("Speaker")).icon(L::Volume2).control(device_select(&p, "vs-out-s", &outputs, &settings.output, false)))
+        .row(row("vs-out-vol", t("Output volume")).icon_el(gpui::div()).control(volume(&p, "vs-out-vol-s", settings.output_volume, false)));
     // `PushToTalkOptions` (lane setx: input mode, push-to-talk key, or the
     // input sensitivity under voice activity)
     let talking = section(t("Talking")).rows(super::settings::voice_ptt::rows(&p, _state, cx));
@@ -91,6 +91,24 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
                 .on_click(move |_, cx| flip_gain(cx))
                 .control(parts::toggle(&p, "vs-agc-t", settings.auto_gain, move |_, _, cx| flip_gain(cx))),
         );
+    // what you hear, on your side only
+    let flip_even = |cx: &mut App| voice::update_settings(cx, |s: &mut Settings| s.even_voices = !s.even_voices);
+    let flip_over = |cx: &mut App| voice::update_settings(cx, |s: &mut Settings| s.voices_over_streams = !s.voices_over_streams);
+    let listening = section(t("What you hear"))
+        .row(
+            row("vs-even", t("Even out voices"))
+                .icon(L::AudioLines)
+                .description(t("Quiet people sound louder and loud people quieter. The volume you set for a person still counts."))
+                .on_click(move |_, cx| flip_even(cx))
+                .control(parts::toggle(&p, "vs-even-t", settings.even_voices, move |_, _, cx| flip_even(cx))),
+        )
+        .row(
+            row("vs-over", t("Voices over streams"))
+                .icon(L::MonitorUp)
+                .description(t("The sound of a shared screen gets quieter while someone talks."))
+                .on_click(move |_, cx| flip_over(cx))
+                .control(parts::toggle(&p, "vs-over-t", settings.voices_over_streams, move |_, _, cx| flip_over(cx))),
+        );
     // `MicTestOptions`
     let db = if level > 0.0 { 20.0 * level.log10() } else { -60.0 };
     let fill = if testing || in_call { ((db + 60.0) / 60.0).clamp(0.0, 1.0) } else { 0.0 };
@@ -100,14 +118,14 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
     if in_call && !testing {
         test_button = test_button.opacity(0.5);
     }
-    let mut test = section(t("Microphone test"))
-        .description(t("Nothing is recorded or sent."))
-        .row(row("vs-hear", t("Hear yourself")).icon(L::Headphones).description(t("Live, as others hear you. Use headphones.")).control(test_button));
+    let mut test = section("")
+        .row(row("vs-hear", t("Microphone test")).icon(L::AudioLines).description(t("Nothing is recorded or sent.")).control(test_button));
     if testing {
         test = test
             .child(
                 div().px(px(16.)).pb(px(12.)).child(
                     div()
+                        .from_start()
                         .h(px(6.))
                         .rounded(px(999.))
                         .overflow_hidden()
@@ -116,7 +134,10 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
                 ),
             )
             .row(
-                row("vs-hear-loop", t("Hear yourself")).icon(L::Headphones).control(parts::toggle(&p, "vs-hear-t", hear, |v, _, cx| voice::set_hear_yourself(v, cx))),
+                row("vs-hear-loop", t("Hear yourself"))
+                    .icon(L::Headphones)
+                    .description(t("Live, as others hear you. Use headphones."))
+                    .control(parts::toggle(&p, "vs-hear-t", hear, |v, _, cx| voice::set_hear_yourself(v, cx))),
             );
     }
 
@@ -152,10 +173,10 @@ pub fn render(_state: &Entity<AppState>, cx: &App) -> AnyElement {
 
     parts::page()
         .child(devices.render(&p))
-        .child(volume.render(&p))
+        .child(test.render(&p))
         .child(talking.render(&p))
         .child(processing.render(&p))
-        .child(test.render(&p))
+        .child(listening.render(&p))
         .child(soundboard.render(&p))
         .into_any_element()
 }

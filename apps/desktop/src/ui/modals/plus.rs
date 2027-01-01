@@ -362,7 +362,7 @@ pub fn format_price(minor: u32, currency: &str) -> String {
 
 /// `formatMegabytes`
 pub fn format_megabytes(bytes: u64) -> String {
-    format!("{} MB", digits(((bytes as f64) / 1_000_000.).round() as u64))
+    crate::ui::composer_files::with_unit(format!("{} MB", digits(((bytes as f64) / 1_000_000.).round() as u64)))
 }
 
 /// A gift's length in words (`1 month`, `3 months`, `1 year`).
@@ -1898,19 +1898,22 @@ impl Render for GiftLinkBuy {
                 .w_full()
                 .items_center()
                 .gap(px(8.))
-                .py(px(6.))
-                .when(crate::ui::is_rtl(), |d| d.pr(px(12.)).pl(px(6.)))
-                .when(!crate::ui::is_rtl(), |d| d.pl(px(12.)).pr(px(6.)))
-                .rounded(px(8.))
+                // the same box as an invite's link
+                .py(px(4.))
+                .when(crate::ui::is_rtl(), |d| d.pr(px(14.)).pl(px(4.)))
+                .when(!crate::ui::is_rtl(), |d| d.pl(px(14.)).pr(px(4.)))
+                .rounded(px(frame::BOX_RADIUS))
                 .border_1()
                 .border_color(parts::field_border())
                 .bg(p.field)
                 // the link reads left to right in every language
-                .child(div().flex_1().min_w_0().truncate().font_family(crate::theme::MONO_FONT).text_size(px(13.)).text_color(p.fg_primary).child(gift.url.clone()))
+                .child(div().flex_1().min_w_0().truncate().font_family(crate::ui::reading::code_font()).text_size(px(13.)).text_color(p.fg_primary).child(gift.url.clone()))
                 .child(
-                    small_button(&p, "copy-gift", String::new(), 30.)
+                    small_button(&p, "copy-gift", String::new(), 34.)
                         .gap(px(6.))
-                        .px(px(10.))
+                        .px(px(14.))
+                        .min_w(px(84.))
+                        .rounded(px(frame::BOX_RADIUS - 5.))
                         .child(icon(if copied { "check" } else { "copy" }, 16., p.fg_primary))
                         .child(if copied { t("Copied") } else { t("Copy") }.into_owned())
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {

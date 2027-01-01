@@ -326,6 +326,11 @@ fn refresh_image(
 /// The picture of `src` filling its parent, the shape kept (`object-fit:
 /// contain`); nothing while there is no frame yet.
 pub fn surface(src: &str, window: &mut Window, cx: &mut App) -> AnyElement {
+    surface_round(src, gpui::px(0.), window, cx)
+}
+
+/// [`surface`] with round corners: a frame does not cut its children round
+pub fn surface_round(src: &str, radius: Pixels, window: &mut Window, cx: &mut App) -> AnyElement {
     // drawn before any play: the engine is made here and shows the poster
     // (first picture, duration) once its size is known
     let e = peek(src).unwrap_or_else(|| {
@@ -354,6 +359,7 @@ pub fn surface(src: &str, window: &mut Window, cx: &mut App) -> AnyElement {
                 .absolute()
                 .inset_0()
                 .size_full()
+                .rounded(radius)
                 .object_fit(ObjectFit::Contain)
         }))
         .child(

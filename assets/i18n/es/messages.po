@@ -523,7 +523,7 @@ msgstr "{0} — Zrzur Designs"
 #: components/app/interface/discover/Detail.tsx
 #: components/app/interface/discover/ServerPage.tsx
 msgid "{0} — Zrzur Discover"
-msgstr "{0} — Zrzur Discover"
+msgstr "{0} — Zrzur Descubrir"
 
 #. placeholder {0}: question.label
 #: src/interface/tournaments/EntryPanel.tsx
@@ -1222,7 +1222,7 @@ msgstr "{0} de {max, plural, one {# plaza} other {# plazas}}"
 #. placeholder {0}: tierName("TopRow")
 #: components/app/interface/settings/user/subscriptions/BillingHistory.tsx
 msgid "{0} on Discover, {name}"
-msgstr "{0} en Discover, {name}"
+msgstr "{0} en Descubrir, {name}"
 
 #. placeholder {0}: bytes(db().storage_bytes)
 #. placeholder {1}: bytes(db().index_bytes)
@@ -1802,11 +1802,11 @@ msgstr "{RESULT_LIMIT}+ resultados"
 
 #: src/interface/admin/discoverView.tsx
 msgid "{servers} servers and {bots} bots on Discover"
-msgstr "{servers} servidores y {bots} bots en Discover"
+msgstr "{servers} servidores y {bots} bots en Descubrir"
 
 #: components/app/interface/settings/user/subscriptions/BillingHistory.tsx
 msgid "{tier} on Discover, {name}"
-msgstr "{tier} en Discover, {name}"
+msgstr "{tier} en Descubrir, {name}"
 
 #: components/ui/components/features/messaging/elements/Reactions.tsx
 msgid "{unknown} reacted"
@@ -2078,7 +2078,7 @@ msgstr "<0>¡Cuidado!</0><1/>Este no es el mismo enlace que se mostraba:"
 #. placeholder {0}: number(s().weekly_browsers)
 #: components/modal/modals/PromoteServer.tsx
 msgid "~{0} people browsed Discover this week"
-msgstr "~{0} personas exploraron Discover esta semana"
+msgstr "~{0} personas exploraron Descubrir esta semana"
 
 #: src/interface/tournaments/TournamentForm.tsx
 msgid "0 lets every account in. Keeps out new throwaway accounts."
@@ -2616,7 +2616,7 @@ msgstr "El emoji de un tipo tiene como máximo 32 caracteres y su descripción c
 
 #: src/interface/tournaments/TournamentForm.tsx
 msgid "A label for Discover; nobody is kept out by it."
-msgstr "Una etiqueta para Discover; no deja fuera a nadie."
+msgstr "Una etiqueta para Descubrir; no deja fuera a nadie."
 
 #: components/app/interface/settings/user/bots/CommandManager.tsx
 msgid "A language tag is not valid."
@@ -3617,7 +3617,7 @@ msgstr "Añadir {0} días"
 #. placeholder {0}: server().name
 #: src/interface/Discover.tsx
 msgid "Add <0>{0}</0> to Discover"
-msgstr "Añadir <0>{0}</0> a Discover"
+msgstr "Añadir <0>{0}</0> a Descubrir"
 
 #: components/app/interface/settings/server/tickets/MessageStudio.tsx
 msgid "Add a block or start from a template."
@@ -4274,7 +4274,7 @@ msgstr "Sonidos de alerta"
 
 #: components/app/interface/settings/server/AutoModSettings.tsx
 msgid "alerts"
-msgstr "alertas"
+msgstr "avisa"
 
 #: components/app/interface/settings/user/notifications/Notifications.tsx
 msgid "Alerts"
@@ -5149,7 +5149,7 @@ msgstr "Cualquiera puede añadirlo a un servidor"
 
 #: src/interface/tournaments/TournamentForm.tsx
 msgid "Anyone on Zrzur can find it in Discover → Tournaments."
-msgstr "Cualquiera en Zrzur puede encontrarlo en Discover → Torneos."
+msgstr "Cualquiera en Zrzur puede encontrarlo en Descubrir → Torneos."
 
 #: components/app/interface/settings/user/appearance/LivePreview.tsx
 msgid "Anyone up for ranked tonight?"
@@ -6318,7 +6318,7 @@ msgstr "vetó o eligió un mapa"
 #: components/app/interface/teams/TeamForm.tsx
 #: components/ui/components/features/profiles/teamPerkList.tsx
 msgid "Banner"
-msgstr "Cartel"
+msgstr "Banner"
 
 #: components/app/interface/teams/TeamForm.tsx
 #~ msgid "Banner and tag colour with Feather"
@@ -6659,7 +6659,7 @@ msgstr "Bloqueado: nunca se muestra"
 
 #: components/app/interface/settings/server/AutoModSettings.tsx
 msgid "blocks"
-msgstr "bloques"
+msgstr "bloquea"
 
 #: components/ui/components/features/profiles/pack/labels.generated.ts
 #~ msgid "Bloom Frame"
@@ -6768,7 +6768,7 @@ msgstr "ID del bot"
 
 #: src/interface/admin/labels.ts
 msgid "Bot in Discover"
-msgstr "Bot en Discover"
+msgstr "Bot en Descubrir"
 
 #: components/app/interface/settings/server/tickets/MessageStudio.tsx
 msgid "Bot menu"
@@ -6999,7 +6999,7 @@ msgstr "Explorar Designs"
 
 #: components/app/interface/discover/ServerPage.tsx
 msgid "Browse Discover"
-msgstr "Explorar Discover"
+msgstr "Explorar Descubrir"
 
 #: components/app/interface/settings/user/plugins/BrowseTab.tsx
 msgid "Browse plugins"
@@ -8913,6 +8913,10 @@ msgstr "Superficies claras y limpias con texto en tinta oscura y acciones en fra
 msgid "Clear"
 msgstr "Borrar"
 
+msgctxt "font"
+msgid "Clear"
+msgstr "Nítido"
+
 #: components/modal/modals/CustomStatus.tsx
 msgid "Clear after"
 msgstr "Borrar después de"
@@ -9268,6 +9272,10 @@ msgstr "Cocapitanes: {0} de {1}."
 
 #: components/app/interface/settings/user/profile/styleLabels.tsx
 #: components/modal/modals/JoinServer.tsx
+msgid "Code"
+msgstr "Código"
+
+msgctxt "font"
 msgid "Code"
 msgstr "Código"
 
@@ -12114,7 +12122,7 @@ msgstr "Al desconectar se elimina de inmediato todo lo que Zrzur copió de Steam
 #: src/interface/Discover.tsx
 #: src/interface/navigation/PhoneTabs.tsx
 msgid "Discover"
-msgstr "Discover"
+msgstr "Descubrir"
 
 #: components/app/interface/settings/server/insights/InsightsPage.tsx
 msgctxt "server insights"
@@ -12124,19 +12132,19 @@ msgstr "Descubrir"
 #: components/app/interface/settings/server/ServerAccess.tsx
 msgctxt "server-settings"
 msgid "Discover"
-msgstr "Discover"
+msgstr "Descubrir"
 
 #: components/app/interface/safety/labels.tsx
 msgid "Discover bot listing"
-msgstr "Ficha del bot en Discover"
+msgstr "Ficha del bot en Descubrir"
 
 #: src/interface/Discover.tsx
 msgid "Discover couldn't be loaded right now."
-msgstr "No se pudo cargar Discover en este momento."
+msgstr "No se pudo cargar Descubrir en este momento."
 
 #: src/interface/admin/parts.tsx
 msgid "Discover Lead"
-msgstr "Responsable de Discover"
+msgstr "Responsable de Descubrir"
 
 #: src/interface/Discover.tsx
 #~ msgid "Discover on the web"
@@ -12152,20 +12160,20 @@ msgstr "Responsable de Discover"
 
 #: src/interface/admin/waitingView.tsx
 msgid "Discover requests"
-msgstr "Solicitudes de Discover"
+msgstr "Solicitudes de Descubrir"
 
 #: components/app/interface/settings/user/subscriptions/PlusPage.tsx
 msgid "Discover review"
-msgstr "Revisión de Discover"
+msgstr "Revisión de Descubrir"
 
 #: src/interface/admin/parts.tsx
 msgid "Discover Reviewer"
-msgstr "Revisor de Discover"
+msgstr "Revisor de Descubrir"
 
 #: components/app/interface/discover/SiteFrame.tsx
 #: src/interface/Discover.tsx
 msgid "Discover rules"
-msgstr "Reglas de Discover"
+msgstr "Reglas de Descubrir"
 
 #: src/interface/Discover.tsx
 #~ msgid "Discover sections"
@@ -12173,7 +12181,7 @@ msgstr "Reglas de Discover"
 
 #: components/app/interface/safety/labels.tsx
 msgid "Discover server listing"
-msgstr "Ficha del servidor en Discover"
+msgstr "Ficha del servidor en Descubrir"
 
 #: src/interface/Discover.tsx
 #~ msgid "Discover Zrzur"
@@ -13565,7 +13573,7 @@ msgstr "Cada semana"
 #: src/interface/admin/announcementsView.tsx
 #: src/interface/admin/officialView.tsx
 msgid "Everyone"
-msgstr "Permisos predeterminados"
+msgstr "Todos"
 
 #: components/app/interface/settings/server/roles/ServerRoleOverview.tsx
 msgid "Everyone can post under another name"
@@ -13974,7 +13982,7 @@ msgstr "Destacados"
 
 #: components/ui/components/features/profiles/teamPerkList.tsx
 msgid "Featured on Discover"
-msgstr "Destacado en Discover"
+msgstr "Destacado en Descubrir"
 
 #: components/app/interface/teams/TeamsDiscover.tsx
 msgid "Featured teams"
@@ -14258,7 +14266,7 @@ msgstr "Encuentra servidores nuevos a los que unirte"
 
 #: components/auth/src/invite/InvitePage.tsx
 msgid "Find servers in Discover"
-msgstr "Busca servidores en Discover"
+msgstr "Busca servidores en Descubrir"
 
 #: components/ui/components/features/messaging/composition/picker/EmojiPicker.tsx
 msgid "Find the perfect emoji"
@@ -15008,7 +15016,11 @@ msgstr "Menús y superposiciones esmerilados. Desactívalo en ordenadores antigu
 
 #: components/app/interface/settings/user/appearance/AnimationSettings.tsx
 msgid "Full"
-msgstr "Lleno"
+msgstr "Completo"
+
+msgctxt "activity"
+msgid "Full"
+msgstr "Completa"
 
 #. placeholder {0}: s().promoted_waiting
 #. placeholder {0}: tier.waiting
@@ -16489,7 +16501,7 @@ msgstr "Cómo se muestra"
 
 #: src/interface/admin/discoverView.tsx
 msgid "How it will look on Discover"
-msgstr "Cómo se verá en Discover"
+msgstr "Cómo se verá en Descubrir"
 
 #: components/modal/modals/PromoteServer.tsx
 msgid "How long"
@@ -17328,7 +17340,7 @@ msgstr "Invitaciones a eventos"
 #: components/modal/modals/CreateInvite.tsx
 #: src/interface/admin/labels.ts
 msgid "Invite"
-msgstr "Invitación"
+msgstr "Invitar"
 
 #: src/interface/tournaments/EntryPanel.tsx
 msgid "Invite a player"
@@ -18197,7 +18209,7 @@ msgstr "Teclas: j / k siguiente y anterior, r recargar"
 #: components/app/interface/settings/server/assistant/labels.ts
 #: components/modal/modals/KickMember.tsx
 msgid "Kick"
-msgstr "Expulsar temporalmente"
+msgstr "Expulsar"
 
 #: components/app/interface/settings/server/assistant/labels.ts
 msgid "Kick at this many strikes (0 is off)"
@@ -19023,7 +19035,7 @@ msgstr "Publicarlo"
 
 #: src/interface/Discover.tsx
 msgid "List it from Server settings → Discover."
-msgstr "Publícalo desde Ajustes del servidor → Discover."
+msgstr "Publícalo desde Ajustes del servidor → Descubrir."
 
 #: src/interface/Discover.tsx
 msgid "List it from the bot's settings."
@@ -19031,7 +19043,7 @@ msgstr "Publícalo desde los ajustes del bot."
 
 #: src/interface/admin/discoverView.tsx
 msgid "List it in Discover"
-msgstr "Publicarlo en Discover"
+msgstr "Publicarlo en Descubrir"
 
 #: components/app/interface/settings/server/roles/ServerRoleEditor.tsx
 msgid "List members with this role in their own group in the member list."
@@ -19039,11 +19051,11 @@ msgstr "Muestra a los miembros con este rol en su propio grupo de la lista de mi
 
 #: components/app/interface/settings/server/TournamentsSettings.tsx
 msgid "List new tournaments on Discover"
-msgstr "Mostrar los torneos nuevos en Discover"
+msgstr "Mostrar los torneos nuevos en Descubrir"
 
 #: src/interface/tournaments/TournamentForm.tsx
 msgid "List on Discover"
-msgstr "Mostrar en Discover"
+msgstr "Mostrar en Descubrir"
 
 #: src/interface/admin/discoverView.tsx
 #: src/interface/admin/serversView.tsx
@@ -19056,15 +19068,15 @@ msgstr "Publicado ahora"
 
 #: src/interface/admin/botsView.tsx
 msgid "Listed on Discover"
-msgstr "Aparece en Discover"
+msgstr "Aparece en Descubrir"
 
 #: components/app/interface/settings/server/ServerAccess.tsx
 msgid "Listed on Discover."
-msgstr "Aparece en Discover."
+msgstr "Aparece en Descubrir."
 
 #: src/interface/tournaments/TournamentForm.tsx
 msgid "Listed on Discover. A place in Discover's featured row comes with level 3."
-msgstr "Aparece en Discover. Un lugar en la fila destacada llega con el nivel 3."
+msgstr "Aparece en Descubrir. Un lugar en la fila destacada llega con el nivel 3."
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 #: components/modal/modals/permissionTitles.ts
@@ -20662,7 +20674,7 @@ msgstr "Mensaje (opcional)"
 #: src/interface/channels/text/Composition.tsx
 #: src/interface/Home.tsx
 msgid "Message {0}"
-msgstr "Mensage {0}"
+msgstr "Mensaje a {0}"
 
 #. placeholder {0}: props.user.displayName
 #: components/ui/components/features/profiles/ProfileActions.tsx
@@ -23229,7 +23241,7 @@ msgstr "Nadie respondió."
 
 #: components/app/interface/settings/server/ServerEmergency.tsx
 msgid "Nobody can join with an invite, the custom link or Discover."
-msgstr "Nadie puede unirse con una invitación, el enlace personalizado ni Discover."
+msgstr "Nadie puede unirse con una invitación, el enlace personalizado ni Descubrir."
 
 #: components/modal/modals/PollVoters.tsx
 msgid "Nobody chose this answer yet."
@@ -23751,7 +23763,7 @@ msgstr "No hay nada retenido."
 
 #: src/interface/admin/discoverView.tsx
 msgid "Nothing is listed on Discover."
-msgstr "No hay nada publicado en Discover."
+msgstr "No hay nada publicado en Descubrir."
 
 #: components/app/interface/settings/user/bots/BotVerification.tsx
 msgid "Nothing is locked. Its description, links and other details can be changed in every state. On a verified bot, changes go live at once and the team is told about changed links or a new name so it can look again."
@@ -23768,7 +23780,7 @@ msgstr "No se graba ni se envía nada."
 
 #: src/interface/admin/discoverView.tsx
 msgid "Nothing is waiting for Discover."
-msgstr "No hay nada pendiente para Discover."
+msgstr "No hay nada pendiente para Descubrir."
 
 #: components/app/interface/settings/user/plugins/ReviewTab.tsx
 msgid "Nothing is waiting for review."
@@ -24183,7 +24195,7 @@ msgstr "En designs.zrzur.com. Tu #etiqueta nunca se muestra."
 #: src/interface/admin/botsView.tsx
 #: src/interface/admin/serversView.tsx
 msgid "On Discover"
-msgstr "En Discover"
+msgstr "En Descubrir"
 
 #: src/interface/designs/FrameGuide.tsx
 msgid "On each side"
@@ -24663,7 +24675,7 @@ msgstr "Solo el propietario de un servidor puede solicitarlo. Aún no tienes nin
 
 #: components/app/interface/settings/server/pages.tsx
 msgid "Only the owner of the server can change how it appears in Discover."
-msgstr "Solo el propietario del servidor puede cambiar cómo aparece en Discover."
+msgstr "Solo el propietario del servidor puede cambiar cómo aparece en Descubrir."
 
 #: src/interface/events/EventDetail.tsx
 msgid "Only the people taking part see the names."
@@ -25534,7 +25546,7 @@ msgstr "Revocada"
 #: src/interface/admin/sectionNames.ts
 #: src/interface/developers/docs/DocsPortal.tsx
 msgid "Overview"
-msgstr "General"
+msgstr "Vista general"
 
 #: components/ui/components/features/profiles/badges/useBadgeText.ts
 #~ msgid "Own a server that reaches 1,000 members. It stays if the server gets smaller."
@@ -25647,7 +25659,7 @@ msgstr "Página no encontrada"
 #: components/app/interface/settings/user/subscriptions/PlusPage.tsx
 #: src/interface/admin/labels.ts
 msgid "Paid"
-msgstr "Pagado"
+msgstr "De pago"
 
 #. placeholder {0}: date(plus()!.current_period_end)
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
@@ -25673,12 +25685,12 @@ msgstr "Pago único. Nada se renueva y no se vuelve a cobrar nada."
 #. placeholder {0}: name()
 #: components/app/interface/discover/AdLabel.tsx
 msgid "Paid placement for <0>{0}</0>, bought by a manager of this server. Everyone who can see this server on Discover sees it in the same place. It is not chosen using your data or messages."
-msgstr "Posición de pago para <0>{0}</0>, comprada por un gestor de este servidor. Todos los que ven este servidor en Discover lo ven en el mismo lugar. No se elige con tus datos ni tus mensajes."
+msgstr "Posición de pago para <0>{0}</0>, comprada por un gestor de este servidor. Todos los que ven este servidor en Descubrir lo ven en el mismo lugar. No se elige con tus datos ni tus mensajes."
 
 #. placeholder {0}: name()
 #: components/app/interface/discover/AdLabel.tsx
 msgid "Paid placement for <0>{0}</0>, bought by the owner of this bot. Everyone browsing bots on Discover sees it in the same place. It is not chosen using your data or messages."
-msgstr "Posición de pago para <0>{0}</0>, comprada por el propietario de este bot. Todos los que exploran bots en Discover lo ven en el mismo lugar. No se elige con tus datos ni tus mensajes."
+msgstr "Posición de pago para <0>{0}</0>, comprada por el propietario de este bot. Todos los que exploran bots en Descubrir lo ven en el mismo lugar. No se elige con tus datos ni tus mensajes."
 
 #. placeholder {0}: done()!.name
 #: components/modal/modals/PromoteServer.tsx
@@ -26538,7 +26550,7 @@ msgstr "Cuadrícula de píxeles"
 
 #: components/app/interface/settings/user/subscriptions/Subscriptions.tsx
 msgid "Place"
-msgstr "Lugar"
+msgstr "Colocar"
 
 #: components/app/interface/teams/labels.tsx
 msgid "Place {value}"
@@ -27358,7 +27370,7 @@ msgstr "Promocionar ahora"
 #: components/app/interface/settings/shared/Discoverable.tsx
 #: components/app/menus/ServerContextMenu.tsx
 msgid "Promote on Discover"
-msgstr "Promocionar en Discover"
+msgstr "Promocionar en Descubrir"
 
 #: components/modal/modals/PromoteServer.tsx
 msgid "Promote your bot"
@@ -27374,11 +27386,11 @@ msgstr "Promocionado"
 
 #: src/interface/Discover.tsx
 msgid "Promoted bots show up first for everyone who looks for bots on Discover. Get added to more servers."
-msgstr "Los bots promocionados aparecen primero para todos los que buscan bots en Discover. Consigue que te añadan a más servidores."
+msgstr "Los bots promocionados aparecen primero para todos los que buscan bots en Descubrir. Consigue que te añadan a más servidores."
 
 #: src/interface/Discover.tsx
 msgid "Promoted servers show up first for everyone who opens Discover. Get seen and grow faster."
-msgstr "Los servidores promocionados aparecen primero para todos los que abren Discover. Hazte ver y crece más rápido."
+msgstr "Los servidores promocionados aparecen primero para todos los que abren Descubrir. Hazte ver y crece más rápido."
 
 #: components/app/interface/settings/user/account/ChangeRequests.tsx
 #: components/app/interface/settings/user/profile/UserProfileEditor.tsx
@@ -27465,7 +27477,7 @@ msgstr "Aquí aparecen los torneos públicos de todos los servidores."
 
 #: components/app/interface/settings/server/TournamentsSettings.tsx
 msgid "Public tournaments show in Discover → Tournaments for everyone on Zrzur, with this server's name. Others are seen only by its members."
-msgstr "Los torneos públicos aparecen en Discover → Torneos para todo Zrzur, con el nombre de este servidor. Los demás solo los ven sus miembros."
+msgstr "Los torneos públicos aparecen en Descubrir → Torneos para todo Zrzur, con el nombre de este servidor. Los demás solo los ven sus miembros."
 
 #: components/app/interface/settings/user/profile/studio/StudioDesign.tsx
 #: components/app/interface/settings/user/profile/studio/StudioEditor.tsx
@@ -27749,7 +27761,7 @@ msgstr "¿Preguntas sobre diseños? Pregunta en el <0>servidor Zrzur Designs</0>
 
 #: src/interface/OfficialServerLink.tsx
 msgid "Questions about Discover? Ask in the <0>Zrzur Discover server</0>."
-msgstr "¿Preguntas sobre Discover? Pregunta en el <0>servidor Zrzur Discover</0>."
+msgstr "¿Preguntas sobre Descubrir? Pregunta en el <0>servidor Zrzur Descubrir</0>."
 
 #: components/app/interface/settings/server/LobbySettings.tsx
 #: components/modal/modals/ServerEventEditor.tsx
@@ -27886,7 +27898,7 @@ msgstr "Reacciones"
 
 #: components/app/interface/support/NoticeCenter.tsx
 msgid "Read"
-msgstr "Leído"
+msgstr "Leer"
 
 #: components/app/interface/settings/user/plugins/text.ts
 msgid "Read a message you pick"
@@ -28775,7 +28787,7 @@ msgstr "Eliminar amigo"
 #: src/interface/admin/discoverView.tsx
 #: src/interface/admin/labels.ts
 msgid "Remove from Discover"
-msgstr "Quitar de Discover"
+msgstr "Quitar de Descubrir"
 
 #: components/app/interface/settings/user/profile/StyleEditors.tsx
 #: src/interface/Designs.tsx
@@ -28805,7 +28817,7 @@ msgstr "Quitar imagen"
 
 #: src/interface/admin/discoverView.tsx
 msgid "Remove it from Discover"
-msgstr "Quitarlo de Discover"
+msgstr "Quitarlo de Descubrir"
 
 #. placeholder {0}: index + 1
 #: components/app/interface/settings/user/profile/ProfileExtras.tsx
@@ -29039,7 +29051,7 @@ msgstr "quitó a {0} del servidor"
 
 #: components/app/interface/safety/labels.tsx
 msgid "Removed from Discover"
-msgstr "Quitado de Discover"
+msgstr "Quitado de Descubrir"
 
 #: components/app/menus/MessageContextMenu.tsx
 msgid "Removed from saved messages."
@@ -29236,7 +29248,7 @@ msgstr "Respondiendo a {name}"
 #: components/ui/components/design/ReportButton.tsx
 #: src/interface/tournaments/MatchView.tsx
 msgid "Report"
-msgstr "Reportar"
+msgstr "Denunciar"
 
 #: components/app/interface/settings/user/badges/BugReportDialog.tsx
 #: components/app/interface/settings/user/badges/MyBadges.tsx
@@ -29274,7 +29286,7 @@ msgstr "Denunciar diseño"
 
 #: components/modal/modals/ReportContent.tsx
 msgid "Report Discover listing"
-msgstr "Denunciar publicación de Discover"
+msgstr "Denunciar publicación de Descubrir"
 
 #: components/modal/modals/ReportContent.tsx
 msgid "Report invite"
@@ -31023,7 +31035,7 @@ msgstr "Buscar diseños"
 
 #: components/app/interface/settings/user/Keybinds.tsx
 msgid "Search Discover"
-msgstr "Buscar en Discover"
+msgstr "Buscar en Descubrir"
 
 #: components/app/interface/settings/user/profile/EffectDialog.tsx
 #~ msgid "Search effects"
@@ -31315,7 +31327,7 @@ msgstr "Cabeza de serie {0}"
 
 #: src/interface/tournaments/Organiser.tsx
 msgid "Seeding"
-msgstr "Siembra"
+msgstr "Cabezas de serie"
 
 #: src/interface/tournaments/Organiser.tsx
 msgid "Seeding order"
@@ -31634,7 +31646,7 @@ msgstr "Revisor de diseños sénior"
 
 #: src/interface/admin/parts.tsx
 msgid "Senior Discover Reviewer"
-msgstr "Revisor de Discover sénior"
+msgstr "Revisor de Descubrir sénior"
 
 #: src/interface/admin/parts.tsx
 msgid "Senior Moderator"
@@ -31870,7 +31882,7 @@ msgstr "ID del servidor"
 
 #: src/interface/admin/labels.ts
 msgid "Server in Discover"
-msgstr "Servidor en Discover"
+msgstr "Servidor en Descubrir"
 
 #: components/app/menus/ServerContextMenu.tsx
 msgid "Server info"
@@ -33849,7 +33861,7 @@ msgstr "Exposición de motivos y recibos"
 #: src/interface/tournaments/DiscoverTournaments.tsx
 #: src/interface/You.tsx
 msgid "Status"
-msgstr "Estatus"
+msgstr "Estado"
 
 #: src/interface/developers/docs/DocsPortal.tsx
 msgid "Status and coverage"
@@ -34192,7 +34204,7 @@ msgstr "Enviar a revisión"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Submit to Discover"
-msgstr "Aplicar para Discover"
+msgstr "Aplicar para Descubrir"
 
 #: components/app/interface/safety/labels.tsx
 #: components/app/interface/settings/user/profile/ReviewQueue.tsx
@@ -34660,6 +34672,10 @@ msgstr "Las etiquetas usan de 2 a 24 letras, números, - o _."
 msgid "Take"
 msgstr "Quitar"
 
+msgctxt "linked role"
+msgid "Take"
+msgstr "Obtener"
+
 #: src/interface/admin/usersView.tsx
 msgid "Take a badge"
 msgstr "Quitar una insignia"
@@ -34797,7 +34813,7 @@ msgstr "Voz, vídeo y pantalla compartida"
 
 #: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
 msgid "Talking"
-msgstr "Hablando"
+msgstr "Al hablar"
 
 #: components/ui/components/features/voice/callCard/VoiceCallCardStatus.tsx
 msgid "Talking (toggle on)"
@@ -35547,7 +35563,7 @@ msgstr "El bot no respondió a tiempo."
 
 #: components/i18n/errors.tsx
 msgid "The bot has been removed from discover by moderators, the user must contact support."
-msgstr "El bot ha sido eliminado de Discover por los moderadores; ponte en contacto con nosotros."
+msgstr "El bot ha sido eliminado de Descubrir por los moderadores; ponte en contacto con nosotros."
 
 #: components/app/interface/settings/user/badges/useProgramText.ts
 msgid "The bot has harmful commands, collects data it may not, or deceives people."
@@ -35559,7 +35575,7 @@ msgstr "El bot ya está en ese servidor."
 
 #: components/i18n/errors.tsx
 msgid "The bot is already on discover, the user must contact support to have it removed"
-msgstr "El bot ya está en Discover; ponte en contacto con nosotros para quitarlo"
+msgstr "El bot ya está en Descubrir; ponte en contacto con nosotros para quitarlo"
 
 #. placeholder {0}: props.date(waitUntil())
 #: components/app/interface/settings/user/bots/BotVerification.tsx
@@ -35850,11 +35866,11 @@ msgstr "La página atenuada detrás de un cuadro de diálogo."
 
 #: components/i18n/errors.tsx
 msgid "The Discover request is approved or the item has been removed from discover. In either case, the user must contact support."
-msgstr "La solicitud de Discover ha sido aprobada o el elemento se ha eliminado de Discover. En cualquier caso, ponte en contacto con nosotros."
+msgstr "La solicitud de Descubrir ha sido aprobada o el elemento se ha eliminado de Descubrir. En cualquier caso, ponte en contacto con nosotros."
 
 #: components/i18n/errors.tsx
 msgid "The Discover request was declined. Declined requests cannot be removed, but the user may submit again."
-msgstr "La solicitud de Discover ha sido rechazada. Las solicitudes rechazadas no se pueden quitar, pero puedes volver a enviar otra."
+msgstr "La solicitud de Descubrir ha sido rechazada. Las solicitudes rechazadas no se pueden quitar, pero puedes volver a enviar otra."
 
 #: components/app/interface/settings/user/profile/studio/LivePreview.tsx
 msgid "The effect plays once when this profile opens."
@@ -36485,7 +36501,7 @@ msgstr "El servidor no acepta inicios de sesión en el panel desde esta direcci�
 
 #: components/i18n/errors.tsx
 msgid "The server has been removed from discover by moderators, the user must contact support."
-msgstr "El servidor ha sido eliminado de Discover por los moderadores; ponte en contacto con nosotros."
+msgstr "El servidor ha sido eliminado de Descubrir por los moderadores; ponte en contacto con nosotros."
 
 #: components/app/interface/settings/user/badges/useProgramText.ts
 msgid "The server has no published rules, or they are too thin."
@@ -36497,7 +36513,7 @@ msgstr "El servidor no ha confirmado el cambio de voz. Comprueba el estado del p
 
 #: components/i18n/errors.tsx
 msgid "The server is already on discover, the user must contact support to have it removed."
-msgstr "El servidor ya está en Discover; ponte en contacto con nosotros para quitarlo."
+msgstr "El servidor ya está en Descubrir; ponte en contacto con nosotros para quitarlo."
 
 #: components/app/interface/settings/user/badges/useProgramText.ts
 msgid "The server or bot exists"
@@ -37111,7 +37127,7 @@ msgstr "Este enlace de autorización no es válido."
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "This bot is listed on Discover"
-msgstr "Este bot aparece en Discover"
+msgstr "Este bot aparece en Descubrir"
 
 #: components/app/interface/channels/text/interactions/errorText.ts
 msgid "This bot is not available in this channel."
@@ -37136,7 +37152,7 @@ msgstr "Este bot no tiene permiso para hacer esto."
 
 #: components/modal/modals/PromoteServer.tsx
 msgid "This bot isn't on Discover yet. Make it public and submit it from its settings. Moderators review every bot before it can be promoted."
-msgstr "Este bot aún no está en Discover. Hazlo público y envíalo desde sus ajustes. Los moderadores revisan cada bot antes de que pueda promocionarse."
+msgstr "Este bot aún no está en Descubrir. Hazlo público y envíalo desde sus ajustes. Los moderadores revisan cada bot antes de que pueda promocionarse."
 
 #: components/i18n/errors.tsx
 msgid "This bot needs to be verified before it can join more servers."
@@ -37571,7 +37587,7 @@ msgstr "Esta es una cuenta oficial de Zrzur. No se puede añadir."
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "This is how it will look on Discover."
-msgstr "Así se verá en Discover."
+msgstr "Así se verá en Descubrir."
 
 #: components/app/interface/settings/user/profile/studio/LivePreview.tsx
 msgid "This is how your decoration looks on a profile."
@@ -38042,11 +38058,11 @@ msgstr "Este servidor no tiene ningún canal de voz que puedas ver."
 
 #: components/modal/modals/billingErrors.ts
 msgid "This server has to be approved for Discover first."
-msgstr "Este servidor debe ser aprobado primero para Discover."
+msgstr "Este servidor debe ser aprobado primero para Descubrir."
 
 #: components/i18n/errors.tsx
 msgid "This server has to be on Discover first."
-msgstr "Este servidor debe estar primero en Discover."
+msgstr "Este servidor debe estar primero en Descubrir."
 
 #: components/app/interface/settings/server/Overview.tsx
 msgid "This server is about..."
@@ -38070,7 +38086,7 @@ msgstr "Este servidor está por debajo del nivel {0}. El enlace sigue funcionand
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "This server is listed on Discover"
-msgstr "Este servidor aparece en Discover"
+msgstr "Este servidor aparece en Descubrir"
 
 #: components/modal/modals/Invite.tsx
 msgid "This server is private. Send a request, and you'll join once someone who runs it approves you."
@@ -38083,11 +38099,11 @@ msgstr "Este servidor lleva tantos torneos como permite su nivel ({0}). Termina 
 
 #: components/modal/modals/PromoteServer.tsx
 msgid "This server isn't on Discover yet. Submit it in Server settings, Discover. Moderators review every server before it can be promoted."
-msgstr "Este servidor aún no está en Discover. Envíalo en Ajustes del servidor, Discover. Los moderadores revisan cada servidor antes de que pueda promocionarse."
+msgstr "Este servidor aún no está en Descubrir. Envíalo en Ajustes del servidor, Descubrir. Los moderadores revisan cada servidor antes de que pueda promocionarse."
 
 #: components/app/interface/discover/ServerPage.tsx
 msgid "This server isn't on Discover."
-msgstr "Este servidor no está en Discover."
+msgstr "Este servidor no está en Descubrir."
 
 #: components/auth/src/invite/InvitePage.tsx
 msgid "This server isn't taking new people right now"
@@ -38994,7 +39010,7 @@ msgstr "Revisor de diseños en prueba"
 
 #: src/interface/admin/parts.tsx
 msgid "Trial Discover Reviewer"
-msgstr "Revisor de Discover en prueba"
+msgstr "Revisor de Descubrir en prueba"
 
 #: src/interface/admin/parts.tsx
 msgid "Trial Helper"
@@ -40697,6 +40713,10 @@ msgstr "Ver canales"
 #~ msgstr "Ver informes de errores activos actualmente."
 
 #: src/interface/events/EventLinkCard.tsx
+msgid "Interested"
+msgstr "Me interesa"
+
+#: src/interface/events/EventLinkCard.tsx
 msgid "View event"
 msgstr "Ver evento"
 
@@ -40719,7 +40739,7 @@ msgstr "Ver en {0}"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "View on Discover"
-msgstr "Ver en Discover"
+msgstr "Ver en Descubrir"
 
 #: components/modal/modals/SteamGames.tsx
 msgid "View on Steam"
@@ -42002,7 +42022,7 @@ msgstr "Dónde los miembros nuevos dicen hola. Vacío: el primer botón."
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Where people browsing Discover will find it."
-msgstr "Dónde lo encontrarán las personas que exploren Discover."
+msgstr "Dónde lo encontrarán las personas que exploren Descubrir."
 
 #: components/app/interface/settings/user/bots/ViewBot.tsx
 msgid "Where people get help, e.g. a support server."
@@ -42072,7 +42092,7 @@ msgstr "Determina si otros usuarios pueden cambiar estos ajustes"
 
 #: components/app/interface/settings/ServerSettings.tsx
 msgid "Whether people can find the server in Discover."
-msgstr "Si las personas pueden encontrar el servidor en Discover."
+msgstr "Si las personas pueden encontrar el servidor en Descubrir."
 
 #: components/modal/modals/ReportContent.tsx
 msgid "Which describes it best?"
@@ -43524,7 +43544,7 @@ msgstr "Te uniste a la voz desde otra pestaña o dispositivo."
 
 #: components/i18n/errors.tsx
 msgid "You may not submit this item to discover."
-msgstr "No puedes enviar este elemento a Discover."
+msgstr "No puedes enviar este elemento a Descubrir."
 
 #: components/ui/components/features/voice/VoiceStatefulUserIcons.tsx
 msgid "You muted this user."
@@ -44048,7 +44068,7 @@ msgstr "Tu bot está en revisión"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Your bot isn't on Discover"
-msgstr "Tu bot no está en Discover"
+msgstr "Tu bot no está en Descubrir"
 
 #: components/app/interface/settings/user/bots/MyBots.tsx
 #~ msgid "Your bots"
@@ -44184,11 +44204,11 @@ msgstr "Los emojis de tu dispositivo"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Your discover request has been denied"
-msgstr "Tu solicitud de Discover ha sido rechazada"
+msgstr "Tu solicitud de Descubrir ha sido rechazada"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Your discover request has been removed"
-msgstr "Tu solicitud de Discover ha sido eliminada"
+msgstr "Tu solicitud de Descubrir ha sido eliminada"
 
 #: components/i18n/errors.tsx
 #~ msgid "Your discriminator change has been ratelimited, please try again later."
@@ -44523,7 +44543,7 @@ msgstr "Tu servidor está en revisión"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Your server isn't on Discover"
-msgstr "Tu servidor no está en Discover"
+msgstr "Tu servidor no está en Descubrir"
 
 #: components/modal/modals/InteractionsEndpoint.tsx
 msgid "Your server took longer than 3 seconds to answer."
@@ -44789,7 +44809,7 @@ msgstr "Zrzur no respondió a tiempo."
 
 #: components/app/interface/discover/SiteFrame.tsx
 msgid "Zrzur Discover server"
-msgstr "Servidor Zrzur Discover"
+msgstr "Servidor Zrzur Descubrir"
 
 #: components/app/interface/settings/user/Native.tsx
 msgid "Zrzur draws its own title bar instead of the system's. Changes after a restart."
@@ -45655,7 +45675,7 @@ msgstr "No se pudo copiar el token. Vuelve a intentarlo."
 
 #: components/modal/modals/billingErrors.ts
 msgid "This bot has to be public and listed on Discover first."
-msgstr "Este bot debe ser público y estar en Discover primero."
+msgstr "Este bot debe ser público y estar en Descubrir primero."
 
 #: components/modal/modals/billingErrors.ts
 msgid "This server needs a higher Wings level for this."
@@ -49666,12 +49686,12 @@ msgstr "Añade una imagen, un banner y una descripción para enviar."
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgctxt "discover listing"
 msgid "Discover lists only servers and bots with a picture, a banner and a description. Add what's missing, then try again."
-msgstr "Discover solo muestra servidores y bots con imagen, banner y descripción. Añade lo que falta y vuelve a intentarlo."
+msgstr "Descubrir solo muestra servidores y bots con imagen, banner y descripción. Añade lo que falta y vuelve a intentarlo."
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgctxt "discover listing"
 msgid "Not shown on Discover until all three are added."
-msgstr "No aparece en Discover hasta que añadas los tres."
+msgstr "No aparece en Descubrir hasta que añadas los tres."
 
 #: apps/desktop (native)
 msgid "Connect to another server?"
@@ -50686,7 +50706,6 @@ msgstr "Te damos la bienvenida a la nueva app de Zrzur"
 #: native/apps/desktop/src/ui
 msgid "It replaces the old desktop app. Your settings came along; sign in once more to continue."
 msgstr "Sustituye a la antigua app de escritorio. Tus ajustes se han conservado; inicia sesión una vez más para continuar."
-
 
 #: native/apps/desktop/src/ui
 msgid "Members with this role show this name style in this server instead of their own. Without a colour here, the role colour shows."
@@ -51759,3 +51778,1678 @@ msgstr "Como máximo {0} redirecciones."
 #: apps/desktop/src/ui/pages/developers.rs
 msgid "This redirect doesn't work: {0}. Use https without # or spaces, or http://localhost while you test."
 msgstr "Esta redirección no sirve: {0}. Usa https sin # ni espacios, o http://localhost mientras pruebas."
+
+#: apps/desktop/src/ui/voice/tile.rs
+msgid "Watching: {0}"
+msgstr "Viendo: {0}"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Set room status"
+msgstr "Poner estado de la sala"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "What are you doing in here?"
+msgstr "¿Qué hacéis aquí?"
+
+#: apps/desktop/src/ui/modals/manage.rs
+msgid "Everyone who sees the room reads it. It goes when the last person leaves."
+msgstr "Lo lee todo el que ve la sala. Desaparece cuando sale la última persona."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where it runs"
+msgstr "Dónde funciona"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it asks for"
+msgstr "Qué pide"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Why? People read this line"
+msgstr "¿Por qué? La gente lee esta línea"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This picture can't be read. Choose a PNG, JPEG, WebP or GIF."
+msgstr "No se puede leer esta imagen. Elige PNG, JPEG, WebP o GIF."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This picture is too large."
+msgstr "Esta imagen es demasiado grande."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Who makes it"
+msgstr "Quién la hace"
+
+#: apps/desktop/src/ui/room_apps
+msgid "One line about it"
+msgstr "Una línea sobre ella"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address of your page"
+msgstr "Dirección de tu página"
+
+#: apps/desktop/src/ui/room_apps
+msgid "An https address of a folder. You prove later that it is yours."
+msgstr "Una dirección https de una carpeta. Después demuestras que es tuya."
+
+#: apps/desktop/src/ui/room_apps
+msgid "More addresses"
+msgstr "Más direcciones"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your page may load nothing from elsewhere. Give each other server a path here."
+msgstr "Tu página no puede cargar nada de otro sitio. Da aquí una ruta a cada otro servidor."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Add address"
+msgstr "Añadir dirección"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On the computer"
+msgstr "En el ordenador"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On the phone"
+msgstr "En el móvil"
+
+#: apps/desktop/src/ui/room_apps
+msgid "In the browser"
+msgstr "En el navegador"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For whom"
+msgstr "Para quién"
+
+#: apps/desktop/src/ui/room_apps
+msgid "How the phone is held"
+msgstr "Cómo se sostiene el móvil"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address while testing"
+msgstr "Dirección durante las pruebas"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Used instead of your page for you and your testers. This computer works too."
+msgstr "Se usa en lugar de tu página para ti y tus probadores. También sirve este ordenador."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Testers ({0} of {1})"
+msgstr "Probadores ({0} de {1})"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Testers have to be your friends on Zrzur."
+msgstr "Los probadores tienen que ser tus amigos en Zrzur."
+
+#: apps/desktop/src/ui/room_apps
+msgid "From 16"
+msgstr "Desde 16 años"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Adults, in age-restricted rooms"
+msgstr "Adultos, en salas con límite de edad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Either way"
+msgstr "De ambas formas"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Upright"
+msgstr "En vertical"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Sideways"
+msgstr "En horizontal"
+
+#: apps/desktop/src/ui/room_apps
+msgid "People read this before they open it."
+msgstr "La gente lee esto antes de abrirla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where is your page?"
+msgstr "¿Dónde está tu página?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Zrzur stands between, so your server never sees anyone's IP address."
+msgstr "Zrzur queda en medio: tu servidor nunca ve la dirección IP de nadie."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Where does it run?"
+msgstr "¿Dónde funciona?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "In voice rooms of servers that allow it."
+msgstr "En salas de voz de servidores que lo permiten."
+
+#: apps/desktop/src/ui/room_apps
+msgid "What does it ask for?"
+msgstr "¿Qué pide?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone decides for themselves; at first all of it is off."
+msgstr "Cada persona decide; al principio todo está desactivado."
+
+#: apps/desktop/src/ui/room_apps
+msgid "What does it look like?"
+msgstr "¿Qué aspecto tiene?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A wide picture, at least 1280 × 720. People see it like this."
+msgstr "Una imagen ancha, de 1280 × 720 como mínimo. Así la ve la gente."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Who tries it first?"
+msgstr "¿Quién la prueba primero?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Only you and your testers can open it until it is published."
+msgstr "Hasta que se publique, solo tú y tus probadores podéis abrirla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "After this change it goes back to your testers and needs a new review."
+msgstr "Tras este cambio vuelve a tus probadores y necesita otra revisión."
+
+#: apps/desktop/src/ui/room_apps
+msgid "When you are speaking"
+msgstr "Cuándo estás hablando"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The names of this room and server"
+msgstr "Los nombres de esta sala y este servidor"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show on your profile that you are playing"
+msgstr "Mostrar en tu perfil que estás jugando"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Up to {0} people"
+msgstr "Hasta {0} personas"
+
+#: apps/desktop/src/ui/room_apps
+msgid "by {0}"
+msgstr "de {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities are off here"
+msgstr "Las actividades están desactivadas aquí"
+
+#: apps/desktop/src/ui/room_apps
+msgid "You are not old enough for this activity."
+msgstr "No tienes la edad necesaria para esta actividad."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened here any more."
+msgstr "Esta actividad ya no se puede abrir aquí."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Search activities"
+msgstr "Buscar actividades"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} playing now"
+msgstr "Jugando ahora: {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Find activities"
+msgstr "Encontrar actividades"
+
+#: apps/desktop/src/ui/room_apps
+msgid "No activities on this server yet"
+msgstr "Aún no hay actividades en este servidor"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Name of the record"
+msgstr "Nombre del registro"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Address of the file"
+msgstr "Dirección del archivo"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it says"
+msgstr "Lo que contiene"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Is this address yours?"
+msgstr "¿Esta dirección es tuya?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Put this line at {0}. It can stay there."
+msgstr "Pon esta línea en {0}. Puede quedarse ahí."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This developer name can't be used."
+msgstr "No se puede usar este nombre de desarrollador."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The line about it can't be used as it is."
+msgstr "La línea sobre ella no se puede usar tal como está."
+
+#: apps/desktop/src/ui/room_apps
+msgid "A path is used twice or can't be used."
+msgstr "Una ruta está repetida o no se puede usar."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Enter the address of your page."
+msgstr "Introduce la dirección de tu página."
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} addresses."
+msgstr "{0} direcciones como máximo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose at least one place, and 1 to 99 people."
+msgstr "Elige al menos un lugar y de 1 a 99 personas."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Say in one line why your activity asks for this."
+msgstr "Di en una línea por qué tu actividad pide esto."
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} testers."
+msgstr "{0} probadores como máximo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove first that the addresses are yours."
+msgstr "Demuestra primero que las direcciones son tuyas."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The proof was not found there yet. A new DNS record can take a while."
+msgstr "Aún no se ha encontrado la prueba ahí. Un registro DNS nuevo puede tardar un poco."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Use an https address of a folder, for example https://draw.example.com."
+msgstr "Usa una dirección https de una carpeta, por ejemplo https://draw.example.com."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Enter who makes it."
+msgstr "Indica quién la hace."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This text is too long."
+msgstr "Este texto es demasiado largo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Use an https address, or http://localhost with its port."
+msgstr "Usa una dirección https, o http://localhost con su puerto."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It sees your name and picture"
+msgstr "Ve tu nombre y tu foto"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It also asks for"
+msgstr "También pide"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It runs on the developer's server and is not part of Zrzur. What you do in it is not end-to-end encrypted."
+msgstr "Funciona en el servidor del desarrollador y no forma parte de Zrzur. Lo que haces en ella no está cifrado de extremo a extremo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Join a voice room first, on a server that has activities switched on."
+msgstr "Únete primero a una sala de voz, en un servidor con las actividades activadas."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your bot can open a page inside voice rooms"
+msgstr "Tu bot puede abrir una página dentro de las salas de voz"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A game or a tool that people use together. You need a web page of your own."
+msgstr "Un juego o una herramienta para usar en grupo. Necesitas una página web propia."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Set up an activity"
+msgstr "Configurar una actividad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team paused it. You can change it; only they can start it again."
+msgstr "El equipo de Zrzur la ha pausado. Puedes cambiarla; solo ellos pueden reactivarla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove that the addresses are yours, then your testers can open it."
+msgstr "Demuestra que las direcciones son tuyas y tus probadores podrán abrirla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nobody can open it yet."
+msgstr "Nadie puede abrirla todavía."
+
+#: apps/desktop/src/ui/room_apps
+msgid "You and your testers can open it."
+msgstr "Tú y tus probadores podéis abrirla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at it. You and your testers can still open it."
+msgstr "El equipo de Zrzur la está revisando. Tú y tus probadores aún podéis abrirla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone can open it where a server allows it."
+msgstr "Todos pueden abrirla donde un servidor lo permita."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nobody can open it until you go on."
+msgstr "Nadie puede abrirla hasta que la reanudes."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Let testers in"
+msgstr "Dejar entrar a los probadores"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Go on"
+msgstr "Reanudar"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open in my room"
+msgstr "Abrir en mi sala"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your activity"
+msgstr "Tu actividad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Nothing"
+msgstr "Nada"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your own picture"
+msgstr "Tu propia imagen"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The drawn picture of your bot"
+msgstr "La imagen dibujada de tu bot"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Addresses to prove"
+msgstr "Direcciones por demostrar"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Prove"
+msgstr "Demostrar"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The addresses are proved to be yours"
+msgstr "Está demostrado que las direcciones son tuyas"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page with your terms"
+msgstr "Una página con tus condiciones"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page about privacy"
+msgstr "Una página sobre privacidad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A cover"
+msgstr "Una portada"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A person of the Zrzur team looks at it before everyone can open it."
+msgstr "Una persona del equipo de Zrzur la revisa antes de que todos puedan abrirla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Send to review"
+msgstr "Enviar a revisión"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Delete activity"
+msgstr "Eliminar actividad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The bot stays. Rooms where it is open close it at once."
+msgstr "El bot se queda. Se cierra al momento en las salas donde esté abierta."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Delete the activity of {0}?"
+msgstr "¿Eliminar la actividad de {0}?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Its addresses, testers and what people allowed it are gone. This can't be undone."
+msgstr "Se pierden sus direcciones, probadores y permisos concedidos. No se puede deshacer."
+
+#: apps/desktop/src/ui/room_apps
+msgid "In testing"
+msgstr "En pruebas"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What is your activity?"
+msgstr "¿Qué es tu actividad?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities of bots"
+msgstr "Actividades de bots"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Bots can open games and tools in voice rooms. Everyone is asked before one opens. Off closes what is open."
+msgstr "Los bots pueden abrir juegos y herramientas en las salas de voz. Se pregunta a cada persona antes de abrir. Al desactivarlo se cierra lo que esté abierto."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Allowed here"
+msgstr "Permitidas aquí"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Another activity is open in your room."
+msgstr "Hay otra actividad abierta en tu sala."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened in your voice room."
+msgstr "Esta actividad no se puede abrir en tu sala de voz."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Play"
+msgstr "Jugar"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Test"
+msgstr "En pruebas"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "About"
+msgstr "Acerca de"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Everyone"
+msgstr "Todos"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Remove"
+msgstr "Quitar"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "For one person"
+msgstr "Para una persona"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "People at most"
+msgstr "Máximo de personas"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Watch together"
+msgstr "Ver juntos"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Draw and guess"
+msgstr "Dibuja y adivina"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Leave the activity"
+msgstr "Salir de la actividad"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "One video at the same moment for everyone in it."
+msgstr "Un vídeo, en el mismo momento para todos los que participan."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "One draws, the others guess, each in their own language."
+msgstr "Una persona dibuja y las demás adivinan, cada una en su idioma."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Do something together in this room. Only those who join take part."
+msgstr "Haced algo juntos en esta sala. Solo participa quien se une."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "This video can't be played here. The others may still see it."
+msgstr "Este vídeo no se puede reproducir aquí. Quizá los demás sí lo vean."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Nothing is on. Add a video."
+msgstr "No hay nada puesto. Añade un vídeo."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Nothing is on. The host adds a video."
+msgstr "No hay nada puesto. El anfitrión añade un vídeo."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Pause for everyone"
+msgstr "Pausar para todos"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Play for everyone"
+msgstr "Reproducir para todos"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Sound on"
+msgstr "Activar sonido"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Sound off"
+msgstr "Quitar sonido"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Hide the list"
+msgstr "Ocultar la lista"
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "Play now"
+msgstr "Reproducir ahora"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Only the host controls what plays"
+msgstr "Solo el anfitrión controla lo que se ve"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "YouTube link, or a video sent in a message"
+msgstr "Enlace de YouTube o vídeo enviado en un mensaje"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Another activity is already running in this room"
+msgstr "Ya hay otra actividad en marcha en esta sala"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "This link doesn't work here. Use a YouTube link or a video sent in a message you can read."
+msgstr "Este enlace no sirve aquí. Usa un enlace de YouTube o un vídeo enviado en un mensaje que puedas leer."
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "The list is full"
+msgstr "La lista está llena"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "This file is not a video"
+msgstr "Este archivo no es un vídeo"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "The activity does not answer"
+msgstr "La actividad no responde"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Windows needs a newer WebView2 for activities"
+msgstr "Windows necesita un WebView2 más reciente para las actividades"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "The activity stopped by itself"
+msgstr "La actividad se detuvo sola"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Closed: it used too much memory"
+msgstr "Cerrada: usaba demasiada memoria"
+
+#: apps/desktop/src/ui/activity/mod.rs
+msgid "Closed: it sent far too many requests"
+msgstr "Cerrada: enviaba demasiadas peticiones"
+
+#: apps/desktop/src/ui/settings/server/features.rs
+msgid "Watch videos together and play in voice rooms. A button for them shows in the call."
+msgstr "Ved vídeos juntos y jugad en las salas de voz. En la llamada aparece un botón."
+
+#: apps/desktop/src/ui/activity/link.rs
+msgid "Open this address in your browser?"
+msgstr "¿Abrir esta dirección en tu navegador?"
+
+#: apps/desktop/src/ui/activity/link.rs
+msgid "The activity asks for this, not Zrzur."
+msgstr "Lo pide la actividad, no Zrzur."
+
+#: apps/desktop/src/ui/activity/view.rs
+msgid "One video at the same moment for everyone in it. YouTube sees your internet address, as on its own site. Not end-to-end encrypted."
+msgstr "Un vídeo en el mismo momento para todos los participantes. YouTube ve tu dirección de Internet, como en su propio sitio. Sin cifrado de extremo a extremo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your name and picture"
+msgstr "Tu nombre y tu foto"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Activities by Zrzur"
+msgstr "Actividades de Zrzur"
+
+msgid "It always learns which room and server it runs in, as numbers, not names."
+msgstr "Siempre sabe en qué sala y servidor se ejecuta, por números, no por nombres."
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Sent to {0}"
+msgstr "Enviado a {0}"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Invite to the activity"
+msgstr "Invitar a la actividad"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "They get a card with the room. Only who may enter the room can join."
+msgstr "Reciben una tarjeta con la sala. Solo puede unirse quien puede entrar en ella."
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Joining puts you in the call"
+msgstr "Al unirte entras en la llamada"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Not open now"
+msgstr "No está abierta ahora"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "Something else is open there"
+msgstr "Allí hay otra cosa abierta"
+
+#: apps/desktop/src/ui/activity/invite.rs
+msgid "This activity is not open any more."
+msgstr "Esta actividad ya no está abierta."
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Sign in to {0}"
+msgstr "Iniciar sesión en {0}"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "You sign in as"
+msgstr "Inicias sesión como"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "It gets"
+msgstr "Recibe"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "It never gets"
+msgstr "Nunca recibe"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Your name, username and picture, and the number of your account"
+msgstr "Tu nombre, tu nombre de usuario, tu imagen y el número de tu cuenta"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "The list of your servers, and which of them you own or manage"
+msgstr "La lista de tus servidores y cuáles son tuyos o administras"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "Your password, your e-mail address or your messages"
+msgstr "Tu contraseña, tu dirección de correo ni tus mensajes"
+
+#: apps/desktop/src/ui/room_apps/sign_in.rs
+msgid "You can take this back at any time in Settings, Connected apps."
+msgstr "Puedes retirarlo cuando quieras en Ajustes, «Apps conectadas»."
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "Signed in with your Zrzur account"
+msgstr "Sesión iniciada con tu cuenta de Zrzur"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "The list of your servers"
+msgstr "La lista de tus servidores"
+
+#: apps/desktop/src/ui/room_apps/allowed.rs
+msgid "Taking it back closes the activity where you have it open and signs you out of it. You are asked again the next time."
+msgstr "Al retirarlo se cierra la actividad donde la tengas abierta y se cierra tu sesión en ella. La próxima vez se te preguntará de nuevo."
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Activities and apps"
+msgstr "Actividades y aplicaciones"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Search activities and apps"
+msgstr "Buscar actividades y aplicaciones"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Search apps"
+msgstr "Buscar aplicaciones"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Commands: {0}"
+msgstr "Comandos: {0}"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Choose a voice room"
+msgstr "Elige una sala de voz"
+
+#: apps/desktop/src/ui/room_apps/launcher.rs
+msgid "Nothing to start here yet"
+msgstr "Aún no hay nada que iniciar aquí"
+
+#: apps/desktop/src/ui/room_apps/link.rs
+msgid "One video for everyone"
+msgstr "Un vídeo para todos"
+
+#: apps/desktop/src/ui/room_apps/mod.rs
+msgid "Start an activity"
+msgstr "Iniciar una actividad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Any number"
+msgstr "Sin límite"
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is something to buy in it"
+msgstr "Incluye compras"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Runs on the developer's server"
+msgstr "Funciona en el servidor del desarrollador"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Why do I see this?"
+msgstr "¿Por qué veo esto?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Hide this ad"
+msgstr "Ocultar este anuncio"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show in the list again"
+msgstr "Volver a mostrar en la lista"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Hide from the list"
+msgstr "Ocultar de la lista"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This colour can't be used."
+msgstr "No se puede usar este color."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This preview can't be used."
+msgstr "No se puede usar esta vista previa."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose what kind of activity it is."
+msgstr "Elige qué tipo de actividad es."
+
+#: apps/desktop/src/ui/room_apps
+msgid "At most {0} words."
+msgstr "{0} palabras como máximo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Search apps and commands"
+msgstr "Buscar aplicaciones y comandos"
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is no voice room here where you can start it."
+msgstr "Aquí no hay ninguna sala de voz donde puedas iniciarla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Recently used"
+msgstr "Usados recientemente"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Ads"
+msgstr "Anuncios"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Ad"
+msgstr "Anuncio"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For developers"
+msgstr "Para desarrolladores"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} wants to use your Zrzur account"
+msgstr "{0} quiere usar tu cuenta de Zrzur"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Signed in as {0}"
+msgstr "Sesión iniciada como {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From the developer:"
+msgstr "Del desarrollador:"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From Zrzur:"
+msgstr "De Zrzur:"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This lets the developer see:"
+msgstr "El desarrollador podrá ver:"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The developer never gets:"
+msgstr "El desarrollador nunca recibe:"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Paid by {0}, for {1}"
+msgstr "Pagado por {0}, para {1}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Paid by {0}"
+msgstr "Pagado por {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone sees the same ads, in turn. We do not choose them by your messages, servers, games or age; ads for people over 16 or 18 are only left out for younger people. We count how often an ad is seen and pressed, never by whom."
+msgstr "Todos ven los mismos anuncios, por turnos. No los elegimos según tus mensajes, servidores, juegos o edad; solo los anuncios para mayores de 16 o 18 no se muestran a los más jóvenes. Contamos cuántas veces se ve y se pulsa un anuncio, nunca quién lo hace."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Drawing"
+msgstr "Dibujo"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Word games"
+msgstr "Juegos de palabras"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Puzzles"
+msgstr "Rompecabezas"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Quizzes"
+msgstr "Preguntas y respuestas"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Card games"
+msgstr "Juegos de cartas"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Board games"
+msgstr "Juegos de mesa"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Action"
+msgstr "Acción"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Strategy"
+msgstr "Estrategia"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Sport"
+msgstr "Deporte"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Music"
+msgstr "Música"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Social"
+msgstr "Social"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Something else"
+msgstr "Otra cosa"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Casual"
+msgstr "Informal"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Party"
+msgstr "Fiesta"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Teams"
+msgstr "Por equipos"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Against each other"
+msgstr "Unos contra otros"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "With each other"
+msgstr "En cooperación"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Alone"
+msgstr "En solitario"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Quick"
+msgstr "Rápido"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Long"
+msgstr "Largo"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Creative"
+msgstr "Creativo"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Learning"
+msgstr "Aprendizaje"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Story"
+msgstr "Historia"
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Relaxing"
+msgstr "Relajante"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Return to the activity"
+msgstr "Volver a la actividad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Choose an activity"
+msgstr "Elegir una actividad"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This file can't be used. Choose a PNG, JPEG, WebP, MP4 or WebM."
+msgstr "No se puede usar este archivo. Elige PNG, JPEG, WebP, MP4 o WebM."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Not chosen yet"
+msgstr "Sin elegir"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What kind it is"
+msgstr "Qué tipo es"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Words that fit, {0} at most"
+msgstr "Palabras que encajan, {0} como máximo"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your own file"
+msgstr "Tu propio archivo"
+
+#: apps/desktop/src/ui/room_apps
+msgid "A picture, or a video of up to 15 seconds without sound"
+msgstr "Una imagen o un vídeo de hasta 15 segundos sin sonido"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Colour of its card"
+msgstr "Color de su tarjeta"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What kind is it?"
+msgstr "¿De qué tipo es?"
+
+#: apps/desktop/src/ui/room_apps
+msgid "So that people find it in the list."
+msgstr "Para que la gente la encuentre en la lista."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "People at least"
+msgstr "Personas como mínimo"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Stop streaming"
+msgstr "Dejar de transmitir"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Stream {0}"
+msgstr "Transmitir {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} is playing {1}"
+msgstr "{0} juega a {1}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Others hear the activity, not the call."
+msgstr "Los demás oyen la actividad, no la llamada."
+
+#: apps/desktop/src/ui/room_apps
+msgctxt "activity"
+msgid "Stream"
+msgstr "Transmitir"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The preview can be 15 seconds long at most."
+msgstr "La vista previa puede durar 15 segundos como máximo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The size of the preview does not fit: a picture at least 1280 × 720, a video 640 to 1920 pixels wide."
+msgstr "El tamaño de la vista previa no sirve: una imagen de 1280 × 720 como mínimo, un video de 640 a 1920 píxeles de ancho."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This video can't be used. Try an MP4 or WebM file."
+msgstr "Este video no se puede usar. Prueba con un archivo MP4 o WebM."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Show everyone"
+msgstr "Mostrar a todos"
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity is full."
+msgstr "Esta actividad está llena."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Report {0}"
+msgstr "Denunciar {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} is in full screen. Press Escape to leave."
+msgstr "{0} está en pantalla completa. Pulsa Escape para salir."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Zrzur never asks for your password in an activity."
+msgstr "Zrzur nunca pide tu contraseña en una actividad."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Needs a public https address. To try it on your own computer first, use the test room from the SDK."
+msgstr "Necesita una dirección https pública. Para probarla antes en tu ordenador, usa la sala de prueba del SDK."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Used instead of your page for you and your testers."
+msgstr "Se usa en lugar de tu página para ti y tus probadores."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Guide: first game in five minutes"
+msgstr "Guía: tu primer juego en cinco minutos"
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "Choose a picture for {0}?"
+msgstr "¿Elegir una imagen para {0}?"
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "The activity and everybody in it can see this picture."
+msgstr "La actividad y todas las personas que participan pueden ver esta imagen."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "This file doesn't work. Use a PNG, JPEG, WebP or GIF up to 16 MB."
+msgstr "Este archivo no sirve. Usa una imagen PNG, JPEG, WebP o GIF de hasta 16 MB."
+
+#: apps/desktop/src/ui/activity/answers.rs
+msgid "Share this picture"
+msgstr "Compartir esta imagen"
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "Only the place you choose gets it. The activity doesn't learn who."
+msgstr "Solo la recibe el lugar que elijas. La actividad no sabe a quién."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Terms, Privacy and Support each need a link that starts with https://."
+msgstr "Los términos, la privacidad y la ayuda necesitan cada uno un enlace que empiece por https://."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address starts with http://. Your server needs https."
+msgstr "Esta dirección empieza por http://. Tu servidor necesita https."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This is an IP address. Use a name with a certificate, like draw.example.com."
+msgstr "Es una dirección IP. Usa un nombre con certificado, como draw.example.com."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the port. Zrzur reaches your server only at the usual one of https, 443."
+msgstr "Quita el puerto. Zrzur solo llega a tu servidor por el habitual de https, el 443."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Leave out the file at the end. The folder it is in is enough."
+msgstr "Quita el archivo del final. Basta con la carpeta donde está."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This file is too large. {0} MB at most."
+msgstr "Este archivo es demasiado grande. {0} MB como máximo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your testers were let in"
+msgstr "Tus probadores ya pueden entrar"
+
+#: apps/desktop/src/ui/room_apps
+msgid "It can also open a game or a tool in voice rooms."
+msgstr "También puede abrir un juego o una herramienta en las salas de voz."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Three pages of yours. They are needed before everyone can open it, not for testing."
+msgstr "Tres páginas tuyas. Hacen falta antes de que todos puedan abrirla, no para probarla."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The cover has to be a picture of at least 1280 × 720."
+msgstr "La portada debe ser una imagen de al menos 1280 × 720."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The upload is no longer there. Choose the picture again."
+msgstr "El archivo subido ya no está. Elige la imagen otra vez."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It was changed somewhere else at the same moment. Open it again and repeat your change."
+msgstr "Se cambió en otro sitio en el mismo momento. Ábrela de nuevo y repite tu cambio."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This address is not one of your activity. Save it there first."
+msgstr "Esta dirección no es de tu actividad. Guárdala allí primero."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Add the pages with your terms, about privacy and for support."
+msgstr "Añade las páginas con tus términos, sobre privacidad y de ayuda."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This bot is switched off or suspended. The message from Zrzur says why."
+msgstr "Este bot está apagado o suspendido. El mensaje de Zrzur dice por qué."
+
+#: apps/desktop/src/ui/room_apps
+msgid "There is nothing new to look at. Change something first, or the bot's name or picture."
+msgstr "No hay nada nuevo que revisar. Cambia algo antes, o el nombre o la imagen del bot."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Let testers in first."
+msgstr "Deja entrar antes a los probadores."
+
+#: apps/desktop/src/ui/room_apps
+msgid "A page where people reach you"
+msgstr "Una página para contactarte"
+
+#: apps/desktop/src/ui/room_apps
+msgid "From the Zrzur team"
+msgstr "Del equipo de Zrzur"
+
+#: apps/desktop/src/ui/room_apps
+msgid "How people sign in: only with Zrzur, never with a password"
+msgstr "Cómo se inicia sesión: solo con Zrzur, nunca con contraseña"
+
+#: apps/desktop/src/ui/room_apps
+msgid "What it says about itself"
+msgstr "Lo que dice de sí misma"
+
+#: apps/desktop/src/ui/room_apps
+msgid "For whom it is"
+msgstr "Para quién es"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Its pages: terms, privacy, support"
+msgstr "Sus páginas: términos, privacidad, ayuda"
+
+#: apps/desktop/src/ui/room_apps
+msgid "People see the ones the Zrzur team has looked at. Send the new ones in."
+msgstr "Se ven los que el equipo de Zrzur ha revisado. Envía los nuevos."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at them. Until then people see the old ones."
+msgstr "El equipo de Zrzur los revisa. Hasta entonces se ven los antiguos."
+
+#: apps/desktop/src/ui/room_apps
+msgid "New name or picture"
+msgstr "Nombre o imagen nuevos"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Name and picture"
+msgstr "Nombre e imagen"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Which of your friends play it too"
+msgstr "Qué amigos tuyos también juegan"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The proof is gone. Put it back within a week, or the activity pauses."
+msgstr "La prueba ya no está. Vuelve a ponerla en una semana o la actividad se pausará."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Asks for your password"
+msgstr "Pide tu contraseña"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Suggested by {0}"
+msgstr "Sugerido por {0}"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity can learn that this link is from you."
+msgstr "La actividad puede saber que este enlace es tuyo."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The names of your friends who allowed it too"
+msgstr "Los nombres de tus amigos que también lo permitieron"
+
+#: apps/desktop/src/ui/room_apps
+msgid "{0} has ended"
+msgstr "{0} ha terminado"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The Zrzur team looks at them once you go on."
+msgstr "El equipo de Zrzur los verá cuando continúes."
+
+#: apps/desktop/src/ui/room_apps
+msgid "You can't have more bots of your own. Delete one you no longer need, then create this one."
+msgstr "No puedes tener más bots propios. Elimina uno que ya no necesites y luego crea este."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it. This computer works too."
+msgstr "Hasta que la envíes a revisión, tú y tus probadores abrís esto en lugar de tu página. Una vez publicada, es tu versión de prueba junto a ella. Este ordenador también sirve."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Until you send it to review, you and your testers get this instead of your page. Once it is published, it is your test version beside it."
+msgstr "Hasta que la envíes a revisión, tú y tus probadores abrís esto en lugar de tu página. Una vez publicada, es tu versión de prueba junto a ella."
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Files of activities"
+msgstr "Archivos de las actividades"
+
+#: apps/desktop/src/ui/settings/native.rs
+msgid "Large activities keep files on this computer, so that they open faster the next time."
+msgstr "Las actividades grandes guardan archivos en este ordenador para abrirse más rápido la próxima vez."
+
+#: apps/desktop/src/ui/activity
+msgid "You are not allowed to play here."
+msgstr "No tienes permiso para jugar aquí."
+
+#: apps/desktop/src/ui/activity
+msgid "Too many tries. Try again in a minute."
+msgstr "Demasiados intentos. Vuelve a intentarlo en un minuto."
+
+#: apps/desktop/src/ui/activity
+msgid "Another activity is open here."
+msgstr "Aquí hay otra actividad abierta."
+
+#: apps/desktop/src/ui/activity
+msgid "Nobody is in it now"
+msgstr "Ahora no hay nadie dentro"
+
+#: apps/desktop/src/ui/activity
+msgid "They get a card with the channel. Only who can write there can join."
+msgstr "Reciben una tarjeta con el canal. Solo puede unirse quien puede escribir en él."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This activity can't be opened here."
+msgstr "Esta actividad no se puede abrir aquí."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open a chat or join a voice room where activities are switched on."
+msgstr "Abre un chat o únete a una sala de voz donde las actividades estén activadas."
+
+#: apps/desktop/src/ui/room_apps
+msgid "It does not learn which chat it runs in, only a number made for it."
+msgstr "No sabe en qué chat se ejecuta, solo recibe un número creado para ella."
+
+#: apps/desktop/src/ui/room_apps
+msgid "The activity is not part of the encryption."
+msgstr "La actividad no está incluida en el cifrado."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Start test version"
+msgstr "Iniciar la versión de prueba"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Join test version"
+msgstr "Unirse a la versión de prueba"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Open test version"
+msgstr "Abrir la versión de prueba"
+
+#: apps/desktop/src/ui/room_apps
+msgid "The test version can't be opened now."
+msgstr "La versión de prueba no se puede abrir ahora."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Everyone can open it where a server allows it. Your test version stands beside it, only for you and your testers."
+msgstr "Todos pueden abrirla donde un servidor lo permita. Tu versión de prueba está al lado, solo para ti y tus probadores."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Direct messages and groups"
+msgstr "Mensajes directos y grupos"
+
+#: apps/desktop/src/ui/room_apps
+msgid "On a server only where it is allowed."
+msgstr "En un servidor, solo donde esté permitido."
+
+#: apps/desktop/src/ui/room_apps
+msgid "This version has not been reviewed yet."
+msgstr "Esta versión aún no ha sido revisada."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Your bot can open a page in voice rooms and chats"
+msgstr "Tu bot puede abrir una página en salas de voz y chats"
+
+#: apps/desktop/src/ui/room_apps
+msgid "Watch videos together and play in voice rooms and text channels. A button for them shows in the call and beside the message box."
+msgstr "Ved vídeos juntos y jugad en salas de voz y canales de texto. En la llamada y junto al cuadro de mensaje aparece un botón."
+
+#: apps/desktop/src/ui/room_apps
+msgid "Bots can open games and tools in voice rooms and text channels. Everyone is asked before one opens. Off closes what is open."
+msgstr "Los bots pueden abrir juegos y herramientas en salas de voz y canales de texto. Se pregunta a cada persona antes de abrir. Al desactivarlo se cierra lo que esté abierto."
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Internet use"
+msgstr "Uso de internet"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Less data"
+msgstr "Menos datos"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "More data"
+msgstr "Más datos"
+
+#: apps/desktop/src/ui/voice/screen
+msgid "For films: fewer pictures a second, each one sharper."
+msgstr "Para películas: menos imágenes por segundo, cada una más nítida."
+
+#: apps/desktop/src/ui/voice/screen
+msgid "Others hear only this app, nothing else from your computer."
+msgstr "Los demás solo oyen esta aplicación, nada más de tu ordenador."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This connection is not encrypted."
+msgstr "Esta conexión no está cifrada."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "I accept the rules of {host}."
+msgstr "Acepto las reglas de {host}."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Choose your server"
+msgstr "Elige tu servidor"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Does your community run its own Zrzur server? Enter its address."
+msgstr "¿Tu comunidad tiene su propio servidor de Zrzur? Escribe su dirección."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Server address"
+msgstr "Dirección del servidor"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Use zrzur.com"
+msgstr "Usar zrzur.com"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Connect to this server?"
+msgstr "¿Conectarte a este servidor?"
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Your email, password and messages go to this server. Continue only if you know who runs it."
+msgstr "Tu correo, tu contraseña y tus mensajes van a este servidor. Continúa solo si sabes quién lo gestiona."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address has letters of another alphabet in it. Make sure it is the one you were given."
+msgstr "Esta dirección contiene letras de otro alfabeto. Comprueba que es la que te dieron."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This connection is not encrypted. Anyone on the same network can read what you send, your password too."
+msgstr "Esta conexión no está cifrada. Cualquiera en la misma red puede leer lo que envías, también tu contraseña."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "{host} can't be reached. Check the address and your connection."
+msgstr "No se puede acceder a {host}. Comprueba la dirección y tu conexión."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This is not a server address. One looks like chat.example.org."
+msgstr "Esto no es una dirección de servidor. Tiene este aspecto: chat.example.org."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "Leave out everything before the @ sign: no name and no password."
+msgstr "Quita todo lo que va antes de la @: ni nombre ni contraseña."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address starts with http://, which is not encrypted. Try it with https://."
+msgstr "Esta dirección empieza por http://, que no está cifrado. Prueba con https://."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "There is no Zrzur server at {host}."
+msgstr "No hay ningún servidor de Zrzur en {host}."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "The security certificate of {host} is not valid. The people who run this server have to renew it first."
+msgstr "El certificado de seguridad de {host} no es válido. Quienes gestionan este servidor tienen que renovarlo primero."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "{host} runs Zrzur {version}. This app needs {oldest} or newer."
+msgstr "{host} usa Zrzur {version}. Esta aplicación necesita la versión {oldest} o una posterior."
+
+#: apps/desktop/src/ui/login_server.rs
+msgid "This address leads on to {host}. Enter that one if it is the server you mean."
+msgstr "Esta dirección lleva a {host}. Escribe esa si es el servidor que buscas."
+
+#: apps/desktop/src/ui/modals/message.rs
+msgid "They get a card of the activity. Whoever may open it can start it where they are."
+msgstr "Reciben una tarjeta de la actividad. Quien pueda abrirla puede iniciarla donde esté."
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "Links with a picture of their own"
+msgstr "Enlaces con su propia imagen"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "For a post or an announcement. In a chat the link becomes a card with this title and picture."
+msgstr "Para una publicación o un anuncio. En un chat, el enlace se convierte en una tarjeta con este título y esta imagen."
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "New link"
+msgstr "Nuevo enlace"
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "In a chat the link becomes a card with this title and picture."
+msgstr "En un chat, el enlace se convierte en una tarjeta con este título y esta imagen."
+
+#: apps/desktop/src/ui/room_apps/links.rs
+msgid "Your page gets this word from whoever opens the link. {0} letters at most, no spaces."
+msgstr "Tu página recibe esta palabra de quien abre el enlace. {0} caracteres como máximo, sin espacios."
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "Give the link a title of one line, 60 letters at most."
+msgstr "Ponle al enlace un título de una línea, de 60 caracteres como máximo."
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "The picture has to be at least 640 × 360."
+msgstr "La imagen debe medir al menos 640 × 360."
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "The custom_id can only have letters from A to Z, digits and . _ ~ -"
+msgstr "El custom_id solo puede tener letras de la A a la Z, cifras y . _ ~ -"
+
+#: apps/desktop/src/ui/room_apps/rules.rs
+msgid "There are too many links. Delete one you don't need any more."
+msgstr "Hay demasiados enlaces. Elimina uno que ya no necesites."
+
+#: apps/desktop/src/ui/voice_settings
+msgid "What you hear"
+msgstr "Lo que oyes"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Even out voices"
+msgstr "Igualar las voces"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Quiet people sound louder and loud people quieter. The volume you set for a person still counts."
+msgstr "Las voces bajas suenan más fuertes y las altas más bajas. El volumen que elijas para una persona sigue contando."
+
+#: apps/desktop/src/ui/voice_settings
+msgid "Voices over streams"
+msgstr "Voces por encima de las transmisiones"
+
+#: apps/desktop/src/ui/voice_settings
+msgid "The sound of a shared screen gets quieter while someone talks."
+msgstr "El sonido de una pantalla compartida baja mientras alguien habla."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "People in this thread"
+msgstr "Personas en este hilo"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Leave thread"
+msgstr "Salir del hilo"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Archive when quiet for"
+msgstr "Archivar tras un silencio de"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Private thread"
+msgstr "Hilo privado"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only the people you add and moderators can see it."
+msgstr "Solo pueden verlo las personas que añadas y los moderadores."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Only they and moderators can see it."
+msgstr "Solo pueden verlo ellas y los moderadores."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Started it"
+msgstr "Lo inició"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nobody found."
+msgstr "No se encontró a nadie."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow channel"
+msgstr "Seguir el canal"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Follow"
+msgstr "Seguir"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow"
+msgstr "Dejar de seguir"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Unfollow this channel?"
+msgstr "¿Dejar de seguir este canal?"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Nothing new arrives from it. The messages already here stay."
+msgstr "Ya no llegará nada nuevo de él. Los mensajes que ya están aquí se quedan."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed channels"
+msgstr "Canales seguidos"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "What is published in {0} arrives in a channel of your server."
+msgstr "Lo que se publica en {0} llega a un canal de tu servidor."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Followed. What is published there now arrives in your channel."
+msgstr "Canal seguido. Lo que se publique allí llegará ahora a tu canal."
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "Publish message"
+msgstr "Publicar mensaje"
+
+#: apps/desktop/src/ui/modals/thread_follow
+msgid "It is sent to every channel that follows this one. If you edit or delete it later, it changes there too."
+msgstr "Se envía a todos los canales que siguen a este. Si lo editas o lo borras después, también cambia allí."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Stream Deck and other controllers"
+msgstr "Stream Deck y otros controladores"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Control calls from outside the window"
+msgstr "Controlar las llamadas desde fuera de la ventana"
+
+#: apps/desktop/src/controls/settings.rs
+msgid "For Stream Deck, StreamController and similar. A new controller asks you first."
+msgstr "Para Stream Deck, StreamController y similares. Un controlador nuevo te pregunta primero."
+
+#: apps/desktop/src/controls/settings.rs
+msgid "Another program on this computer uses the connection. Close it, then switch this on again."
+msgstr "Otro programa de este ordenador usa la conexión. Ciérralo y vuelve a activar esto."
+
+#: apps/desktop/src/controls/ask.rs
+msgid "Allow {0} to control your calls?"
+msgstr "¿Permitir que {0} controle tus llamadas?"
+
+#: apps/desktop/src/controls/ask.rs
+msgid "It can switch your microphone, your hearing and your camera on and off, open or stop screen sharing, and leave the call. It sees whether you are in a call, but not with whom, and no messages."
+msgstr "Puede encender y apagar tu micrófono, tu audio y tu cámara, abrir o detener la pantalla compartida y salir de la llamada. Ve si estás en una llamada, pero no con quién, y ningún mensaje."
+
+msgid "Search posts"
+msgstr "Buscar publicaciones"
+
+msgid "Recent activity"
+msgstr "Actividad reciente"
+
+msgid "Date posted"
+msgstr "Fecha de publicación"
+
+msgid "Rename thread"
+msgstr "Renombrar hilo"
+
+msgid "Rename post"
+msgstr "Renombrar publicación"
+
+msgid "Archive post"
+msgstr "Archivar publicación"
+
+msgid "Reopen post"
+msgstr "Reabrir publicación"
+
+msgid "Lock post"
+msgstr "Bloquear publicación"
+
+msgid "Unlock post"
+msgstr "Desbloquear publicación"
+
+msgid "Pin post"
+msgstr "Fijar publicación"
+
+msgid "Unpin post"
+msgstr "Dejar de fijar publicación"
+
+#: apps/desktop/src/ui/forum.rs
+msgctxt "forum post"
+msgid "Author"
+msgstr "Autor"
+
+msgid "Delete post"
+msgstr "Eliminar publicación"
+
+msgid "Delete thread"
+msgstr "Eliminar hilo"
+
+msgid "The post and all of its messages"
+msgstr "La publicación y todos sus mensajes"
+
+msgid "The thread and all of its messages"
+msgstr "El hilo y todos sus mensajes"
+
+msgctxt "poll"
+msgid "{0} left"
+msgstr "Quedan {0}"
+
+msgctxt "poll"
+msgid "Poll closed"
+msgstr "Encuesta cerrada"
+
+msgctxt "poll button"
+msgid "Vote"
+msgstr "Votar"
+
+msgctxt "message label"
+msgid "Poll"
+msgstr "Encuesta"
+
+msgid "Remove vote"
+msgstr "Quitar mi voto"
+
+msgid "Back to voting"
+msgstr "Volver a votar"
+
+msgid "{n, plural, one {# hour} other {# hours}}"
+msgstr "{n, plural, one {# hora} other {# horas}}"
+
+#: desktop
+msgid "Mute post"
+msgstr "Silenciar publicación"
+
+#: desktop
+msgid "Unmute post"
+msgstr "Dejar de silenciar la publicación"
+
+#: desktop
+msgid "Mute thread"
+msgstr "Silenciar hilo"
+
+#: desktop
+msgid "Unmute thread"
+msgstr "Dejar de silenciar el hilo"
+
+#: desktop
+msgid "Report post"
+msgstr "Denunciar publicación"
+
+#: desktop
+msgid "Report thread"
+msgstr "Denunciar hilo"
+
+#: src/interface/Developers.tsx
+msgid "Application ID"
+msgstr "ID de la aplicación"
+
+#: apps/desktop/src/ui/invite_card.rs
+msgid "Show details"
+msgstr "Mostrar detalles"

@@ -21,6 +21,9 @@ use super::super::super::home_kit::tok;
 
 const SKY_WIDTH: f64 = 1200.;
 const SKY_HEIGHT: f64 = 320.;
+/// the top of the sky, under the tabs and the search field: no birds there
+/// (they fly between those and the title, a flat ribbon)
+const SKY_CLEAR: f64 = 104.;
 const COUNT: usize = 200;
 
 #[derive(Clone, Copy)]
@@ -60,6 +63,7 @@ fn flock(count: usize, seed: u32) -> Vec<Bird> {
             let near = random();
             let x = (20. + (SKY_WIDTH - 40.) * u + bell(&mut random) * spread).clamp(8., SKY_WIDTH - 8.);
             let y = (SKY_HEIGHT * 0.34 + phase.sin() * SKY_HEIGHT * 0.2 + bell(&mut random) * spread * 0.7).clamp(8., SKY_HEIGHT - 8.);
+            let y = SKY_CLEAR + y * 0.42;
             Bird { x, y, r: 1.25 + near * near * 2.25, o: 0.3 + near * 0.6 }
         })
         .collect()
@@ -143,10 +147,10 @@ pub(crate) fn sky_picture(lit: usize, rtl: bool) -> Arc<Image> {
 
 /// `FlockStage`: the box's whole width `cw` (`100cqw`), 340 high (280 in a
 /// box under 600), the sky behind, the words on its lower part: 24 from the
-/// bottom, `max(16px, 50cqw - 560px)` in from each side; the title
-/// `clamp(30px, 3.8cqw, 48px)` / 1.15 (1.25 in Arabic) 700, at most 520
+/// bottom, `inset` in from each side (where the pages under it start); the title
+/// `clamp(30px, 3.8cqw, 48px)` / 1.15 (1.25 in Arabic) 700, at most 760
 /// wide; the line 15/24, at most 48ch.
-pub fn flock_stage(lit: usize, title: String, text: String, cw: f32, cx: &App) -> AnyElement {
+pub fn flock_stage(lit: usize, title: String, text: String, cw: f32, inset: f32, cx: &App) -> AnyElement {
     let rtl = crate::ui::is_rtl();
     let picture = sky_picture(lit, rtl);
     let still = crate::ui::kit::motion::reduced(cx);
@@ -161,7 +165,6 @@ pub fn flock_stage(lit: usize, title: String, text: String, cw: f32, cx: &App) -
         )
         .into_any_element()
     };
-    let inset = (cw / 2. - 560.).max(16.);
     let size = (cw * 0.038).clamp(30., 48.);
     div()
         .relative()
@@ -180,7 +183,7 @@ pub fn flock_stage(lit: usize, title: String, text: String, cw: f32, cx: &App) -
                 .when(rtl, |d| d.items_end())
                 .child(
                     div()
-                        .max_w(px(520.))
+                        .max_w(px(760.))
                         .text_size(px(size))
                         .line_height(px((size * if rtl { 1.25 } else { 1.15 }).round()))
                         .font_weight(FontWeight::BOLD)

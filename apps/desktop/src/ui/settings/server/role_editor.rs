@@ -708,7 +708,7 @@ impl Render for ServerRoleEditor {
             .row(
                 row("role-id", t("Role ID").into_owned())
                     .icon(L::IdCard)
-                    .description_el(div().font_family(crate::theme::MONO_FONT).child(role_id))
+                    .description_el(div().font_family(crate::ui::reading::code_font()).child(role_id))
                     .control(
                         parts::icon_button(&p, "role-id-copy", L::Copy, t("Copy").into_owned(), Variant::Tonal)
                             .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copy_id.clone()))),

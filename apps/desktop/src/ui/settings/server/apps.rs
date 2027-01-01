@@ -66,7 +66,7 @@ pub(super) fn open_view<V: Render>(window: &mut Window, cx: &mut App, view: Enti
 }
 
 pub(super) fn dialog_title(p: &Palette, s: impl Into<SharedString>) -> gpui::Div {
-    start(text(s, 20., 28., FontWeight::BOLD, p.fg_primary))
+    start(text(s, 24., 32., FontWeight::BOLD, p.fg_primary))
 }
 
 // ------------------------------------------------------------- the page
@@ -76,6 +76,8 @@ pub struct AppsPage {
     server: String,
     bots: Option<Result<Vec<BotRow>, String>>,
     webhooks: Entity<WebhooksPanel>,
+    /// (0067) only where the host offers activities
+    activities: Option<Entity<crate::ui::room_apps::server::ServerActivities>>,
 }
 
 #[derive(Clone)]
@@ -102,7 +104,9 @@ impl AppsPage {
             }
         })
         .detach();
-        let mut page = Self { state, server, bots: None, webhooks };
+        let activities = crate::ui::room_apps::server::offered(state.read(cx))
+            .then(|| cx.new(|cx| crate::ui::room_apps::server::ServerActivities::new(state.clone(), server.clone(), cx)));
+        let mut page = Self { state, server, bots: None, webhooks, activities };
         page.load_bots(cx);
         page
     }
@@ -349,6 +353,9 @@ impl Render for AppsPage {
                 ))
             })
             .when_some(bots, |d, body| d.child(anchor(&p, "bots", Some(t("Bots").into_owned().into()), None, None, body)))
+            .when_some(self.activities.clone().filter(|_| manage), |d, body| {
+                d.child(anchor(&p, "activities", Some(t("Activities").into_owned().into()), None, None, body))
+            })
             .when(hooks, |d| {
                 d.child(anchor(
                     &p,
@@ -990,10 +997,11 @@ impl Render for AddressDialog {
                     .w_full()
                     .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
-                    .child(parts::button(&p, "addr-done", t("Done").into_owned(), Variant::Text).h(px(36.)).on_click(|_, w, cx| w.close_dialog(cx)))
+                    .child(parts::button(&p, "addr-done", t("Done").into_owned(), Variant::Text).h(px(40.)).min_w(px(100.)).on_click(|_, w, cx| w.close_dialog(cx)))
                     .child(
                         parts::button(&p, "addr-copy", if self.copied { t("Copied") } else { t("Copy") }.into_owned(), Variant::Filled)
-                            .h(px(36.))
+                            .h(px(40.))
+                            .min_w(px(100.))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 WebhooksPanel::copy_address(&url, cx);
                                 this.copied = true;
@@ -1219,11 +1227,11 @@ impl Render for EditHook {
                     .map(crate::ui::kit::justify_row_end)
                     .gap(px(8.))
                     .child(
-                        parts::button(&p, "wh-edit-cancel", t("Cancel").into_owned(), Variant::Text).h(px(36.)).on_click(|_, w, cx| w.close_dialog(cx)),
+                        parts::button(&p, "wh-edit-cancel", t("Cancel").into_owned(), Variant::Text).h(px(40.)).min_w(px(100.)).on_click(|_, w, cx| w.close_dialog(cx)),
                     )
                     .child(
                         parts::button(&p, "wh-edit-save", t("Save").into_owned(), Variant::Filled)
-                            .h(px(36.))
+                            .h(px(40.)).min_w(px(100.))
                             .when(blocked, |d| d.opacity(0.5))
                             .when(!blocked, |d| d.on_click(cx.listener(|this, _, window, cx| this.save(window, cx)))),
                     ),

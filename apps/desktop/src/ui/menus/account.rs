@@ -92,7 +92,7 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
     let open_id = s.store.me.clone();
     // (secfix) accounts are told apart by `Account::key` (server and user)
     let open_key = s.open_account_key();
-    let accounts: Vec<(String, String, Option<String>)> = s
+    let accounts: Vec<(String, String, Option<String>, Option<String>)> = s
         .accounts
         .ordered()
         .iter()
@@ -106,7 +106,7 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                 .unwrap_or_else(|| "…".to_owned());
             let pic = if user.is_some() { crate::ui::avatar::user_avatar(s, &a.user_id, None) } else { a.avatar.clone() }
                 .or_else(|| Some(crate::ui::avatar::default_avatar_for(&a.user_id)));
-            (a.key().to_owned(), name, pic)
+            (a.key().to_owned(), name, pic, a.elsewhere())
         })
         .collect();
     let active = s.accounts.current.clone();
@@ -207,7 +207,7 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                 .when(!rtl, |d| d.ml(px(14.)).pl(px(6.)).border_l_1())
                 .when(rtl, |d| d.mr(px(14.)).pr(px(6.)).border_r_1())
                 .border_color(crate::ui::frame::tok::border_subtle());
-            for (id, name, pic) in &accounts {
+            for (id, name, pic, host) in &accounts {
                 let is_active = active.as_deref() == Some(id.as_str());
                 let (st, uid) = (st.clone(), id.clone());
                 let picture = crate::ui::avatar::avatar(pic.clone(), 24., &p, None);
@@ -216,6 +216,10 @@ fn build(state: &Entity<AppState>, cx: &mut App) -> Menu {
                     .min_w_0()
                     .gap(px(12.))
                     .child(div().flex_1().min_w_0().truncate().when(crate::ui::dir_text::has_arabic(&name), |d| d.flex().when(rtl, |d| d.justify_end())).child(crate::ui::dir_text::auto_one(&name)))
+                    // an account on another server says where it is
+                    .children(host.clone().map(|h| {
+                        div().flex_none().max_w(px(120.)).truncate().text_size(px(12.)).text_color(p.fg_muted).child(h)
+                    }))
                     .into_any_element();
                 group = group.child(row_with(
                     SharedString::from(format!("menu-account-{id}")),
@@ -508,7 +512,7 @@ fn emoji_mark(emoji: &str, files: Option<&str>) -> AnyElement {
     let custom = emoji.len() == 26 && emoji.chars().all(|c| c.is_ascii_alphanumeric());
     match files.filter(|_| custom) {
         Some(base) => img(SharedString::from(format!("{base}/emojis/{emoji}"))).size(px(16.)).flex_none().into_any_element(),
-        None => div().flex_none().child(emoji.to_owned()).into_any_element(),
+        None => crate::ui::emoji_box::unicode(emoji, 16.),
     }
 }
 

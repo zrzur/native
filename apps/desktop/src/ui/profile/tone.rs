@@ -199,22 +199,46 @@ fn readable_name(colour: [f32; 3], surfaces: &[[f32; 3]]) -> Option<[f32; 3]> {
 /// 3:1 is enough (WCAG large text); moved toward the ink that reads there
 /// (white on dark, black on light) only as far as that takes.
 fn on_surface(colour: [f32; 3], surface: [f32; 3]) -> [f32; 3] {
+    on_surface_at(colour, surface, LARGE)
+}
+
+fn on_surface_at(colour: [f32; 3], surface: [f32; 3], least: f32) -> [f32; 3] {
     let ink = if contrast(INK, surface) >= contrast([0.; 3], surface) { INK } else { [0.; 3] };
     (0..=50)
         .map(|i| mix(colour, ink, i as f32 / 50.))
-        .find(|shade| contrast(*shade, surface) >= LARGE)
+        .find(|shade| contrast(*shade, surface) >= least)
         .unwrap_or(ink)
 }
 
-/// A name colour in the lists and the chat, on the app's page colour
+/// A name colour in the lists and the chat, on the app's page colour. Names
+/// there are 15 px: on a light page gold and pale ones were lost at 3:1, so
+/// they reach 4.5:1 there; on a dark page 3:1 keeps them as chosen (lifted
+/// to 4.5 an orange name washed out).
 pub fn on_page(ink: Hsla) -> Hsla {
-    on(ink, crate::ui::home_kit::tok::bg_page())
+    let page = crate::ui::home_kit::tok::bg_page();
+    on(ink, page, least_on(rgb255(page)))
 }
 
-fn on(ink: Hsla, surface: Hsla) -> Hsla {
+fn least_on(page: [f32; 3]) -> f32 {
+    if luminance(page) > 0.5 { AA } else { LARGE }
+}
+
+/// The name of somebody who is offline: `ink` faded into the page, but never
+/// below 3:1.
+pub fn faded_on_page(ink: Hsla, amount: f32) -> Hsla {
+    let page = crate::ui::home_kit::tok::bg_page();
+    hsla(faded(rgb255(ink), rgb255(page), amount), 1.)
+}
+
+fn faded(ink: [f32; 3], page: [f32; 3], amount: f32) -> [f32; 3] {
+    let shade = mix(page, ink, amount);
+    if contrast(shade, page) >= LARGE { shade } else { on_surface(shade, page) }
+}
+
+fn on(ink: Hsla, surface: Hsla, least: f32) -> Hsla {
     let (c, s) = (rgb255(ink), rgb255(surface));
     // left exactly as it is when it reads already
-    if contrast(c, s) >= LARGE { ink } else { hsla(on_surface(c, s), ink.a) }
+    if contrast(c, s) >= least { ink } else { hsla(on_surface_at(c, s, least), ink.a) }
 }
 
 fn rgb255(h: Hsla) -> [f32; 3] {
@@ -284,6 +308,23 @@ mod tests {
         }
     }
 
+    /// Names in the lists: 4.5:1 on a light page, 3:1 on a dark one, and
+    /// somebody offline never below 3:1
+    #[test]
+    fn a_name_in_a_list_reads() {
+        for page in [[255.; 3], [246., 244., 247.], [20., 18., 24.]] {
+            let least = least_on(page);
+            assert_eq!(least, if page[0] > 200. { AA } else { LARGE });
+            for c in cube() {
+                let name = on_surface_at(c, page, least);
+                assert!(contrast(name, page) >= least - 0.1, "{c:?} on {page:?}");
+                for amount in [0.6, 0.8] {
+                    assert!(contrast(faded(name, page, amount), page) >= LARGE - 0.1, "{c:?} offline on {page:?}");
+                }
+            }
+        }
+    }
+
     /// Every colour of a gradient name, not only the first
     #[test]
     fn a_name_reads_in_every_colour() {
@@ -325,10 +366,10 @@ mod tests {
         let page: Hsla = gpui::rgb(0x12131c).into();
         for c in [0x000000, 0x2a2a2e, 0x3c3c44, 0x00007f] {
             let ink: Hsla = gpui::rgb(c).into();
-            assert!(contrast(rgb255(on(ink, page)), rgb255(page)) >= LARGE - 0.1, "{c:06x}");
+            assert!(contrast(rgb255(on(ink, page, LARGE)), rgb255(page)) >= LARGE - 0.1, "{c:06x}");
         }
         let red: Hsla = gpui::rgb(0xff4d6d).into();
-        assert_eq!(on(red, page), red);
+        assert_eq!(on(red, page, LARGE), red);
     }
 
     /// The status bubble's white words over any banner, a white one too

@@ -32,6 +32,7 @@
 
 use url::Url;
 
+use crate::ui::activity::Came;
 use crate::ui::pages::event_links::EventLink;
 
 /// zrzur.cc forwards the app's paths (`/server/…`, `/channel/…`, `/e/…`) to
@@ -73,6 +74,15 @@ pub fn place(path: &str) -> String {
 /// always the web app itself, never the short domain (no sign-in there).
 pub fn web_page(path: &str) -> String {
     format!("{}{path}", web_app_origin())
+}
+
+/// [`web_page`] of the server at `api`: of its own web app, from its own
+/// answer (`config`). `None` when it names none.
+pub fn server_page(api: &str, config: Option<&zrzur_core::InstanceConfig>, path: &str) -> Option<String> {
+    if zrzur_core::accounts::is_default_server(api) {
+        return Some(web_page(path));
+    }
+    config?.app_page(path)
 }
 
 /// `zrzur.cc/<code>`
@@ -146,9 +156,39 @@ pub enum OwnLink {
     Tournament(String),
     ServerTournaments { server: String, path: Vec<String> },
     DiscoverBot(String),
+    /// `/activities/:id`: the card of a bot's activity
+    Activity(ActivityLink),
     VoiceSignIn(Option<String>),
     Friends,
     Home,
+}
+
+/// A link to an activity, wherever it is opened
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ActivityLink {
+    pub app: String,
+    /// words and a picture of its own, kept by the server
+    pub link: Option<String>,
+    /// for the page
+    pub came: Came,
+}
+
+impl ActivityLink {
+    /// Anybody can write one: what is not as we write it is left out
+    fn read(app: &str, url: &Url) -> Self {
+        let word = |name: &str| url.query_pairs().find(|(n, _)| n == name).map(|(_, v)| v.into_owned());
+        ActivityLink {
+            app: app.to_owned(),
+            link: word("link").filter(|l| is_id(l)),
+            came: Came { custom: word("custom").filter(|c| Came::is_custom(c)), referrer: word("referrer").filter(|r| Came::is_sealed(r)) },
+        }
+    }
+
+    pub fn path(&self) -> String {
+        let link = self.link.as_ref().map(|l| format!("&link={l}")).unwrap_or_default();
+        let more = link + &self.came.write();
+        format!("/activities/{}{}", self.app, more.replacen('&', "?", 1))
+    }
 }
 
 /// `RE_BOT_ID`: a ULID (every id)
@@ -270,6 +310,7 @@ pub fn parse(href: &str) -> Option<OwnLink> {
         ["t", id] if is_id(id) => Some(OwnLink::Tournament(own(id))),
         // (lane gaps) `/discover/bots/:id`: that bot's listing page
         ["discover", "bots", id] if is_id(id) => Some(OwnLink::DiscoverBot(own(id))),
+        ["activities", id] if is_id(id) => Some(OwnLink::Activity(ActivityLink::read(id, &url))),
         // (lane gaps) `/voice-sign-in?code=…`
         ["voice-sign-in"] => Some(OwnLink::VoiceSignIn(crate::ui::modals::voice_sign_in::code_of(url.query().unwrap_or_default()))),
         ["friends"] => Some(OwnLink::Friends),
@@ -397,6 +438,26 @@ mod tests {
         // pages of the app only on the app's hosts
         assert_eq!(parse("https://app.zrzur.com/friends"), Some(OwnLink::Friends));
         assert_eq!(parse("https://app.zrzur.com/"), Some(OwnLink::Home));
+    }
+
+    #[test]
+    fn a_link_to_an_activity_keeps_what_its_page_hears() {
+        let read = |more: &str| match parse(&format!("https://app.zrzur.com/activities/{S}{more}")) {
+            Some(OwnLink::Activity(a)) => a,
+            other => panic!("{other:?}"),
+        };
+        let plain = ActivityLink { app: S.into(), ..Default::default() };
+        assert_eq!((read(""), plain.path()), (plain.clone(), format!("/activities/{S}")));
+        let whole = ActivityLink { app: S.into(), link: Some(C.into()), came: Came { custom: Some("game-7.12".into()), referrer: Some("a.b_c-d".into()) } };
+        assert_eq!(whole.path(), format!("/activities/{S}?link={C}&custom=game-7.12&referrer=a.b_c-d"));
+        let only = ActivityLink { app: S.into(), came: Came { custom: Some("x".into()), referrer: None }, link: None };
+        for one in [&whole, &only] {
+            assert_eq!(&read(one.path().strip_prefix(&format!("/activities/{S}")).unwrap()), one);
+        }
+        // what we never write is as if it were not there
+        for bad in ["?link=nope", "?custom=a%20b", "?custom=", "?referrer=a%26b", "?utm=1"] {
+            assert_eq!(read(bad), plain, "{bad}");
+        }
     }
 
     #[test]

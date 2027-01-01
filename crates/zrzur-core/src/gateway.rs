@@ -116,6 +116,10 @@ impl GatewayHandle {
         self.send(ClientMessage::EndTyping { channel: channel.into() });
     }
 
+    pub fn activity_here(&self, channel: &str, session: &str) {
+        self.send(ClientMessage::ActivityHere { channel: channel.into(), session: session.into() });
+    }
+
     pub fn subscribe(&self, server: &str) {
         self.send(ClientMessage::Subscribe { server_id: server.into() });
     }

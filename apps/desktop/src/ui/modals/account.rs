@@ -611,11 +611,7 @@ impl CustomStatus {
             (true, Some(base)) => img(SharedString::from(format!("{base}/emojis/{e}")))
                 .size(px(20.))
                 .into_any_element(),
-            _ => div()
-                .text_size(px(20.))
-                .line_height(px(20.))
-                .child(e.clone())
-                .into_any_element(),
+            _ => crate::ui::emoji_box::unicode(e, 20.),
         }
     }
 }
@@ -1877,7 +1873,7 @@ impl Render for MfaEnableTotp {
                     .child(
                         frame::column_align().child(qr_box(self.qr.clone())).child(
                             div()
-                                .font_family(crate::theme::MONO_FONT)
+                                .font_family(crate::ui::reading::code_font())
                                 .child(self.secret.clone()),
                         ),
                     )
@@ -1986,7 +1982,7 @@ impl Render for MfaRecovery {
             .child(
                 v_flex()
                     .w_full()
-                    .font_family(crate::theme::MONO_FONT)
+                    .font_family(crate::ui::reading::code_font())
                     .children(rows),
             )
     }
@@ -2124,7 +2120,7 @@ impl Render for E2eeUnlock {
                                     .border_1()
                                     .border_color(if focused { p.accent } else { parts::field_border() })
                                     .bg(p.field)
-                                    .font_family(crate::theme::MONO_FONT)
+                                    .font_family(crate::ui::reading::code_font())
                                     .text_size(px(14.))
                                     .text_color(p.fg_primary)
                                     .child(Input::new(&self.words).appearance(false).w_full()),
@@ -2539,20 +2535,23 @@ impl Render for SwitchAccounts {
             // the open account first when it was not saved (a development token)
             // (lane accounts) the open one first (`getAccounts`), each as the
             // list last saw it: name, username and avatar (`SavedAccount`)
-            let mut ids: Vec<(String, String, String, String, Option<String>)> = s
+            let mut ids: Vec<(String, String, String, String, Option<String>, Option<String>)> = s
                 .accounts
                 .ordered()
                 .into_iter()
-                .map(|a| (a.key().to_owned(), a.user_id, a.name, a.username, a.avatar))
+                .map(|a| {
+                    let (key, host) = (a.key().to_owned(), a.elsewhere());
+                    (key, a.user_id, a.name, a.username, a.avatar, host)
+                })
                 .collect();
             if let (Some(me), Some(key)) = (&me, &open_key)
                 && !ids.iter().any(|(k, ..)| k == key)
             {
-                ids.insert(0, (key.clone(), me.clone(), String::new(), String::new(), None));
+                ids.insert(0, (key.clone(), me.clone(), String::new(), String::new(), None, None));
             }
             let list: Vec<(String, String, Option<String>, Option<String>)> = ids
                 .into_iter()
-                .map(|(key, id, saved, saved_username, saved_avatar)| {
+                .map(|(key, id, saved, saved_username, saved_avatar, host)| {
                     // only the open account's own user is read from the store
                     let user = (open_key.as_deref() == Some(key.as_str())).then(|| s.store.user(&id)).flatten();
                     let username = user
@@ -2563,7 +2562,12 @@ impl Render for SwitchAccounts {
                         .or_else(|| Some(saved).filter(|n| !n.is_empty()))
                         .or_else(|| username.clone());
                     let avatar = if user.is_some() { crate::ui::avatar::user_avatar(s, &id, None) } else { saved_avatar };
-                    (key, name.unwrap_or_else(|| "…".into()), username, avatar)
+                    // an account on another server says where it is
+                    let below = match (username, host) {
+                        (Some(u), Some(h)) => Some(format!("{u} · {h}")),
+                        (u, h) => u.or(h),
+                    };
+                    (key, name.unwrap_or_else(|| "…".into()), below, avatar)
                 })
                 .collect();
             (list, open_key.or_else(|| s.accounts.current.clone()))

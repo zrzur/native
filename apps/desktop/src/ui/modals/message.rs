@@ -8,6 +8,7 @@
 //! | `RemindMessage.tsx` (+ `saved/savedModel.ts`) | [`open_remind_message`] |
 //! | `ForwardMessage.tsx` (+ `forwardTargets.ts`)  | [`open_forward_message`] |
 
+use crate::ui::side::Side as _;
 use chrono::{DateTime, Local, TimeZone, Timelike};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
@@ -565,8 +566,7 @@ impl Render for RemindMessage {
         if !self.words.is_empty() {
             fields = fields.child(
                 div()
-                    .pl(px(12.))
-                    .border_l_2()
+                    .quote_line(px(12.))
                     .border_color(parts::rgba(255, 255, 255, 0.12))
                     .text_size(px(14.))
                     .line_height(px(20.))
@@ -739,7 +739,101 @@ pub fn open_forward_message(
     view
 }
 
+/// The same box for a text of ours (an invite to an activity): an ordinary
+/// message to the place chosen. `title`, `line`: over the box.
+/// `without`: a chat that is not offered.
+/// `page`: a page asked for it and hears how it ended; the field then waits
+/// for a press of the person.
+pub fn open_send_text(window: &mut Window, cx: &mut App, state: &Entity<AppState>, title: String, line: String, text: String, without: String, page: Option<crate::ui::activity::Reply<()>>) {
+    let asked = page.is_some();
+    let view = cx.new(|cx| {
+        let mut v = ForwardMessage::new(state.clone(), String::new(), String::new(), window, cx);
+        v.text = Some((title, line, text));
+        v.without = Some(without);
+        v.refresh(cx);
+        if let Some(mut reply) = page {
+            v._subs.extend(crate::ui::activity::close_when_over(window, cx));
+            reply.shown();
+            v.page = Some((frame::Hold::default(), reply));
+        }
+        v
+    });
+    frame::open(window, cx, Size::Md, false, view.clone());
+    super::dev_view(cx, &view, ForwardMessage::dev);
+    if !asked {
+        view.read(cx).query.clone().update(cx, |s, cx| s.focus(window, cx));
+    }
+}
+
+/// What an activity's page wants to share: a picture, or the link to it.
+/// The words are the page's; the person sees and may change them.
+pub struct SendMore {
+    pub title: String,
+    pub words: Option<String>,
+    /// the activity's name: whose words they are
+    pub by: Option<String>,
+    pub link: Option<String>,
+    /// the link opens the activity wherever one is, not a certain room
+    pub anywhere: bool,
+    pub picture: Option<(std::sync::Arc<Vec<u8>>, gpui::ImageFormat)>,
+}
+
+/// The same box for [`SendMore`]; the page hears only whether it was sent.
+#[cfg(windows)]
+pub fn open_send_more(window: &mut Window, cx: &mut App, state: &Entity<AppState>, more: SendMore, mut reply: crate::ui::activity::Reply<()>) {
+    let line = match more.link {
+        Some(_) if more.anywhere => t("They get a card of the activity. Whoever may open it can start it where they are."),
+        Some(_) => t("They get a card with the room. Only who may enter the room can join."),
+        None => t("Only the place you choose gets it. The activity doesn't learn who."),
+    };
+    // the room's own people see that it runs: its chat is not offered
+    let own = more.link.as_ref().filter(|_| !more.anywhere).and_then(|_| crate::voice::get(cx)?.read(cx).channel.clone());
+    let view = cx.new(|cx| {
+        let mut v = ForwardMessage::new(state.clone(), String::new(), String::new(), window, cx);
+        v.without = own;
+        v.refresh(cx);
+        let line = match more.link {
+            Some(_) => format!("{line}\n{}", t("The activity can learn that this link is from you.")),
+            None => line.into_owned(),
+        };
+        v.text = Some((more.title, line, more.link.unwrap_or_default()));
+        if let Some(words) = more.words {
+            v.suggested = more.by.map(|by| (words.clone(), by));
+            v.note.update(cx, |s, cx| s.set_value(words, window, cx));
+        }
+        v.more = Some(more.picture.map(|(bytes, kind)| {
+            let shown = crate::ui::activity::picture_preview(&bytes, kind);
+            (bytes, kind, shown)
+        }));
+        v._subs.extend(crate::ui::activity::close_when_over(window, cx));
+        reply.shown();
+        v.page = Some((frame::Hold::default(), reply));
+        v
+    });
+    frame::open(window, cx, Size::Md, false, view.clone());
+    super::dev_view(cx, &view, ForwardMessage::dev);
+}
+
+/// A picture to send, and as it is shown
+type Shown = (std::sync::Arc<Vec<u8>>, gpui::ImageFormat, (std::sync::Arc<gpui::Image>, fn(std::sync::Arc<gpui::Image>) -> AnyElement));
+
+/// Where Enter or the button sends. A text of ours goes only where the person
+/// said; a forwarded message goes to the first one found on Enter, as in
+/// quick search.
+fn goes_to<'a>(text: bool, enter: bool, selected: Option<&str>, targets: &'a [Target]) -> Option<&'a Target> {
+    targets.iter().find(|t| Some(t.id.as_str()) == selected).or_else(|| targets.first().filter(|_| enter && !text))
+}
+
 pub struct ForwardMessage {
+    /// a page asked for the box
+    page: Option<(frame::Hold, crate::ui::activity::Reply<()>)>,
+    text: Option<(String, String, String)>,
+    /// a chat that is not offered
+    without: Option<String>,
+    /// for an activity's page: a note goes along, and maybe a picture
+    more: Option<Option<Shown>>,
+    /// what the page wrote into the note, and its name: said while it stands
+    suggested: Option<(String, String)>,
     state: Entity<AppState>,
     channel: String,
     message: String,
@@ -770,6 +864,11 @@ impl ForwardMessage {
             cx.observe(&note, |_, _, cx| cx.notify()),
         ];
         let mut this = Self {
+            page: None,
+            text: None,
+            without: None,
+            more: None,
+            suggested: None,
             state,
             channel,
             message,
@@ -789,6 +888,7 @@ impl ForwardMessage {
     fn refresh(&mut self, cx: &App) {
         let q = self.query.read(cx).value().to_string();
         self.targets = forward_targets(self.state.read(cx), &self.channel, &q, 50);
+        self.targets.retain(|t| Some(&t.id) != self.without.as_ref());
     }
 
     /// `type <query>`, `pick <n>`, `note <text>`, `ok`
@@ -804,12 +904,8 @@ impl ForwardMessage {
         cx.notify();
     }
 
-    fn chosen(&self, first_if_none: bool) -> Option<Target> {
-        self.targets
-            .iter()
-            .find(|t| Some(&t.id) == self.selected.as_ref())
-            .or(if first_if_none { self.targets.first() } else { None })
-            .cloned()
+    fn chosen(&self, enter: bool) -> Option<Target> {
+        goes_to(self.text.is_some(), enter, self.selected.as_deref(), &self.targets).cloned()
     }
 
     fn send_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -822,16 +918,42 @@ impl ForwardMessage {
 
     fn send_to(&mut self, first_if_none: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.chosen(first_if_none) else { return };
-        if self.sending {
+        if self.sending || self.page.as_ref().is_some_and(|(hold, _)| !hold.ready(window)) {
             return;
         }
         self.selected = Some(target.id.clone());
+        let label = if target.kind == "SavedMessages" { t("Saved notes").into_owned() } else { target.name.clone() };
+        if let Some((_, _, text)) = &self.text {
+            let text = text.clone();
+            let note: String = self.note.read(cx).value().trim().chars().take(NOTE_MAX).collect();
+            let picture = self.more.as_ref().and_then(|m| m.as_ref()).map(|(bytes, kind, _)| {
+                let (end, content_type) = if *kind == gpui::ImageFormat::Png { ("png", "image/png") } else { ("jpg", "image/jpeg") };
+                crate::state::OutgoingFile { name: format!("picture.{end}"), size: bytes.len() as u64, content_type: content_type.into(), source: crate::state::FileSource::Bytes(bytes.clone()) }
+            });
+            self.state.update(cx, |s, cx| match picture {
+                Some(file) => s.send_with_files(&target.id, &note, vec![], vec![file], cx),
+                None => {
+                    // the link stands alone in its message: only then it is
+                    // drawn as a card
+                    if !note.is_empty() {
+                        s.send_message(&target.id, &note, vec![], cx);
+                    }
+                    s.send_message(&target.id, &text, vec![], cx);
+                }
+            });
+            if let Some((_, reply)) = &mut self.page {
+                reply.yes(());
+            }
+            window.close_dialog(cx);
+            let done = crate::ui::kit::snackbar::SnackbarItem::new(tf("Sent to {0}", &[arg(label)]));
+            crate::ui::kit::snackbar::Snackbars::show(done, cx);
+            return;
+        }
         self.error = None;
         self.sending = true;
         cx.notify();
         let note: String = self.note.read(cx).value().chars().take(NOTE_MAX).collect();
         let (channel, message, key) = (self.channel.clone(), self.message.clone(), self.key.clone());
-        let label = if target.kind == "SavedMessages" { t("Saved notes").into_owned() } else { target.name.clone() };
         let to = target.id.clone();
         let Some(api) = self.state.read(cx).api.clone() else { return };
         cx.spawn_in(window, async move |this, cx| {
@@ -900,7 +1022,7 @@ impl Render for ForwardMessage {
         crate::ui::stream_privacy::private(crate::ui::stream_privacy::Private::Conversations, window);
         let me = cx.entity();
         let p = colors(cx);
-        let (hover, selected_bg, accent) = (p.hover, p.selected, p.accent);
+        let (hover, accent, ours) = (p.hover, p.accent, self.text.is_some());
         let mut list = v_flex()
             .id("forward-targets")
             .w_full()
@@ -944,8 +1066,10 @@ impl Render for ForwardMessage {
                     .rounded(px(8.))
                     .cursor_pointer()
                     .text_color(p.fg_primary)
+                    // the choice is its border alone, always there so nothing moves
+                    .border_2()
+                    .border_color(if is_selected { accent } else { gpui::transparent_black() })
                     .when(!is_selected, |d| d.hover(move |d| d.bg(hover)))
-                    .when(is_selected, |d| d.bg(selected_bg).border_2().border_color(accent))
                     .child(mark)
                     .child(
                         v_flex()
@@ -954,9 +1078,8 @@ impl Render for ForwardMessage {
                             .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).truncate().child(label))
                             .child(div().text_size(px(12.)).text_color(p.fg_muted).truncate().child(target.place.clone())),
                     )
-                    .when(is_selected, |d| d.child(Icon::new(L::Check).size(px(20.)).text_color(accent)))
                     .on_click(move |ev, window, cx| {
-                        let double = ev.click_count() >= 2;
+                        let double = ev.click_count() >= 2 && !ours;
                         let id = id.clone();
                         let _ = w.update(cx, |v, cx| {
                             v.selected = Some(id);
@@ -972,7 +1095,8 @@ impl Render for ForwardMessage {
             .w_full()
             .min_w_0()
             .gap(px(16.))
-            .child(self.preview(cx))
+            .when(self.text.is_none(), |d| d.child(self.preview(cx)))
+            .when_some(self.more.as_ref().and_then(|m| m.as_ref()), |d, (_, _, (picture, draw))| d.child(draw(picture.clone())))
             .child(
                 v_flex()
                     .w_full()
@@ -980,16 +1104,21 @@ impl Render for ForwardMessage {
                     .child(frame::text_field(window, cx, Some(SharedString::from(t("Send to").into_owned())), &self.query, None))
                     .child(list),
             )
-            .child(frame::text_field(window, cx, Some(SharedString::from(t("Add a note (optional)").into_owned())), &self.note, Some(NOTE_MAX)))
+            .when(self.text.is_none() || self.more.is_some(), |d| {
+                let field = frame::text_field(window, cx, Some(SharedString::from(t("Add a note (optional)").into_owned())), &self.note, Some(NOTE_MAX));
+                let by = self.suggested.as_ref().filter(|(words, _)| self.note.read(cx).value().as_ref() == words).map(|(_, by)| tf("Suggested by {0}", &[arg(by.clone())]));
+                d.child(field.children(by.map(|by| div().text_size(px(13.)).line_height(px(18.)).text_color(p.fg_muted).child(crate::ui::dir_text::says_line(by)))))
+            })
             .when_some(self.error.clone(), |d, e| d.child(div().text_size(px(14.)).text_color(p.error).child(e)));
         Frame::new("forward-message")
-            .title(t("Forward message").into_owned())
-            .description(t("A copy goes to the place you choose. Nobody it mentions is notified.").into_owned())
+            .held(self.page.as_ref().map(|p| &p.0))
+            .title(self.text.as_ref().map_or_else(|| t("Forward message").into_owned(), |x| x.0.clone()))
+            .description(self.text.as_ref().map_or_else(|| t("A copy goes to the place you choose. Nobody it mentions is notified.").into_owned(), |x| x.1.clone()))
             .disabled(self.sending)
             .child(fields)
             .action(Action::cancel().variant(ActionVariant::Text))
             .action(
-                Action::new(t("Forward").into_owned())
+                Action::new(if self.text.is_some() { t("Send") } else { t("Forward") }.into_owned())
                     .disabled(self.chosen(false).is_none())
                     .loading(self.sending)
                     .on_click(act(&me, Self::send)),
@@ -1031,4 +1160,23 @@ pub fn dev_modal(name: &str, args: &[String], window: &mut Window, cx: &mut App,
         _ => return false,
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_of_ours_goes_only_where_the_person_said() {
+        let place = |id: &str| Target { id: id.into(), kind: "TextChannel", name: id.into(), place: String::new(), image: None, updated: 0 };
+        let all = [place("a"), place("b")];
+        let to = |text, enter, chosen| goes_to(text, enter, chosen, &all).map(|t| t.id.clone());
+        assert_eq!(to(true, true, None), None, "Enter with nothing chosen");
+        assert_eq!(to(true, true, Some("gone")), None, "not in the list any more");
+        assert_eq!(to(true, true, Some("b")).as_deref(), Some("b"));
+        assert_eq!(to(true, false, Some("b")).as_deref(), Some("b"));
+        // forwarding stays as it was
+        assert_eq!(to(false, true, None).as_deref(), Some("a"));
+        assert_eq!(to(false, false, None), None);
+    }
 }

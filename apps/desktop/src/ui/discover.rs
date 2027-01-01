@@ -1293,6 +1293,8 @@ impl Render for DiscoverView {
             .flex_none()
             .h(px(tab_h))
             .gap(px(4.))
+            // the first tab's words start where the page's do
+            .when(!narrow, |d| if crate::ui::is_rtl() { d.mr(px(-12.)) } else { d.ml(px(-12.)) })
             .when(narrow, |d| d.flex_1().min_w_0().overflow_x_scroll());
         for (tab, ic, label) in tabs {
             // `tabSelected`: a listing's page keeps its kind's tab
@@ -1493,7 +1495,6 @@ impl Render for DiscoverView {
                 let lit = teams.read(cx).lit();
                 let height: f32 = if pane_w < 600. { 280. } else { 340. };
                 let top = pad_top + bar_h + gap - if pane_w < 600. { 68. } else { 104. };
-                hero_h = (height + top).max(0.);
                 hero_block = Some(
                     div()
                         .relative()
@@ -1516,7 +1517,6 @@ impl Render for DiscoverView {
                     let lit = list.read(cx).live_now();
                     let height: f32 = if pane_w < 600. { 280. } else { 340. };
                     let top = pad_top + bar_h + gap - if pane_w < 600. { 68. } else { 104. };
-                    hero_h = (height + top).max(0.);
                     hero_block = Some(
                         div()
                             .relative()

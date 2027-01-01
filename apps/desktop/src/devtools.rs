@@ -195,6 +195,8 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         "voice-leave" => crate::voice::leave(cx),
                         "voice-mute" => crate::voice::toggle_mute(&state, cx),
                         "voice-deafen" => crate::voice::toggle_deafen(&state, cx),
+                        // drawn as speaking, without a microphone: `voice-speak <user id> on|off`
+                        "voice-speak" => crate::voice::dev_speak(&rest, cx),
                         "voice-preview" => voice_preview(state.clone(), rest.clone(), cx),
                         "voice-settings" => voice_settings_preview(state.clone(), cx),
                         // the call views (ui/voice): `voice-share` (picker),
@@ -232,6 +234,32 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                         // shared screen's buttons show (ui/screens/call_bar.rs)
                         "voice-touch" => crate::ui::screens::call_bar::touch(cx),
                         "voice-full" => crate::voice::toggle_fullscreen(cx),
+                        // `voice-react <number of the person, 0 = you> <emoji>`: only drawn here
+                        "voice-react" => {
+                            let mut it = rest.split_whitespace();
+                            let n: usize = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+                            let emoji = it.next().unwrap_or("👍").to_owned();
+                            let seat = crate::voice::get(cx).and_then(|v| {
+                                let v = v.read(cx);
+                                let who = if n == 0 { v.me.clone() } else { v.people.get(n - 1).map(|p| p.id.clone()) };
+                                v.channel.clone().zip(who)
+                            });
+                            if let Some((channel, who)) = seat {
+                                crate::ui::voice::reactions::show(&channel, &who, &emoji, cx);
+                            }
+                        }
+                        // `voice-status <text>`: shown for every room with
+                        // people in it, here only; nothing is sent
+                        "voice-status" => {
+                            let text = rest.clone();
+                            state.update(cx, |s, cx| {
+                                let rooms: Vec<String> = s.store.voice.iter().filter(|(_, l)| !l.is_empty()).map(|(id, _)| id.clone()).collect();
+                                for room in rooms {
+                                    s.store.voice_status.insert(room, text.clone());
+                                }
+                                cx.notify();
+                            });
+                        }
                         "voice-others" => crate::voice::toggle_show_bar(cx),
                         "voice-focus" => {
                             let mut it = rest.split_whitespace();
@@ -418,7 +446,12 @@ pub fn start(state: Entity<AppState>, cx: &mut App) {
                     "friends" => s.navigate(Route::Friends, cx),
                     // `go <place>`: any place by its path (`go /designs`)
                     "go" => {
-                        s.navigate(crate::ui::tabs::path_route(&rest), cx)
+                        // `/server/./lobby`: the server on screen
+                        let path = match &s.route {
+                            Route::Channel { server, .. } => rest.replace("/./", &format!("/{server}/")),
+                            _ => rest.clone(),
+                        };
+                        s.navigate(crate::ui::tabs::path_route(&path), cx)
                     }
                     "dm" => s.navigate(Route::Conversation(rest), cx),
                     // `saved`: the Saved Notes conversation
@@ -494,11 +527,11 @@ impl gpui::Render for AlivePreview {
             .gap(gpui::px(8.))
             .justify_center()
             .bg(crate::ui::voice::tok::bg_frame())
-            .child(control("vc-mic", "microphone", "Mute".into(), Tone::Neutral, false, none))
-            .child(control("vc-deafen", "headphones-slash", "Undeafen".into(), Tone::Off, false, none))
-            .child(control("vc-camera", "video-camera-slash", "Start camera".into(), Tone::Neutral, false, none))
-            .child(control("vc-share", "monitor-arrow-up", "Stop sharing".into(), Tone::On, false, none))
-            .child(control("vc-leave", "phone-disconnect", "Disconnect".into(), Tone::Danger, false, none))
+            .child(control("vc-mic", "call-mic", "Mute".into(), Tone::Neutral, false, none))
+            .child(control("vc-deafen", "call-headphones-off", "Undeafen".into(), Tone::Off, false, none))
+            .child(control("vc-camera", "call-camera-off", "Start camera".into(), Tone::Neutral, false, none))
+            .child(control("vc-share", "call-share", "Stop sharing".into(), Tone::On, false, none))
+            .child(control("vc-leave", "call-end", "Disconnect".into(), Tone::Danger, false, none))
     }
 }
 
@@ -676,7 +709,7 @@ impl gpui::Render for VoiceFake {
             .size_full()
             .bg(crate::ui::voice::tok::bg_frame())
             .text_color(p.fg_primary)
-            .font_family(crate::theme::UI_FONT);
+            .font_family(crate::ui::reading::ui_font());
         if crate::ui::is_rtl() { row.child(page).child(side) } else { row.child(side).child(page) }
     }
 }
@@ -696,11 +729,17 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
             .filter(|c| crate::ui::voice_channel::is_voice(s, c) && zrzur_core::permissions::can(&s.store, c, zrzur_core::permissions::Permission::InviteOthers))
             .collect();
         ids.sort();
+        // the server whose members are loaded first: the call has people then
+        let known = |c: &String| match s.store.channels.get(c) {
+            Some(zrzur_core::models::Channel::TextChannel { server, .. }) => s.store.members.keys().filter(|(sv, _)| sv == server).count(),
+            _ => 0,
+        };
+        ids.sort_by_key(|c| std::cmp::Reverse(known(c)));
         channel = ids.first().map(|c| c.to_string()).unwrap_or_default();
         log::info!("voice-fake: channel {channel}");
     }
     *FAKE_CALL.lock() = channel.clone();
-    let count: usize = words.next().and_then(|n| n.parse().ok()).unwrap_or(1).clamp(1, 12);
+    let count: usize = words.next().and_then(|n| n.parse().ok()).unwrap_or(1).clamp(1, 200);
     let third = words.next();
     let chat = third != Some("nochat");
     let float = third == Some("float");
@@ -713,6 +752,12 @@ fn voice_fake_preview(state: Entity<AppState>, rest: String, cx: &mut App) {
         };
         let mut ids: Vec<String> = s.store.members.keys().filter(|(sv, u)| *sv == server && *u != me).map(|(_, u)| u.clone()).collect();
         ids.sort();
+        // a full room: the same people again when the server has fewer (an
+        // unknown id draws as a person not loaded yet)
+        let real = ids.len();
+        for n in real..count - 1 {
+            ids.push(format!("{}-{n}", ids.get(n % real.max(1)).map(String::as_str).unwrap_or("person")));
+        }
         ids.truncate(count - 1);
         (me, ids)
     };

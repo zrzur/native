@@ -77,8 +77,9 @@ pub enum CallEvent {
     Rights { speak: bool, hear: bool },
     /// A device stopped or came back (`audio::MIC_DOWN` / `SPEAKERS_DOWN` bits)
     Devices(u8),
-    /// Someone's camera and shared screen are on or off (yours too)
-    Media { id: String, camera: bool, screen: bool, screen_audio: bool },
+    /// Someone's camera and shared screen are on or off (yours too);
+    /// `playing`: the screen is a streamed activity, not their computer's
+    Media { id: String, camera: bool, screen: bool, screen_audio: bool, playing: bool },
     /// Someone else's connection quality
     Quality { id: String, signal: Signal },
     /// (security M1) How the call's end-to-end encryption stands
@@ -142,14 +143,14 @@ impl DecryptWatch {
 }
 
 /// Who has a camera or a screen on now, and the screen's sound
-fn media_of(pubs: &HashMap<TrackSid, RemoteTrackPublication>) -> (bool, bool, bool) {
+fn media_of(pubs: &HashMap<TrackSid, RemoteTrackPublication>) -> (bool, bool, bool, bool) {
     let on = |src: TrackSource| pubs.values().any(|t| t.source() == src && !t.is_muted());
-    (on(TrackSource::Camera), on(TrackSource::Screenshare), on(TrackSource::ScreenshareAudio))
+    (on(TrackSource::Camera), on(TrackSource::Screenshare), on(TrackSource::ScreenshareAudio), pubs.values().any(|t| t.source() == TrackSource::Screenshare && t.name() == "activity"))
 }
 
 fn media_event(p: &RemoteParticipant) -> CallEvent {
-    let (camera, screen, screen_audio) = media_of(&p.track_publications());
-    CallEvent::Media { id: p.identity().as_str().to_owned(), camera, screen, screen_audio }
+    let (camera, screen, screen_audio, playing) = media_of(&p.track_publications());
+    CallEvent::Media { id: p.identity().as_str().to_owned(), camera, screen, screen_audio, playing }
 }
 
 /// The peer key of a person's shared screen sound in the mixer
@@ -179,11 +180,20 @@ fn mic_published(room: &Room) -> Option<TrackSid> {
 }
 
 /// Put the microphone in the call, or take it out, as the server allows.
-async fn follow_rights(room: &Room, mic: &LocalAudioTrack, bitrate: Bitrate, speak: bool) {
+/// `open`: frames go into the track. In an encrypted call it opens only once
+/// the server has taken the track encrypted: a server that answers "not
+/// encrypted" gets no microphone.
+async fn follow_rights(room: &Room, mic: &LocalAudioTrack, bitrate: Bitrate, speak: bool, open: &AtomicBool) {
     let published = mic_published(room);
     if speak && published.is_none() {
-        if let Err(e) = room.local_participant().publish_track(LocalTrack::Audio(mic.clone()), publish_options(bitrate)).await {
-            log::warn!("microphone not allowed in this call: {e}");
+        open.store(false, Ordering::Release);
+        match room.local_participant().publish_track(LocalTrack::Audio(mic.clone()), publish_options(bitrate)).await {
+            Ok(p) if room.e2ee_manager().enabled() && p.encryption_type() == livekit::e2ee::EncryptionType::None => {
+                log::error!("the microphone could not be encrypted: it stays out of this call");
+                let _ = room.local_participant().unpublish_track(&p.sid()).await;
+            }
+            Ok(_) => open.store(true, Ordering::Release),
+            Err(e) => log::warn!("microphone not allowed in this call: {e}"),
         }
     } else if !speak && let Some(sid) = published {
         let _ = room.local_participant().unpublish_track(&sid).await;
@@ -197,6 +207,17 @@ fn remote_muted(p: &RemoteParticipant) -> bool {
         .find(|t| t.source() == TrackSource::Microphone)
         .map(|t| t.is_muted())
         .unwrap_or(true)
+}
+
+/// Whose microphone was last said to be muted or open
+#[derive(Default)]
+struct Mics(std::collections::HashMap<String, bool>);
+
+impl Mics {
+    /// Notes how it is now; true when that was not said yet
+    fn differs(&mut self, id: &str, muted: bool) -> bool {
+        self.0.insert(id.to_owned(), muted) != Some(muted)
+    }
 }
 
 pub struct Call {
@@ -330,14 +351,19 @@ impl Call {
         }
         let rights = room.local_participant().permission();
         let (speak, hear) = (may_speak(&rights), may_hear(&rights));
-        follow_rights(&room, &mic, bitrate, speak).await;
+        let open = Arc::new(AtomicBool::new(false));
+        follow_rights(&room, &mic, bitrate, speak, &open).await;
         let speak = speak && mic_published(&room).is_some();
         let _ = events.send(CallEvent::Rights { speak, hear });
 
         // microphone frames -> the call
         let (frame_tx, mut frame_rx) = mpsc::channel::<Vec<i16>>(32);
+        let may_leave = open.clone();
         let feeder = tokio::spawn(async move {
             while let Some(samples) = frame_rx.recv().await {
+                if !may_leave.load(Ordering::Acquire) {
+                    continue;
+                }
                 let frame = AudioFrame {
                     data: samples.into(),
                     sample_rate: RATE,
@@ -415,6 +441,9 @@ impl Call {
                 let encrypting = keys.is_some();
                 let mut decrypt = DecryptWatch::default();
                 let mut told = CallEncryption::Off;
+                // who was last said to be muted, and when all of them were last checked
+                let mut mics = Mics::default();
+                let mut checked = Instant::now();
                 loop {
                     // (security M1) a tick a second keeps the decryption
                     // warning current when no event comes
@@ -429,15 +458,33 @@ impl Call {
                         {
                             decrypt.failed(Instant::now());
                         }
-                        let others: Vec<(bool, bool)> = room
+                        // your own tracks count too: the server names their encryption
+                        let own = room.local_participant().track_publications();
+                        let own = (!own.is_empty(), own.values().all(|t| t.encryption_type() != livekit::e2ee::EncryptionType::None));
+                        let mut others: Vec<(bool, bool)> = room
                             .remote_participants()
                             .values()
                             .map(|p| (!p.track_publications().is_empty(), p.is_encrypted()))
                             .collect();
+                        others.push(own);
                         let now = encryption_of(true, &others, decrypt.failing(Instant::now()));
                         if now != told {
                             told = now;
                             let _ = events.send(CallEvent::Encryption(now));
+                        }
+                    }
+                    // a mute that came while a microphone was only just being
+                    // published can pass without an event of its own, and then
+                    // the mark was missing for the whole call: once a second
+                    // everybody's is compared with what was said last
+                    if checked.elapsed() >= Duration::from_secs(1) {
+                        checked = Instant::now();
+                        for p in room.remote_participants().values() {
+                            let id = p.identity().as_str().to_owned();
+                            let muted = remote_muted(p);
+                            if mics.differs(&id, muted) {
+                                let _ = events.send(CallEvent::Muted { id, muted });
+                            }
                         }
                     }
                     let Some(event) = event else { continue };
@@ -448,7 +495,9 @@ impl Call {
                             }
                         }
                         RoomEvent::ParticipantConnected(p) => {
-                            let _ = events.send(CallEvent::Joined(Person { id: p.identity().as_str().to_owned(), muted: remote_muted(&p) }));
+                            let (id, muted) = (p.identity().as_str().to_owned(), remote_muted(&p));
+                            mics.differs(&id, muted);
+                            let _ = events.send(CallEvent::Joined(Person { id, muted }));
                             let _ = events.send(media_event(&p));
                         }
                         RoomEvent::TrackPublished { publication, participant } => {
@@ -460,7 +509,9 @@ impl Call {
                             }
                             if publication.source() == TrackSource::Microphone {
                                 let id = participant.identity().as_str().to_owned();
-                                let _ = events.send(CallEvent::Muted { id, muted: publication.is_muted() });
+                                let muted = publication.is_muted();
+                                mics.differs(&id, muted);
+                                let _ = events.send(CallEvent::Muted { id, muted });
                             } else {
                                 let _ = events.send(media_event(&participant));
                             }
@@ -468,6 +519,7 @@ impl Call {
                         RoomEvent::TrackUnpublished { publication, participant } => {
                             if publication.source() == TrackSource::Microphone {
                                 let id = participant.identity().as_str().to_owned();
+                                mics.differs(&id, true);
                                 let _ = events.send(CallEvent::Muted { id, muted: true });
                             } else {
                                 let _ = events.send(media_event(&participant));
@@ -476,13 +528,15 @@ impl Call {
                         RoomEvent::TrackMuted { participant, publication } | RoomEvent::TrackUnmuted { participant, publication } => {
                             let id = participant.identity().as_str().to_owned();
                             if publication.source() == TrackSource::Microphone {
-                                let _ = events.send(CallEvent::Muted { id, muted: publication.is_muted() });
+                                let muted = publication.is_muted();
+                                mics.differs(&id, muted);
+                                let _ = events.send(CallEvent::Muted { id, muted });
                             } else if let Participant::Remote(p) = &participant {
                                 let _ = events.send(media_event(p));
                             } else if let Participant::Local(p) = &participant {
                                 let pubs = p.track_publications();
                                 let on = |src| pubs.values().any(|t| t.source() == src && !t.is_muted());
-                                let _ = events.send(CallEvent::Media { id, camera: on(TrackSource::Camera), screen: on(TrackSource::Screenshare), screen_audio: false });
+                                let _ = events.send(CallEvent::Media { id, camera: on(TrackSource::Camera), screen: on(TrackSource::Screenshare), screen_audio: false, playing: false });
                             }
                         }
                         RoomEvent::ConnectionQualityChanged { quality, participant: Participant::Remote(p) } => {
@@ -509,13 +563,21 @@ impl Call {
                                 TrackSource::ScreenshareAudio => screen_audio_key(participant.identity().as_str()),
                                 _ => continue,
                             };
-                            shared.add_call_peer(tag, &id, volumes.get(&id).copied().unwrap_or(1.0));
+                            // chosen now, not when this call began
+                            let gain = shared.chosen_gain(&id).or_else(|| volumes.get(&id).copied()).unwrap_or(1.0);
+                            shared.add_call_peer(tag, &id, gain);
                             let s = shared.clone();
                             let who = id.clone();
+                            // a game or a film has two sides, a voice one
+                            let stereo = publication.source() == TrackSource::ScreenshareAudio;
                             let reader = tokio::spawn(async move {
-                                let mut stream = NativeAudioStream::new(track.rtc_track(), RATE as i32, 1);
+                                let mut stream = NativeAudioStream::new(track.rtc_track(), RATE as i32, if stereo { 2 } else { 1 });
                                 while let Some(frame) = stream.next().await {
-                                    s.push_peer(&who, &frame.data);
+                                    if stereo {
+                                        s.push_peer_stereo(&who, &frame.data);
+                                    } else {
+                                        s.push_peer(&who, &frame.data);
+                                    }
                                 }
                             });
                             if let Some(old) = readers.insert(id, reader) {
@@ -555,6 +617,7 @@ impl Call {
                             shared.remove_call_peer(tag, &screen_audio_key(&id));
                             videos.remove(&id, VideoSource::Camera);
                             videos.remove(&id, VideoSource::Screen);
+                            mics.0.remove(&id);
                             let _ = events.send(CallEvent::Left(id));
                         }
                         RoomEvent::ConnectionQualityChanged { quality, participant: Participant::Local(_) } => {
@@ -564,7 +627,7 @@ impl Call {
                         // a role, made you a stage speaker): follow it live
                         RoomEvent::ParticipantPermissionChanged { participant: Participant::Local(_), permission } => {
                             let speak = may_speak(&permission);
-                            follow_rights(&room, &mic, bitrate, speak).await;
+                            follow_rights(&room, &mic, bitrate, speak, &open).await;
                             let speak = speak && mic_published(&room).is_some();
                             let _ = events.send(CallEvent::Rights { speak, hear: may_hear(&permission) });
                         }
@@ -760,7 +823,7 @@ impl Call {
     /// Share a screen or window in this call. Run on the call's runtime.
     #[cfg(feature = "screen")]
     pub async fn share_screen(&self, kind: screen::Kind, id: Option<u64>, limit: screen::Limit, content: screen::Content) -> anyhow::Result<screen::Share> {
-        screen::start(&self.room, kind, id, limit, content, Some((self.videos.clone(), self.me.clone()))).await
+        screen::start(&self.room, screen::What::Screen(kind, id), limit, content, Some((self.videos.clone(), self.me.clone()))).await
     }
 
     /// Put the camera in the call (`device`: its name; empty: the first)
@@ -876,5 +939,21 @@ mod encryption_tests {
         assert!(w.failing(t0 + Duration::from_millis(3500)));
         // quiet for longer than the window: cleared
         assert!(!w.failing(t0 + Duration::from_secs(7)));
+    }
+}
+
+#[cfg(test)]
+mod mics_tests {
+    use super::Mics;
+
+    #[test]
+    fn a_mute_mark_is_said_once_and_again_when_it_changes() {
+        let mut m = Mics::default();
+        assert!(m.differs("a", false));
+        assert!(!m.differs("a", false));
+        // the mute that had no event of its own
+        assert!(m.differs("a", true));
+        assert!(!m.differs("a", true));
+        assert!(m.differs("b", true));
     }
 }

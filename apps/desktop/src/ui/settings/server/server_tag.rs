@@ -14,6 +14,7 @@
 
 mod pixels;
 
+use crate::ui::side::Side as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -1231,6 +1232,7 @@ fn preview(p: &Palette, s: &AppState, look: &Look) -> AnyElement {
                                 .mt(px(-32.))
                                 .mb(px(6.))
                                 .w(px(72.))
+                                .self_on_start()
                                 .rounded_full()
                                 .border(px(4.))
                                 .border_color(p.card)
